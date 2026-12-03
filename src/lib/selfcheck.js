@@ -1,0 +1,344 @@
+"use strict";
+// The self-check (SPEC "Self-check"), the pure half: when it runs (Mondays 3:30 AM Central) and whether the signals
+// the app reads from Claude Code still have the shapes it was built on (2.1.285). Main's src/main/selfcheck.js reads
+// the files and feeds this rows and lines; nothing here touches a file. Every check returns { id, name, result:
+// "pass" | "fail" | "unknown", reason } where reason is one line of counts and field names only: never message
+// text, never a path, never a value from a row besides a status or mode word. "unknown" = no sample to judge
+// (not a fail).
+
+const { parseLine } = require("./transcript");
+const { peerFromPrompt } = require("./agents");
+
+const TZ = require("./central.js").TZ; // the Mac's zone
+const RUN_DAY = 1, RUN_HOUR = 3, RUN_MINUTE = 30; // Monday 3:30 AM on the Mac's clock (ruled 2026-11-05 8:28 AM CST)
+const DAY_MS = 24 * 3600000;
+const EVENTS_WINDOW_MS = DAY_MS;          // events: the last 24 hours
+const TRANSCRIPT_WINDOW_MS = 7 * DAY_MS;  // transcripts: the last 7 days
+
+// What the hook must be wired to in ~/.claude/settings.json (hooks/settings-snippet.json): event and matcher.
+const HOOK_WIRING = [
+  { event: "UserPromptSubmit", matcher: null },
+  { event: "Stop", matcher: null },
+  { event: "Notification", matcher: null },
+  { event: "PreToolUse", matcher: "AskUserQuestion" },
+  { event: "PostToolUse", matcher: "*" },
+];
+// The listening hooks (SPEC "Hook signals"): wired with no matcher. Each one only speeds up or corroborates a state the
+// app also reads another way, so a missing one is a fail (the app silently falls back), checked apart from the five.
+const LISTEN_WIRING = ["PermissionRequest", "PostToolUseFailure", "StopFailure", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop"]
+  .map((event) => ({ event, matcher: null }));
+// The short word each listening event must carry (cr-hook.mjs `extra`, or a top-level field), and the values known on
+// 2.1.285 (measured or in the hooks docs). A missing word fails (a rename upstream: the hook copies only these names);
+// a new value is counted, not failed. PreCompact / PostCompact: the docs say `reason`, the real field is `trigger`.
+const LISTEN_FIELDS = {
+  PermissionRequest: { field: "tool_name", top: true },
+  PermissionDenied: { field: "tool_name", top: true, nonEmpty: true },
+  PostToolUseFailure: { field: "tool_name", top: true, nonEmpty: true },
+  PreCompact: { field: "trigger", alt: "reason", known: ["manual", "auto"] },
+  PostCompact: { field: "trigger", alt: "reason", known: ["manual", "auto"] },
+  SessionStart: { field: "source", known: ["startup", "resume", "clear", "compact", "fork"] },
+  SessionEnd: { field: "reason", known: ["clear", "resume", "logout", "prompt_input_exit", "other", "bypass_permissions_disabled"] },
+  StopFailure: { field: "error", alt: "error_type", known: ["rate_limit", "billing_error", "authentication_failed", "overloaded", "server_error",
+    "max_output_tokens", "invalid_request", "unknown"] },
+  SubagentStart: { field: "agent_id", top: true, nonEmpty: true },
+  SubagentStop: { field: "agent_id", top: true, nonEmpty: true },
+};
+const HOOK_FILE = /cr-hook\.mjs/;
+// PermissionDenied (auto mode's refusals) is wired too, but its wiring is the signals check's (lib/signalcheck.js); here
+// it is only a known event whose tool_name must be there.
+const HOOK_EVENTS = new Set([...HOOK_WIRING, ...LISTEN_WIRING].map((w) => w.event).concat("PermissionDenied"));
+const KNOWN_NOTIFICATIONS = new Set(["permission_prompt", "elicitation_dialog", "idle_prompt"]);
+// util.js MODE_LABEL's keys: the modes the composer can name.
+const KNOWN_MODES = new Set(["auto", "acceptEdits", "plan", "default", "bypassPermissions"]);
+// ~/.claude/sessions/<pid>.json status. "shell" (measured 2026-11-05 on 2.1.285: idle with a background shell
+// running) reads as not busy, as the app already treats it.
+const KNOWN_STATUSES = new Set(["busy", "idle", "shell"]);
+const PEER_TAG = "<cross-session-message";
+const IDLE_NOTICE = "[Cross-session idle notice]";
+const IDLE_NAME = /^\s*\[Cross-session idle notice\]\s*"([^"]*)"/;
+const AGENT_TOOLS = new Set(["Agent", "Task"]);
+
+const check = (id, name, result, reason) => ({ id, name, result, reason });
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+// w: config groupNames { one, many }, the team's own word for an agent (unset = agent / agents).
+const wordsOf = (w) => ({ one: (w && w.one) || "agent", many: (w && w.many) || "agents" });
+
+// ---------- when ----------
+
+const chicagoParts = (t) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", weekday: "short",
+  year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(t))
+  .map((x) => [x.type, x.type === "weekday" ? x.value : Number(x.value)]));
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+// The next Monday 3:30 AM in Chicago strictly after t (ms). As auth.js nextCutoff: 3:30 always exists there and is
+// never doubled (the spring jump is 2:00 → 3:00, the fall-back repeats 1:00–2:00), so of the two UTC offsets
+// (-6 h, -5 h) exactly one lands on 3:30 Central, whichever side of a DST change the Monday falls.
+function nextRun(t) {
+  const d = chicagoParts(t);
+  for (let add = 0; add < 9; add++) {
+    const base = Date.UTC(d.year, d.month - 1, d.day + add, RUN_HOUR, RUN_MINUTE);
+    for (const off of [5, 6]) {
+      const at = base + off * 3600000, q = chicagoParts(at);
+      if (WEEKDAYS.indexOf(q.weekday) === RUN_DAY && q.hour === RUN_HOUR && q.minute === RUN_MINUTE && at > t) return at;
+    }
+  }
+  return t + 7 * DAY_MS; // never reached
+}
+
+// "2.1.285 (Claude Code)" → "2.1.285"; null when the output has no version.
+function parseVersion(stdout) {
+  const m = String(stdout ?? "").trim().match(/^v?(\d+\.\d+\.\d+(?:[-+][\w.]+)?)\b/);
+  return m ? m[1] : null;
+}
+
+// ---------- 1. version ----------
+
+// version: from `claude --version` (null: it failed); laneVersions: the running lanes' session files' `version`.
+function versionCheck(version, laneVersions = [], w = null) {
+  if (!version) return check("version", "Claude Code version", "fail", "`claude --version` gave no version");
+  const other = [...new Set(laneVersions.filter((v) => typeof v === "string" && v && v !== version))];
+  return check("version", "Claude Code version", "pass", other.length ? `${version} installed; ${wordsOf(w).many} still run ${other.join(", ")} until they restart` : version);
+}
+
+// ---------- 2. hook wiring ----------
+
+// A group with no matcher (or "*") runs on every tool; "A|B" runs on each one named.
+const covers = (m, want) => !m || m === "*" || (want !== null && want !== "*" && String(m).split("|").includes(want));
+const unwired = (hooks, list) => list.filter((w) => !(Array.isArray(hooks[w.event]) ? hooks[w.event] : []).some((g) =>
+  g && covers(g.matcher, w.matcher) &&
+  Array.isArray(g.hooks) && g.hooks.some((h) => h && typeof h.command === "string" && HOOK_FILE.test(h.command))));
+
+// settings: ~/.claude/settings.json parsed (read only), or null when unreadable.
+function hookWiringCheck(settings) {
+  if (!settings || typeof settings !== "object") return check("hooks", "Hook wiring", "fail", "~/.claude/settings.json could not be read");
+  const hooks = settings.hooks && typeof settings.hooks === "object" ? settings.hooks : {};
+  const missing = unwired(hooks, HOOK_WIRING);
+  // None at all: this Mac was never set up (a first open), not something an update broke. `setup` words it that way.
+  if (missing.length === HOOK_WIRING.length) return { ...check("hooks", "Hook wiring", "fail", "cr-hook.mjs is not wired on any event: the hooks are not set up on this Mac"), setup: true };
+  return missing.length
+    ? check("hooks", "Hook wiring", "fail", "cr-hook.mjs not wired on " + missing.map((w) => w.event + (w.matcher ? `(${w.matcher})` : "")).join(", "))
+    : check("hooks", "Hook wiring", "pass", `cr-hook.mjs on all ${HOOK_WIRING.length} events`);
+}
+
+// The nine listening hooks (LISTEN_WIRING). Unwired, each state falls back to its older signal: slower, never wrong.
+function listenWiringCheck(settings) {
+  const name = "Listening hook wiring";
+  if (!settings || typeof settings !== "object") return check("hooks-listen", name, "fail", "~/.claude/settings.json could not be read");
+  const hooks = settings.hooks && typeof settings.hooks === "object" ? settings.hooks : {};
+  const missing = unwired(hooks, LISTEN_WIRING);
+  // Never set up at all: one cause, counted once, on the hook wiring row.
+  if (missing.length === LISTEN_WIRING.length && unwired(hooks, HOOK_WIRING).length === HOOK_WIRING.length) return { ...check("hooks-listen", name, "unknown", "the hooks are not set up on this Mac (see Hook wiring)"), note: "Waits on setup" };
+  return missing.length
+    ? check("hooks-listen", name, "fail", "cr-hook.mjs not wired on " + missing.map((w) => w.event).join(", ") + " (those states fall back to the older signals)")
+    : check("hooks-listen", name, "pass", `cr-hook.mjs on all ${LISTEN_WIRING.length} listening events`);
+}
+
+// A transcript's last turn: the newest user or assistant row's time (ms), or 0. Not the file's mtime: an idle 2.1.285
+// session appends bookkeeping rows (artifact-autoreact-ledger, permission-mode, bridge-session…) with no turn and no hook.
+function lastTurnAt(rows) {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const o = rows[i];
+    if (o && (o.type === "user" || o.type === "assistant")) { const t = Date.parse(o.timestamp); if (Number.isFinite(t)) return t; }
+  }
+  return 0;
+}
+
+// lanes: [{ key, sessionId, panes: [pane ids], active }] for the running lanes; active = its transcript's last turn
+// (lastTurnAt) fell in the last 24 hours (a lane that sat quiet all day owes no events). events: hook lines of the last 24 hours.
+function hookActivityCheck(events, lanes, w = null) {
+  const { one, many } = wordsOf(w), NAME = `Hook events from each ${one}`;
+  const active = (lanes || []).filter((l) => l.active);
+  if (!active.length) return check("hook-activity", NAME, "unknown", `no ${one} was active in the last 24 hours`);
+  const silent = active.filter((l) => !events.some((e) => (l.sessionId && e.session_id === l.sessionId) || (e.pane && (l.panes || []).includes(e.pane))));
+  return silent.length
+    ? check("hook-activity", NAME, "fail", `no events in 24 h from ${silent.map((l) => l.key).join(", ")} though ${silent.length === 1 ? "it was" : "they were"} active`)
+    : check("hook-activity", NAME, "pass", `${plural(active.length, "active " + one, "active " + many)} logged events in 24 h`);
+}
+
+// ---------- 3. event shapes ----------
+
+// events: the lanes' parsed hook lines of the last 24 hours (cr-hook.mjs record()).
+function eventShapeCheck(events, w = null) {
+  const name = "Event shapes";
+  if (!events.length) return check("events", name, "unknown", `no ${wordsOf(w).one} events in the last 24 hours`);
+  const bad = {}, mark = (f) => { bad[f] = (bad[f] || 0) + 1; };
+  let subAgent = 0, otherNotes = 0, listened = 0;
+  const newValues = new Set();
+  for (const e of events) {
+    if (typeof e.session_id !== "string" || !e.session_id) mark("session_id");
+    if (typeof e.transcript_path !== "string" || !e.transcript_path) mark("transcript_path");
+    if (!HOOK_EVENTS.has(e.event)) { mark("event"); continue; }
+    if (e.event === "UserPromptSubmit" && typeof e.prompt_head !== "string") mark("prompt_head");
+    if (e.event === "Notification") {
+      if (typeof e.notification_type !== "string" || !e.notification_type) mark("notification_type");
+      else if (!KNOWN_NOTIFICATIONS.has(e.notification_type)) otherNotes++;
+    }
+    if ((e.event === "PreToolUse" || e.event === "PostToolUse") && (typeof e.tool_name !== "string" || !e.tool_name)) mark("tool_name");
+    if (e.agent_id !== undefined && e.agent_id !== null && typeof e.agent_id !== "string") mark("agent_id");
+    if (typeof e.agent_id === "string") subAgent++;
+    const lf = LISTEN_FIELDS[e.event];
+    if (lf) {
+      listened++;
+      const x = e.extra && typeof e.extra === "object" ? e.extra : {};
+      const v = lf.top ? e[lf.field] : typeof x[lf.field] === "string" ? x[lf.field] : lf.alt ? x[lf.alt] : undefined;
+      if (typeof v !== "string" || (lf.nonEmpty && !v)) mark(lf.top ? lf.field : "extra." + lf.field);
+      else if (lf.known && !lf.known.includes(v) && /^\w{1,30}$/.test(v)) newValues.add(`${lf.field} ${v}`);
+    }
+  }
+  const fields = Object.keys(bad);
+  const tail = `${subAgent} from sub-agents (agent_id)` + (otherNotes ? `, ${plural(otherNotes, "notification")} of a new type` : "")
+    + (listened ? `, ${listened} from the listening hooks` : "") + (newValues.size ? `; new values: ${[...newValues].join(", ")}` : "");
+  if (fields.length) return check("events", name, "fail", `${plural(events.length, "event")}; missing or wrong: ` + fields.map((f) => `${f} ×${bad[f]}`).join(", "));
+  return check("events", name, "pass", `${plural(events.length, "event")} OK; ${tail}`);
+}
+
+// Peer and idle-notice prompts as the hook logged them (prompt_head): the parser the app runs on them (main's enrich).
+function eventPeerCounts(events) {
+  const c = { peer: 0, peerBad: 0, idle: 0, idleBad: 0 };
+  for (const e of events) {
+    if (e.event !== "UserPromptSubmit" || typeof e.prompt_head !== "string") continue;
+    const h = e.prompt_head;
+    if (h.indexOf(PEER_TAG) >= 0 && h.indexOf(PEER_TAG) < 80) {
+      c.peer++;
+      const p = peerFromPrompt(h);
+      if (!p || p.idle || !p.name) c.peerBad++;
+    } else if (h.trimStart().startsWith(IDLE_NOTICE)) {
+      c.idle++;
+      const p = peerFromPrompt(h);
+      if (!p || !p.idle || !p.name) c.idleBad++;
+    }
+  }
+  return c;
+}
+
+// ---------- 4. transcript shapes ----------
+
+const newScan = () => ({ rows: 0, compact: 0, compactBad: 0, stop: 0, stopBad: 0, mode: 0, modeBad: 0, modesOther: [],
+  agentCalls: new Set(), launches: 0, launchBad: 0, tasks: 0, taskBad: 0, peer: 0, peerBad: 0, peerOther: 0, idle: 0, idleBad: 0 });
+
+function rowText(o) {
+  if (o.type === "attachment" && o.attachment && o.attachment.type === "queued_command") return typeof o.attachment.prompt === "string" ? o.attachment.prompt : "";
+  if (o.type !== "user" || !o.message) return null;
+  const c = o.message.content;
+  return typeof c === "string" ? c : Array.isArray(c) ? ((c.find((b) => b && b.type === "text") || {}).text || "") : "";
+}
+
+// Feeds one parsed transcript row (an object; the caller drops rows outside the window). Counts only.
+function scanRow(s, o) {
+  if (!o || typeof o !== "object" || o.isSidechain) return;
+  s.rows++;
+  const items = () => parseLine(JSON.stringify(o));
+  if (o.type === "system" && o.subtype === "compact_boundary") {
+    s.compact++;
+    if (!Number.isFinite(Date.parse(o.timestamp)) || !items().some((it) => it.kind === "note" && it.text === "Compacted")) s.compactBad++;
+    return;
+  }
+  if (o.type === "system" && o.subtype === "stop_hook_summary") {
+    s.stop++;
+    // The compact gate reads hookErrors (a non-empty list = the stop was blocked) and the row's time.
+    if (!Array.isArray(o.hookErrors) || !Number.isFinite(Date.parse(o.timestamp)) || !items().some((it) => it.kind === "stophook")) s.stopBad++;
+    return;
+  }
+  if (o.type === "permission-mode") {
+    s.mode++;
+    if (typeof o.permissionMode !== "string") s.modeBad++;
+    else if (!KNOWN_MODES.has(o.permissionMode)) { s.modeBad++; if (!s.modesOther.includes(o.permissionMode) && /^\w{1,30}$/.test(o.permissionMode)) s.modesOther.push(o.permissionMode); }
+    return;
+  }
+  if (o.type === "assistant" && o.message && Array.isArray(o.message.content)) {
+    for (const b of o.message.content) if (b && b.type === "tool_use" && AGENT_TOOLS.has(b.name) && typeof b.id === "string") s.agentCalls.add(b.id);
+    return;
+  }
+  const org = o.origin || (o.attachment && o.attachment.origin) || null;
+  const text = rowText(o);
+  if (text === null) return;
+  // An Agent call's result (its tool_use seen in the window): every one came back as a launch on 2.1.285.
+  const c = o.message && Array.isArray(o.message.content) ? o.message.content : [];
+  const result = c.find((b) => b && b.type === "tool_result" && s.agentCalls.has(b.tool_use_id));
+  if (result && result.is_error !== true) {
+    s.launches++;
+    const r = items().find((it) => it.kind === "result" && it.toolId === result.tool_use_id);
+    if (!r || !r.async || !r.agentId) s.launchBad++;
+    return;
+  }
+  const t = text.trimStart();
+  if ((org && org.kind === "task-notification") || (o.attachment && o.attachment.commandMode === "task-notification") || (o.type === "user" && t.startsWith("<task-notification>"))) {
+    s.tasks++;
+    if (!items().some((it) => it.kind === "taskdone" && it.taskId)) s.taskBad++;
+    return;
+  }
+  if (org && org.kind === "peer") {
+    if (text.includes(PEER_TAG)) {
+      s.peer++;
+      const p = peerFromPrompt(text);
+      if (!p || p.idle || !p.name) s.peerBad++;
+    } else if (!t.startsWith(IDLE_NOTICE)) s.peerOther++;
+  }
+  if (t.startsWith(IDLE_NOTICE) && (o.isMeta || org)) {
+    s.idle++;
+    if (!IDLE_NAME.test(t)) s.idleBad++;
+  }
+}
+
+// The transcript checks from a finished scan; ev: eventPeerCounts of the same run (the hook's side of peers).
+function transcriptChecks(s, ev = { peer: 0, peerBad: 0, idle: 0, idleBad: 0 }) {
+  const out = [];
+  const one = (id, name, n, bad, what, none) => out.push(!n ? check(id, name, "unknown", none)
+    : bad ? check(id, name, "fail", `${bad} of ${plural(n, what)} no longer parse`)
+      : check(id, name, "pass", `${plural(n, what)} parse`));
+  one("compact", "Compact boundaries", s.compact, s.compactBad, "compact_boundary row", "no compact in 7 days");
+  one("stophook", "Stop-hook summaries", s.stop, s.stopBad, "stop_hook_summary row", "no stop_hook_summary in 7 days");
+  if (!s.mode) out.push(check("mode", "Permission-mode rows", "unknown", "no permission-mode row in 7 days"));
+  else if (s.modeBad) out.push(check("mode", "Permission-mode rows", "fail", `${s.modeBad} of ${plural(s.mode, "row")} have no known mode` + (s.modesOther.length ? ` (new: ${s.modesOther.join(", ")})` : "")));
+  else out.push(check("mode", "Permission-mode rows", "pass", `${plural(s.mode, "row")}, all known modes`));
+  one("agent-launch", "Sub-agent launches", s.launches, s.launchBad, "Agent result", "no sub-agent launched in 7 days");
+  one("task-notification", "Sub-agent task notifications", s.tasks, s.taskBad, "task-notification row", "no task notification in 7 days");
+  const peers = s.peer + ev.peer, peersBad = s.peerBad + ev.peerBad;
+  const other = s.peerOther ? `; ${plural(s.peerOther, "peer row")} without the wrapper (read by their origin)` : "";
+  out.push(!peers ? check("peer", "Peer messages", "unknown", "no cross-session message in the window" + other)
+    : peersBad ? check("peer", "Peer messages", "fail", `${peersBad} of ${plural(peers, "cross-session message")} fail the peer parser` + other)
+      : check("peer", "Peer messages", "pass", `${plural(peers, "cross-session message")} parse (${s.peer} in transcripts, ${ev.peer} at the hook)` + other));
+  const idles = s.idle + ev.idle, idlesBad = s.idleBad + ev.idleBad;
+  one("idle-notice", "Idle notices", idles, idlesBad, "idle notice", "no idle notice in the window");
+  return out;
+}
+
+// ---------- 5. session status ----------
+
+// statuses: the `status` field of each running lane's ~/.claude/sessions/<pid>.json (undefined when absent).
+function sessionStatusCheck(statuses, w = null) {
+  const name = "Session status files";
+  if (!statuses.length) return check("session-status", name, "unknown", `no running ${wordsOf(w).one} has a session file`);
+  const missing = statuses.filter((v) => typeof v !== "string").length;
+  const other = [...new Set(statuses.filter((v) => typeof v === "string" && !KNOWN_STATUSES.has(v)))];
+  const seen = [...new Set(statuses.filter((v) => KNOWN_STATUSES.has(v)))].sort();
+  if (missing || other.length) {
+    const parts = [];
+    if (missing) parts.push(`${missing} without a status field`);
+    if (other.length) parts.push("new value" + (other.length > 1 ? "s " : " ") + other.filter((v) => /^\w{1,30}$/.test(v)).join(", "));
+    return check("session-status", name, "fail", `${plural(statuses.length, "file")}: ` + parts.join("; "));
+  }
+  return check("session-status", name, "pass", `${plural(statuses.length, "file")}: ${seen.join(", ")}`);
+}
+
+// ---------- result ----------
+
+// → { failed, unknown, passed, setup } (setup: how many of the fails are "never set up", not a break)
+function summarize(checks) {
+  const n = (r) => (checks || []).filter((c) => c.result === r).length;
+  return { failed: n("fail"), unknown: n("unknown"), passed: n("pass"), setup: (checks || []).filter((c) => c.result === "fail" && c.setup).length };
+}
+
+const SETUP_NOTICE = "Setup isn't finished: Claude Code isn't reporting to this app yet. Settings › Self-check for details.";
+// The rail's banner while a run has fails and the user has not dismissed it; "" otherwise.
+function noticeText(view) {
+  if (!view || !view.failed || view.dismissed) return "";
+  if (view.setup && view.setup === view.failed) return SETUP_NOTICE;
+  return `Self-check: ${view.failed === 1 ? "1 thing needs" : view.failed + " things need"} a look after Claude Code ${view.version || "(version unknown)"}. Settings › Self-check for details.`;
+}
+
+module.exports = {
+  TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
+  nextRun, parseVersion, versionCheck, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, summarize, noticeText,
+};

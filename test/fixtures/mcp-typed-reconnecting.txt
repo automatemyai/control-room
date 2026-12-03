@@ -1,0 +1,5 @@
+ ▐▛███▛█   Claude Code v2.1.322
+
+────────────────────────────────────────────────────────────
+   Reconnecting to claude.ai Vercel
+   ✽  Establishing connection to MCP server

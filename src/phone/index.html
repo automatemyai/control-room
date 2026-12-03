@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f3">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151716">
+<meta name="apple-mobile-web-app-title" content="Control Room">
+<meta name="format-detection" content="telephone=no">
+<meta name="cr-build" content="">
+<meta name="cr-zone" content="">
+<title>Control Room</title>
+<link rel="manifest" href="/phone/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/phone/icon-180.png">
+<link rel="stylesheet" href="/themes/themes.css">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/bcast.css">
+<link rel="stylesheet" href="/themer.css">
+<link rel="stylesheet" href="/panels.css">
+<link rel="stylesheet" href="/account.css">
+<link rel="stylesheet" href="/files.css">
+<link rel="stylesheet" href="/browserview.css">
+<link rel="stylesheet" href="/updating.css">
+<link rel="stylesheet" href="/notes.css">
+<link rel="stylesheet" href="/shots.css">
+<link rel="stylesheet" href="/phone/phone.css">
+<link rel="stylesheet" href="/phone/extras.css">
+</head>
+<body class="phone" data-pv="agents">
+<div class="app" id="app">
+  <aside class="rail" aria-label="Agents">
+    <header class="ptop">
+      <div class="usage" id="usage" hidden></div>
+      <button type="button" class="round" id="settings" aria-label="Settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </header>
+    <div class="pscroll">
+      <div class="ppull" id="ppull" aria-hidden="true"><span class="spin"></span></div>
+      <div class="bcpill" id="bcpill"></div>
+      <div id="pflush" hidden></div>
+      <div id="paway" hidden></div>
+      <div class="notice" id="notice"></div>
+      <div id="pinbox"></div>
+        <div class="rows" id="rows"></div>
+    </div>
+    <div class="pfab-at"><button type="button" class="pfab" data-bc-open aria-label="Broadcast to several agents"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 15-6v14L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/><path d="M21 9v6"/></svg></button></div>
+    <div class="updbar" id="updbar" hidden></div>
+    <div class="grip" id="grip" hidden></div>
+  </aside>
+  <main class="stage" id="stage"></main>
+  <section class="pflushview" id="pflushview" aria-label="Flush"></section>
+  <section class="nt-panel pnotes" id="notes" aria-label="Notes">
+    <header class="ptop sub pnotes-h"><b class="pnotes-t" data-pt="notes">Notes</b><b class="pnotes-t" data-pt="shots">Screenshots</b></header>
+    <div class="nt-list" id="nt-list"></div>
+    <div class="nt-cap"><div class="nt-err" id="nt-cap-err" role="alert" hidden></div><textarea id="nt-box" rows="1" placeholder="Jot something, press return" aria-label="New note" spellcheck="true" enterkeyhint="done"></textarea></div>
+    <div class="sh-body" id="sh-body" hidden><div class="sh-list" id="sh-list"></div></div>
+  </section>
+  <div class="nt-sheet" id="nt-sheet" hidden></div>
+  <nav class="ptabs" id="ptabs" aria-label="Screens">
+    <div class="ptabset" role="tablist">
+      <button type="button" class="ptab" role="tab" data-ptab="lanes" aria-selected="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Agents</span></button>
+      <button type="button" class="ptab nt-toggle" role="tab" id="nt-toggle" data-ptab="notes" aria-selected="false" aria-label="Notes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v11l-5 5H5zM14 20v-5h5M8 9h8M8 13h4"/></svg><span>Notes</span><span class="nt-n" id="nt-count" hidden></span></button>
+      <button type="button" class="ptab" role="tab" id="sh-toggle" data-ptab="shots" aria-selected="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4 4 3 3-2 4 3"/></svg><span>Screenshots</span></button>
+    </div>
+    <button type="button" class="round" data-find aria-label="Find an agent, message or action"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6 17 17"/></svg></button>
+  </nav>
+</div>
+<div class="poffline" id="poffline" role="status" hidden><span class="poff-t" data-off-t></span><button type="button" class="poff-why" data-off-why hidden>Why?</button>
+  <div class="poff-more" data-off-more hidden><span data-off-tip></span><button type="button" class="poff-now" data-off-now>Try now</button></div></div>
+<script src="/lib/conn.js"></script>
+<script src="/phone/shim.js"></script>
+<script src="/lib/central.js"></script>
+<script src="/lib/state.js"></script>
+<script src="/lib/buttontag.js"></script>
+<script src="/lib/fold.js"></script>
+<script src="/lib/broadcast.js"></script>
+<script src="/lib/turns.js"></script>
+<script src="/lib/held.js"></script>
+<script src="/lib/askfreeze.js"></script>
+<script src="/lib/usage.js"></script>
+<script src="/lib/acctview.js"></script>
+<script src="/lib/ui.js"></script>
+<script src="/lib/slash.js"></script>
+<script src="/lib/shellcmd.js"></script>
+<script src="/lib/runcard.js"></script>
+<script src="/lib/codevalue.js"></script>
+<script src="/lib/codecopy.js"></script>
+<script src="/lib/connectors.js"></script>
+<script src="/lib/chatfiles.js"></script>
+<script src="/vendor/marked.umd.js"></script>
+<script src="/vendor/purify.min.js"></script>
+<script src="/util.js"></script>
+<script src="/lib/themes.js"></script>
+<script src="/lib/aquarium.js"></script>
+<script src="/lib/aquariumwater.js"></script>
+<script src="/lib/aquariumweather.js"></script>
+<script src="/themes/aquarium/draw.js"></script>
+<script src="/themes/aquarium/sprites.js"></script>
+<script src="/themer.js"></script>
+<script src="/lib/settingsmenu.js"></script>
+<script src="/settings-menu.js"></script>
+<script src="/md.js"></script>
+<script src="/motion.js"></script>
+<script src="/flushview.js"></script>
+<script src="/inboxshim.js"></script>
+<script src="/chat.js"></script>
+<script src="/lib/pasteimg.js"></script>
+<script src="/compose.js"></script>
+<script src="/sendpop.js"></script>
+<script src="/lib/quote.js"></script>
+<script src="/quoteask.js"></script>
+<script src="/picker.js"></script>
+<script src="/compact.js"></script>
+<script src="/run.js"></script>
+<script src="/runpanel.js"></script>
+<script src="/card.js"></script>
+<script src="/connectors.js"></script>
+<script src="/bcast.js"></script>
+<script src="/bcast-replies.js"></script>
+<script src="/pairing.js"></script>
+<script src="/search.js"></script>
+<script src="/today.js"></script>
+<script src="/lib/viewcarry.js"></script>
+<script src="/lib/updateplan.js"></script>
+<script src="/updcarry.js"></script>
+<script src="/update.js"></script>
+<script src="/lib/selfcheckview.js"></script>
+<script src="/selfcheck.js"></script>
+<script src="/lib/bvlayout.js"></script>
+<script src="/lib/activity.js"></script>
+<script src="/browserview.js"></script>
+<script src="/addons.js"></script>
+<script src="/account.js"></script>
+<script src="/lib/deeplink.js"></script>
+<script src="/files.js"></script>
+<script src="/lib/notes.js"></script>
+<script src="/notes.js"></script>
+<script src="/lib/shots.js"></script>
+<script src="/shots.js"></script>
+<script src="/app.js"></script>
+<script src="/links.js"></script>
+<script src="/vendor/simplewebauthn-browser.umd.min.js"></script>
+<script src="/phone/resign.js"></script>
+<script src="/phone/drafts.js"></script>
+<script src="/phone/paging.js"></script>
+<script src="/phone/away.js"></script>
+<script src="/phone/swipe.js"></script>
+<script src="/phone/alerts.js"></script>
+<script src="/phone/space.js"></script>
+<script src="/phone/viewport.js"></script>
+<script src="/phone/swipeback.js"></script>
+<script src="/phone/reconnect.js"></script>
+<script src="/phone/phone.js"></script>
+</body>
+</html>

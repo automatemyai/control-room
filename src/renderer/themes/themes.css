@@ -1,0 +1,13 @@
+/* Every theme's color tokens (SPEC "Themes"). One @import per theme in src/lib/themes.js; all load at start so the
+   Settings swatches can paint any theme on a card (each tokens.css selector also matches a [data-skin] card).
+   A theme's extra theme.css and scene.js load only when it is picked (src/renderer/themer.js). */
+@import url("studio/tokens.css");
+@import url("slate/tokens.css");
+@import url("graphite/tokens.css");
+@import url("sand/tokens.css");
+@import url("forest/tokens.css");
+@import url("arctic/tokens.css");
+@import url("dusk/tokens.css");
+@import url("rose/tokens.css");
+@import url("midnight/tokens.css");
+@import url("aquarium/tokens.css");

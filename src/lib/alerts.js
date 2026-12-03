@@ -1,0 +1,90 @@
+"use strict";
+// Lock-screen alerts (SPEC "Phone · Lock-screen alerts"), the deciding half: which alerts a state change makes,
+// and whether they go out at all. Pure; main's alertwatch.js feeds it once a second and sends what it returns.
+// - A lane newly in needs-you → "<lane> needs you", opens its chat.
+// - A flush that was running is done → "Flush N done", opens the Flush screen.
+// - A thread agent's proposal newly waits on the user (lib/proposals.js, live) → "Thread agent" · "A thread agent is asking you
+//   to confirm something", opens the Inbox pane's Drafts tab. Never its title or detail (they come from email).
+// - A flush is delayed: a lane IN it has waited on the user 15 minutes with no click (main's waitclock.js)
+//   → "Flush N is waiting on you" · "<lane> has waited 15 min", opens that lane's chat.
+// Each kind has its own on/off in Settings → Alerts (one setting on the Mac, both doors; default on), checked by
+// main before a send (allowed). Nothing goes out unless the user is away from the desktop at that moment; what happened
+// while the user was at the desk is never sent later. Alerts never carry message text (a reply can hold codes) and never
+// an approve or send action. This app sends no text messages (ruled 2026-11-05): these alerts replaced them.
+
+const WAIT_MS = 15 * 60 * 1000; // the flush-delayed clock
+
+// Lanes in the flush whose needs-you episode has waited WAIT_MS with no click from the user since it began.
+// episodes: waitclock.js's { key: { start } }; clickAt: the user's last click anywhere in the app.
+function stuckKeys(episodes, clickAt, now, waitMs = WAIT_MS) {
+  return Object.keys(episodes || {}).filter((k) => {
+    const e = episodes[k];
+    return e && Number.isFinite(e.start) && now - Math.max(e.start, clickAt || 0) >= waitMs;
+  }).sort();
+}
+
+// cur: { needs: [keys], flush: { n, phase } | null, stuck: [keys], proposals?: [live proposal ids] }; prev: the state this returned last time,
+// or null on the first call (an app start: nothing is "new" yet). away: the user is away from the desktop now.
+// names: key → "A Data Ingest". → { alerts: [{ tag, title, body, open }], state }
+function nextAlerts(prev, cur, away, names = {}) {
+  const state = { needs: [...new Set(cur.needs || [])].sort(), stuck: [...new Set(cur.stuck || [])].sort(),
+    proposals: [...new Set(cur.proposals || [])].sort(),
+    flush: cur.flush ? { n: cur.flush.n, phase: cur.flush.phase } : null };
+  if (!prev) return { alerts: [], state };
+  const alerts = [];
+  const name = (k) => names[k] || k;
+  for (const k of state.needs) {
+    if (!prev.needs.includes(k)) alerts.push({ tag: "needs-" + k, title: name(k), body: "needs you", open: "chat:" + k });
+  }
+  for (const id of state.proposals) {
+    if (!(prev.proposals || []).includes(id)) alerts.push({ tag: "proposal-" + id, title: "Thread agent", body: "A thread agent is asking you to confirm something", open: "inbox" });
+  }
+  const f = state.flush, pf = prev.flush;
+  if (f && pf && f.n === pf.n && pf.phase === "running" && f.phase === "done") {
+    alerts.push({ tag: "flush-" + f.n, title: `Flush ${f.n} done`, body: "Every lane in it is through.", open: "flush" });
+  }
+  if (f && f.phase === "running") {
+    for (const k of state.stuck) {
+      if (!prev.stuck.includes(k)) alerts.push({ tag: "stuck-" + f.n + "-" + k, title: `Flush ${f.n} is waiting on you`, body: `${name(k)} has waited 15 min`, open: "chat:" + k });
+    }
+  }
+  return { alerts: away ? alerts : [], state };
+}
+
+// The kinds the user can turn off, in Settings order: the setting (in the Mac's store, absent = on) and its row label.
+// A kind is read off the tag nextAlerts gives it, so the payload sent stays { tag, title, body, open }.
+const KINDS = [
+  { kind: "stuck", setting: "alertStuck", label: "Flush delayed", prefix: "stuck-" },
+  { kind: "done", setting: "alertDone", label: "Flush done", prefix: "flush-" },
+  { kind: "needs", setting: "alertNeeds", label: "A lane needs you", prefix: "needs-" },
+  { kind: "proposal", setting: "alertProposal", label: "A thread agent asks you", prefix: "proposal-" },
+];
+const kindOf = (a) => KINDS.find((x) => String(a && a.tag || "").startsWith(x.prefix)) || null;
+// settings: the Mac's store settings. An alert of an unknown kind never goes.
+function allowed(alerts, settings) {
+  const s = settings || {};
+  return alerts.filter((a) => { const k = kindOf(a); return !!k && s[k.setting] !== false; });
+}
+
+// Away from the desktop: the Mac's screen is locked, or no keyboard or mouse input for 5 minutes.
+const AWAY_IDLE_S = 5 * 60;
+function isAway(idleSeconds, locked) {
+  return !!locked || (Number.isFinite(idleSeconds) && idleSeconds >= AWAY_IDLE_S);
+}
+
+// The open target an alert's tap carries, checked on both ends: "flush", "inbox" (its Drafts tab) or "chat:<key>".
+function openTarget(s, validKey) {
+  const v = String(s ?? "");
+  if (v === "flush" || v === "inbox") return v;
+  const m = /^chat:([A-Za-z]{1,20})$/.exec(v);
+  return m && validKey(m[1]) ? v : null;
+}
+
+// Lanes in needs-you long enough to alert: an episode under NEEDS_SETTLE_MS old waits, so a prompt Control Room answers
+// itself (the Claude in Chrome offer, main refuseChrome, within ~300 ms) never reaches his lock screen (2026-11-24).
+const NEEDS_SETTLE_MS = 2000;
+function settledNeeds(keys, records, isRunning, now) {
+  return keys.filter((k) => records[k] && records[k].status === "needs" && isRunning(k) && now - (records[k].since || 0) >= NEEDS_SETTLE_MS);
+}
+
+module.exports = { settledNeeds, NEEDS_SETTLE_MS, WAIT_MS, AWAY_IDLE_S, KINDS, stuckKeys, nextAlerts, allowed, isAway, openTarget };

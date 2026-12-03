@@ -1,0 +1,325 @@
+"use strict";
+// Lock-screen alerts (SPEC "Phone · Lock-screen alerts"): what makes an alert (a lane newly needs him, a running flush
+// is done, a flush lane waited 15 minutes: delayed), each kind's on/off in Settings → Alerts, that nothing goes out while he is at the Mac (idle
+// under 5 minutes and unlocked), that alerts carry no message text, and the push subscription's lifecycle (accepted
+// only from a push service, VAPID keys made once at 0600, dropped on 404/410, on sign-out and on Forget phones).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { EventEmitter } = require("events");
+const { nextAlerts, stuckKeys, allowed, isAway, openTarget, KINDS, WAIT_MS, AWAY_IDLE_S } = require("../src/lib/alerts");
+const { createAlertWatch } = require("../src/main/alertwatch");
+const { createPush, cleanSub } = require("../src/main/phone/push");
+
+const names = { A: "A Data Ingest", G: "G Field Ops" };
+const running = { n: 1200, phase: "running" };
+
+test("the delayed clock: 15 minutes, restarted by his click", () => {
+  assert.equal(WAIT_MS, 15 * 60_000);
+  const ep = { A: { start: 0 }, G: { start: 10 * 60_000 } };
+  assert.deepEqual(stuckKeys(ep, 0, WAIT_MS - 1), []);
+  assert.deepEqual(stuckKeys(ep, 0, WAIT_MS), ["A"]);
+  assert.deepEqual(stuckKeys(ep, 5 * 60_000, WAIT_MS), [], "a click 5 minutes in restarts it");
+  assert.deepEqual(stuckKeys(ep, 0, 25 * 60_000), ["A", "G"]);
+});
+
+test("away = screen locked, or 5 minutes without keyboard or mouse", () => {
+  assert.equal(AWAY_IDLE_S, 300);
+  assert.equal(isAway(0, false), false);
+  assert.equal(isAway(299, false), false);
+  assert.equal(isAway(300, false), true);
+  assert.equal(isAway(0, true), true);
+});
+
+test("the first look makes no alerts: an app start never alerts on what was already true", () => {
+  const r = nextAlerts(null, { needs: ["A"], flush: { n: 1200, phase: "done" }, stuck: ["A"] }, true, names);
+  assert.deepEqual(r.alerts, []);
+});
+
+test("a lane newly in needs-you alerts once, by name, opening its chat; no message text", () => {
+  let st = nextAlerts(null, { needs: [] }, true, names).state;
+  let r = nextAlerts(st, { needs: ["A"] }, true, names);
+  assert.deepEqual(r.alerts, [{ tag: "needs-A", title: "A Data Ingest", body: "needs you", open: "chat:A" }]);
+  r = nextAlerts(r.state, { needs: ["A"] }, true, names);
+  assert.deepEqual(r.alerts, [], "still waiting is not new");
+  r = nextAlerts(r.state, { needs: [] }, true, names);
+  r = nextAlerts(r.state, { needs: ["A"] }, true, names);
+  assert.equal(r.alerts.length, 1, "a new episode alerts again");
+  for (const a of r.alerts) assert.deepEqual(Object.keys(a).sort(), ["body", "open", "tag", "title"]);
+});
+
+test("nothing goes out while he is at the Mac, and it is not sent later when he leaves", () => {
+  let st = nextAlerts(null, { needs: [], flush: running }, false).state;
+  let r = nextAlerts(st, { needs: ["A"], flush: running }, false, names);
+  assert.deepEqual(r.alerts, [], "at the desk");
+  r = nextAlerts(r.state, { needs: ["A"], flush: running }, true, names);
+  assert.deepEqual(r.alerts, [], "leaving later sends nothing for what he already saw");
+  r = nextAlerts(r.state, { needs: ["A"], flush: { n: 1200, phase: "done" } }, false, names);
+  assert.deepEqual(r.alerts, []);
+});
+
+test("a flush he saw running alerts when it is done (once), opening the Flush screen", () => {
+  let st = nextAlerts(null, { needs: [], flush: running }, true).state;
+  let r = nextAlerts(st, { needs: [], flush: { n: 1200, phase: "done" } }, true, names);
+  assert.deepEqual(r.alerts, [{ tag: "flush-1200", title: "Flush 1200 done", body: "Every lane in it is through.", open: "flush" }]);
+  assert.deepEqual(nextAlerts(r.state, { needs: [], flush: { n: 1200, phase: "done" } }, true).alerts, []);
+  // A done flush seen first (a restart after it finished), or a different number, is not "now done".
+  st = nextAlerts(null, { needs: [], flush: { n: 1199, phase: "running" } }, true).state;
+  assert.deepEqual(nextAlerts(st, { needs: [], flush: { n: 1200, phase: "done" } }, true).alerts, []);
+});
+
+test("a delayed flush alerts once per lane episode, in plain words, only while the flush runs", () => {
+  let st = nextAlerts(null, { needs: ["G"], flush: running, stuck: [] }, true).state;
+  let r = nextAlerts(st, { needs: ["G"], flush: running, stuck: ["G"] }, true, names);
+  assert.deepEqual(r.alerts, [{ tag: "stuck-1200-G", title: "Flush 1200 is waiting on you", body: "G Field Ops has waited 15 min", open: "chat:G" }]);
+  assert.deepEqual(nextAlerts(r.state, { needs: ["G"], flush: running, stuck: ["G"] }, true).alerts, []);
+  st = nextAlerts(null, { needs: [], flush: null, stuck: [] }, true).state;
+  assert.deepEqual(nextAlerts(st, { needs: [], flush: null, stuck: ["G"] }, true).alerts, []);
+});
+
+test("each kind has its own switch (absent = on); an unknown kind never goes", () => {
+  assert.deepEqual(KINDS.map((k) => [k.setting, k.label]),
+    [["alertStuck", "Flush delayed"], ["alertDone", "Flush done"], ["alertNeeds", "A lane needs you"], ["alertProposal", "A thread agent asks you"]]);
+  assert.deepEqual(allowed([{ tag: "proposal-x" }], { alertProposal: false }), []);
+  assert.equal(allowed([{ tag: "proposal-x" }], {}).length, 1);
+  const all = [{ tag: "stuck-7-G" }, { tag: "flush-7" }, { tag: "needs-A" }, { tag: "other-1" }];
+  assert.deepEqual(allowed(all, {}).map((a) => a.tag), ["stuck-7-G", "flush-7", "needs-A"]);
+  assert.deepEqual(allowed(all, null).map((a) => a.tag), ["stuck-7-G", "flush-7", "needs-A"]);
+  assert.deepEqual(allowed(all, { alertNeeds: false, alertDone: false }).map((a) => a.tag), ["stuck-7-G"]);
+  assert.deepEqual(allowed(all, { alertStuck: false }).map((a) => a.tag), ["flush-7", "needs-A"]);
+  assert.deepEqual(allowed(all, { alertStuck: false, alertDone: false, alertNeeds: false }), []);
+  assert.deepEqual(allowed(all, { alertStuck: true, alertDone: true, alertNeeds: true }).length, 3);
+});
+
+test("an alert's tap target is only the Flush screen or a known lane's chat", () => {
+  const ok = (k) => k === "A";
+  assert.equal(openTarget("flush", ok), "flush");
+  assert.equal(openTarget("inbox", ok), "inbox");
+  assert.equal(openTarget("chat:A", ok), "chat:A");
+  assert.equal(openTarget("chat:Z", ok), null);
+  assert.equal(openTarget("https://evil", ok), null);
+  assert.equal(openTarget("chat:A/../x", ok), null);
+});
+
+// ---------- the watch in main ----------
+
+function watchSetup({ idle = 0 } = {}) {
+  const pm = new EventEmitter();
+  pm.idle = idle;
+  pm.getSystemIdleTime = () => pm.idle;
+  const sent = [];
+  const push = { send: async (a) => { sent.push(a); return { sent: 1 }; } };
+  const records = { A: { status: "read" }, G: { status: "read" } };
+  const clock = { now: 1_800_000_000_000 };
+  const tx = { episodes: {}, clickAt: 0 };
+  const settings = {};
+  const props = [];
+  let view = null;
+  const w = createAlertWatch({ powerMonitor: pm, push, clock: tx, settings: () => settings, flushView: () => view, records, isRunning: () => true,
+    nameOf: (k) => names[k], keys: ["A", "G"], now: () => clock.now, log: () => {}, proposals: () => props });
+  return { pm, sent, records, clock, tx, settings, w, props, setView: (v) => { view = v; } };
+}
+
+test("main sends alerts only while the Mac is idle 5 minutes or locked", () => {
+  const s = watchSetup({ idle: 10 });
+  s.w.tick();
+  s.records.A = { status: "needs" };
+  s.w.tick();
+  assert.equal(s.sent.length, 0, "at the desk: no alert");
+  s.records.A = { status: "read" }; s.w.tick();
+  s.pm.idle = 300;
+  s.records.A = { status: "needs" }; s.w.tick();
+  assert.deepEqual(s.sent.map((a) => a.tag), ["needs-A"]);
+  s.pm.idle = 0; s.pm.emit("lock-screen");
+  s.records.G = { status: "needs" }; s.w.tick();
+  assert.deepEqual(s.sent.map((a) => a.tag), ["needs-A", "needs-G"], "locked counts as away");
+  s.pm.emit("unlock-screen");
+  assert.equal(s.w.away(), false);
+});
+
+test("main's delayed alert uses the wait clock's episodes, for lanes in the running flush only", () => {
+  const s = watchSetup({ idle: 600 });
+  s.setView({ n: 7, phase: "running", lanes: { G: { group: "flush" }, A: { group: "free" } } });
+  s.records.G = { status: "needs" }; s.records.A = { status: "needs" };
+  s.w.tick();
+  s.tx.episodes = { G: { start: s.clock.now }, A: { start: s.clock.now } };
+  s.clock.now += WAIT_MS;
+  s.w.tick();
+  assert.deepEqual(s.sent.map((a) => a.tag), ["stuck-7-G"]);
+});
+
+test("main drops a kind he turned off before the send, and never sends it late when he turns it back on", () => {
+  const s = watchSetup({ idle: 600 });
+  s.setView({ n: 7, phase: "running", lanes: { G: { group: "flush" } } });
+  s.w.tick();
+  s.settings.alertNeeds = false;
+  s.records.G = { status: "needs" };
+  s.tx.episodes = { G: { start: s.clock.now } };
+  assert.deepEqual(s.w.tick(), []);
+  assert.equal(s.sent.length, 0, "A lane needs you is off");
+  s.settings.alertNeeds = true;
+  s.w.tick();
+  assert.equal(s.sent.length, 0, "turned back on: the earlier needs-you is old news");
+  s.clock.now += WAIT_MS;
+  s.w.tick();
+  assert.deepEqual(s.sent.map((a) => a.tag), ["stuck-7-G"], "Flush delayed is on by default");
+  s.setView({ n: 7, phase: "done", lanes: {} });
+  s.settings.alertDone = false;
+  s.w.tick();
+  assert.deepEqual(s.sent.map((a) => a.tag), ["stuck-7-G"], "Flush done is off");
+});
+
+test("his last sign of life: a tap or click, or the Mac's own last input", () => {
+  const s = watchSetup({ idle: 1200 });
+  assert.equal(s.w.lastSeen(), s.clock.now - 1200_000);
+  s.w.seen(s.clock.now - 60_000);
+  assert.equal(s.w.lastSeen(), s.clock.now - 60_000);
+});
+
+// ---------- push subscriptions ----------
+
+const SUB = { endpoint: "https://web.push.apple.com/QGuH-abc", keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } };
+
+function pushSetup(t, behave = () => {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-push-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const calls = [], made = { n: 0 };
+  const wp = {
+    generateVAPIDKeys: () => { made.n++; return { publicKey: "PUB" + made.n, privateKey: "PRIV" + made.n }; },
+    sendNotification: async (sub, body, opts) => { calls.push({ sub, body: JSON.parse(body), opts }); behave(sub); return {}; },
+  };
+  const logs = [];
+  return { dir, calls, made, push: createPush({ dir, subject: "https://cr.example.ts.net", webpush: wp, log: (m) => logs.push(m) }), logs, wp };
+}
+
+test("only a real push service's https endpoint with both keys is kept", () => {
+  assert.ok(cleanSub(SUB));
+  for (const bad of [null, {}, { ...SUB, endpoint: "http://web.push.apple.com/x" }, { ...SUB, endpoint: "https://evil.example/x" },
+    { ...SUB, endpoint: "https://127.0.0.1/x" }, { ...SUB, endpoint: "https://web.push.apple.com:8443/x" }, { ...SUB, keys: { auth: "x" } },
+    { ...SUB, endpoint: "https://user:pw@web.push.apple.com/x" }]) assert.equal(cleanSub(bad), null, JSON.stringify(bad));
+  assert.ok(cleanSub({ ...SUB, endpoint: "https://fcm.googleapis.com/fcm/send/x" }));
+});
+
+test("VAPID keys are made once and kept at 0600 in the data dir; subscriptions too", (t) => {
+  const p = pushSetup(t);
+  assert.equal(p.push.publicKey(), "PUB1");
+  assert.equal(p.push.publicKey(), "PUB1");
+  const file = path.join(p.dir, "push-vapid.json");
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(createPush({ dir: p.dir, webpush: p.wp, log: () => {} }).publicKey(), "PUB1", "a restart reads them back");
+  assert.equal(p.made.n, 1);
+  assert.deepEqual(p.push.subscribe(SUB), { ok: true, count: 1 });
+  assert.equal(fs.statSync(path.join(p.dir, "push-subs.json")).mode & 0o777, 0o600);
+  assert.equal(p.push.has(SUB.endpoint), true);
+  assert.deepEqual(p.push.subscribe({ endpoint: "https://evil.example/x", keys: SUB.keys }).ok, false);
+});
+
+test("subscribe, send, unsubscribe; the same phone twice is one subscription", async (t) => {
+  const p = pushSetup(t);
+  p.push.subscribe(SUB); p.push.subscribe(SUB);
+  assert.equal(p.push.count(), 1);
+  const r = await p.push.send({ tag: "needs-A", title: "A Data Ingest", body: "needs you", open: "chat:A" });
+  assert.deepEqual(r, { sent: 1, dropped: 0 });
+  assert.deepEqual(p.calls[0].body, { tag: "needs-A", title: "A Data Ingest", body: "needs you", open: "chat:A" });
+  assert.equal(p.calls[0].opts.vapidDetails.privateKey, "PRIV1");
+  assert.equal(p.calls[0].opts.vapidDetails.subject, "https://cr.example.ts.net");
+  p.push.unsubscribe(SUB.endpoint);
+  assert.equal(p.push.count(), 0);
+  assert.deepEqual(await p.push.send({ tag: "x" }), { sent: 0, dropped: 0 });
+});
+
+test("a 404 or 410 from the push service drops that subscription; other errors keep it; nothing is logged but the code", async (t) => {
+  const two = { endpoint: "https://web.push.apple.com/second", keys: SUB.keys };
+  const p = pushSetup(t, (sub) => { if (sub.endpoint === SUB.endpoint) throw Object.assign(new Error("gone"), { statusCode: 410 }); });
+  p.push.subscribe(SUB); p.push.subscribe(two);
+  assert.deepEqual(await p.push.send({ tag: "t" }), { sent: 1, dropped: 1 });
+  assert.equal(p.push.has(SUB.endpoint), false);
+  assert.equal(p.push.has(two.endpoint), true);
+  const q = pushSetup(t, () => { throw Object.assign(new Error("busy"), { statusCode: 503 }); });
+  q.push.subscribe(SUB);
+  await q.push.send({ tag: "t" });
+  assert.equal(q.push.count(), 1);
+  for (const l of [...p.logs, ...q.logs]) assert.ok(!l.includes("push.apple.com") && !l.includes(SUB.keys.auth), l);
+});
+
+test("sign-out and Forget phones drop every alert subscription (the phone door wires it)", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-door-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { createPhoneDoor } = require("../src/main/phone/door");
+  const handlers = {};
+  const store = { data: {}, get(k) { return this.data[k]; }, set(k, v) { this.data[k] = v; } };
+  const door = createPhoneDoor({ ipc: { handle: (c, f) => { handlers[c] = f; } }, fromApp: () => true, store, api: {}, off: false, dir, host: "cr.example.ts.net" });
+  assert.ok(door.alerts);
+  door.alerts.subscribe(SUB);
+  door.stop(); // switching phone access off signs every phone out
+  assert.equal(door.alerts.count(), 0);
+  door.alerts.subscribe(SUB);
+  assert.equal(handlers["cr:forget-phones"]({}).ok, true);
+  assert.equal(door.alerts.count(), 0);
+});
+
+test("main pushes nothing to the phone in his hand: the alert waits as an in-app note for its next report", () => {
+  const s = watchSetup({ idle: 1800 });
+  s.w.tick();
+  assert.deepEqual(s.w.phoneBeat(true, 5_000), []);
+  assert.equal(s.w.away(), false, "on the phone, Mac idle 30 min: not away");
+  assert.equal(s.w.macAway(), true, "the desktop's focused pane still stops counting as looked at");
+  assert.equal(s.w.lastSeen(), s.clock.now, "the away card's since: now");
+  s.records.A = { status: "needs" };
+  assert.deepEqual(s.w.tick(), []);
+  assert.equal(s.sent.length, 0, "no push");
+  assert.deepEqual(s.w.phoneBeat(true, 1_000), [{ title: "A Data Ingest", body: "needs you", open: "chat:A" }]);
+  assert.deepEqual(s.w.phoneBeat(true, 1_000), [], "each note once");
+  // He puts the phone down (page hidden): now the next one pushes, and since is his last touch.
+  s.w.phoneBeat(false, 0);
+  s.records.G = { status: "needs" };
+  s.w.tick();
+  assert.deepEqual(s.sent.map((a) => a.tag), ["needs-G"]);
+  assert.equal(s.w.lastSeen(), s.clock.now);
+  s.clock.now += 20 * 60 * 1000;
+  assert.equal(s.w.lastSeen(), s.clock.now - 20 * 60 * 1000, "gone since the phone's last touch, not the Mac's idle start");
+});
+
+test("a thread agent's new proposal: one generic alert that opens Drafts, never its title or detail", () => {
+  let st = nextAlerts(null, { needs: [], proposals: ["p1"] }, true).state;
+  assert.deepEqual(nextAlerts(st, { needs: [], proposals: ["p1"] }, true).alerts, [], "there at start: not new");
+  const r = nextAlerts(st, { needs: [], proposals: ["p1", "p2"] }, true);
+  assert.deepEqual(r.alerts, [{ tag: "proposal-p2", title: "Thread agent", body: "A thread agent is asking you to confirm something", open: "inbox" }]);
+  assert.deepEqual(nextAlerts(r.state, { needs: [], proposals: ["p1", "p2"] }, true).alerts, []);
+  assert.deepEqual(nextAlerts(r.state, { needs: [], proposals: ["p1", "p2", "p3"] }, false).alerts, [], "at the desk: never sent");
+  assert.deepEqual(nextAlerts({ needs: [], stuck: [], flush: null }, { needs: [], proposals: ["p4"] }, true).alerts.map((a) => a.tag), ["proposal-p4"], "an older state without proposals");
+});
+
+test("main sends a new proposal's alert while he is away, unless he turned that kind off", () => {
+  const s = watchSetup({ idle: 600 });
+  s.w.tick();
+  s.props.push("p1"); s.w.tick();
+  assert.deepEqual(s.sent.map((a) => [a.tag, a.open]), [["proposal-p1", "inbox"]]);
+  s.settings.alertProposal = false;
+  s.props.push("p2"); s.w.tick();
+  assert.equal(s.sent.length, 1, "off: not sent");
+});
+
+test("no phone host (config phoneHost unset): no phone door, no alerts, pairing refused", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-door-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { createPhoneDoor } = require("../src/main/phone/door");
+  const handlers = {};
+  const store = { data: {}, get(k) { return this.data[k]; }, set(k, v) { this.data[k] = v; } };
+  const door = createPhoneDoor({ ipc: { handle: (c, f) => { handlers[c] = f; } }, fromApp: () => true, store, api: {}, off: false, dir });
+  assert.equal(door.auth, null);
+  assert.equal(door.alerts, null);
+  door.start();
+  assert.equal(door.watching(), false);
+  assert.equal(handlers["cr:pair-phone"]({}).ok, false);
+});
+
+test("needs-you alerts only once the episode is 2 s old: a prompt Control Room answers itself never alerts", () => {
+  const { settledNeeds, NEEDS_SETTLE_MS } = require("../src/lib/alerts");
+  const now = 1_000_000, on = () => true;
+  const recs = { A: { status: "needs", since: now - 300 }, B: { status: "needs", since: now - NEEDS_SETTLE_MS }, C: { status: "working", since: 0 } };
+  assert.deepEqual(settledNeeds(["A", "B", "C", "D"], recs, on, now), ["B"]);
+  assert.deepEqual(settledNeeds(["B"], recs, () => false, now), [], "a lane not running never alerts");
+});

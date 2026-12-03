@@ -1,0 +1,324 @@
+"use strict";
+// Folds chat items into what a pane shows, like the Claude desktop app: the user's messages and the
+// agent's replies at full size; every run of thinking and tool calls between them becomes one quiet
+// "steps" block — a "Thought for 14s" line plus one line per group of like tool calls ("Read 3 files").
+// Pure; shared with the renderer, which loads this file as a plain script.
+
+{ // block scope: the renderer loads several lib files as plain scripts in one global scope
+const Btn = typeof module !== "undefined" && module.exports ? require("./buttontag") : globalThis.CRButton;
+const WAKE = "Cleared. Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
+const ONE = {
+  read: (s) => "Read " + (s || "a file"),
+  edit: (s) => "Edited " + (s || "a file"),
+  bash: (s) => "Ran " + (s || "a command"),
+  search: (s) => "Searched for " + (s || "files"),
+  fetch: (s) => "Fetched " + (s || "a page"),
+  web: (s) => "Searched the web" + (s ? " for " + s : ""),
+  agent: (s) => "Ran an agent" + (s ? ": " + s : ""),
+  todo: () => "Updated the todo list",
+  message: (s) => "Sent " + (s || "another agent") + " a message",
+  ask: () => "Asked a question",
+};
+const MANY = {
+  read: (n) => `Read ${n} files`,
+  edit: (n) => `Edited ${n} files`,
+  bash: (n) => `Ran ${n} commands`,
+  search: (n) => `Searched ${n} times`,
+  fetch: (n) => `Fetched ${n} pages`,
+  web: (n) => `Searched the web ${n} times`,
+  agent: (n) => `Ran ${n} agents`,
+  todo: () => "Updated the todo list",
+  message: (n) => `Sent ${n} messages`,
+  ask: (n) => `Asked ${n} questions`,
+};
+// Present tense for the live line while a call runs ("Reading chat.png").
+const NOW = {
+  read: (s) => "Reading " + (s || "a file"),
+  edit: (s) => "Editing " + (s || "a file"),
+  bash: (s) => s || "Running a command",
+  search: (s) => "Searching for " + (s || "files"),
+  fetch: (s) => "Fetching " + (s || "a page"),
+  web: (s) => "Searching the web" + (s ? " for " + s : ""),
+  agent: (s) => "Agent running" + (s ? ": " + s : ""),
+  todo: () => "Updating the todo list",
+  message: (s) => "Messaging " + (s || "another agent"),
+  ask: () => "Asking a question",
+};
+// Short plurals for the one-line summary of a run ("Ran 5 commands, read 2 files").
+const PART = {
+  read: (n) => `read ${n} file${n > 1 ? "s" : ""}`,
+  edit: (n) => `edited ${n} file${n > 1 ? "s" : ""}`,
+  bash: (n) => `ran ${n} command${n > 1 ? "s" : ""}`,
+  search: (n) => `searched ${n} time${n > 1 ? "s" : ""}`,
+  fetch: (n) => `fetched ${n} page${n > 1 ? "s" : ""}`,
+  web: (n) => `searched the web${n > 1 ? " " + n + " times" : ""}`,
+  agent: (n) => `ran ${n} agent${n > 1 ? "s" : ""}`,
+  todo: () => "updated the todo list",
+  message: (n) => `sent ${n} message${n > 1 ? "s" : ""}`,
+  ask: (n) => `asked ${n} question${n > 1 ? "s" : ""}`,
+};
+const CATEGORY = {
+  Read: "read", Edit: "edit", Write: "edit", MultiEdit: "edit", NotebookEdit: "edit", Bash: "bash",
+  Grep: "search", Glob: "search", WebFetch: "fetch", WebSearch: "web", Task: "agent", Agent: "agent",
+  TodoWrite: "todo", SendMessage: "message", AskUserQuestion: "ask",
+};
+
+function categoryOf(name) { return CATEGORY[name] || "tool:" + name; }
+
+function lineLabel(line) {
+  const n = line.details.length;
+  if (line.cat.startsWith("tool:")) {
+    const name = line.cat.slice(5);
+    return n === 1 ? (name + (line.details[0].summary ? " " + line.details[0].summary : "")) : `${name} ×${n}`;
+  }
+  if (line.cat === "message") { const to = sentTo(line.details); if (to) return n === 1 ? ONE.message(to) : `Sent ${to} ${n} messages`; }
+  return n === 1 ? ONE[line.cat](line.details[0].summary) : MANY[line.cat](n);
+}
+
+// Who a run of sends went to, when it is one or two named peers ("B", "B and C"); "" otherwise (the user
+// 2026-11-06 5:19 PM CST: "Sent B a message" says what happened; a count of messages does not).
+function sentTo(details) {
+  const names = [...new Set(details.map((d) => d.to || ""))];
+  return names.length <= 2 && names.every(Boolean) ? names.join(" and ") : "";
+}
+
+// Also without invisible format characters (Unicode Cf but U+200D): the composer drops them before typing
+// (prompt.js dropInvisible), so the user's draft keeps them and the transcript never does; compared with them, the sent
+// bubble never matched and stayed as a second, hung copy (ruled 2026-11-12 1:36 PM CST, the Assistant).
+const squash = (t) => String(t ?? "").replace(/\s+|(?!\u200d)\p{Cf}/gu, "");
+// His message for the "has it arrived" match: its words and how many files it carries. The echo holds his attachments'
+// paths and the transcript row their ids (lib/chatfiles.js hisTail), so the two are never the same text.
+const hisKey = (t) => {
+  const F = typeof module !== "undefined" && module.exports ? require("./chatfiles") : globalThis.CRFiles;
+  const h = F && F.hisTail ? F.hisTail(t) : null;
+  return h ? squash(h.text) + "\u0001" + h.items.length : squash(t);
+};
+
+function elapsed(ms) {
+  const s = Math.max(0, Math.round((ms || 0) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
+// "Thought for 8s, ran 5 commands, read 2 files (1 failed)". Categories in first-seen order.
+function summaryLabel(b) {
+  const counts = new Map();
+  let failed = 0;
+  for (const l of b.lines) {
+    counts.set(l.cat, (counts.get(l.cat) || 0) + l.details.length);
+    failed += l.details.filter((d) => d.failed).length;
+  }
+  const parts = [];
+  if (b.thinking) parts.push(thoughtLabel(b.thoughtMs).replace(/^T/, "t"));
+  for (const [cat, n] of counts) {
+    const to = cat === "message" ? sentTo(b.lines.filter((l) => l.cat === cat).flatMap((l) => l.details)) : "";
+    parts.push(to ? `sent ${to} ${n > 1 ? n + " messages" : "a message"}` : cat.startsWith("tool:") ? `used ${cat.slice(5)}${n > 1 ? " ×" + n : ""}` : PART[cat](n));
+  }
+  let text = parts.join(", ");
+  text = text.charAt(0).toUpperCase() + text.slice(1);
+  return failed ? `${text} (${failed} failed)` : text;
+}
+
+function nowLabel(it) {
+  const cat = categoryOf(it.name);
+  return cat.startsWith("tool:") ? cat.slice(5) + (it.summary ? " " + it.summary : "") : NOW[cat](it.summary);
+}
+
+function thoughtLabel(ms) {
+  const s = Math.round((ms || 0) / 1000);
+  if (s < 1) return "Thought briefly";
+  if (s < 60) return `Thought for ${s}s`;
+  return `Thought for ${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
+// The user's Run note to a lane (lib/runnote.js noteText: "Sam ran `cmd` from Control Room: OK (exit 0) in 1 s.", the name
+// from config userName) is not a message the user typed: it draws as a quiet line on the user's side, "Sam ran a command ✓", opening to the note
+// (ruled 2026-11-06 5:22 PM CST). → { label, ok } or null.
+const RAN_NOTE = /^(\p{L}[\p{L} .'-]{0,39}?) ran (?:your (\d+) commands|`[\s\S]*?`(?: \(\+\d+ lines\))?) from Control Room: ([^\n]*)/u;
+function ranOf(text) {
+  const m = String(text ?? "").trim().match(RAN_NOTE);
+  if (!m) return null;
+  const ok = /^(all )?OK\b/.test(m[3]), done = ok || /^(command \d+ )?failed\b/.test(m[3]);
+  const what = m[2] ? `${m[2]} commands` : "a command";
+  return { ok, label: `${m[1]} ran ${what} ${ok ? "✓" : done ? "· failed" : "· didn't finish"}` };
+}
+
+// What an opened peer-message line shows: the message's text without Claude Code's lead-in, cut at about PEER_CAP
+// chars (on a line break when there is one near) unless all. → { text, more } (more: something was cut).
+const PEER_CAP = 1200;
+function peerText(body, all = false) {
+  const t = String(body ?? "").replace(/^\s*Another Claude session sent a message:\s*/, "").trim();
+  if (all || t.length <= PEER_CAP) return { text: t, more: false };
+  const nl = t.lastIndexOf("\n", PEER_CAP);
+  return { text: t.slice(0, nl > PEER_CAP * 0.6 ? nl : PEER_CAP).trimEnd(), more: true };
+}
+
+// items: chat items in order. opts.working: the agent is mid-turn (adds the live line: the running call,
+// or "Thinking", with since = when it started, for a ticking timer).
+// Blocks: { type: "user", text, images, queued, midTurn } | { type: "text", text, ts? } | { type: "note", text, peer, body? }
+//       | { type: "steps", id, thinking, thoughtMs, thoughts[], summary, failed, lines[{ cat, label, details[] }] }
+//       | { type: "live", label, since } | { type: "sublive", id, label, since } (one per running sub-agent)
+//       | { type: "waiting", id, label, since, amber, amberAt } (a peer ask with no answer yet)
+//       | { type: "ran", id, ts, text, label, ok } (the user's Run note: a quiet line on the user's side, ranOf)
+//       | { type: "sent", id, ts, text, label, queued? } (a button's send that is not the user's words: one quiet line, lib/buttontag.js)
+//       | { type: "waited", id, label, ms } (that ask answered: "Waited on B", just above the answer)
+// opts.nameOf(key) → a peer's short name (its letter), for sends and waits; items carry peerKey (main.js).
+// A /clear's own command row opens the new transcript, so the divider would sit above it, reading "New session" when
+// the pid was not known yet (ruled 2026-11-10 9:09 AM CST). A divider followed by a "/clear"
+// note swaps with it and reads "Cleared", so the rule comes right after the /clear entry.
+function clearAfterCommand(blocks) {
+  const out = blocks.slice();
+  for (let i = 0; i + 1 < out.length; i++) {
+    const d = out[i], c = out[i + 1];
+    if (!d || !d.divider || !c || c.type !== "note" || c.divider || !/^\/clear\b/.test(String(c.text || "").trim())) continue;
+    out[i] = c; out[i + 1] = { ...d, text: "Cleared" }; i++;
+  }
+  // A self-clear's wake line with no divider just above it (the switch went unseen: the app restarted, or the page
+  // starts there) becomes the divider itself, so a clear always reads as a break (ruled 2026-11-10 9:20 AM CST:
+  // The user saw only that quiet line, left-aligned). The divider is looked for back to the user's last message, not just two
+  // blocks: a background-task notice can wake the fresh session first, and its reply then sat between the real
+  // divider and the wake line, drawing the one clear twice (the user's 11:19 AM CST screenshot, 2026-11-10).
+  for (let i = 0; i < out.length; i++) {
+    const w = out[i];
+    if (!w || w.type !== "note" || w.divider || String(w.text || "").trim() !== WAKE) continue;
+    let near = false;
+    for (let j = i - 1; j >= 0 && out[j]?.type !== "user" && !near; j--) near = Boolean(out[j]?.divider);
+    if (!near) out[i] = { type: "note", text: "Cleared", divider: true, id: w.id, ts: w.ts || 0 };
+  }
+  return out;
+}
+
+function fold(items, opts = {}) {
+  const blocks = [];
+  let steps = null;
+  const failed = new Set(), done = new Set();
+  for (const it of items || []) if (it && it.kind === "result" && it.toolId) { done.add(it.toolId); if (it.error) failed.add(it.toolId); }
+  let lastTs = 0, running = null;
+  const asked = new Map(); // peer key → ms of the first ask still waiting on it
+  (items || []).forEach((it, n) => {
+    if (!it || typeof it !== "object") return;
+    if (it.ts) lastTs = it.ts;
+    if (it.kind === "result" || it.kind === "taskdone") return;
+    if (it.kind === "thinking" || it.kind === "tool") {
+      if (!steps) {
+        steps = { type: "steps", id: it.id || "steps:" + n, thinking: false, thoughtMs: 0, thoughts: [], lines: [] };
+        blocks.push(steps);
+      }
+      if (it.kind === "thinking") {
+        steps.thinking = true;
+        steps.thoughtMs += it.ms || 0;
+        if (it.text) steps.thoughts.push(it.text);
+      } else {
+        const cat = categoryOf(it.name);
+        const last = steps.lines[steps.lines.length - 1];
+        const detail = { name: it.name, summary: it.summary || "", failed: !!(it.toolId && failed.has(it.toolId)) };
+        if (cat === "message") {
+          // A raw uds: address is no name; opts.nameOf turns the peer's key into its letter.
+          detail.to = (it.peerKey && opts.nameOf && opts.nameOf(it.peerKey)) || (/^uds:/.test(detail.summary) ? "" : detail.summary);
+          detail.summary = detail.to;
+          // An ask that wants a reply opens a wait on that peer; a later one-way send to it ends the wait unanswered
+          // (state.js nextWaiting, the same rule as the live "Waiting on B" line).
+          if (it.peerKey && it.asks) { if (!asked.has(it.peerKey)) asked.set(it.peerKey, it.ts || 0); }
+          else if (it.peerKey) asked.delete(it.peerKey);
+        }
+        running = it.toolId && !done.has(it.toolId) ? it : null;
+        if (last && last.cat === cat) last.details.push(detail);
+        else steps.lines.push({ cat, details: [detail] });
+      }
+      return;
+    }
+    steps = null;
+    running = null;
+    const ran = it.kind === "user" ? ranOf(it.text) : null;
+    if (ran) blocks.push({ type: "ran", id: it.id, ts: it.ts || 0, text: it.text, ...ran });
+    // A button's pre-written text is not the user's message: one quiet line on the user's side that opens to the text. Where the
+    // words are the user's own (", his words") it stays the user's bubble.
+    else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name) });
+    // The self-clear script's wake line is not the user's message: a quiet line under the "Cleared" divider (lib/pastchats.js).
+    else if (it.kind === "user" && String(it.text || "").trim() === WAKE) blocks.push({ type: "note", text: it.text, id: it.id, ts: it.ts || 0 });
+    else if (it.kind === "user") blocks.push({ type: "user", text: it.text, images: it.images || 0, id: it.id, midTurn: !!it.midTurn, ts: it.ts || 0 });
+    else if (it.kind === "assistant") blocks.push({ type: "text", text: it.text, id: it.id, ...(it.ts ? { ts: it.ts } : {}) });
+    else if (it.kind === "note") {
+      // Claude Code records one /compact twice: the typed line, then (written AFTER the "Compacted" marker,
+      // with the earlier time) its <command-name> echo. Keep one, so a finished compact never looks restarted.
+      const dup = /^\/compact\b/.test(it.text) && blocks.some((x) => x.type === "note" && x.text === it.text && Math.abs((x.ts || 0) - (it.ts || 0)) < 5000);
+      // The peer it waited on answered (or went idle): the wait is over, said in the past tense where it ended
+      // (ruled 2026-11-06 5:19 PM CST: "Waiting on B" read as if it still waited).
+      if (it.peer && it.peerKey && asked.has(it.peerKey)) {
+        const from = asked.get(it.peerKey);
+        asked.delete(it.peerKey);
+        const who = (opts.nameOf && opts.nameOf(it.peerKey)) || it.peerKey;
+        blocks.push({ type: "waited", id: "waited:" + (it.id || n), label: "Waited on " + who, ms: from && it.ts ? Math.max(0, it.ts - from) : 0 });
+      }
+      // A peer message keeps its text (body) so the line can open in place to show it (chat.js, peerText).
+      if (!dup) blocks.push({ type: "note", text: it.text, peer: !!it.peer, id: it.id, ts: it.ts || 0, ...(it.divider ? { divider: true, ...(Number.isFinite(it.tokens) ? { tokens: it.tokens } : {}) } : {}), ...(it.peer && !it.idle && peerText(it.body).text ? { body: it.body } : {}) });
+    }
+  });
+  for (const b of blocks) {
+    if (b.type !== "steps") continue;
+    b.thoughtLabel = b.thinking ? thoughtLabel(b.thoughtMs) : "";
+    for (const l of b.lines) l.label = lineLabel(l);
+    b.failed = b.lines.reduce((n, l) => n + l.details.filter((d) => d.failed).length, 0);
+    b.summary = summaryLabel(b);
+  }
+  // A /compact with no "Compacted" after it yet: Claude Code is compacting (no hook marks it working).
+  const lastNote = [...blocks].reverse().find((x) => x.type === "note");
+  const compacted = (n) => blocks.some((x) => x.type === "note" && x.text === "Compacted" && (x.ts || 0) >= (n.ts || 0));
+  const compacting = lastNote && /^\/compact\b/.test(lastNote.text) && blocks[blocks.length - 1] === lastNote && !compacted(lastNote);
+  if (compacting) blocks.push({ type: "live", label: "Compacting…", since: lastNote.ts || lastTs, compacting: true });
+  else if (opts.working) {
+    // A command running in the foreground (bash: true) offers Run in background (chat.js, SPEC § Run in background).
+    blocks.push(running ? { type: "live", label: nowLabel(running), since: running.ts || lastTs, ...(categoryOf(running.name) === "bash" ? { bash: true } : {}) }
+      : { type: "live", label: "Thinking…", since: lastTs || opts.since || 0 });
+  }
+  // opts.subagents: [{ id, toolId, description, since }] running now (lib/subagents.js), each a quiet line under
+  // the live one, or alone at the bottom once the turn ended. A foreground agent that is the running call already
+  // is the live line.
+  for (const a of opts.subagents || []) {
+    if (running && a.toolId && running.toolId === a.toolId) continue;
+    blocks.push({ type: "sublive", id: "sub:" + a.id, label: "Agent: " + (a.description || "working"), since: a.since || 0 });
+  }
+  // opts.waiting: S.waitingChip's result (null when not waiting), one quiet line under the helpers, working or not.
+  const w = opts.waiting;
+  if (w && w.who) blocks.push({ type: "waiting", id: "waiting", label: "Waiting on " + w.who, since: w.since || 0, amber: !!w.amber, amberAt: w.amberAt || 0 });
+  // opts.pending: [{ text, at, held? }] sent from this app and not yet in the transcript. Only the app's own sends
+  // are shown early: Claude Code's queue also holds timers and idle notices, and does not say whose a line is.
+  // A sent one sits ABOVE the live line, where the real row will land; one held for the turn's end sits below.
+  const liveAt = blocks.findIndex((x) => x.type === "live");
+  // While a /compact runs, Claude Code keeps what the user sends and delivers it after "Compacted": so a sent one sits
+  // BELOW the "Compacting…" line, dimmed, "Sends after compact" (ruled 2026-11-05), until the transcript has it.
+  const duringCompact = liveAt >= 0 && !!blocks[liveAt].compacting;
+  const early = [], late = [];
+  // The oldest loaded row's time. A refresh loads only the newest page (phone pull: 80 rows), so a send older than all
+  // of it has landed off-screen; matching its text would miss it and redraw it at the bottom as new (the user
+  // 2026-11-06 5:16 PM CST, the Integrator chat).
+  // A held send's answer can come back slowly and the phone's clock can run ahead of the Mac's: a row up to a minute
+  // before the echo is still its arrival (ruled 2026-11-10 8:11 AM CST: an older message stuck at the bottom).
+  const ARRIVED_SLACK_MS = 60 * 1000;
+  const oldest = (items || []).reduce((m, it) => (it && it.ts && (!m || it.ts < m) ? it.ts : m), 0);
+  for (const p of opts.pending || []) {
+    if (p.at !== Infinity && !p.held && oldest && oldest > p.at + 5000) continue;
+    // A slash command arrives as a note ("/compact"), not as the user's message.
+    // Compared without whitespace: Claude Code stores line breaks and spacing a little differently than typed.
+    const arrived = blocks.some((x) => (x.type === "user" || x.type === "note" || x.type === "ran" || x.type === "sent") && hisKey(x.text) === hisKey(p.text) && (!x.ts || x.ts >= p.at - ARRIVED_SLACK_MS));
+    // Dim only while it really waits: sent to a busy agent (Claude Code queues it) or held for the turn's end.
+    // held: the caption for one not sent yet ("Waiting · sends …"), so it never reads as already sent.
+    // A sent slash command shows as the quiet command line it will become, never first as the user's bubble (2026-11-05).
+    const slash = !p.held && /^\/[a-z][\w:-]*(\s|$)/i.test(String(p.text).trim()) && String(p.text).length < 200;
+    // hid: a message still held in this app (never one already typed into the pane) can be pulled back (its ×).
+    // A button's send shows as the quiet line it will become, never first as the user's bubble.
+    const line = !p.held && p.button && !p.button.his ? { type: "sent", id: "sent:" + p.at, ts: 0, text: p.text, label: Btn.lineOf(p.button.name), queued: true } : null;
+    if (!arrived && line) early.push(line);
+    else if (!arrived && slash) early.push({ type: "note", text: String(p.text).trim().replace(/\s+/g, " ") });
+    else if (!arrived && p.at !== Infinity && duringCompact) early.push({ type: "user", text: p.text, images: 0, queued: true, after: "Sends after compact" });
+    else if (!arrived) (p.at === Infinity ? late : early).push({ type: "user", text: p.text, images: 0, queued: p.at === Infinity || !!p.queued, ...(p.held ? { held: p.held, ...(p.hid ? { hid: p.hid } : {}) } : {}) });
+  }
+  if (duringCompact) blocks.push(...early); // under the Compacting… line (and any helper lines)
+  else if (liveAt >= 0) blocks.splice(liveAt, 0, ...early); else blocks.push(...early);
+  blocks.push(...late);
+  return clearAfterCommand(blocks);
+}
+
+const api = { fold, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE };
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+else globalThis.CRFold = api;
+}

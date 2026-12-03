@@ -1,0 +1,74 @@
+# Agents: tmux and the roster
+
+For the keeper, never shown to the user. Control Room does not start agents. It lists the rows of the config's
+`roster` and, every 2 seconds, asks tmux which of them has a window. An agent is a Claude Code session running in a
+tmux window whose NAME is the row's `key`.
+
+**Ask first.** Starting or renaming a tmux window is yours to do; restarting Control Room or an agent is the user's yes.
+
+## What the code expects
+
+- **One tmux session, named `cc`** unless `tmuxSession` in the settings file names another (`config.md`; read at
+  start). A window in any other session is never seen. If the user already has a session called `cc` for
+  something else, set `tmuxSession` to a new name and use that name wherever this guide writes `cc`.
+- **The window's name equals the row's `key`, exactly** (case counts). A window with several panes is one agent; its
+  first pane is the agent's own.
+- **Running = the window's first pane is running `claude`** (tmux's `pane_current_command` contains "claude"). A row
+  with no window, or a window sitting at a shell prompt, shows as offline.
+- **Started inside tmux, after the hooks are wired** (`hooks.md`): the hooks tell Control Room which pane an event
+  came from.
+- tmux is looked for at `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`, `/usr/bin/tmux`, then in the folders on
+  the PATH Control Room was started with. Homebrew is not required; node and claude are found the same way
+  (`install.md` step 6 has the short-PATH catch).
+- **Clear needs a script in the agent's project.** The ring by the message box offers Clear only for an agent whose
+  project folder holds `web/scripts/lane-compact.mjs`, the script Control Room runs to clear it and wake it again.
+  Control Room ships no such script, so on a new Mac every agent gets Cancel and Compact only. That is expected.
+
+## A roster row
+
+`{ "key", "name"?, "letter"?, "desk"?, "muted"? }`. A row that breaks a rule is dropped silently; the rest still load.
+
+| Part | Rule | Left out |
+|---|---|---|
+| `key` | 1–32 of letters, digits, `_`, `-`. Not `Inbox`. Not a key an earlier row used. | The row is dropped. |
+| `name` | What the sidebar shows; at most 60 characters. | The key. |
+| `letter` | 1–3 letters or digits, drawn as the row's badge. Give each row its own: a label like "B: Billing" finds the first row with that letter. A letter that breaks the rule drops the whole row. | No badge. |
+| `desk` | `true` lists the row under the sidebar's second heading, "Desk". | Under the first, "Lanes". |
+| `muted` | `true` starts the row muted: it draws attention only while working or needing the user. | Not muted. |
+
+The sidebar has those two headings and no others. A heading per project is not built: do not promise it.
+
+`muted` is a starting value only. Once Control Room has saved its state, the user's own bell on each row decides, and
+changing `muted` in the roster does nothing. To change it later, ask them to click the bell.
+
+## Steps
+
+1. **Choose the agents with the user**: one per project, or several on one project. Agree each one's key (short, no
+   spaces), name and folder. Add yourself as a row, and set `keeper` to your key (`config.md`).
+2. **Write the rows** into `roster` in `~/.control-room/config.json` (back up, write, read back, parse).
+3. **Make the windows.** First one: `tmux new-session -d -s cc -n <key> -c <folder>`. Each one after:
+   `tmux new-window -d -t cc: -n <key> -c <folder>`. Naming a window with `-n` stops tmux renaming it by itself.
+4. **Start claude in each window** (`tmux send-keys -t '=cc:=<key>' claude Enter`). The user accepts "Do you trust
+   this folder?" the first time in each folder.
+5. **Restart Control Room** (the roster is read at start). Ask first.
+
+## Check
+
+- `tmux list-panes -a -F '#{session_name}|#{window_name}|#{pane_current_command}'` prints one `cc|<key>|…` line per
+  row, the last part containing `claude`.
+- Each row is in the sidebar and not offline. A row that is missing was dropped: check its key and letter.
+- Send one agent a prompt from Control Room's composer: the row shows it working.
+- Settings › Self-check… says "tmux is not answering" when tmux itself is not running.
+
+## Adding, renaming, removing
+
+- **Add:** a new row, a new window, restart Control Room.
+- **Rename a key:** change the row AND `tmux rename-window -t '=cc:=<old>' <new>`, then restart Control Room. What
+  Control Room saved for the old key (its unread state, its mute) stays under the old key and does not follow.
+- **Remove:** delete the row and restart. Closing the window is separate, and ends that agent's session.
+
+## After the Mac restarts
+
+tmux does not survive a restart: every window is gone and every row is offline. Redo steps 3 and 4. Each agent starts
+a new conversation unless you start it with `claude --continue`. The app sends the user here: an offline agent's
+empty chat tells them to say “start my agents”.

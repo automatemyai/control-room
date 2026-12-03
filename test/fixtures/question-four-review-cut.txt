@@ -1,0 +1,14 @@
+ │ ● When should the text go out relative to the scheduled visit, keeping in
+ │   mind that techs often arrive early and tenants have asked for at least a
+ │   full day of notice?
+   → see above
+ ● Which wording should the text use?
+   → Short for tenants, long for owners who ask, and never include the code
+   itself in the preview line
+ ● What should happen when a house has no code on file?
+   → see above
+
+Ready to submit your answers?
+
+❯ 1. Submit answers
+  2. Cancel

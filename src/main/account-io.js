@@ -1,0 +1,195 @@
+"use strict";
+// The account switch's reads and writes of files and commands (account.js takes these as deps; tests pass fakes).
+// Nothing here touches a keychain (keychain.js) or carries a secret.
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const { execFile } = require("child_process");
+const { parseStatus } = require("../lib/status");
+const { findBin, loggedInOf } = require("../lib/signalcheck");
+
+const HOME = os.homedir();
+const CLAUDE_BINS = ["/opt/homebrew/bin/claude", path.join(HOME, ".local", "bin", "claude"), "/usr/local/bin/claude"];
+const SESSIONS_DIR = path.join(HOME, ".claude", "sessions");
+// The lanes watchdog's manifest and logs (config watchdogDir / watchdogLogs); unset → "" and nothing is read.
+const CONFIG = require("./config");
+const WD_MANIFEST = CONFIG.watchdogDir() && path.join(CONFIG.watchdogDir(), "manifest.json");
+const WD_LOGS = CONFIG.watchdogLogs();
+// The parked accounts (config parkedDirs): each signed in once with CLAUDE_CONFIG_DIR=<dir> claude /login. Unset → none.
+const PARKED_DIRS = CONFIG.parkedDirs();
+
+const files = {
+  read: (p) => fs.readFileSync(p, "utf8"),
+  // Temp file beside it, same mode, then rename: a reader never sees half a file.
+  writeAtomic(p, text) {
+    let mode = 0o600;
+    try { mode = fs.statSync(p).mode & 0o777; } catch { /* new file */ }
+    const tmp = path.join(path.dirname(p), `.${path.basename(p)}.cr-${process.pid}-${crypto.randomBytes(4).toString("hex")}.tmp`);
+    try {
+      fs.writeFileSync(tmp, text, { mode });
+      fs.renameSync(tmp, p);
+    } catch (e) { try { fs.unlinkSync(tmp); } catch { /* not made */ } throw e; }
+  },
+};
+
+// The email Claude Code reports for a config dir (null = the default), or null when signed out or unreadable.
+// `claude auth status` reads ~/.claude.json's oauthAccount locally (measured 2026-11-05: same answer with no network).
+function authStatus(configDir) {
+  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
+  const env = { ...process.env };
+  delete env.CLAUDE_CONFIG_DIR;
+  if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
+  return new Promise((resolve) => {
+    execFile(bin, ["auth", "status", "--json"], { env, timeout: 15000, maxBuffer: 1 << 20 }, (err, stdout) => {
+      if (err) { resolve(null); return; }
+      try { const j = JSON.parse(String(stdout)); resolve(j && j.loggedIn && typeof j.email === "string" ? j.email : null); } catch { resolve(null); }
+    });
+  });
+}
+
+// Is Claude Code signed in (the default config dir)? → true | false | null (no answer: claude missing, an older one, a
+// timeout). The same local read as authStatus; a signed-out claude exits 1 and still prints the JSON, so stdout decides.
+function signedIn() {
+  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
+  if (!bin) return Promise.resolve(null);
+  const env = { ...process.env };
+  delete env.CLAUDE_CONFIG_DIR;
+  return new Promise((resolve) => {
+    execFile(bin, ["auth", "status", "--json"], { env, timeout: 15000, maxBuffer: 1 << 20 }, (err, stdout) => resolve(loggedInOf(stdout)));
+  });
+}
+
+// Every status reading Control Room's status hook left (~/.control-room/status/<session>.json): [{ usage, ts }], the
+// plan-usage fields only (lib/status.js parseStatus). For the account screen's backfill of an account with no kept reading.
+const STATUS_DIR = path.join(HOME, ".control-room", "status");
+function statusReadings() {
+  let names = [];
+  try { names = fs.readdirSync(STATUS_DIR).filter((n) => /^[A-Za-z0-9_-]{1,100}\.json$/.test(n)); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    try { const s = parseStatus(fs.readFileSync(path.join(STATUS_DIR, n), "utf8")); if (s && s.usage) out.push({ usage: s.usage, ts: s.ts }); } catch { /* gone */ }
+  }
+  return out;
+}
+
+// Every Claude Code session record, the fields the switch reads only.
+function sessions() {
+  let names = [];
+  try { names = fs.readdirSync(SESSIONS_DIR).filter((n) => /^\d+\.json$/.test(n)); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    try {
+      const s = JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, n), "utf8"));
+      if (!s || !Number.isInteger(s.pid)) continue;
+      out.push({ pid: s.pid, sessionId: s.sessionId, startedAt: s.startedAt, bridgeSessionId: s.bridgeSessionId ? true : false,
+        status: s.status, entrypoint: typeof s.entrypoint === "string" ? s.entrypoint : "" });
+    } catch { /* half-written or gone */ }
+  }
+  return out;
+}
+
+function alive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
+}
+
+// When the lanes watchdog last wrote its manifest (read only; another program writes it).
+function watchdog() {
+  if (!WD_MANIFEST) return { none: true }; // no watchdogDir in config: nothing here restarts an agent (lib/account.js notBackWhy)
+  try { const m = JSON.parse(fs.readFileSync(WD_MANIFEST, "utf8")); const at = Date.parse(m.at); return Number.isFinite(at) ? { at } : null; } catch { return null; }
+}
+
+// The launch env the watchdog's manifest records for the lane in tmux pane `pane` on cc (e.g. a config launchMarks name =1), or
+// null. Only a row seen in the last 10 minutes: pane ids are reused after tmux restarts. runner.js laneMarks filters it.
+function laneEnv(pane, now = Date.now(), file = WD_MANIFEST) {
+  if (!file || typeof pane !== "string" || !/^%\d+$/.test(pane)) return null;
+  try {
+    const row = (JSON.parse(fs.readFileSync(file, "utf8")).rows || {})[pane];
+    const seen = row && Date.parse(row.seenAt);
+    return row && row.env && typeof row.env === "object" && Number.isFinite(seen) && now - seen < 10 * 60 * 1000 ? row.env : null;
+  } catch { return null; }
+}
+
+// The watchdog's newest log line about this lane since `since` (ms), the text after its name; "" when none.
+// Its logs carry lane names, session ids and reasons (read 2026-11-05); only the reason is shown.
+function watchdogLine(name, since) {
+  if (!WD_LOGS) return "";
+  const days = [0, 1].map((n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10));
+  for (const day of days) {
+    let text = "";
+    try {
+      const f = path.join(WD_LOGS, `watchdog-${day}.log`), size = fs.statSync(f).size, fd = fs.openSync(f, "r");
+      const len = Math.min(size, 64 << 10), buf = Buffer.alloc(len);
+      try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
+      text = buf.toString("utf8");
+    } catch { continue; }
+    const lines = text.split("\n").reverse();
+    for (const line of lines) {
+      const m = /^(\S+Z) (.*)$/.exec(line);
+      if (!m || Date.parse(m[1]) < since || !m[2].startsWith(name + ": ")) continue;
+      return m[2].slice(name.length + 2).replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/g, "its session").slice(0, 160);
+    }
+  }
+  return "";
+}
+
+// ---------- schedules at the swap (lib/schedules.js) ----------
+// A lane's transcript can pass 2 GB (measured 2026-11-05), so it is never read whole: a binary search finds the first
+// row near the process's start, and from there only rows holding one of the fixed marks are kept. Rows stay in memory
+// for the count only; nothing is logged or stored.
+
+// The time of the first row starting at or after byte `pos` (ms), or null when none is found within 8 MB.
+function rowTimeAt(fd, size, pos) {
+  const CHUNK = 256 << 10;
+  let off = pos, carry = "", skipFirst = pos > 0;
+  while (off < size && off - pos < (8 << 20)) {
+    const len = Math.min(CHUNK, size - off), buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, off);
+    off += len;
+    const parts = (carry + buf.toString("utf8")).split("\n");
+    carry = parts.pop();
+    for (const line of parts) {
+      if (skipFirst) { skipFirst = false; continue; }
+      const m = /"timestamp":"([^"]{10,40})"/.exec(line);
+      const t = m ? Date.parse(m[1]) : NaN;
+      if (Number.isFinite(t)) return t;
+    }
+  }
+  return null;
+}
+
+// The byte offset to read from: rows before it are older than since (less 10 minutes of slack).
+function offsetFor(file, since) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const size = fs.fstatSync(fd).size, want = since - 10 * 60 * 1000;
+    let lo = 0, hi = size;
+    while (hi - lo > (1 << 20)) {
+      const mid = Math.floor((lo + hi) / 2), t = rowTimeAt(fd, size, mid);
+      if (t !== null && t < want) lo = mid; else hi = mid;
+    }
+    return lo;
+  } finally { fs.closeSync(fd); }
+}
+
+// The transcript's marked rows written since `since` (ms) → Promise<string[]> (file order). Gives up after 30 s.
+function scheduleLines(file, since) {
+  const { marked } = require("../lib/schedules");
+  const readline = require("readline");
+  return new Promise((resolve, reject) => {
+    let start = 0;
+    try { start = offsetFor(file, Number(since) || 0); } catch (e) { reject(e); return; }
+    const stream = fs.createReadStream(file, { start, encoding: "utf8" });
+    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    const out = [];
+    // Rejected first, so the close it causes cannot pass a partial read off as the whole.
+    const timer = setTimeout(() => { reject(new Error("took too long")); rl.close(); stream.destroy(); }, 30000);
+    rl.on("line", (line) => { if (marked(line)) out.push(line); });
+    rl.on("close", () => { clearTimeout(timer); resolve(out); });
+    stream.on("error", (e) => { clearTimeout(timer); reject(e); });
+  });
+}
+
+module.exports = { files, authStatus, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, laneEnv, scheduleLines, PARKED_DIRS, HOME };

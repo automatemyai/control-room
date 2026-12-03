@@ -1,0 +1,12 @@
+ ▐▛███▛█   Claude Code v2.1.322
+▝▜██████▀  Opus 5.5 · Claude Team
+ ▝▝   ▝▝   ~/Developer/Control Room
+
+❯ /mcp reconnect claude.ai Vercel
+  ⎿  Successfully reconnected to claude.ai Vercel
+
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  Opus 5.5
+  ⏵⏵ auto mode on (shift+tab to cycle)

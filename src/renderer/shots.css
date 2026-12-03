@@ -1,0 +1,93 @@
+/* Screenshots (SPEC "Screenshots"): one of the two parts of the Mac's right sidebar (#notes, notes.css), under Notes unless swapped. Every
+   class is sh-…; the theme's tokens only. The Mac shows both, split by the divider (.sh-split; shots.js shSplitSet
+   sets the two weights; two thirds Notes by default). The phone has two tabs instead: #notes[data-side] says which,
+   and Notes' box and list hide while Screenshots shows. */
+#notes[data-side="shots"] > .nt-cap, #notes[data-side="shots"] > .nt-list { display: none; }
+
+.sh-tabs { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+
+/* .nt-open is the Mac's alone (notes.js ntApply). */
+.nt-open > .nt-panel > .nt-list { flex: var(--sh-notes, 2) 1 0; }
+.nt-open > .nt-panel > .sh-body { flex: var(--sh-shots, 1) 1 0; }
+.sh-split { flex: none; position: relative; height: 9px; cursor: row-resize; outline: none; touch-action: none; }
+.sh-split::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line); }
+.sh-split:hover, .sh-split.sh-drag, .sh-split:focus-visible { background: color-mix(in srgb, var(--blue) 35%, transparent); }
+/* Each part's title bar folds it (shots.js shFoldSet: #notes[data-fold] lists the folded parts; absent = none). A
+   folded part is its bar alone, the other takes the room, and the divider goes (nothing to resize). The head's swap
+   button puts the other part on top (shOrderSet moves the nodes, so the tab order follows what shows). */
+.sh-bar { flex: none; display: flex; align-items: center; gap: 5px; width: 100%; text-align: left; font-size: 11px; line-height: 16px; font-weight: 600;
+  color: var(--faint-text); letter-spacing: .03em; padding: 4px 14px; user-select: none; border-radius: 0; }
+.sh-bar:hover, .sh-bar:focus-visible { color: var(--fg); }
+.sh-chev { display: inline-block; width: 10px; font-size: 10px; transition: transform .12s; }
+.sh-bar[aria-expanded="false"] .sh-chev { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .sh-chev { transition: none; } }
+.nt-head .sh-swap { margin-left: 0; }
+#notes[data-shut] .sh-swap { display: none; } /* the shut strip holds only the sidebar button (notes.css) */
+#notes[data-fold~="notes"] > .nt-cap, #notes[data-fold~="notes"] > .nt-list { display: none; }
+#notes[data-fold~="shots"] > .sh-body { flex: none; }
+#notes[data-fold~="shots"] .sh-list { display: none; }
+#notes[data-fold] > .sh-split { display: none; }
+/* The open part takes ALL the room: its split weight is a share below 1, which as a lone flex-grow leaves the rest of
+   the panel empty and the folded bar floating mid-panel. So a folded lower part's bar sits at the panel's bottom. */
+#notes[data-fold="shots"] > .nt-list, #notes[data-fold="notes"] > .sh-body { flex: 1 1 0; }
+
+.sh-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sh-body[hidden] { display: none; }
+/* Screenshots off (shots.js shOnSet): none of its controls, and no fold bar over Notes. */
+#sh-toggle[hidden], #sh-swap[hidden], #sh-split[hidden], #sh-bar-notes[hidden] { display: none; }
+.sh-list { flex: 1; overflow-y: auto; padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.sh-empty { color: var(--faint-text); font-size: 12px; padding: 4px 2px; }
+
+/* The top level reads by day: a quiet label and how many, then that day's grid. */
+.sh-day { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 2px 0; font-size: 11px; line-height: 16px; font-weight: 600;
+  color: var(--faint-text); letter-spacing: .03em; }
+.sh-day .sh-n { font-weight: 500; font-variant-numeric: tabular-nums; }
+.sh-grid { display: flex; align-items: flex-start; gap: 8px; }
+.sh-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+/* A tile is its picture (SPEC "Screenshots" › A tile), in the picture's own shape between 3:4 and 2:1 (shots.js sets
+   aspect-ratio from CRShots.boxOf; 4:3 until the shape is known). A taller one is cut from the top; a wide strip
+   (.sh-whole) shows whole in the middle of a 2:1 tile, so the time and the icons sit off it. The time on a scrim along the bottom, a
+   bookmark top-left when kept. The scrim, the bookmark and the hover icons sit ON a picture, so their inks are fixed
+   white on black in every theme. Under the picture only the Mac's letters row and a refusal. */
+.sh-tile { min-width: 0; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: var(--panel); border: .5px solid var(--line-strong); }
+.sh-pic { position: relative; aspect-ratio: 4 / 3; background: var(--bg); }
+.sh-thumb { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border-radius: 0; overflow: hidden; }
+.sh-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; -webkit-user-drag: none; }
+.sh-whole .sh-thumb img { object-fit: contain; object-position: center; }
+button.sh-thumb:hover, button.sh-thumb:focus-visible { box-shadow: inset 0 0 0 1.5px var(--blue); }
+.sh-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 11px; line-height: 1; padding: 6px 8px; border-radius: 50%;
+  background: rgba(0,0,0,.55); color: rgba(255,255,255,.96); }
+.sh-noimg, .sh-wait { font-size: 11px; line-height: 15px; color: var(--faint-text); padding: 4px; overflow-wrap: anywhere; text-align: center; }
+.sh-cap { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; padding: 14px 6px 4px;
+  background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0)); color: rgba(255,255,255,.96); pointer-events: none; }
+.sh-time { font-size: 11px; line-height: 15px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.sh-cap .sh-more { pointer-events: auto; color: rgba(255,255,255,.96); padding: 0; display: grid; place-items: center; }
+.sh-kept { position: absolute; left: 5px; top: 5px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: rgba(0,0,0,.55); color: rgba(255,255,255,.96); pointer-events: none; }
+.sh-kept svg { width: 12px; height: 12px; fill: currentColor; }
+.sh-hover { position: absolute; right: 4px; top: 4px; display: flex; gap: 3px; opacity: 0; }
+.sh-tile:hover .sh-hover, .sh-tile:focus-within .sh-hover, .sh-hover.sh-on { opacity: 1; }
+.sh-hover button { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border-radius: 6px; background: rgba(0,0,0,.6); color: rgba(255,255,255,.96); }
+.sh-hover button:hover:not(:disabled), .sh-hover button[aria-expanded="true"], .sh-hover button.sh-did { background: var(--blue); color: var(--on-blue); }
+.sh-hover button:disabled { opacity: .5; }
+.sh-hover svg, .sh-more svg { width: 14px; height: 14px; }
+.sh-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 5px 1px; }
+.sh-pick button { font-family: var(--mono); font-size: 11px; min-width: 24px; max-width: 100%; padding: 2px 6px; border-radius: 6px; background: var(--bg);
+  border: .5px solid var(--line-strong); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-pick button:hover:not(:disabled) { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.sh-pick button:disabled { opacity: .5; }
+.sh-err { font-size: 11px; line-height: 15px; color: var(--orange-ink); padding: 4px 6px; overflow-wrap: anywhere; }
+.sh-tile.sh-gone { flex-direction: row; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 4 / 3; font-size: 11.5px;
+  color: var(--muted); background: transparent; border-style: dashed; }
+.sh-gone button { font-size: 11.5px; font-weight: 600; padding: 0; color: var(--fg); text-decoration: underline; }
+.sh-cloud { opacity: .75; }
+/* The sheet's head (the shell is notes.css's .nt-sheet-in): the picture small, when it was made, what becomes of it. */
+.sh-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sh-head img { flex: none; width: 64px; height: 48px; object-fit: cover; object-position: top center; border-radius: 6px; border: .5px solid var(--line-strong); -webkit-user-drag: none; }
+.sh-head-t { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sh-head-s { font-size: 11.5px; line-height: 16px; color: var(--muted); }
+.nt-sheet .sh-err { padding: 0; }
+
+.sh-fold { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: .5px solid var(--line-strong);
+  background: var(--panel); font-weight: 600; }
+.sh-fold:hover { box-shadow: inset 0 0 0 100px var(--hover); }
+.sh-fold .sh-n { color: var(--faint-text); font-weight: 500; font-variant-numeric: tabular-nums; }

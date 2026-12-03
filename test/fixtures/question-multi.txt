@@ -1,0 +1,45 @@
+
+
+✻ Churned for 2s · done 2:04 PM
+
+❯ Use the AskUserQuestion tool to ask me one single-select question: "Which fruit for the test?" with header "Fruit"
+  and three options: Apple (description: A red fruit), Banana (description: A yellow fruit), Cherry (description: A
+  small fruit). Then tell me my answer.
+
+⏺ User answered Claude's questions:
+  ⎿  · Which fruit for the test? → Banana
+
+⏺ You chose: Banana
+
+✻ Sautéed for 3s · done 2:04 PM
+
+❯ Ask me the same fruit question again with AskUserQuestion (same header, options and descriptions), then tell me my
+  answer.
+
+⏺ User answered Claude's questions:
+  ⎿  · Which fruit for the test? → Mango please
+
+⏺ You chose: Mango please (via the Other option)
+
+✻ Cooked for 3s · done 2:05 PM
+
+❯ Use AskUserQuestion to ask me ONE multiSelect question (multiSelect true): "Which colors for the test?" header
+  "Colors", options Red (description: Warm color), Green (description: Plant color), Blue (description: Sky color).
+  Then tell me my answer.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Colors  ✔ Submit  →
+
+Which colors for the test?
+
+❯ 1. [ ] Red
+         Warm color
+  2. [ ] Green
+         Plant color
+  3. [ ] Blue
+         Sky color
+  4. [ ] Type something
+     Submit
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

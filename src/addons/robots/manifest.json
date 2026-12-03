@@ -1,0 +1,5 @@
+{
+  "name": "robots",
+  "needs": [],
+  "settings": ["robots", "robotOwnersFile", "serverRobotsUrl"]
+}

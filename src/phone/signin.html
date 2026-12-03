@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Control Room">
+<title>Control Room</title>
+<link rel="manifest" href="/phone/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/phone/icon-180.png">
+<link rel="stylesheet" href="/themes/themes.css">
+<link rel="stylesheet" href="/phone/signin.css">
+</head>
+<body>
+<main class="si">
+  <div class="si-mid">
+    <span class="si-icon" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 13V9a4 4 0 0 1 4-4h4M27 5h4a4 4 0 0 1 4 4v4M35 27v4a4 4 0 0 1-4 4h-4M13 35H9a4 4 0 0 1-4-4v-4M14 15v3M26 15v3M20 15v8h-2M15 27c3 2.5 7 2.5 10 0"/></svg></span>
+    <h1>Control Room</h1>
+    <span class="si-sub"></span>
+  </div>
+  <p class="si-msg" id="msg" role="status"></p>
+  <section id="signin">
+    <button type="button" class="si-btn" id="go">Sign in with Face ID</button>
+    <span class="si-note">Stays signed in until 3 AM, or 2 hours idle</span>
+    <button type="button" class="si-link" id="topair">Pair this phone</button>
+  </section>
+  <section id="pair" hidden>
+    <label class="si-label" for="code">Code shown on the Mac (Settings → Pair phone)</label>
+    <input id="code" class="si-code" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="9" placeholder="ABCD EFGH">
+    <button type="button" class="si-btn" id="pairgo">Pair with Face ID</button>
+    <button type="button" class="si-link" id="tosignin">Back to sign in</button>
+  </section>
+</main>
+<script src="/vendor/simplewebauthn-browser.umd.min.js"></script>
+<script src="/phone/signin.js"></script>
+</body>
+</html>

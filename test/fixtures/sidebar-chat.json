@@ -1,0 +1,15 @@
+{
+  "topic": "assistant-chat-FAKE-TOPIC-0000",
+  "messages": [
+    { "id": "m1", "author": "user", "body": "Can you check if **Ms. Rivera** paid?", "choices": null, "answer": null, "via": "sidebar", "actor": null, "createdAt": "2026-11-06T04:42:00.000Z", "answeredAt": null, "expired": false, "readAt": "2026-11-06T04:42:05.000Z" },
+    { "id": "m2", "author": "assistant", "body": "She paid $950 on 11/3. Archive the thread?", "choices": ["Archive", "Keep"], "answer": "Archive", "via": "sidebar", "actor": null, "createdAt": "2026-11-06T04:43:10.000Z", "answeredAt": "2026-11-06T04:44:00.000Z", "expired": false, "readAt": null },
+    { "id": "m3", "author": "system", "body": "You archived it", "choices": null, "answer": null, "via": "action", "actor": "You", "createdAt": "2026-11-06T04:44:02.000Z", "answeredAt": null, "expired": false, "readAt": null },
+    { "id": "m4", "author": "system", "body": "Lane E drafted a reply", "choices": null, "answer": null, "via": "action", "actor": "Lane E", "createdAt": "2026-11-06T15:01:00.000Z", "answeredAt": null, "expired": false, "readAt": null },
+    { "id": "m5", "author": "system", "body": "Lane E the ledger shows the late fee was waived.", "choices": null, "answer": null, "via": "sidebar", "actor": "Lane E", "createdAt": "2026-11-06T15:02:00.000Z", "answeredAt": null, "expired": false, "readAt": null },
+    { "id": "m6", "author": "assistant", "body": "Noted on the thread.", "choices": null, "answer": null, "via": "note", "actor": "Desk", "createdAt": "2026-11-06T15:03:00.000Z", "answeredAt": null, "expired": false, "readAt": null },
+    { "id": "m7", "author": "assistant", "body": "Plain answer.", "choices": null, "answer": null, "via": "sidebar", "actor": "Thread agent", "createdAt": "2026-11-06T15:04:00.000Z", "answeredAt": null, "expired": false, "readAt": null },
+    { "id": "bad1", "author": "robot", "body": "dropped", "createdAt": "2026-11-06T15:05:00.000Z" },
+    { "id": "bad2", "author": "user", "body": 42, "createdAt": "2026-11-06T15:05:00.000Z" },
+    null
+  ]
+}

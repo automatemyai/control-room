@@ -1,0 +1,45 @@
+⏺ User answered Claude's questions:
+  ⎿  · Which fruit for the test? → Banana
+
+⏺ You chose: Banana
+
+✻ Sautéed for 3s · done 2:04 PM
+
+❯ Ask me the same fruit question again with AskUserQuestion (same header, options and descriptions), then tell me my
+  answer.
+
+⏺ User answered Claude's questions:
+  ⎿  · Which fruit for the test? → Mango please
+
+⏺ You chose: Mango please (via the Other option)
+
+✻ Cooked for 3s · done 2:05 PM
+
+❯ Use AskUserQuestion to ask me ONE multiSelect question (multiSelect true): "Which colors for the test?" header
+  "Colors", options Red (description: Warm color), Green (description: Plant color), Blue (description: Sky color).
+  Then tell me my answer.
+
+⏺ User answered Claude's questions:
+  ⎿  · Which colors for the test? → Red, Blue
+
+⏺ You chose: Red and Blue
+
+✻ Cogitated for 2s · done 2:05 PM
+
+❯ Use AskUserQuestion to ask me TWO questions in one call, both single-select: 1) "Which fruit for the test?" header
+  "Fruit", options Apple (A red fruit), Banana (A yellow fruit). 2) "Which size for the test?" header "Size", options
+  Small (A little one), Large (A big one). Then tell me my answers.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Fruit  ☐ Size  ✔ Submit  →
+
+Which size for the test?
+
+❯ 1. Small
+     A little one
+  2. Large
+     A big one
+  3. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel

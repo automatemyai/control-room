@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: crfile:; frame-src crfile:">
+<title>Control Room</title>
+<link rel="stylesheet" href="themes/themes.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="bcast.css">
+<link rel="stylesheet" href="themer.css">
+<link rel="stylesheet" href="panels.css">
+<link rel="stylesheet" href="account.css">
+<link rel="stylesheet" href="files.css">
+<link rel="stylesheet" href="browserview.css">
+<link rel="stylesheet" href="updating.css">
+<link rel="stylesheet" href="notes.css">
+<link rel="stylesheet" href="shots.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="rail" aria-label="Agents">
+    <div class="titlebar">
+      <button type="button" class="findbox" data-find title="Find an agent, message or action (⌘K)" aria-label="Find an agent, message or action"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Find</span><kbd>⌘K</kbd></button>
+      <button type="button" class="bcbtn" data-bc-open title="Broadcast to several agents" aria-label="Broadcast to several agents"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 15-6v14L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/><path d="M21 9v6"/></svg></button>
+    </div>
+    <div class="bcpill" id="bcpill"></div>
+    <div class="flush" id="flush" aria-live="polite" aria-hidden="true"></div>
+    <div class="rows" id="rows"></div>
+    <div class="notice" id="notice"></div>
+    <div class="railfoot">
+      <div class="usage" id="usage" hidden></div>
+      <button type="button" class="ghost" id="settings" title="Settings" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </div>
+    <div class="updbar" id="updbar" hidden></div>
+    <div class="grip" id="grip" title="Drag to resize · double-click to reset"></div>
+  </aside>
+  <main class="stage" id="stage"></main>
+  <aside class="nt-panel" id="notes" aria-label="Notes and Screenshots" hidden>
+    <div class="nt-head"><button type="button" class="ghost sh-swap" id="sh-swap" data-sh-swap title="Put Screenshots on top" aria-label="Put Screenshots on top"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/></svg></button><button type="button" class="ghost nt-toggle" id="nt-toggle" title="Sidebar (⌘J)" aria-label="Sidebar" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M15 4.5v15"/></svg><span class="nt-n" id="nt-count" hidden></span></button></div>
+    <button type="button" class="sh-bar" id="sh-bar-notes" data-sh-fold="notes" aria-expanded="true" aria-controls="nt-list" title="Fold Notes"><span class="sh-chev" aria-hidden="true">▾</span>Notes</button>
+    <div class="nt-cap"><textarea id="nt-box" rows="1" placeholder="Jot something, press Return" aria-label="New note" spellcheck="true"></textarea><div class="nt-err" id="nt-cap-err" role="alert" hidden></div></div>
+    <div class="nt-list" id="nt-list"></div>
+    <div class="sh-split" id="sh-split" role="separator" aria-orientation="horizontal" aria-label="Notes and Screenshots split" aria-valuemin="20" aria-valuemax="80" tabindex="0" title="Drag to resize · double-click to reset"></div>
+    <div class="sh-body" id="sh-body"><button type="button" class="sh-bar" id="sh-bar-shots" data-sh-fold="shots" aria-expanded="true" aria-controls="sh-list" title="Fold Screenshots"><span class="sh-chev" aria-hidden="true">▾</span>Screenshots</button><div class="sh-list" id="sh-list"></div></div>
+    <div class="nt-sheet" id="nt-sheet" hidden></div>
+  </aside>
+</div>
+<script src="../lib/central.js"></script>
+<script src="../lib/state.js"></script>
+<script src="../lib/buttontag.js"></script>
+<script src="../lib/fold.js"></script>
+<script src="../lib/broadcast.js"></script>
+<script src="../lib/turns.js"></script>
+<script src="../lib/held.js"></script>
+<script src="../lib/askfreeze.js"></script>
+<script src="../lib/usage.js"></script>
+<script src="../lib/acctview.js"></script>
+<script src="../lib/ui.js"></script>
+<script src="../lib/slash.js"></script>
+<script src="../lib/shellcmd.js"></script>
+<script src="../lib/runcard.js"></script>
+<script src="../lib/codevalue.js"></script>
+<script src="../lib/codecopy.js"></script>
+<script src="../lib/connectors.js"></script>
+<script src="../lib/chatfiles.js"></script>
+<script src="vendor/marked.umd.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="util.js"></script>
+<script src="../lib/themes.js"></script>
+<script src="../lib/aquarium.js"></script>
+<script src="../lib/aquariumwater.js"></script>
+<script src="../lib/aquariumweather.js"></script>
+<script src="themes/aquarium/draw.js"></script>
+<script src="themes/aquarium/sprites.js"></script>
+<script src="themer.js"></script>
+<script src="../lib/settingsmenu.js"></script>
+<script src="settings-menu.js"></script>
+<script src="md.js"></script>
+<script src="motion.js"></script>
+<script src="flushview.js"></script>
+<script src="inboxshim.js"></script>
+<script src="chat.js"></script>
+<script src="../lib/pasteimg.js"></script>
+<script src="compose.js"></script>
+<script src="sendpop.js"></script>
+<script src="../lib/quote.js"></script>
+<script src="quoteask.js"></script>
+<script src="picker.js"></script>
+<script src="compact.js"></script>
+<script src="run.js"></script>
+<script src="runpanel.js"></script>
+<script src="card.js"></script>
+<script src="connectors.js"></script>
+<script src="bcast.js"></script>
+<script src="bcast-replies.js"></script>
+<script src="pairing.js"></script>
+<script src="search.js"></script>
+<script src="today.js"></script>
+<script src="../lib/viewcarry.js"></script>
+<script src="../lib/updateplan.js"></script>
+<script src="updcarry.js"></script>
+<script src="update.js"></script>
+<script src="../lib/selfcheckview.js"></script>
+<script src="selfcheck.js"></script>
+<script src="../lib/bvlayout.js"></script>
+<script src="../lib/activity.js"></script>
+<script src="browserview.js"></script>
+<script src="addons.js"></script>
+<script src="account.js"></script>
+<script src="../lib/deeplink.js"></script>
+<script src="files.js"></script>
+<script src="../phone/drafts.js"></script>
+<script src="../lib/notes.js"></script>
+<script src="notes.js"></script>
+<script src="../lib/shots.js"></script>
+<script src="shots.js"></script>
+<script src="app.js"></script>
+<script src="links.js"></script>
+<script src="keys.js"></script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+"use strict";
+// The Settings menu's groups, order and row values (src/lib/settingsmenu.js), and that every registered section has
+// a place in a group and an icon tile (src/renderer/settings-menu.js).
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const S = require("../src/lib/settingsmenu");
+
+const ALL = ["account", "usage", "alerts", "appearance", "mac", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
+
+test("layout: most-used first, in groups; what this door lacks is left out and an empty group dropped", () => {
+  assert.deepEqual(S.layout(ALL), [
+    { label: "Claude", ids: ["account", "usage"] },
+    { label: "This app", ids: ["alerts", "appearance"] },
+    { label: "Your Mac", ids: ["mac", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop"] },
+    { label: "Troubleshooting", ids: ["selfcheck"] },
+  ]);
+  // The phone: no Inbox, Phone or Self-check rows, so the last group goes and Your Mac holds only Robots.
+  assert.deepEqual(S.layout(["mac", "appearance", "alerts", "usage", "account"]), [
+    { label: "Claude", ids: ["account", "usage"] },
+    { label: "This app", ids: ["alerts", "appearance"] },
+    { label: "Your Mac", ids: ["mac"] },
+  ]);
+  // Signed out of Claude: the account row is gone, Today by lane stays.
+  assert.deepEqual(S.layout(["usage"]), [{ label: "Claude", ids: ["usage"] }]);
+  assert.deepEqual(S.layout([]), []);
+  assert.deepEqual(S.layout(undefined), []);
+  assert.deepEqual(S.layout(["nonsense"]), []);
+});
+
+test("account value: whose plan and the session meter, else the week's, else just who", () => {
+  assert.equal(S.accountValue("me@", [{ label: "Session · 5 hr", pct: 41.6 }, { label: "Week", pct: 80 }]), "me@ · 42%");
+  assert.equal(S.accountValue("me@", [{ label: "Week", pct: 7 }]), "me@ · 7%");
+  assert.equal(S.accountValue("work@", []), "work@");
+  assert.equal(S.accountValue("work@", undefined), "work@");
+  assert.equal(S.accountValue("", [{ pct: 3 }]), "3%");
+  assert.equal(S.accountValue(null, null), "");
+});
+
+test("alerts value: On when every kind is, Off when none, else how many", () => {
+  const keys = ["a", "b", "c"];
+  assert.equal(S.alertsValue({}, keys), "On"); // absent = on
+  assert.equal(S.alertsValue({ a: true, b: undefined, c: true }, keys), "On");
+  assert.equal(S.alertsValue({ a: false, b: false, c: false }, keys), "Off");
+  assert.equal(S.alertsValue({ b: false }, keys), "2 of 3");
+  assert.equal(S.alertsValue(null, keys), "On");
+  assert.equal(S.alertsValue({}, []), "");
+});
+
+test("appearance value: the theme's name, with Light or Dark only when picked and the theme has both", () => {
+  const sand = { name: "Sand", modes: ["light", "dark"] }, midnight = { name: "Midnight", modes: ["dark"] };
+  assert.equal(S.appearanceValue(sand, "system"), "Sand");
+  assert.equal(S.appearanceValue(sand, ""), "Sand");
+  assert.equal(S.appearanceValue(sand, "dark"), "Sand · Dark");
+  assert.equal(S.appearanceValue(sand, "light"), "Sand · Light");
+  assert.equal(S.appearanceValue(midnight, "dark"), "Midnight");
+  assert.equal(S.appearanceValue(null, "dark"), "");
+});
+
+test("an add-on that could not turn on gets one plain line with its reason; none off, or a bad row, gives none", () => {
+  assert.deepEqual(S.addonsOffLines([]), []);
+  assert.deepEqual(S.addonsOffLines(undefined), []);
+  assert.deepEqual(S.addonsOffLines([{ name: "<b>", why: "x" }, null, { why: "x" }]), []);
+  assert.deepEqual(S.addonsOffLines([{ name: "robots", why: "config unset: browsersDir, project" }, { name: "flush", why: "conflicts with other-flush" }, { name: "gone", why: "no valid manifest" }]), [
+    "The robots add-on is off: the settings file does not set browsersDir, project.",
+    "The flush add-on is off: it cannot run beside other-flush, which is listed first.",
+    "The gone add-on is off: its folder or manifest is missing or broken.",
+  ]);
+  // The loader's own reasons are the ones worded here.
+  const A = require("../src/main/addons");
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "cr-addons-off-"));
+  fs.mkdirSync(path.join(dir, "aa")); fs.writeFileSync(path.join(dir, "aa", "manifest.json"), JSON.stringify({ name: "aa", needs: ["thing"] }));
+  fs.mkdirSync(path.join(dir, "bb")); fs.writeFileSync(path.join(dir, "bb", "manifest.json"), JSON.stringify({ name: "bb", conflicts: ["cc"] }));
+  fs.mkdirSync(path.join(dir, "cc")); fs.writeFileSync(path.join(dir, "cc", "manifest.json"), JSON.stringify({ name: "cc" }));
+  assert.deepEqual(S.addonsOffLines(A.resolve(["aa", "bb", "cc", "dd"], {}, dir).off), [
+    "The aa add-on is off: the settings file does not set thing.",
+    "The cc add-on is off: it cannot run beside bb, which is listed first.",
+    "The dd add-on is off: its folder or manifest is missing or broken.",
+  ]);
+  const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  assert.match(menu, /join\(""\) \+ smOff\(\) \+ smFoot\(\)/, "the list draws the line");
+  assert.match(fs.readFileSync(path.join(__dirname, "../src/main/main.js"), "utf8"), /addonsOff: ADDONS_NOW\.off/, "main sends the reasons");
+});
+
+test("every registered Settings section has a group and an icon tile, and every group id is registered", () => {
+  const dir = path.join(__dirname, "../src/renderer");
+  const ids = new Set();
+  const addonDir = path.join(dir, "..", "addons");
+  const files = [...fs.readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => path.join(dir, f)),
+    ...fs.readdirSync(addonDir).flatMap((n) => fs.existsSync(path.join(addonDir, n, "renderer.js"))   // an add-on's renderer.js and the page-*.js it loads
+      ? fs.readdirSync(path.join(addonDir, n)).filter((f) => f === "renderer.js" || /^page-.*\.js$/.test(f)).map((f) => path.join(addonDir, n, f)) : [])];
+  for (const f of files) {
+    for (const m of fs.readFileSync(f, "utf8").matchAll(/settingsSection\(\{\s*id: "(\w+)"/g)) ids.add(m[1]);
+  }
+  const grouped = S.GROUPS.flatMap((g) => g.ids);
+  assert.deepEqual([...ids].sort(), [...grouped].sort());
+  assert.equal(new Set(grouped).size, grouped.length, "no id in two groups");
+  const menu = fs.readFileSync(path.join(dir, "settings-menu.js"), "utf8");
+  const tiles = /const SM_TILE = \{([\s\S]*?)\n\};/.exec(menu)[1];
+  for (const id of grouped) assert.match(tiles, new RegExp(`\\n  ${id}: \\["(blue|red|mint|orange|grey)"`), `${id} has a tile`);
+});
+
+test("Other browsers gets core's own Settings row only while the robots add-on is off and there is one to list", () => {
+  assert.equal(S.browsersHome([], 1), true);
+  assert.equal(S.browsersHome(["flush", "linkrouter"], 3), true);
+  assert.equal(S.browsersHome(["robots"], 3), false, "the robots add-on's page lists them");
+  assert.equal(S.browsersHome([], 0), false, "nothing to list: no row");
+  assert.equal(S.browsersHome(undefined, 2), false, "no snapshot yet: no row");
+  assert.equal(S.browsersHome(null, 2), false);
+  const bv = fs.readFileSync(path.join(__dirname, "../src/renderer/browserview.js"), "utf8");
+  assert.match(bv, /settingsSection\(\{ id: "browsers", label: "Other browsers", value: \(\) => String\(bvOthersCount\(\)\),\n  html: \(\) => \(bvOthersHome\(\) \? bvOthersRows\(\[\]\) : ""\) \}\)/, "the row is the same rows, with no robot rows to claim any");
+  assert.match(bv, /function bvOthersHtml\(robots\) \{ const rows = bvOthersRows\(robots\); return rows \? `<div class="rb-group">Other browsers<\/div>` \+ rows : ""; \}/, "the add-on's page keeps its heading over the same rows");
+  assert.match(bv, /open\.closest\("\.settings-menu"\) && typeof closeMenu === "function"\) closeMenu\(\); bvOpen\(/, "Watch from Settings closes the menu, then enlarges");
+  const robots = fs.readFileSync(path.join(__dirname, "../src/addons/robots/renderer.js"), "utf8");
+  assert.match(robots, /let html = bvOthersHtml\(r\.robots\);/, "the robots page still draws them itself");
+});
+
+test("Phone: a Mac with no phone address says Not set up, never On", () => {
+  const S = require("../src/lib/settingsmenu.js");
+  assert.equal(S.phoneValue(false, true), "Not set up");
+  assert.equal(S.phoneValue(false, false), "Not set up");
+  assert.equal(S.phoneValue(true, true), "On");
+  assert.equal(S.phoneValue(true, false), "Off");
+  assert.equal(S.phoneValue(undefined, true), "On"); // before the first snapshot
+  assert.match(S.PHONE_UNSET, /say “put it on my phone”/);
+  const fs = require("node:fs"), path = require("node:path");
+  const page = fs.readFileSync(path.join(__dirname, "../src/renderer/pairing.js"), "utf8");
+  assert.match(page, /if \(typeof phoneSet !== "undefined" && !phoneSet\) return `<div class="sm-note" data-phone-unset>/);
+  assert.match(fs.readFileSync(path.join(__dirname, "../src/main/main.js"), "utf8"), /phoneSet: !!CONFIG\.phoneHost\(\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, "../README.md"), "utf8"), /"put it on my phone"/);
+});
+
+test("alert rows: a kind whose add-on is off has no row; the words for an agent come from the settings file", () => {
+  const lane = { one: "lane", many: "lanes", a: "a lane" };
+  // His Mac (flush + desk on, lane / lanes): today's four rows, word for word.
+  assert.deepEqual(S.alertRows(["robots", "flush", "desk"], lane), [
+    ["alertStuck", "Flush delayed", "A lane in the flush has waited on you 15 minutes"],
+    ["alertDone", "Flush done", "Every lane in the flush is through"],
+    ["alertNeeds", "A lane needs you", "A lane newly needs your answer"],
+    ["alertProposal", "A thread agent asks you", "A thread agent's proposal waits for your Confirm"],
+  ]);
+  // A Mac with no add-ons: the one core kind, in the neutral words.
+  assert.deepEqual(S.alertRows([], { one: "agent", many: "agents", a: "an agent" }), [["alertNeeds", "An agent needs you", "An agent newly needs your answer"]]);
+  assert.deepEqual(S.alertRows(null, null).map((r) => r[0]), ["alertNeeds"]);
+  assert.deepEqual(S.alertRows(["flush"], lane).map((r) => r[0]), ["alertStuck", "alertDone", "alertNeeds"]);
+  assert.deepEqual(S.alertRows(["desk"], lane).map((r) => r[0]), ["alertNeeds", "alertProposal"]);
+  // Every row's setting is one main sends by (lib/alerts.js KINDS), and the page reads its rows from here alone.
+  const kinds = require("../src/lib/alerts").KINDS.map((k) => k.setting);
+  for (const [k] of S.alertRows(["flush", "desk"], lane)) assert.ok(kinds.includes(k), k);
+  const page = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  assert.equal((page.match(/smAlertRows\(\)\.map/g) || []).length, 2);
+  assert.doesNotMatch(page, /Flush delayed|needs you/);
+});
+
+test("Alerts: a Mac with no phone address says Phone not set up, never On, and shows no switches", () => {
+  assert.equal(S.alertsValue({}, ["a", "b"], false), "Phone not set up");
+  assert.equal(S.alertsValue({ a: false, b: false }, ["a", "b"], false), "Phone not set up");
+  assert.equal(S.alertsValue({}, ["a", "b"], true), "On");
+  assert.equal(S.alertsValue({}, ["a", "b"], undefined), "On"); // before the first snapshot, and on the phone
+  assert.match(S.ALERTS_UNSET, /not set up on this Mac yet\. Set it up in Settings › Phone\.$/);
+  const page = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  assert.match(page, /alertsValue\(settings, smAlertRows\(\)\.map\(\(\[k\]\) => k\), typeof phoneSet === "undefined" \|\| phoneSet\)/);
+  assert.match(page, /html: \(\) => typeof phoneSet !== "undefined" && !phoneSet \? `<div class="sm-note" data-alerts-unset>\$\{esc\(CRSettings\.ALERTS_UNSET\)\}<\/div>` :/);
+});

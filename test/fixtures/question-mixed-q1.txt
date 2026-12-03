@@ -1,0 +1,45 @@
+
+
+⏺ You chose: Cherry
+
+✻ Cooked for 2s · done 2:10 PM
+
+❯ Ask me that same fruit question again the same way, then repeat my answer exactly.
+
+⏺ User answered Claude's questions:
+  ⎿  · Which fruit for the test? → 2 kiwis, sliced
+
+⏺ You chose: 2 kiwis, sliced
+
+✻ Baked for 2s · done 2:11 PM
+
+❯ Use AskUserQuestion to ask ONE multiSelect question (multiSelect true): "Which colors for the test?" header "Colors",
+  options Red (Warm color), Green (Plant color), Blue (Sky color). Then repeat my answer.
+
+⏺ User answered Claude's questions:
+  ⎿  · Which colors for the test? → Red, Blue
+
+⏺ You chose: Red, Blue
+
+✻ Sautéed for 2s · done 2:11 PM
+
+❯ Use AskUserQuestion with TWO questions in one call: 1) multiSelect true: "Which colors for the test?" header
+  "Colors", options Red (Warm color), Green (Plant color), Blue (Sky color). 2) single-select: "Which size for the
+  test?" header "Size", options Small (A little one), Large (A big one). Then repeat my answers.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Colors  ☐ Size  ✔ Submit  →
+
+Which colors for the test?
+
+❯ 1. [ ] Red
+         Warm color
+  2. [ ] Green
+         Plant color
+  3. [ ] Blue
+         Sky color
+  4. [ ] Type something
+     Next
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel

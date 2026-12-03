@@ -1,0 +1,8 @@
+{
+  "name": "missive",
+  "needs": ["phoneHost"],
+  "settings": [],
+  "mail": "missive",
+  "role": "mail",
+  "links": ["missive-aquarium"]
+}

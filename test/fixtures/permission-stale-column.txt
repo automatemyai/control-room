@@ -1,0 +1,49 @@
+ │ export default async (page, { pace }) => {                                                                 │                                                                                       ✕
+ │   const info = await page.evaluate(() => {                                                                 │4 files changed +26 -18                                                source: Current ▾
+ │     const hs =                                                                                             │
+ │ [...document.querySelectorAll("h1,h2,h3,h4,.block__title,.js-block-title,span,div")].filter(e =>           │docs/push-queue/integrator-boot-wake-by-pane.md
+ │ e.childElementCount === 0 && e.innerText?.trim() === "Additional Fees");                                   │web/scripts/lanes-start.sh                                                         +7 -3
+ │     return hs.map(h => { let b = h; for (let i = 0; i < 6 && b; i++) { if (b.querySelector &&              │web/scripts/agent-watchdog.mjs                                                    +11 -7
+ │ [...b.querySelectorAll("a,button")].some(a => a.innerText.trim() === "Edit")) break; b = b.parentElement;  │web/src/lib/lane-registry.json                                                     +8 -8
+ │ }                                                                                                          │
+ │       const e = b ? [...b.querySelectorAll("a,button")].find(a => a.innerText.trim() === "Edit") : null;   │────────────────────────────────────────────────────────────────────────────────────────
+ │ return { tag: h.tagName, cls: h.className, edit: e ? (e.className + " | " + e.getAttribute("href")) : null │docs/push-queue/integrator-boot-wake-by-pane.md (untracked)
+ │ }; });                                                                                                     │────────────────────────────────────────────────────────────────────────────────────────
+ │   });                                                                                                      │New file not yet staged.
+ │   const blocks = await page.$$("a.js-edit-block, a:has-text('Edit')");                                     │Run `git add :/docs/push-queue/integrator-boot-wake-by-pane.md` to see line counts.
+ │   let clicked = null;                                                                                      │
+ │   for (const b of blocks) {                                                                                │────────────────────────────────────────────────────────────────────────────────────────
+ │     const ok = await b.evaluate(a => { let p = a; for (let i = 0; i < 6 && p; i++) { if ((p.innerText ||   │web/scripts/lanes-start.sh                                                       [ ask ]
+ │ "").includes("40018: Late Fee") && (p.innerText || "").length < 3000) return true; p = p.parentElement; }  │────────────────────────────────────────────────────────────────────────────────────────
+ │ return false; });                                                                                          │  89    # takes the display name. The fixer runs under its own settings and the APP_FIXE
+ │     if (ok) { await pace(); await b.click(); clicked = true; break; }                                      │      R=1 marker, which is how
+ │   }                                                                                                        │  90    # the hooks know it: every /clear mints a new session id, so its id cannot (Inte
+ │   if (!clicked) return { info, clicked: false };                                                           │      grator, 2026-10-09).
+ │   await page.waitForTimeout(2500);                                                                         │  91    if [ "$NAME" = "Fixer" ]; then
+ │   const form = await page.evaluate(() => {                                                                 │  92 -    LAUNCH="APP_FIXER=1 claude --resume $ID --remote-control \"$DISPLAY\" --settin
+ │     const f = [...document.querySelectorAll("form")].find(f => (f.innerText || "").includes("Late Fee") && │     -gs \"$REPO/.claude/fixer-settings.json\""
+ │ f.offsetParent !== null);                                                                                  │  92 +    LAUNCH="MCP_TIMEOUT=90000 APP_FIXER=1 claude --resume $ID --remote-control \"$
+ │     if (!f) return null;                                                                                   │     +DISPLAY\" --settings \"$REPO/.claude/fixer-settings.json\""
+ │     return { action: f.getAttribute("action"), id: f.id, text: f.innerText.slice(0, 2500),                 │  93    elif [ "$NAME" = "Assistant" ]; then
+ │       controls: [...f.querySelectorAll("a,button,input[type=submit],input[type=checkbox]")].filter(e =>    │  94      # The Assistant's backstop keys on APP_ASSISTANT=1 the same way (guard-assista
+ │ e.offsetParent !== null).map(e => `${e.tagName}.${e.className} "${(e.innerText || e.value ||               │      nt.py; the user, 2026-10-17).
+ │ "").trim().slice(0, 30)}" name=${e.getAttribute("name")}`).slice(0, 60) };                                 │  95 -    LAUNCH="APP_ASSISTANT=1 claude --resume $ID --remote-control \"$DISPLAY\" --se
+ │   });                                                                                                      │     -ttings \"$REPO/.claude/assistant-settings.json\""
+ │   const cancel = await page.$("form a:has-text('Cancel'), form button:has-text('Cancel')");                │  95 +    LAUNCH="MCP_TIMEOUT=90000 APP_ASSISTANT=1 claude --resume $ID --remote-control
+ │   if (cancel) { await pace(); await cancel.click(); }                                                      │     + \"$DISPLAY\" --settings \"$REPO/.claude/assistant-settings.json\""
+ │   return { info, form, cancelled: !!cancel };                                                              │  96    else
+ │ };                                                                                                         │  97 -    LAUNCH="claude --resume $ID --remote-control \"$DISPLAY\""
+ │ EOF                                                                                                        │  97 +    LAUNCH="MCP_TIMEOUT=90000 claude --resume $ID --remote-control \"$DISPLAY\""
+ │ cd "/Users/jane/Developer/Work/Clients/Acme/Acme Maintenance V2/web"; node --env-file=.env.local --import  │  98    fi
+ │ tsx scripts/assistant-browser.mts run $S/maury-walk.mjs --port 9441 2>&1 | tail -90                        │  99    if [ $ECHO -eq 1 ]; then CMD="echo $LAUNCH"; else CMD="$LAUNCH"; fi
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│ 100    if [ $COUNT -eq 0 ]; then run "$TMUX_BIN" new-session -d -s "$SESSION" -n "$NAME
+ │ Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed      │      " -c "$REPO"
+ ⚠ Claude Code will automatically block this request in 0:54, to avoid holding up an unattended session       │ 101    else run "$TMUX_BIN" new-window -t "$SESSION:" -n "$NAME" -c "$REPO"; fi
+                                                                                                              │ 102    run "$TMUX_BIN" send-keys -t "$SESSION:$NAME" "$CMD" Enter
+                                                                                                              │ 103    COUNT=$((COUNT + 1))
+ Do you want to proceed?                                                                                      │ 104 +  # Twelve lanes connecting at once timed out the claude.ai Dropbox connector at C
+ ❯ 1. Yes                                                                                                     │     +laude Code's 30 s MCP
+   2. No                                                                                                      │ 105 +  # default (2026-11-13 8:27 AM CST; A, D came up without Dropbox). MCP_TIMEOUT ab
+                                                                                                              │     +ove widens it; the stagger
+ Esc to cancel · Tab to amend                                                                                 │ 106 +  # spreads the connects.
+───────────────────────────────────────────────────────────────────────────────────────────── A: Data Ingest ─│ 107 +  [ $DRY -eq 1 ] || sleep 3

@@ -1,0 +1,141 @@
+/* Claude account (account.js, SPEC "Account switch"), both doors: the switch's card in the rail notice (an .rn, see
+   panels.css "Rail notices"), the clickable account line above the plan meters, the Settings line and the account
+   screen. Lane lines: a letter chip, the name (opens its chat) and ONE state word in its tone. */
+
+.u-acct { display: flex; justify-content: space-between; gap: 8px; font: inherit; font-size: 11px; line-height: 16px; letter-spacing: .01em;
+  color: var(--faint-text); margin: 0 0 2px; padding: 0; background: none; border: 0; white-space: nowrap; cursor: pointer; text-align: left; width: 100%; }
+.u-acct b { font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.u-acct:hover b { color: var(--fg); text-decoration: underline; }
+.u-none { font-size: 11px; line-height: 16px; color: var(--faint-text); }
+
+.acct-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The switch card (rail card and Details screen alike): a title with one pulse dot while it runs, the count, one
+   segmented bar (ready/back mint, needs-you orange, waiting grey, skipped/offline dashed); a line only for each lane
+   still waiting; the finished lanes as green letters. */
+.acct-head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 2px 10px; font: inherit; color: inherit;
+  background: none; border: 0; text-align: left; cursor: pointer; }
+.acct-head.big { padding: 0; cursor: default; gap: 8px; }
+.acct-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 8px; min-width: 0; }
+.acct-title b { font-weight: 600; color: var(--fg); min-width: 0; overflow-wrap: anywhere; }
+.acct-head.big .acct-title b { font-size: 15px; line-height: 20px; }
+.acct-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acct-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); margin-right: 6px; vertical-align: 1px;
+  animation: acct-pulse 1.6s ease-in-out infinite; }
+@keyframes acct-pulse { 50% { opacity: .3; } }
+.acct-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: 4px; }
+.acct-bar i { border-radius: 2px; background: var(--line-strong); min-width: 0; }
+.acct-bar i.ok { background: var(--mint); }
+.acct-bar i.warn { background: var(--orange); }
+.acct-bar i.off { background: transparent; border: .5px dashed var(--line-strong); }
+.acct-card .acct-fold svg { transition: transform .18s ease-out; }
+.acct-card .acct-fold.folded svg { transform: rotate(-90deg); }
+.acct-sub { padding: 8px 10px 2px; font-size: 10.5px; line-height: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); font-weight: 600; }
+.acct-todo { list-style: none; margin: 0; padding: 2px 6px 0 10px; display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.acct-tl { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; align-items: start; font-size: 11.5px; line-height: 17px; }
+.acct-tx { min-width: 0; overflow-wrap: anywhere; }
+.acct-nm { font: inherit; font-weight: 500; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.acct-nm:hover { text-decoration: underline; }
+.acct-why { color: var(--muted); }
+.acct-tl.t-warn .acct-why, .acct-tl.t-needs .acct-why { color: var(--orange-ink); }
+.acct-tl.t-needs .acct-why { font-weight: 600; }
+.acct-tl.t-off .acct-why { color: var(--faint-text); }
+.acct-inl { display: inline-flex; gap: 10px; margin-left: 8px; }
+.acct-link { font: inherit; font-weight: 500; color: var(--blue-ink); background: none; border: 0; padding: 0; cursor: pointer; }
+.acct-link:hover { text-decoration: underline; }
+.acct-link:disabled { opacity: .5; cursor: default; }
+.acct-disc { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; box-sizing: border-box; padding: 0;
+  font: 10.5px/1 var(--mono); color: var(--muted); background: none; border: .5px solid var(--line-strong); cursor: pointer; }
+.acct-disc.ok { width: 20px; height: 20px; border: 0; background: var(--mint-soft); color: var(--mint-ink); font-weight: 600; }
+.acct-disc.off { width: 20px; height: 20px; border-style: dashed; color: var(--faint-text); }
+.acct-disc:hover { box-shadow: 0 0 0 1.5px var(--line-strong); }
+.acct-discs { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 10px 0; }
+.acct-warn { padding: 6px 10px 0; color: var(--orange-ink); font-size: 11px; line-height: 15px; }
+.acct-card-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 10px 8px; }
+.acct-card-acts .btn { padding: 2px 10px; font-size: 11.5px; }
+.acct-card-acts .acct-more { margin-left: auto; font-size: 11.5px; }
+
+/* The Details screen: the card's parts, larger and unboxed. */
+.acct-dlg .acct-sub { padding: 10px 0 4px; }
+.acct-dlg .acct-todo { padding: 0; max-height: none; overflow: visible; gap: 6px; }
+.acct-dlg .acct-tl { font-size: 12.5px; line-height: 19px; }
+.acct-dlg .acct-discs { padding: 0; gap: 6px; }
+.acct-dlg .acct-warn { padding: 8px 0 0; font-size: 12px; line-height: 17px; }
+.acct-p.acct-hint { color: var(--muted); }
+
+/* The confirm step: from → to chips with each one's week, one sentence, the lanes' note folded. */
+.acct-from-to { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.acct-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 8px; font-size: 12.5px; line-height: 18px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.acct-chip b { font-weight: 600; }
+.acct-chip span { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.acct-arrow { color: var(--faint-text); flex: none; }
+.acct-note summary { cursor: pointer; font-size: 12px; line-height: 18px; color: var(--blue-ink); width: fit-content; }
+.acct-note[open] summary { margin-bottom: 6px; }
+@media (prefers-reduced-motion: reduce) { .acct-pulse { animation: none; } }
+
+/* The armed line's Cancel. */
+.acct-mini-btn { font: inherit; font-size: 11.5px; line-height: 16px; color: var(--blue-ink); background: none; border: .5px solid var(--line-strong);
+  border-radius: 6px; padding: 1px 8px; cursor: pointer; }
+.acct-mini-btn:hover { border-color: var(--muted); }
+.acct-mini-btn:disabled { opacity: .5; cursor: default; }
+
+/* The account screen. */
+.acct-dlg { width: min(560px, 100%); overflow-y: auto; }
+.acct-p { font-size: 12.5px; line-height: 18px; color: var(--fg); }
+.acct-p .spin { display: inline-block; vertical-align: -1px; margin-right: 4px; }
+.acct-p b { font-weight: 600; }
+.acct-p.acct-ok { color: var(--mint-ink); }
+.acct-p.acct-armed { color: var(--blue-ink); }
+.acct-quote { font-size: 12.5px; line-height: 18px; color: var(--muted); border-left: 2px solid var(--line-strong); padding: 2px 0 2px 10px; }
+.acct-sec { font-size: 11px; line-height: 16px; font-weight: 600; color: var(--faint-text); margin-top: 4px; }
+/* Account cards: a soft panel each (no border, nothing boxed inside), the rail meters (.u) two across. */
+.acct-accs { display: flex; flex-direction: column; gap: 10px; }
+.acct-acc { background: color-mix(in srgb, var(--fg) 4%, transparent); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.acct-acc-h { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; min-width: 0; }
+.acct-acc-h b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-tag { flex: none; font-size: 10.5px; line-height: 16px; padding: 0 7px; border-radius: 8px; color: var(--mint-ink); background: var(--mint-soft); }
+.acct-ms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+.acct-ms .u { row-gap: 5px; }
+.acct-ms .u.warn b { color: var(--orange-ink); }
+.acct-ms .u.warn i { background: linear-gradient(90deg, var(--orange) var(--p), var(--line-strong) var(--p)); }
+.acct-none { font-size: 11.5px; line-height: 16px; color: var(--faint-text); }
+.acct-acc-f { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 0; }
+.acct-acc-f .acct-room { flex-basis: 100%; padding: 0; }
+.acct-asof { font-size: 11px; line-height: 16px; color: var(--faint-text); font-variant-numeric: tabular-nums; margin-right: auto; }
+.acct-acc-b { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+
+.phone .u-acct { font-size: 12px; min-height: 32px; align-items: center; }
+.phone .u-none { font-size: 12px; }
+.phone .acct-p, .phone .acct-quote { font-size: 15px; line-height: 21px; }
+.phone .acct-head { padding: 12px 6px 4px 14px; gap: 8px; }
+.phone .acct-head.big { padding: 0; }
+.phone .acct-title b, .phone .acct-head.big .acct-title b { font-size: 15px; line-height: 21px; }
+.phone .acct-bar { height: 6px; }
+.phone .acct-sub { font-size: 12px; line-height: 16px; padding: 12px 14px 4px; }
+.phone .acct-todo { padding: 2px 10px 0 14px; gap: 10px; }
+.phone .acct-tl { grid-template-columns: 28px minmax(0, 1fr); font-size: 15px; line-height: 21px; align-items: center; }
+.phone .acct-disc { width: 28px; height: 28px; font-size: 12px; }
+.phone .acct-discs { padding: 4px 14px 0; gap: 8px; }
+.phone .acct-disc.ok, .phone .acct-disc.off { width: 32px; height: 32px; font-size: 13px; }
+.phone .acct-inl { gap: 16px; margin-left: 10px; }
+.phone .acct-link { min-height: 32px; }
+.phone .acct-warn { padding: 8px 14px 0; font-size: 13px; line-height: 18px; }
+.phone .acct-card-acts { padding: 14px; gap: 10px; }
+.phone .acct-card-acts .btn { min-height: 44px; font-size: 15px; padding: 0 16px; }
+.phone .acct-card-acts .acct-more { font-size: 15px; min-height: 44px; }
+.phone .acct-dlg .acct-sub { padding: 14px 0 6px; }
+.phone .acct-dlg .acct-todo, .phone .acct-dlg .acct-discs { padding: 0; }
+.phone .acct-dlg .acct-warn { padding: 10px 0 0; }
+.phone .acct-chip { font-size: 15px; line-height: 21px; padding: 8px 12px; border-radius: 10px; }
+.phone .acct-chip span { font-size: 13px; }
+.phone .acct-note summary { font-size: 15px; line-height: 22px; min-height: 44px; display: flex; align-items: center; }
+.phone .acct-mini-btn { font-size: 14px; min-height: 36px; padding: 0 12px; }
+.phone .acct-acc { padding: 14px 16px; gap: 12px; }
+.phone .acct-acc-h { font-size: 15px; line-height: 22px; }
+.phone .acct-tag { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px; }
+.phone .acct-ms .u { font-size: 13px; line-height: 18px; }
+.phone .acct-ms .u i { height: 4px; }
+.phone .acct-asof, .phone .acct-none { font-size: 13px; line-height: 18px; }
+.phone .acct-acc-b { width: 100%; flex-direction: column-reverse; }
+.phone .acct-acc-b .btn { min-height: 44px; font-size: 15px; width: 100%; }

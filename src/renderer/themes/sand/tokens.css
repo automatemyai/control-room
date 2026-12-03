@@ -1,0 +1,26 @@
+/* Sand: warm paper, brown-grey inks. */
+[data-skin="sand"]:not(#_) {
+  --bg: #f6f1e7; --side: #efe7d8; --side-glass: rgba(239,231,216,0.72); --panel: #fffcf6; --menu: #fffcf6; --line: #e6dccb; --line-strong: #d8ccb6;
+  --fg: #2a241b; --muted: #64584a; --faint-text: #716556; --faint: #c2b6a1; --ring-quiet: #767676;
+  --mint: #2a9d74; --mint-ink: #1c6e52; --mint-soft: rgba(42,157,116,0.26); --on-mint: #07140e;
+  --blue: #3767c9; --blue-ink: #2c56ad; --blue-soft: rgba(55,103,201,0.12); --on-blue: #ffffff; --badge-fg: #ffffff;
+  --orange: #d2620f; --orange-ink: #9f4908; --orange-soft: rgba(210,98,15,0.1);
+  --red: #c8433a; --red-ink: #ad3830; --red-soft: rgba(200,67,58,0.1); --on-red: #ffffff;
+  --amber: #b98411; --amber-ink: #7f5a08; --amber-soft: rgba(185,132,17,0.12);
+  --hover: rgba(90,60,20,.05); --sel: rgba(90,60,20,.09); --bubble: rgba(120,90,40,.09);
+  --shadow: 0 12px 32px rgba(60,40,10,.14), 0 0 0 .5px rgba(60,40,10,.14); --focus: rgba(44,86,173,0.7);
+  --bc-veil: rgba(20,22,21,.16); --bc-shadow: 0 24px 64px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.12);
+}
+@media (prefers-color-scheme: dark) { [data-skin="sand"]:not(#_) {
+  --bg: #1d1a15; --side: #24201a; --side-glass: rgba(36,32,26,0.78); --panel: #221e18; --menu: #2b261f; --line: #322c23; --line-strong: #3e372c;
+  --fg: #ece4d6; --muted: #b0a593; --faint-text: #9a8f7d; --faint: #5c5446; --ring-quiet: #7f7f7f;
+  --mint: #3fcf98; --mint-ink: #5fdcab; --mint-soft: rgba(63,207,152,0.22); --on-mint: #07140e;
+  --blue: #3a70dc; --blue-ink: #93b2f0; --blue-soft: rgba(58,112,220,0.16); --on-blue: #ffffff; --badge-fg: #ffffff;
+  --orange: #f0904a; --orange-ink: #f4a56c; --orange-soft: rgba(240,144,74,0.09);
+  --red: #d24035; --red-ink: #f08a80; --red-soft: rgba(210,64,53,0.14); --on-red: #ffffff;
+  --amber: #e5b04a; --amber-ink: #ecc26e; --amber-soft: rgba(229,176,74,0.12);
+  --hover: rgba(255,240,210,.04); --sel: rgba(255,240,210,.08); --bubble: rgba(255,240,210,.08);
+  --shadow: 0 12px 32px rgba(0,0,0,.5), 0 0 0 .5px rgba(255,255,255,.12); --focus: rgba(147,178,240,0.75);
+  --bc-veil: rgba(10,12,11,.45); --bc-shadow: 0 24px 64px rgba(0,0,0,.55), 0 0 0 .5px rgba(255,255,255,.14);
+  color-scheme: dark;
+} }

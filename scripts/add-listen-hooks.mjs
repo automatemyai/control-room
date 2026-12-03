@@ -1,0 +1,32 @@
+// Adds Control Room's observe-only hooks for the events Claude Code reports itself: PermissionRequest, StopFailure, PreCompact, PostCompact, SessionStart, SessionEnd,
+// SubagentStart, SubagentStop. Each runs hooks/cr-hook.mjs async (it only appends a line to the events log; it never
+// answers or blocks). Backs up ~/.claude/settings.json first and keeps every other key. Re-running adds nothing twice.
+// Agents pick the hooks up when they restart. The command names this checkout's hooks/cr-hook.mjs and the node that
+// runs this script (Homebrew's stable link when that is the one, so a node upgrade does not break it); an existing
+// cr-hook.mjs entry counts as already there, whatever path it was written with.
+import { readFileSync, writeFileSync, copyFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const EVENTS = ["PermissionRequest", "StopFailure", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop", "PermissionDenied", "PostToolUseFailure"];
+const HOOK = join(dirname(dirname(fileURLToPath(import.meta.url))), "hooks", "cr-hook.mjs");
+const sameFile = (a, b) => { try { return realpathSync(a) === realpathSync(b); } catch { return false; } };
+const NODE = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].find((p) => sameFile(p, process.execPath)) || process.execPath;
+const CMD = `${NODE} ${JSON.stringify(HOOK)}`;
+const file = join(homedir(), ".claude", "settings.json");
+const text = readFileSync(file, "utf8");
+const cfg = JSON.parse(text);
+const backup = `${file}.before-cr-listen-${Date.now()}`;
+copyFileSync(file, backup);
+cfg.hooks = cfg.hooks || {};
+const added = [];
+for (const ev of EVENTS) {
+  const list = (cfg.hooks[ev] = cfg.hooks[ev] || []);
+  if (list.some((g) => (g.hooks || []).some((h) => /cr-hook\.mjs/.test(h.command || "")))) continue;
+  list.push({ hooks: [{ type: "command", command: CMD, timeout: 5, async: true }] });
+  added.push(ev);
+}
+writeFileSync(file, JSON.stringify(cfg, null, 2) + (text.endsWith("\n") ? "\n" : ""));
+console.log(added.length ? `Added: ${added.join(", ")}` : "Nothing to add (already there).");
+console.log(`Backup: ${backup}`);

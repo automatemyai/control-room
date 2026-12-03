@@ -1,0 +1,129 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { inputBox, modeFromScreen, keystrokesFor, dropInvisible, boxCap, mayScroll, ourPart } = require("../src/lib/prompt");
+
+// Shapes measured from real Claude Code 2.1.285 screens via `tmux capture-pane -p -e` (text invented).
+const RULE = "─".repeat(80);
+const E = "\x1b";
+const screen = (...lines) => lines.join("\n") + "\n\n\n";
+const idleLane = screen("✻ Worked for 2m", "", `──── A ${"─".repeat(60)}`, `${E}[39m❯ `, RULE, "  ⏵⏵ auto mode on (shift+tab to cycle)");
+const placeholder = screen("", RULE, `${E}[39m❯ ${E}[2mTry "create a util logging.py that..."${E}[0m`, RULE, "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents");
+const typed = screen(RULE, `${E}[39m❯ hello world`, "  second line", RULE, "  ⏸ plan mode on (shift+tab to cycle)");
+const dialog = screen(RULE, " Accessing workspace:", "", " Quick safety check: Is this a project you trust?", "", " ❯ No, exit", "   Yes, I trust this folder", "", " Enter to confirm · Esc to cancel");
+const permission = screen("❯ earlier prompt echoed in history", "  ⎿  ok", RULE, " Bash command", "   rm -rf build", " Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, and don't ask again", "   3. No");
+
+test("idle box: empty ❯ line ending in a non-breaking space", () => {
+  assert.deepEqual(inputBox(idleLane), { found: true, empty: true, text: "", typed: "", rows: 1 });
+});
+
+// The card answers digits and takes the keys while it is up (2026-11-11 9:52 AM CST: 101 reads of an empty box), so
+// its box is no box to type into.
+test("a box under the digit card (Bug report drafted) is refused as a card", () => {
+  const card = screen("✻ Brewed for 18s", "", "╭" + "─".repeat(78) + "╮", "│ ✻ Bug report drafted: …" + " ".repeat(54) + "│", "│ 1 to review · 2 to send · 0 to dismiss" + " ".repeat(39) + "│", "╰" + "─".repeat(78) + "╯", "", "", RULE, `${E}[39m❯ `);
+  assert.deepEqual(inputBox(card), { found: false, empty: false, text: "", typed: "", rows: 0, card: true });
+  assert.equal(inputBox(screen(RULE, `${E}[39m❯ hello`, "  more")).text, "hello\nmore");
+});
+
+test("a dim placeholder counts as empty", () => {
+  assert.equal(inputBox(placeholder).empty, true);
+  assert.equal(inputBox(placeholder).found, true);
+});
+
+test("typed text (one or more lines) is not empty", () => {
+  const b = inputBox(typed);
+  assert.equal(b.found, true);
+  assert.equal(b.empty, false);
+  assert.equal(b.text, "hello world\nsecond line");
+});
+
+test("dialogs and permission prompts are never an input box", () => {
+  assert.equal(inputBox(dialog).found, false);
+  assert.equal(inputBox(permission).found, false);
+  assert.equal(inputBox("").found, false);
+  assert.equal(inputBox(null).found, false);
+});
+
+test("a box far above the bottom (old echo, something else below) is not the live box", () => {
+  const lots = Array.from({ length: 20 }, (_, i) => "line " + i);
+  assert.equal(inputBox(screen(RULE, "❯ ", RULE, ...lots)).found, false);
+});
+
+test("colour codes with a 2 inside them are not mistaken for dim", () => {
+  assert.equal(inputBox(screen(RULE, `${E}[38;2;2;2;2m❯ x${E}[0m`, RULE, "footer")).empty, false);
+  assert.equal(inputBox(screen(RULE, `❯ ${E}[38;5;2mhi`, RULE)).empty, false);
+});
+
+test("mode from the footer", () => {
+  assert.equal(modeFromScreen(idleLane), "auto");
+  assert.equal(modeFromScreen(typed), "plan");
+  assert.equal(modeFromScreen(screen(RULE, "❯ ", RULE, "  ⏵⏵ accept edits on (shift+tab to cycle)")), "acceptEdits");
+  assert.equal(modeFromScreen(screen(RULE, "❯ ", RULE, "  ⏸ manual mode on")), "default");
+  assert.equal(modeFromScreen(screen(RULE, "❯ ", RULE)), null);
+});
+
+test("multi-line text becomes literal chunks joined by Ctrl+J, never Enter", () => {
+  assert.deepEqual(keystrokesFor("a\n\nb"), [{ literal: "a" }, { key: "C-j" }, { key: "C-j" }, { literal: "b" }]);
+  assert.deepEqual(keystrokesFor("one"), [{ literal: "one" }]);
+  assert.ok(!keystrokesFor("x\r\ny").some((s) => s.key === "Enter"));
+});
+
+
+// The 2026-11-05 7:56 PM CST shape (Researcher, 80x24, mid-turn; text invented): a Run card's output, 8 rows of box,
+// shown as its last 7 with ❯ moved onto the first row still on screen, the first row ("Output of … (in") off the top.
+const scrolled = screen(
+  "✻ Waiting for 2 background agents to finish", "",
+  `${"─".repeat(60)} Researcher ─`,
+  `${E}[39m❯ /Users/j/Developer/Work/Acme Maintenance V2; Done; last 150`,
+  "  lines at most):", "", "  ```", '  $ node "/Users/j/Developer/Control', '  Room/scripts/make-signing-cert.mjs"', "",
+  `${E}[38;5;244m${RULE}`, "  Opus 5.5 · 16% context", "  ⏵⏵ auto mode on (shift+tab to cycle) · ⧉ Phone.dc");
+const sent = 'Output of the command you gave me to run (in /Users/j/Developer/Work/Acme Maintenance V2; Done; last 150 lines at most):\n\n```\n$ node "/Users/j/Developer/Control Room/scripts/make-signing-cert.mjs"\n';
+
+test("a box at its height cap shows only its last rows: rows counts them, boxCap is Claude Code's cap", () => {
+  const b = inputBox(scrolled);
+  assert.equal(b.found, true);
+  assert.equal(b.rows, 7);
+  assert.equal(boxCap(24), 7);
+  assert.equal(boxCap(29), 9);
+  assert.equal(boxCap(12), 3);
+  assert.equal(boxCap(""), null);
+  assert.equal(boxCap(NaN), null);
+});
+
+test("ourPart: the scrolled box is the end of what we typed; it was refused as other text before (the cause)", () => {
+  const b = inputBox(scrolled);
+  // the old check: exactly what we typed, or a prefix of it: the scrolled box is neither
+  const want = sent.replace(/\s+/g, "");
+  assert.ok(!want.startsWith(b.typed) && want !== b.typed);
+  assert.equal(ourPart(b.typed, sent, false), null, "not scrolled: the start is missing, so it is not ours");
+  assert.ok(mayScroll(b, boxCap(24)));
+  assert.deepEqual(ourPart(b.typed, sent, true), { m: want.length, k: sent.length }, "scrolled: all of it is there");
+  assert.ok(!mayScroll(b, boxCap(40)), "a box under its cap is not scrolled");
+  // cap unknown: a box of 3+ rows no shorter than it has been this send
+  assert.ok(mayScroll(b, null, 7) && !mayScroll(b, null, 8));
+  assert.ok(!mayScroll({ found: true, rows: 2 }, null, 0));
+});
+
+test("ourPart: exact, prefix (screen still drawing), other text, and k through the blank space after", () => {
+  assert.deepEqual(ourPart("abcd", "ab cd", false), { m: 4, k: 5 });
+  assert.deepEqual(ourPart("ab", "ab cd", false), { m: 2, k: 3 });
+  assert.deepEqual(ourPart("abcd", "ab cd\n\n", false), { m: 4, k: 7 });
+  assert.deepEqual(ourPart("", "  ab", false), { m: 0, k: 2 });
+  assert.equal(ourPart("abX", "ab cd", false), null);
+  assert.equal(ourPart("cd", "ab cd", false), null);
+  assert.deepEqual(ourPart("cd", "ab cd", true), { m: 4, k: 5 });
+  assert.equal(ourPart("zz", "ab cd", true), null);
+  assert.deepEqual(ourPart("aa", "aaaa", true, 3), { m: 3, k: 3 }, "never past upTo");
+  // A scrolled box showing only blank rows (his 11:06 AM CST paste to F): ours when our text ends in that many blank lines.
+  const blanks = "x".repeat(22) + "\n".repeat(7);
+  assert.deepEqual(ourPart("", blanks, true, Infinity, 7), { m: 22, k: blanks.length });
+  assert.deepEqual(ourPart("", blanks, false, Infinity, 7), { m: 0, k: 0 }, "not scrolled: an empty box is only the start");
+  assert.deepEqual(ourPart("", "x".repeat(22) + "\n\n", true, Infinity, 7), { m: 0, k: 0 }, "too few blank lines: the screen lags");
+});
+
+test("dropInvisible strips direction marks around a copied phone number, keeps emoji joiners", () => {
+  assert.equal(dropInvisible("call \u202a(212) 555-0142\u202c now"), "call (212) 555-0142 now");
+  assert.equal(dropInvisible("a\u200bb\ufeffc\u2066d\u2069"), "abcd");
+  assert.equal(dropInvisible("\u{1F468}\u200d\u{1F469}"), "\u{1F468}\u200d\u{1F469}");
+  assert.equal(dropInvisible(null), "");
+});

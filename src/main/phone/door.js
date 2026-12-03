@@ -1,0 +1,65 @@
+"use strict";
+// The phone's door into main: starts and stops the phone server (setting phoneServer, default on) and owns the
+// two pairing calls, which only the app window can make (Settings: "Pair phone", "Forget phones"). A failure here
+// leaves the desktop app as it is, with one line in the log. The pairing code goes to the window only, never to
+// a log or a file.
+
+// The lock-screen alerts' sender (push.js) lives here too: its subscriptions go with the phone's sign-in, so any
+// sign-out (switching phone access off) and Forget phones drop them.
+//
+// deps: { ipc, fromApp(event), store, api (the window.cr functions), off (dev snapshot: never serve),
+//         dir (the app's data dir: the hashed session table, the alert keys and subscriptions),
+//         build() (the installed page code's id, stamped into the page as served: updates.js pageNow),
+//         mailDoor (the mail add-on's own door, (req, res) → handled?, or null when it is off),
+//         files (main/chatfiles.js: files in chat, served by id to a signed-in phone, or null),
+//         shots (main/shots.js: the Screenshots folder's thumbnails and files, by bare name, to a signed-in phone, or null),
+//         host (config phoneHost: the door's https name; "" → no door, no alerts), user (config userName: the passkey's name),
+//         macName (config macName: the sign-in page's line under the title; "" → none) }
+function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, files = null, shots = null, host = "", user = "", macName = "" }) {
+  let server = null, auth = null, alerts = null;
+  try {
+    if (!host) throw new Error("no phone host (config phoneHost)");
+    auth = require("./auth").createAuth({ store, rpID: host, userName: user, sessionsFile: dir && !off ? require("path").join(dir, "phone-sessions.json") : null });
+  } catch (e) { console.error("phone: off:", e.message); }
+  try { if (auth && dir && !off) alerts = require("./push").createPush({ dir, subject: auth.origin }); } catch (e) { console.error("alerts: off:", e.message); }
+  if (auth && alerts) auth.onSignOut(() => alerts.clear());
+
+  function start() {
+    if (server || !auth || off) return;
+    try {
+      const { createPhoneServer } = require("./server");
+      const s = createPhoneServer({ api, auth, build, mailDoor, files, shots, macName,
+        signinLog: require("path").join(require("os").homedir(), ".control-room", "phone-signin.log"),
+        chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log") });
+      server = s;
+      s.listen().catch((e) => { console.error("phone: could not start:", e.message); if (server === s) server = null; });
+    } catch (e) { console.error("phone: off:", e.message); server = null; }
+  }
+
+  // Switching it off signs every phone out.
+  function stop() {
+    if (auth) auth.signOutAll();
+    if (server) { server.close(); server = null; }
+  }
+
+  ipc.handle("cr:pair-phone", (e) => {
+    if (!fromApp(e)) return { ok: false, error: "Not from the app window." };
+    if (!auth || !server) return { ok: false, error: "Phone access is off. Turn it on in Settings first." };
+    return { ok: true, ...auth.openPairing() };
+  });
+  ipc.handle("cr:forget-phones", (e) => {
+    if (!fromApp(e)) return { ok: false, error: "Not from the app window." };
+    if (!auth) return { ok: false, error: "Phone access is not set up." };
+    return { ok: true, forgot: auth.forgetAll() };
+  });
+
+  // The app is relaunching (updates.js): the port is freed, every sign-in kept (the session table is on disk).
+  function close() { if (server) { server.close(); server = null; } }
+
+  // auth: the run door's Face ID check (run-actions.js phoneRunStart); null when the phone door could not be set up.
+  // A phone page is open right now (its live stream is connected): the Inbox count reads faster (inbox.js).
+  const watching = () => !!(server && server.clients() > 0);
+  return { start, stop, close, alerts, auth, watching, push: (event, payload) => { if (server) server.push(event, payload); } };
+}
+
+module.exports = { createPhoneDoor };

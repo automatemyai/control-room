@@ -1,0 +1,22 @@
+⏺ Running the example step.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode"
+ below
+
+ 
+   │ node --env-file=.env.local --import tsx scripts/redacted-example.mts run
+   │ --mode test 2>&1 | tail -n "@" | head -40
+   Run the redacted example step
+
+ This command requires approval
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: node *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend
+

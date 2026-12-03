@@ -1,0 +1,83 @@
+// Builds "Control Room.app" from the local Electron runtime and copies it into /Applications.
+// Run with `npm run install-app` after each finished step; the running app shows "New version ready" and he
+// relaunches from that pill (SPEC "Updates").
+// (electron-packager dies silently while extracting on this Mac, so the bundle is assembled by hand.)
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { runtimeDeps } from "./runtime-deps.mjs";
+import { swapInstall } from "./swap-install.mjs";
+import Stamp from "../src/lib/stamp.js";
+import Addons from "../src/main/addons.js";
+import AppId from "../src/lib/appid.js";
+
+const root = path.resolve(import.meta.dirname, "..");
+const out = path.join(root, "dist", "Control Room.app");
+const dest = "/Applications/Control Room.app";
+const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
+// The user's config, read once: the app ids' prefix (lib/appid.js) and, after install, the add-ons list. Unreadable = {}.
+let cfg = {}, cfgRead = false;
+try { cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".control-room", "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
+const idPrefix = AppId.appIdPrefix(cfg);
+const URL_TYPES = [{ CFBundleURLName: `${idPrefix}.controlroom.link`, CFBundleURLSchemes: ["controlroom"] }];
+
+// Electron 45+ has no install script: `npm install` leaves its runtime undownloaded until first use, so a fresh
+// checkout has no Electron.app to copy. Its own install.js fetches it, and exits at once when it is already there.
+run(process.execPath, [path.join(root, "node_modules/electron/install.js")]);
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(path.dirname(out), { recursive: true });
+run("ditto", [path.join(root, "node_modules/electron/dist/Electron.app"), out]);
+
+const res = path.join(out, "Contents/Resources");
+fs.rmSync(path.join(res, "default_app.asar"), { force: true });
+fs.mkdirSync(path.join(res, "app"));
+fs.copyFileSync(path.join(root, "package.json"), path.join(res, "app/package.json"));
+fs.cpSync(path.join(root, "src"), path.join(res, "app/src"), { recursive: true });
+// Main's run-time packages (the phone's passkey checks: @simplewebauthn/server and what it needs).
+for (const rel of runtimeDeps(root)) fs.cpSync(path.join(root, rel), path.join(res, "app", rel), { recursive: true });
+fs.copyFileSync(path.join(root, "build/icon.icns"), path.join(res, "electron.icns"));
+// The version stamp (SPEC "Updates"): the running app watches it and offers Reload or Relaunch; it never restarts itself.
+// A copy built from the shared repo (no shared.private.json: it never ships) also records where it came from, so it can
+// offer "Update available" (src/main/source.js). His own app never gets a source: he is updated by H's installs.
+const stamp = Stamp.makeStamp(Stamp.readTree(root));
+if (!fs.existsSync(path.join(root, "shared.private.json"))) {
+  try { stamp.source = { dir: root, commit: execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }).trim() }; } catch { /* not a git checkout: no source */ }
+}
+fs.writeFileSync(path.join(res, "app/build.json"), JSON.stringify(stamp));
+
+const plist = path.join(out, "Contents/Info.plist");
+for (const [key, val] of [["CFBundleName", "Control Room"], ["CFBundleDisplayName", "Control Room"],
+  ["CFBundleIdentifier", `${idPrefix}.controlroom`]]) {
+  run("plutil", ["-replace", key, "-string", val, plist]);
+}
+// Local Network (SPEC "Links"): reaching the laptop (its SSH port, then ssh) needs his Allow in Privacy › Local Network.
+run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Control Room checks whether your laptop is here and opens links on it.", plist]);
+// Deep links (SPEC "Deep links"): macOS opens controlroom://… in this app. Navigation only; main checks every link.
+run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);
+// Signed by "Control Room Local" once scripts/make-signing-cert.mjs has added it (one identity across builds, so macOS keeps his
+// keychain Always Allow); ad hoc otherwise.
+const signId = process.env.CR_ADHOC ? "-" : (() => { try { execFileSync("security", ["find-certificate", "-c", "Control Room Local"], { stdio: "ignore" }); return "Control Room Local"; } catch { return "-"; } })();
+run("codesign", ["--force", "--deep", "--sign", signId, out]);
+
+if (!process.argv.includes("--no-install")) {
+  // Copied beside the installed app, then swapped in: a failed copy never leaves /Applications without Control Room.
+  swapInstall(out, dest, (from, to) => run("ditto", [from, to]));
+  console.log("Installed " + dest);
+
+  // Each add-on the user's config turns on may add its own install step (src/addons/<name>/build.mjs install()):
+  // the link router's helper app is one, so a Mac without that add-on gets no /Applications/Link Router.app.
+  const on = cfgRead ? Addons.parseAddonNames(cfg.addons) : [], listed = cfgRead && Array.isArray(cfg.addons);
+  for (const name of on) {
+    const step = path.join(root, "src", "addons", name, "build.mjs");
+    if (fs.existsSync(step)) (await import(pathToFileURL(step).href)).install({ fs, path, run, signId, root, idPrefix });
+  }
+  // An add-on the config leaves out may clean up what its install step made (build.mjs uninstall(), when it has one).
+  // Only when the config was read and holds an addons list: an unreadable config removes nothing.
+  for (const name of listed ? Addons.parseAddonNames(fs.readdirSync(path.join(root, "src", "addons"))).filter((n) => !on.includes(n)) : []) {
+    const step = path.join(root, "src", "addons", name, "build.mjs");
+    const mod = fs.existsSync(step) ? await import(pathToFileURL(step).href) : {};
+    if (typeof mod.uninstall === "function") mod.uninstall({ fs, path, run, root, idPrefix });
+  }
+}

@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.285
+▝▜██████▀  Haiku 4.5 · Claude Team
+ ▝▝   ▝▝   /private/tmp/claude-501/crtest-scratch
+
+
+❯ Run this exact bash command with the Bash tool and nothing else: echo crtest-hello > crtest-out.txt
+
+⏺ Creating file with test output
+  ⎿  $ echo crtest-hello > crtest-out.txt
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+
+   echo crtest-hello > crtest-out.txt
+   Create file with test output
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /private/tmp/claude-501/crtest-scratch from this project
+   3. No
+
+ Esc to cancel · Tab to amend
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,562 @@
+/* Phone layout (phone.js; SPEC "Phone"; the approved mockup's look in the app's theme tokens, so every theme works).
+   One screen at a time: body[data-pv] = agents | chat | flush | notes; the bottom bar (.ptabs) shows on agents and
+   notes and owns the home-indicator inset there. Touch targets 44px; text boxes 16px (no iOS zoom);
+   safe-area insets on every edge that meets the screen. */
+
+html, body { height: 100%; }
+/* The top edge (ruled 2026-11-05 10:43 PM CST: a chat's name blurred under the Dynamic Island). The page asks for the
+   opaque "default" status bar (index.html): the web view then starts below it, the top inset is 0 and iOS tints the
+   bar from theme-color / the page background (phone.js syncs theme-color to --bg). iOS keeps the style an app had
+   when it was added to the Home Screen, so an older install may still draw under a see-through bar, where iOS 26
+   lays a blur ~40pt deep: with a top inset, every header clears the inset and 24px more, out of that blur. */
+:root { --top-safe: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 24px)); }
+html:has(body.phone) { background: var(--bg); }
+/* The document never scrolls (viewport.js undoes the scroll iOS makes to reveal a text box); the shell moves instead. */
+html:has(body.phone), body.phone { overflow: hidden; }
+body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-text-size-adjust: 100%; overscroll-behavior: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+/* The shell is exactly the visible screen: 100dvh (Safari's toolbars excluded), and phone.js sets the height from
+   visualViewport when it has one (that also keeps the composer above the keyboard). */
+.phone .app { display: block; position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: -webkit-fill-available; height: 100dvh; }
+.phone .rail, .phone .stage, .phone .pflushview, .phone .pnotes { position: absolute; inset: 0; display: none; flex-direction: column; min-height: 0;
+  background: var(--bg); border: 0; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.phone[data-pv="agents"] .rail, .phone[data-pv="chat"] .stage, .phone[data-pv="flush"] .pflushview, .phone[data-pv="notes"] .pnotes { display: flex; }
+.phone .grip { display: none; }
+/* Our edge swipe back (swipeback.js): the screen being left rides on top, the one it returns to shows beneath. */
+.phone.swiping[data-under="agents"] .rail, .phone.swiping[data-under="flush"] .pflushview { display: flex; }
+.phone.swiping[data-pv="chat"] .stage, .phone.swiping[data-pv="flush"] .pflushview, .phone.swiping[data-pv="notes"] .pnotes { z-index: 2; box-shadow: var(--shadow); }
+/* A theme scene (the aquarium) is ONE layer for the whole phone, fixed behind every screen, sized to the full
+   screen (100lvh), never to visualViewport: the keyboard covers the bottom of the tank and resizes nothing in it,
+   and the list scrolls over it. Screens are see-through glass over it, never a second copy. */
+.phone .app.has-scene { position: fixed; }
+.phone .theme-scene { position: fixed; top: 0; left: 0; right: auto; bottom: auto; width: 100vw; height: 100vh; height: 100lvh; }
+.phone button { cursor: pointer; }
+.phone :focus-visible { outline-offset: 1px; }
+
+/* ---------- Agents ---------- */
+.ptop { display: flex; align-items: center; gap: 8px; flex: none; padding: calc(var(--top-safe) + 12px) 16px 12px; }
+/* The header's left is the usage chip (tidy-up 3+4, 11:39 PM CST 2026-11-26; the big "Control Room" title is gone); its box drops below it. */
+.ptop > .usage { flex: 1; min-width: 0; margin-right: auto; border-top: 0; padding: 0; }
+.ptop > .usage[hidden] { display: block; visibility: hidden; }
+.phone .uchip { min-height: 44px; padding: 4px 10px 4px 4px; border-radius: 22px; gap: 10px; font-size: 12px; color: var(--muted);
+  background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
+.phone .uchip:active { background: color-mix(in srgb, var(--fg) 14%, var(--bg)); }
+.phone .u-mark { min-width: 30px; height: 30px; border-radius: 15px; font-size: 11px; }
+.phone .u-g i { width: 34px; }
+.phone .upop { left: 0; right: auto; width: min(300px, calc(100vw - 32px)); bottom: auto; top: calc(100% + 8px); padding: 14px 16px; gap: 12px; }
+.phone .upop .u { font-size: 13px; line-height: 18px; }
+.phone .upop .u i { height: 4px; }
+.ptop.sub { padding: calc(var(--top-safe) + 4px) 8px 6px; }
+.round { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; flex: none; color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
+.round:active { background: color-mix(in srgb, var(--fg) 14%, var(--bg)); }
+.pscroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 80px; } /* the last row scrolls clear of the Broadcast button */
+/* The update bar is pinned under the list, outside its scroll area, right above the bottom bar; the list ends above it
+   (flex: none in the rail, inside the shell's box: space.js shellFit). Plan usage is the header's chip now. */
+
+/* ---------- the bottom bar (layout rethink, 2026-11-30): Lanes / Notes / Screenshots, Find beside them ---------- */
+/* One bar for the Lanes list and the Notes screen, a child of the shell so it rides the shell's box. It has no ground
+   of its own: the screen beneath (its padding) shows through, so a theme's glass stays one layer. The two screens end
+   above it; it owns the home-indicator inset. Keyboard up (body.kb): the bar is gone and the screens take the room,
+   as an iOS tab bar under the keyboard. Never in a chat or on Flush. */
+:root { --ptabs-h: calc(64px + env(safe-area-inset-bottom)); }
+.phone .rail, .phone .pnotes { padding-bottom: var(--ptabs-h); }
+.phone.kb .rail, .phone.kb .pnotes { padding-bottom: 0; }
+.ptabs { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: var(--ptabs-h); box-sizing: border-box; display: none; align-items: flex-start; gap: 10px;
+  padding: 8px calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); border-top: .5px solid var(--line); }
+.phone[data-pv="agents"] .ptabs, .phone[data-pv="notes"] .ptabs { display: flex; }
+/* An edge swipe out of a chat: the bar shows with the list beneath, under the chat riding on top (swipeback.js moves it). */
+.phone.swiping[data-pv="chat"][data-under="agents"] .ptabs { display: flex; z-index: 1; }
+.phone.kb .ptabs { display: none; }
+.ptabset { flex: 1; min-width: 0; height: 50px; box-sizing: border-box; display: flex; padding: 3px; border-radius: 25px; background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
+.ptab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 22px;
+  font-size: 11px; line-height: 13px; color: var(--muted); }
+.ptab[aria-selected="true"] { color: var(--fg); font-weight: 600; background: color-mix(in srgb, var(--fg) 12%, var(--bg)); }
+.ptab > span:not(.nt-n) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptabs > .round { width: 50px; height: 50px; border-radius: 25px; }
+/* Broadcast floats over the list's bottom right corner, accent like Send. Its anchor is a zero-height row of the rail
+   between the list and the update bar, so the button always sits above that bar and never inside the scroll. */
+.pfab-at { flex: none; position: relative; height: 0; }
+.pfab { position: absolute; right: 16px; bottom: 12px; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center;
+  color: var(--on-blue); background: var(--blue); box-shadow: var(--shadow); }
+.pfab:active { filter: brightness(.92); }
+/* Pull to refresh: grows with the pull, spins while the fresh state is read (phone.js). */
+.ppull { height: 0; overflow: hidden; display: grid; place-items: center; transition: height .2s ease-out; }
+.ppull .spin { width: 18px; height: 18px; border-width: 2px; opacity: 0; animation: none; }
+.ppull.ready .spin { opacity: 1; }
+.ppull.busy .spin { opacity: 1; animation: spin .9s linear infinite; }
+.phone .rows { flex: none; overflow: visible; padding: 0; gap: 0; display: block; }
+.phone .bcpill { margin: 0 16px; }
+.phone .bcpill.show { margin-bottom: 12px; }
+.phone .bcp-main { min-height: 52px; }
+.phone .bcp-x { width: 44px; }
+
+.pfl { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); margin: 0 16px 16px; padding: 12px 14px; border-radius: 14px;
+  background: var(--panel); text-align: left; }
+.pfl-top { display: flex; align-items: center; gap: 8px; }
+.pfl-top b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pfl-t { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pfl-top svg { color: var(--muted); flex: none; }
+.pfl-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }
+.pfl-bar .seg { height: 4px; border-radius: 2px; }
+.pfl-bar .seg.now { background: var(--blue); }
+.pfl-bar.big { gap: 4px; }
+.pfl-bar.big .seg { height: 6px; border-radius: 3px; }
+
+.pgroup { padding: 14px 16px 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted); }
+.pgroup:first-child { padding-top: 0; }
+.pgroup.needs { color: var(--orange-ink); }
+
+.ag { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 9px 16px; text-align: left; }
+.ag:active { background: var(--hover); }
+.disc { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, var(--bg));
+  box-shadow: inset 0 0 0 2px var(--line-strong); }
+.disc.sm { width: 34px; height: 34px; font-size: 13px; }
+.disc.xs { width: 28px; height: 28px; font-size: 11px; }
+.working > .disc, .pane.working .disc { box-shadow: inset 0 0 0 2px var(--mint), 0 0 0 0 var(--mint-soft); animation: pglow 2.6s ease-in-out infinite; }
+.needs > .disc, .pane.needs .disc, .pfr.t-needs .disc { box-shadow: inset 0 0 0 2px var(--orange); }
+.unread > .disc, .pane.unread .disc { box-shadow: inset 0 0 0 2px var(--blue); }
+.peer > .disc, .pane.peer .disc { box-shadow: inset 0 0 0 1.5px var(--ring-quiet); }
+.compacted > .disc, .pane.compacted .disc { box-shadow: inset 0 0 0 1.5px var(--faint); }
+.pfr.t-lock .disc { box-shadow: inset 0 0 0 1.5px var(--amber); }
+.pfr.t-go .disc, .pfr.t-spin .disc { box-shadow: inset 0 0 0 2px var(--mint); }
+.pfr.t-done .disc { box-shadow: inset 0 0 0 1.5px var(--faint); }
+@keyframes pglow { 0%, 100% { box-shadow: inset 0 0 0 2px var(--mint), 0 0 0 0 var(--mint-soft) } 50% { box-shadow: inset 0 0 0 2px var(--mint), 0 0 0 5px var(--mint-soft) } }
+.ag.offline { opacity: .55; }
+.ag-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ag-n { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ag-n b { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* One row, as the desktop's (styles.css .lbl / .pv / .rt): line 1 the name, ONE time on the right (it never gives way)
+   and the unread dot; line 2 the label in its tone, the newest message, the chips at its right. */
+.ag-tm { font-size: 13px; line-height: 18px; color: var(--muted); }
+.udot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--blue); align-self: center; }
+.ag-p { display: flex; align-items: baseline; gap: 4px; min-width: 0; min-height: 18px; font-size: 13px; line-height: 18px; }
+.ag-p .lbl.t-working { font-size: 12px; }
+.ag-p .stage-line { flex: 0 1 auto; min-width: 0; margin-right: auto; font-size: 13px; line-height: 18px; }
+.ag.muted b, .ag.muted .pv, .ag.muted .lbl, .ag.muted .rt { color: var(--faint-text); }
+.ag .stage-line { margin-top: 0; }
+.ag-c { display: flex; flex: none; gap: 6px; min-width: 0; align-self: center; }
+.ag-c .waitchip, .ag-c .subchip { margin-top: 0; }
+.ag-p > .waitchip { flex: none; margin-top: 0; align-self: center; }
+.ag .board { margin-top: 0; flex: none; }
+.ag .mail { position: relative; }
+.ag .mail::after { content: ""; position: absolute; inset: -14px -6px; }
+.ag .mail .on-hover { display: none; }
+.ag .mail:hover .at-rest, .ag .mail:focus-visible .at-rest { visibility: visible; }
+.cta { flex: none; height: 32px; padding: 0 12px; border-radius: 16px; display: grid; place-items: center; font-size: 13px; font-weight: 600;
+  color: var(--orange-ink); background: var(--orange-soft); box-shadow: inset 0 0 0 1px var(--orange); }
+.pring { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+.pring .ring circle { stroke-width: 1.6; }
+.phone .notice { border-top: 0; padding: 12px 16px; }
+.phone .notice:empty { display: none; }
+.phone .rail > .updbar { padding: 4px 6px 4px 16px; } /* the bottom bar under it owns the home-indicator inset */
+
+/* ---------- Notes (renderer/notes.js draws the list; notes.css is the Mac sidebar's look, these are the phone's sizes) ---------- */
+.phone .nt-toggle .nt-n { top: 1px; right: calc(50% - 24px); min-width: 16px; height: 16px; border-radius: 8px; font-size: 10px; line-height: 16px; } /* the Notes tab's due count */
+/* The screen's title: Notes or Screenshots, whichever tab is showing (#notes[data-side], shots.js shApply). */
+.ptop.sub.pnotes-h { min-height: 44px; padding-left: 16px; padding-right: 16px; }
+.pnotes-t { font-size: 17px; line-height: 22px; font-weight: 600; }
+#notes[data-side="shots"] .pnotes-t[data-pt="notes"], #notes:not([data-side="shots"]) .pnotes-t[data-pt="shots"] { display: none; }
+.phone .pnotes .nt-list { padding: 6px 16px 12px; gap: 10px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.phone .pnotes .nt-cap { margin: 0; padding: 8px 16px 10px; }   /* the bottom bar, or the keyboard, is right under it */
+.phone .pnotes .nt-cap textarea { font-size: 16px; line-height: 22px; height: 44px; padding: 10px 12px; border-radius: 12px; user-select: text; }
+.phone .pnotes .nt-slip { grid-template-columns: 32px minmax(0,1fr); padding: 12px 12px 8px 10px; border-radius: 12px; }
+.phone .pnotes .nt-tick { width: 24px; height: 24px; margin-top: 0; font-size: 13px; }
+.phone .pnotes .nt-lab, .phone .pnotes .nt-lab button, .phone .pnotes .nt-meta, .phone .pnotes .nt-err, .phone .pnotes .nt-lsub { font-size: 13px; line-height: 18px; }
+.phone .pnotes .nt-lab button { min-height: 44px; }
+.phone .pnotes .nt-fold { min-height: 48px; padding: 0 14px; border-radius: 12px; }
+.phone .pnotes .nt-facts { font-size: 14px; line-height: 20px; }
+/* His note's card: the ⋯ always shows (no pointer to wait for) and is a full thumb target; the sheet spans the screen. */
+.phone .pnotes .nt-slip.nt-mine { grid-template-columns: 32px minmax(0,1fr) auto; padding: 12px 4px 12px 10px; align-items: center; }
+.phone .pnotes .nt-mine .nt-txt { font-size: 15px; line-height: 21px; }
+.phone .pnotes .nt-when { font-size: 13px; line-height: 18px; }
+.phone .pnotes .nt-more { opacity: .7; width: 40px; height: 44px; }
+.phone .pnotes .nt-txt[contenteditable] { font-size: 16px; line-height: 22px; min-height: 22px; -webkit-user-select: text; user-select: text; }   /* iOS types in nothing without user-select, and zooms a box under 16px */
+.phone .pnotes .nt-gone { font-size: 14px; border-radius: 12px; padding: 4px 12px; }
+.phone .pnotes .nt-gone button { min-height: 36px; font-size: 14px; }
+.phone .nt-more svg, .phone .nt-rows svg { width: 20px; height: 20px; }
+.phone .nt-sheet { position: fixed; z-index: 55; }
+.phone .nt-sheet-in { max-height: calc(100% - env(safe-area-inset-top) - 24px); gap: 12px; padding: 4px 14px calc(14px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }
+.phone .nt-grab { width: 44px; height: 22px; }
+.phone .nt-grab::before { top: 8px; height: 5px; border-radius: 3px; }
+.phone .nt-sheet-head .nt-txt { font-size: 16px; line-height: 22px; user-select: text; -webkit-user-select: text; }
+.phone .nt-sheet .nt-meta, .phone .nt-sheet .nt-err { font-size: 13px; line-height: 18px; }
+.phone .nt-sheet .nt-facts { font-size: 14px; line-height: 20px; }
+.phone .nt-sheet-lab { font-size: 11.5px; line-height: 16px; }
+.phone .nt-sheet .nt-pick { gap: 6px; }
+.phone .nt-sheet .nt-pick button { font-size: 15px; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 12px; }
+.phone .nt-sheet .nt-date { font-size: 16px; line-height: 22px; min-height: 44px; padding: 0 12px; border-radius: 12px; }
+.phone .nt-rows { border-radius: 14px; }
+.phone .nt-rows button { min-height: 48px; padding: 0 14px; gap: 12px; font-size: 16px; }
+
+/* ---------- Screenshots (renderer/shots.js; shots.css is the Mac sidebar's look): the bottom bar's third tab, drawn in the Notes screen ---------- */
+.phone .pnotes .sh-list { padding: 6px 16px 14px; gap: 10px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.phone .pnotes .sh-grid, .phone .pnotes .sh-col { gap: 10px; }
+.phone .pnotes .sh-tile { border-radius: 12px; }
+.phone .pnotes .sh-day { font-size: 13px; line-height: 18px; padding: 6px 2px 0; }
+.phone .pnotes .sh-time, .phone .pnotes .sh-err, .phone .pnotes .sh-empty { font-size: 13px; line-height: 18px; }
+.phone .pnotes .sh-cap { padding: 18px 2px 0 9px; align-items: center; }
+/* The tile's ⋯: a full thumb target on the picture's bottom right corner. */
+.phone .pnotes .sh-cap .sh-more { width: 44px; height: 40px; }
+.phone .sh-more svg { width: 22px; height: 22px; }
+.phone .pnotes .sh-kept { left: 7px; top: 7px; width: 24px; height: 24px; border-radius: 8px; }
+.phone .pnotes .sh-kept svg { width: 14px; height: 14px; }
+.phone .nt-sheet .sh-head { gap: 12px; }
+.phone .nt-sheet .sh-head img { width: 84px; height: 63px; border-radius: 10px; }
+.phone .nt-sheet .sh-head-t { font-size: 16px; line-height: 22px; }
+.phone .nt-sheet .sh-head-s, .phone .nt-sheet .sh-err { font-size: 13px; line-height: 18px; }
+.sh-view .sh-pick button { font-family: var(--mono); font-size: 15px; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 12px; }
+.phone .pnotes .sh-fold { min-height: 48px; padding: 0 14px; border-radius: 12px; }
+.phone .pnotes .sh-tile.sh-gone, .phone .pnotes .sh-gone button { font-size: 14px; }
+.phone .pnotes .sh-gone button { min-height: 36px; }
+.sh-view { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg);
+  padding: env(safe-area-inset-top) 0 calc(10px + env(safe-area-inset-bottom)); }
+.sh-view-top { display: flex; align-items: center; min-height: 52px; padding: 0 6px; }
+.sh-view-t { margin-left: auto; padding-right: 12px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sh-view-body { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 8px; overflow: auto; }
+.sh-view-body img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.sh-view-vid { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.sh-view-lab { padding: 10px 16px 0; font-size: 11.5px; line-height: 16px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); }
+.sh-view .sh-pick { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px 0; }
+.sh-view .sh-err { padding: 6px 16px 0; font-size: 13px; color: var(--orange-ink); }
+/* Photos, Keep, Delete: an icon over its word, three across. */
+.sh-view-foot { display: flex; gap: 10px; padding: 12px 16px 0; }
+.sh-view-foot button { flex: 1; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 4px;
+  border-radius: 12px; font-size: 13px; line-height: 16px; font-weight: 600; background: color-mix(in srgb, var(--fg) 8%, var(--bg)); color: var(--fg); }
+.sh-view-foot button:disabled { opacity: .5; }
+.sh-view-foot svg { width: 22px; height: 22px; flex: none; }
+.sh-view-foot .sh-red { color: var(--red-ink); }
+.phone .pnotes .nt-acts { gap: 0 18px; margin-top: 2px; }
+.phone .pnotes .nt-acts button { font-size: 14px; line-height: 20px; min-height: 44px; }
+.phone .pnotes .nt-pick { gap: 8px; margin: 2px 0 6px; }
+.phone .pnotes .nt-pick button { font-size: 14px; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
+.phone .pnotes .nt-empty { font-size: 14px; }
+.phone .pnotes .nt-date { font-size: 16px; line-height: 22px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
+.phone .pnotes .nt-word { font-size: 16px; line-height: 22px; min-height: 44px; padding: 10px 12px; border-radius: 10px; margin: 2px 0 6px; }
+
+/* ---------- Flush ---------- */
+.pback { min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 0 6px; color: var(--blue-ink); flex: none; }
+.pfv { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); }
+.pfv-meta { font-size: 13px; color: var(--muted); }
+.pfv h1 { margin: 2px 0 14px; font-size: 30px; line-height: 36px; font-weight: 700; }
+/* Done: the desktop's moment (flush.css keyframes), played only while .play is on (~6 s after it finished, once). */
+.pfv h1.pfv-done { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+.pfv-check { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--mint); color: var(--on-mint); }
+.pfv-check svg { width: 16px; height: 16px; }
+.pfv-done.play .pfv-check { animation: fl-ring 1s ease-out .3s 2; }
+.pfv-done.play .pfv-draw { stroke-dasharray: 24; animation: fl-draw .5s ease-out .35s both; }
+.pfv-sum { display: block; margin-bottom: 14px; font-size: 13px; color: var(--muted); }
+.pfv-sum.play { animation: fl-rise .45s ease-out .5s both; }
+.pfl.done .pfl-top .fl-check { width: 20px; height: 20px; color: var(--on-mint); }
+.pfl.done .pfl-t { animation: fl-rise .45s ease-out .5s both; }
+.pfsteps { list-style: none; margin: 20px 0 8px; padding: 0; border-radius: 16px; background: var(--panel); overflow: hidden; }
+.pfs { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; color: var(--muted); }
+.pfs + .pfs { border-top: .5px solid var(--line); }
+.pfs.done { color: var(--fg); }
+.pfs.now { color: var(--fg); font-weight: 600; }
+.pfs-m { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--faint); }
+.pfs.done .pfs-m { background: var(--mint); color: var(--on-mint); box-shadow: none; }
+.pfs.now .pfs-m { box-shadow: inset 0 0 0 6px var(--blue); }
+.pfs-n { flex: 1; }
+.pfs-note { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pfv .pgroup { padding: 18px 0 8px; }
+/* One row per lane: disc + name left, its own stage right (flushlanes.js). Tones are t-<tone>, never the bare word
+   ("spin" is the spinner class); the live mark is a .spin CHILD. */
+.pfrows { border-radius: 16px; background: var(--panel); overflow: hidden; }
+.pfr { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px 0 10px; text-align: left; }
+.pfr + .pfr { border-top: .5px solid var(--line); }
+.pfr:active { background: var(--hover); }
+.pfr-n { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pfr-s { flex: none; max-width: 58%; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.pfr-t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pfr-m { flex: none; display: inline-grid; place-items: center; width: 12px; height: 12px; }
+.pfr-m .spin { width: 10px; height: 10px; }
+.pfr.t-go .pfr-s, .pfr.t-spin .pfr-s { color: var(--mint-ink); }
+.pfr.t-go .spin, .pfr.t-spin .spin { border-top-color: var(--mint-ink); }
+.pfr.t-lock .pfr-s { color: var(--amber-ink); }
+.pfr.t-needs .pfr-s { color: var(--orange-ink); font-weight: 600; }
+.pfr.t-needs .pfr-n { font-weight: 600; }
+
+/* ---------- Chat ---------- */
+/* Only the message list scrolls: every flex parent above it may shrink (min-height: 0), the rest keep their size.
+   Space budget (src/phone/space.js): --vvh is the visible height above the keyboard (viewport.js; 100dvh until it runs).
+   The chat always keeps a third of it; the run panel and the ask card give way first and scroll inside. */
+:root { --vvh: 100dvh; --vvt: 0px; }
+.phone .pane { border: 0; min-height: 0; }
+/* phone.js sets --log-min per pane (CRSpace.composerFit): a third, down to a fifth only when Send would not fit. */
+.phone .log-wrap { min-height: var(--log-min, calc(var(--vvh) / 3)); }
+.phone .log { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.phone .phead, .phone .composer { flex: none; }
+.phone .runp-slot, .phone .ask-slot { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.phone .runp-slot:empty, .phone .ask-slot:empty, .phone .conn-slot:empty { display: none; }
+/* The ask card keeps a fifth of the visible height (it scrolls inside), so a question waiting on the user never vanishes
+   behind the keyboard. */
+.phone .ask-slot:not(:empty) { min-height: calc(var(--vvh) * .2); }
+.phead { display: flex; align-items: center; gap: 8px; flex: none; padding: calc(var(--top-safe) + 6px) 8px 8px 4px; border-bottom: .5px solid var(--line); }
+.phead-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.phead-t b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phead-s { font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane.working .phead-s { color: var(--mint-ink); }
+.pane.needs .phead-s { color: var(--orange-ink); }
+/* The status words and the lane's activity pill (app.js headActHtml) on one line; the words give way first. */
+.phead-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.phead-l .phead-s { flex: 0 1 auto; min-width: 0; }
+/* The context ring is the compact button (44px), in the chat header and on every agent row. */
+.pring-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; margin: -9px -9px -9px 0; }
+.pring-btn:active { background: var(--hover); }
+.pring-btn.prow-ctx { width: auto; min-width: 44px; padding: 0 4px; }
+.prow-ctx .ctx { font-size: 12px; }
+.pring.none .ring .fill { display: none; }
+.pmute { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 17px; border: .5px solid var(--line-strong); flex: none;
+  display: inline-grid; place-items: center; color: var(--muted); }
+.pmute[aria-pressed="true"] { color: var(--fg); }
+.pmute::after { content: ""; position: absolute; inset: -5px; }
+.phone .log { padding: 16px 16px 8px; gap: 14px; user-select: text; }
+.phone .turn { max-width: 100%; font-size: 15px; line-height: 21px; }
+.phone .turn.me { max-width: 85%; }
+/* The steps line keeps a 44px tap target but takes only its text's height in the chat (the margins give the extra back),
+   so a quiet line is not a tall block (on a theme's plate, a tall box) between replies. */
+.phone .step { min-height: 44px; margin-block: -12px; }
+.phone .bcpop-head .ghost, .phone .bcp-x { width: 44px; height: 44px; }
+/* The jump button: shown only while the user reads above (CRUi.showJump), so it is never over the newest bubble. It FLOATS
+   over the chat, no strip of its own (ruled 2026-11-13 4:33 PM CST: the strip was a blank bar blocking text); a pill
+   of the arrow and the count alone (CRUi.jumpLabel; the user's 4:37 PM yes) when replies came in below. */
+.phone .jump { bottom: 10px; width: auto; min-width: 44px; height: 36px; margin-left: 0; translate: -50% 0; padding: 0 12px; border-radius: 18px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.phone .jump::before { content: ""; position: absolute; inset: -4px 0; } /* a 44px tap target */
+.phone .jump[data-n] .jump-l { display: inline; }
+.phone .jump[data-n]::after { display: none; }
+.phone .cb-acts { opacity: 1; }
+.phone .cb-btn { position: relative; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; font-size: 12px; }
+.phone .cb-btn::after { content: ""; position: absolute; inset: -6px -3px; } /* a 44px tap target */
+.phone .md .cb > pre { cursor: pointer; } /* iOS sends a tap on the code to the page's click handler (copies, run.js) */
+
+/* The dialog card: 44px options; a permission's first and last options (Yes / No) side by side, the rest below. */
+.phone .ask { margin: 8px 12px 0; max-height: calc(var(--vvh) * .4); min-height: 0; }
+.phone .ask .opt { min-height: 46px; align-items: center; }
+.phone .ask-title, .phone .ask-desc { font-size: 15px; line-height: 20px; }
+.phone .ask-acts { gap: 8px; }
+.phone .ask-acts > .btn { flex: 1 1 auto; min-height: 44px; font-size: 15px; border-radius: 10px; }
+.phone .ask-more { flex: none; }
+.phone .ask-more > summary { min-height: 44px; display: flex; align-items: center; padding: 0 10px; font-size: 15px; }
+.phone .ask-menu-item { min-height: 44px; font-size: 15px; }
+.phone .ask-link { padding: 4px 8px 8px; font-size: 13px; }
+.phone .ask-other { font-size: 16px; min-height: 44px; }
+/* Several questions: a taller cap (the chips and the foot stay put, the question scrolls between them). */
+.phone .ask.ask-stepped { max-height: calc(var(--vvh) * .55); }
+.phone .ask-step { min-height: 34px; padding: 0 12px; font-size: 14px; }
+.phone .ask-count, .phone .ask-rev dt { font-size: 13px; }
+.phone .ask-rev dd { font-size: 15px; line-height: 20px; }
+.phone .ask .btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
+
+/* A block's run line (runpanel.js): finger-sized buttons; the answer box at 16px so iOS does not zoom. */
+.phone .cbr-b, .phone .cbr-link, .phone .cbr-pick { min-height: 36px; }
+.phone .cbr-b { font-size: 13px; }
+.phone .cbr-pick { align-items: center; }
+.phone .cbr-in { font-size: 16px; min-height: 40px; }
+/* The Run confirm and the Send preview: 44px buttons. */
+.phone .run-dlg .btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
+
+/* The composer (ruled 2026-11-05 12:57 PM CST): ONE column in normal flow, nothing layered over anything:
+   lock note (row 1) -> status note (2) -> suggestions (3) -> attachment strip (4) -> +, draft, Send/Stop (5). Every row
+   is placed explicitly; an empty one folds to nothing. Mode and model are in the + sheet. The lock note is one line (a
+   tap shows it whole) sitting tight on the input row; a held lane's Send asks "Send now / Send when free" in a popover
+   (sendpop.js) instead of a row of buttons. The draft's cap and the chat's minimum come from CRSpace.composerFit, so the last row always fits
+   above the keyboard. --kb-bar is room for a keyboard bar drawn over the page: 0 while iOS keeps its arrows-and-check
+   bar outside visualViewport (measured 2026-11-04); raise it only if a real iPhone shows the last row under that bar. */
+:root { --kb-bar: 0px; }
+.phone .composer { margin: 0; border: 0; border-top: .5px solid var(--line); border-radius: 0; background: var(--bg); box-shadow: none;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: end; column-gap: 6px;
+  padding: 2px 8px calc(8px + env(safe-area-inset-bottom)); }
+.phone.kb .composer { padding-bottom: calc(8px + var(--kb-bar)); } /* keyboard open: the safe area is under the keyboard, not here */
+.phone .pane.focused .composer, .phone .pane.focused .composer:focus-within { border-color: var(--line); box-shadow: none; }
+.phone .composer > .lock-slot, .phone .composer > .suggests, .phone .composer > .thumbs { grid-column: 1 / -1; min-width: 0; }
+.phone .composer > .lock-slot { grid-row: 1; }
+.phone .composer > .suggests { grid-row: 3; }
+.phone .composer > .thumbs { grid-row: 4; }
+.phone .lock-slot .lockbar { border-radius: 10px; border-bottom: 0; margin-top: 6px; min-height: 28px; box-sizing: border-box; }
+.phone .suggests { padding: 8px 0 0; }
+.phone .suggest { min-height: 44px; font-size: 14px; padding: 0 14px; }
+/* Attachments: one row of small thumbnails right above the draft, scrolling sideways; each keeps its remove x
+   (always shown: there is no hover), inside the strip's padding so the scroll never clips it. */
+.phone .composer > .thumbs { display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 8px 8px 2px 2px;
+  touch-action: pan-x; overscroll-behavior-x: contain; scrollbar-width: none; }
+.phone .composer > .thumbs::-webkit-scrollbar { display: none; }
+.phone .thumbs .att { flex: none; margin-top: 0; }
+.phone .thumbs .att img { display: block; width: 64px; height: 64px; border-radius: 12px; }
+.phone .thumbs .att.file { height: 64px; max-width: 180px; padding-right: 26px; font-size: 12px; }
+.phone .att-x { display: grid; top: -6px; right: -6px; width: 22px; height: 22px; }
+.phone .att.file .att-x { top: 50%; right: 3px; margin-top: -11px; }
+.phone .att-x svg { width: 10px; height: 10px; }
+.phone .att-x::after { content: ""; position: absolute; inset: -11px; }
+.phone .comp-row { display: contents; }
+.phone .comp-row > .mode { display: none; }
+.phone .comp-row > .ctx-slot { display: none; }
+.phone .composer > .comp-msg { grid-row: 2; grid-column: 1 / -1; padding: 6px 2px 0; font-size: 13px; line-height: 17px; }
+.phone .composer > .comp-msg:has(> .comp-clear) { margin: 6px 0 0; padding: 8px 8px 8px 14px; border-radius: 16px; }
+.phone .comp-clear { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+.phone .comp-row > [data-plus] { grid-row: 5; grid-column: 1; margin-top: 6px; width: 44px; height: 44px; border-radius: 22px; color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
+.phone .composer textarea { grid-row: 5; grid-column: 2; margin-top: 6px; min-height: 44px; max-height: none; padding: 10px 14px; box-sizing: border-box; border-radius: 22px;
+  border: .5px solid var(--line-strong); background: var(--panel); font-size: 16px; line-height: 21px; user-select: text; }
+/* No Send button at all (hidden): the draft takes its column. */
+.phone .composer:has(.send[hidden]) textarea { grid-column: 2 / -1; }
+.phone .comp-row > .send { grid-row: 5; grid-column: 3; width: 44px; height: 44px; margin: 0; background: var(--blue); color: var(--on-blue); }
+.phone .comp-row > .send:disabled { background: var(--line-strong); color: var(--faint-text); }
+.phone .comp-row > .send.is-stop:disabled { background: var(--blue); color: var(--on-blue); opacity: .5; }
+.phone .comp-row > .send svg { width: 18px; height: 18px; }
+.phone .comp-row > .send.is-after { width: auto; min-width: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; }
+.phone .send-pop { min-width: 200px; }
+.phone .send-pop button { min-height: 44px; font-size: 15px; }
+.phone .slash { max-height: 45vh; }
+.phone .slash-item { min-height: 44px; align-items: center; }
+
+/* A link's long-press is ours (linkmenu.js: Copy link, Open on laptop), not iOS's preview. */
+.phone a[href], .phone [data-ag] { -webkit-touch-callout: none; }
+
+/* Menus become sheets along the bottom edge (Settings, the compact confirm) or full-width above the composer (+). */
+.phone .menu { left: 8px !important; right: 8px; width: auto; min-width: 0; max-height: 72vh; overflow-y: auto; border-radius: 14px; padding: 8px; }
+.phone .menu button { min-height: 44px; align-items: center; padding: 0 12px; border-radius: 8px; font-size: 15px; }
+.phone .menu button.cmd { align-items: flex-start; justify-content: center; }
+.phone .menu.settings-menu, .phone .menu.confirm, .phone .menu.psheet { top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); }
+/* The + sheet and its Prompts / Commands lists: iOS-style rows, text wraps, nothing scrolls sideways. */
+.phone .menu.psheet { overflow-x: hidden; max-height: 80vh; }
+.phone .menu .psr { justify-content: flex-start; gap: 14px; min-height: 52px; font-size: 16px; }
+.psr-i { flex: none; width: 28px; display: grid; place-items: center; color: var(--blue-ink); }
+.psr-i svg { width: 22px; height: 22px; } /* the shared + icons (picker.js PLUS_ICON) carry no size */
+.psr-l { flex: 1; min-width: 0; }
+.psr-c { flex: none; color: var(--muted); }
+.phone .menu .psr-ro { display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: 14px; color: var(--muted); }
+.psr-ro .psr-i { color: var(--muted); }
+.ps-head { display: flex; align-items: center; gap: 4px; padding: 0 4px 4px; }
+.ps-head b { font-size: 16px; font-weight: 600; }
+.ps-q { margin: 4px 4px 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; border: .5px solid var(--line-strong); background: var(--panel);
+  color: var(--fg); font-size: 16px; }
+.ps-list { display: flex; flex-direction: column; min-width: 0; }
+.phone .pm-shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; }
+.phone .menu button.pm-shot { min-height: 0; padding: 4px; }
+.phone .pm-when { font-size: 12px; }
+.phone .menu .psi { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; min-height: 52px; padding: 8px 12px; }
+.psi-n { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.psi-d { font-size: 13px; line-height: 18px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+.phone .menu .psi:hover .psi-d, .phone .menu .psi:focus-visible .psi-d { color: inherit; }
+.phone .menu.confirm .btn { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.phone .menu.confirm p { font-size: 15px; line-height: 21px; }
+.phone .menu .th-row, .phone .menu .th-only { display: none; }
+/* The Settings sheet: iOS-style inset rounded groups on the sheet's own ground, 48px rows, 17px labels, 13px uppercase
+   group headers; scrolls when tall (never under the status bar), Done pinned at its foot. */
+.phone .menu.settings-menu { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important;
+  padding: 0 16px; background: var(--bg); }
+.phone .settings-menu .sm-head { min-height: 44px; margin: 2px 0 2px; padding: 0 96px; }
+.phone .settings-menu .sm-head b { font-size: 17px; }
+.phone .menu .sm-back { left: -8px; min-height: 44px; padding: 0 10px 0 6px; gap: 6px; font-size: 17px; border-radius: 8px; }
+.phone .sm-glabel { font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: .02em; color: var(--muted); padding: 16px 16px 6px; }
+.phone .sm-grp { background: var(--menu); border-radius: 12px; overflow: hidden; }
+.phone .sm-head + .sm-grp { margin-top: 10px; }
+.phone .menu .sm-top { min-height: 48px; padding: 0 14px 0 12px; gap: 12px; font-size: 17px; border-radius: 0; }
+.phone .sm-tile { width: 30px; height: 30px; border-radius: 8px; }
+.phone .sm-tile svg { width: 18px; height: 18px; }
+.phone .sm-grp > .sm-top + .sm-top::before, .phone .sm-grp > .sm-row + .sm-row::before { content: ""; position: absolute; top: 0; right: 0; left: 54px;
+  border-top: .5px solid var(--line-strong); }
+.phone .sm-grp > .sm-row + .sm-row::before { left: 16px; }
+.phone .sm-v { font-size: 17px; max-width: 50%; }
+.phone .sm-chev { width: 9px; height: 15px; }
+.phone .sm-top .rb-badge { font-size: 14px; line-height: 22px; min-width: 24px; border-radius: 11px; }
+.phone .menu .sm-row { position: relative; min-height: 48px; padding: 0 16px; font-size: 17px; border-radius: 0; }
+.phone .sm-s { font-size: 17px; min-width: 20px; }
+.phone .sm-note { font-size: 13px; line-height: 18px; padding: 8px 16px 12px; }
+.phone .sm-grp > .sm-note:first-child { padding-top: 12px; }
+.phone .sm-foot { position: sticky; bottom: 0; margin: 12px -16px 0; padding: 8px 16px; background: var(--bg); border-top: .5px solid var(--line); }
+.phone .menu .sm-foot .menu-done { width: 100%; min-height: 48px; border-radius: 12px; background: var(--menu); font-size: 17px; }
+@media (hover: none) { .phone .menu.settings-menu button:hover { background: none; color: inherit; }
+  .phone .menu.settings-menu .menu-done:hover { background: var(--menu); color: var(--blue-ink); }
+  .phone .menu.settings-menu .sm-top:active, .phone .menu.settings-menu .sm-row:active:not(:disabled) { background: var(--hover); } }
+.phone .menu .th-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px; }
+.phone .menu .th-card { align-items: stretch; justify-content: flex-start; min-height: 0; padding: 6px 6px 5px; } /* not the 44px row shape: the preview keeps its width */
+
+/* ---------- Broadcast: a bottom sheet ---------- */
+/* The sheet lives on <body>, not in the shell, so position: fixed alone spans the layout viewport, which the iOS keyboard
+   never shrinks: Send sat under the keyboard, which Broadcast raises the moment it opens. The wrap takes the shell's box
+   (--vvt/--vvh, viewport.js), and the footer stays pinned at the sheet's bottom when the rows above it scroll (sweep
+   2026-11-21). */
+.phone .bc-wrap { align-items: flex-end; padding: 0; top: var(--vvt, 0px); bottom: auto; height: var(--vvh); }
+.phone .bc-foot { position: sticky; bottom: 0; z-index: 1; background: var(--panel); }
+.phone.kb .bc-sheet { padding-bottom: 0; } /* the safe area is under the keyboard */
+.phone .bc-sheet { width: 100%; max-height: calc(100% - env(safe-area-inset-top) - 16px); border-radius: 22px 22px 0 0;
+  padding-bottom: env(safe-area-inset-bottom); }
+.phone .bc-sheet > * { flex-shrink: 0; } /* the sheet scrolls; its rows never squash */
+/* Sheets show a grabber and close on a swipe down (phone.js); each also has a visible Cancel, ×, or Done. */
+.phone .bc-sheet::before, .phone .menu.settings-menu::before, .phone .menu.confirm::before { content: ""; align-self: center; flex: none;
+  width: 36px; height: 5px; border-radius: 3px; margin: 8px 0 2px; background: var(--line-strong); }
+.phone .menu .menu-done { justify-content: center; font-weight: 600; color: var(--blue-ink); }
+.phone .bc-sheet kbd, .phone .bc-foot kbd { display: none; }
+.phone .bc-head { padding: 14px 8px 12px 16px; }
+.phone .bc-head .ghost { width: 44px; height: 44px; margin-left: auto; }
+.phone .bc-cards { display: flex; overflow-x: auto; padding: 0 16px; scroll-padding: 0 16px; scroll-snap-type: x proximity; touch-action: pan-x; overscroll-behavior-x: contain; }
+.phone .bc-card { flex: 0 0 136px; min-height: 84px; scroll-snap-align: start; }
+.phone .bc-box { margin: 14px 16px 0; }
+.phone .bc-box textarea { font-size: 16px; line-height: 22px; resize: none; }
+.phone .bc-to { padding: 14px 16px 4px; flex-wrap: wrap; }
+.phone .bc-note { flex: 1; }
+.phone .bc-quick { margin-left: 0; width: 100%; }
+.phone .bc-quick button { flex: 1; height: 44px; font-size: 14px; }
+.phone .bc-toks { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 8px; padding: 8px 10px 0; }
+.phone .tok { min-height: 64px; }
+.phone .tok-disc { width: 40px; height: 40px; font-size: 13px; }
+.phone .bc-lock { margin: 14px 16px 0; }
+.phone .bc-foot { padding: 14px 16px; flex-wrap: wrap; }
+.phone .bc-foot-note { width: 100%; margin: 0 0 4px; }
+.phone .bc-send, .phone .bc-btn2 { flex: 1; height: 50px; border-radius: 14px; justify-content: center; font-size: 15px; }
+/* At the top on the phone: at the bottom it sat over the composer's + and Send (ruled 2026-11-10 9:29 PM CST). */
+.phone .bc-toast { left: 50% !important; top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+.phone .bc-toast-row button { height: 44px; }
+.phone .bcpop { left: 8px !important; right: 8px; width: auto; }
+.phone .bcpop-line, .phone .bcpop-fold { min-height: 44px; }
+
+/* ---------- the Mac went away (reconnect.js; SPEC "When the Mac goes away") ---------- */
+/* A slim pill at the top, never a takeover: everything under it stays as it was, rows dimmed with "as of <time>". */
+.poffline { position: fixed; z-index: 40; top: calc(var(--top-safe) + 4px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 4px;
+  padding: 0 4px 0 14px; min-height: 32px; border-radius: 16px; font-size: 13px; line-height: 18px; color: var(--fg); background: var(--menu);
+  box-shadow: var(--shadow); }
+.poffline[hidden] { display: none; }
+.poffline .poff-t { padding: 7px 10px 7px 0; }
+.poffline[data-tone="back"] { padding-right: 14px; color: var(--mint-ink); font-weight: 600; }
+.poffline[data-tone="back"] .poff-t { padding-right: 0; }
+.poff-why, .poff-now { min-height: 32px; padding: 0 10px; border-radius: 12px; color: var(--blue-ink); font-weight: 600; font-size: 13px; }
+.poff-more { width: 100%; display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px 0; border-top: .5px solid var(--line); color: var(--muted); }
+.poff-more[hidden] { display: none; }
+.poff-more span { flex: 1; padding-top: 6px; }
+.poff-now { margin-top: 6px; background: var(--blue-soft); min-height: 36px; }
+/* The headers step down by the banner's height (--cr-bar-h, reconnect.js) so it never covers Back or a name. */
+.ptop, .phead { transition: padding-top .2s ease; }
+html.cr-conn-bar .ptop { padding-top: calc(var(--top-safe) + 12px + var(--cr-bar-h, 0px)); }
+html.cr-conn-bar .ptop.sub { padding-top: calc(var(--top-safe) + 4px + var(--cr-bar-h, 0px)); }
+html.cr-conn-bar .phead { padding-top: calc(var(--top-safe) + 6px + var(--cr-bar-h, 0px)); }
+@media (prefers-reduced-motion: reduce) { .ptop, .phead { transition: none; } }
+html.cr-offline #rows [data-ag] { opacity: .6; }
+html.cr-offline #rows .ag-tm { display: none; }
+html.cr-offline #rows .ag-n::after { content: var(--cr-asof, ""); margin-left: auto; flex: none; font-size: 12px; line-height: 18px; color: var(--muted); }
+html.cr-offline [data-pstatus] { font-size: 0; }
+html.cr-offline [data-pstatus] > * { display: none; }
+html.cr-offline [data-pstatus]::after { content: "Offline · " var(--cr-asof, ""); font-size: 12px; color: var(--muted); }
+html.cr-offline [data-pact] { display: none; }
+/* Needs the Mac (reconnect.js NEEDS_MAC): dimmed; a tap says so instead of acting. */
+html.cr-offline :is([data-send][data-act="stop"], [data-mode], [data-compact], [data-mute], [data-ans-send], [data-ans-dismiss], [data-ans-opt], [data-ans-other],
+  [data-cb-run], [data-run-go], [data-run-back], [data-run-send], [data-cbr-stop], [data-cbr-sendout], [data-cbr-ans], [data-cbr-send], [data-cbr-retry], [data-acct-confirm], [data-acct-arm],
+  [data-acct-prepare], [data-upd-go], [data-bc-send], [data-bc-send-free], [data-ed-send], [data-ed-send-go], [data-ed-save], [data-ed-discard-go],
+  [data-sw="compact"], [data-sw="mute"]) { opacity: .4; }
+html.cr-offline .ask-slot:not(:empty)::before, html.cr-offline .conn-slot:not(:empty)::before { content: "Needs the Mac to answer"; display: block; padding: 4px 16px 0; font-size: 12px; color: var(--muted); }
+.poff-toast { position: fixed; z-index: 45; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom)); transform: translate(-50%, 8px); opacity: 0;
+  padding: 8px 14px; border-radius: 14px; font-size: 14px; color: var(--fg); background: var(--menu); box-shadow: var(--shadow); pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease; }
+.poff-toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .poff-toast { transition: none; } }
+
+/* A finger leaves :hover stuck after a tap: nothing lifts or swaps on hover on the phone. */
+@media (hover: none) { .phone .bc-card:hover { transform: none; } .phone .menu.psheet button:hover { background: none; color: inherit; } }
+.srobot { min-height: 44px; padding: 0 16px; grid-template-columns: 20px minmax(0,1fr) auto; column-gap: 10px; border-radius: 0; }
+.srobot .rb-dot { width: 7px; height: 7px; }
+.srobot .sr-name { font-size: 14px; line-height: 20px; }
+.srobot .sr-line { max-width: 140px; font-size: 12.5px; line-height: 20px; }

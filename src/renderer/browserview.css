@@ -1,0 +1,308 @@
+/* Browser live view (browserview.js): the thumbnail card above a chat's composer and the enlarged overlay, both doors.
+   Theme tokens, except white words on the picture's scrim and the phone's black stage: they sit on a screenshot, the
+   same in every theme. View only unless the browser waits on the user (Waiting on you). */
+
+/* Picture-in-picture (ruled 2:12 + 2:23 PM CST 2026-11-12, "like an Android phone"): the tiles float over the chat
+   area (.log-wrap), docked 12px from its left or right edge at a height --bv-f (0 top, 1 bottom, inside an 8px inset)
+   that a drag sets (browserview.js; CRBvLayout.pipSpot). top + the matching translateY keep them inside at any height. */
+.log-wrap > .bv-slot { position: absolute; z-index: 3; right: 12px; top: calc(8px + var(--bv-f, 1) * (100% - 16px));
+  transform: translateY(calc(var(--bv-f, 1) * -100%)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  max-width: calc(100% - 24px); }
+.log-wrap[data-bv-side="left"] > .bv-slot { right: auto; left: 12px; align-items: flex-start; }
+.bv-slot:empty { display: none; }
+.log-wrap > .bv-slot > .bv-line { align-self: auto; margin: 0; }
+.bv-slot .bv-card { touch-action: none; -webkit-user-select: none; user-select: none; }
+.bv-slot img { -webkit-user-drag: none; }
+.bv-slot.bv-dragging, .bv-slot.bv-dragging .bv-card { cursor: grabbing; }
+.bv-slot.bv-dragging .bv-card { transform: scale(1.03); box-shadow: 0 18px 50px color-mix(in srgb, black 55%, transparent); }
+.bv-slot.bv-snap { transition: translate .24s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .bv-slot.bv-snap { transition: none; } }
+/* A pane wide enough for the 68ch text column plus a 240 tile beside it keeps the text clear: the log's padding on the
+   docked side grows to 268px. Narrower panes and the phone let the tile cover text, as a picture-in-picture does. */
+@container pane (min-width: 940px) {
+  .log-wrap:has(> .bv-slot > *) > .log { padding-right: max(268px, calc((100% - 760px) / 2)); }
+  .log-wrap[data-bv-side="left"]:has(> .bv-slot > *) > .log { padding-right: max(24px, calc((100% - 760px) / 2));
+    padding-left: max(268px, calc((100% - 760px) / 2)); }
+}
+/* The tile (ruled 4:48 PM CST 2026-11-11): picture first, docked right above the composer; a state badge over its
+   top-left, the host over its foot, the login line only on hover; a click enlarges it. Words over the picture are
+   white on a dark scrim in every theme (they sit on a screenshot, not on the app). */
+.bv-card { position: relative; display: block; flex: none; width: 240px; padding: 0; font: inherit; text-align: left; color: var(--fg);
+  background: transparent; border: 0; border-radius: 12px; cursor: zoom-in; transition: transform .15s ease, box-shadow .15s ease; }
+.bv-card:hover { transform: translateY(-1px); }
+.bv-card:hover .bv-shot { box-shadow: 0 6px 20px color-mix(in srgb, black 22%, transparent), 0 0 0 .5px var(--line-strong); }
+.bv-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bv-shot { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden;
+  background: var(--faint); color: var(--muted); box-shadow: 0 2px 10px color-mix(in srgb, black 12%, transparent), 0 0 0 .5px var(--line);
+  transition: box-shadow .15s ease; }
+.bv-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.bv-shot img[hidden] { display: none; }
+.bv-ph:empty::after { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line-strong); border-top-color: var(--muted);
+  animation: bv-spin 1s linear infinite; }
+.bv-card.bv-live .bv-ph, .bv-card.bv-live .bv-ph:empty::after { display: none; }
+@keyframes bv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bv-ph:empty::after { animation: none; } .bv-card, .bv-shot { transition: none; } .bv-card:hover { transform: none; } }
+.bv-badge { position: absolute; top: 7px; left: 7px; display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px 0 6px;
+  border-radius: 9px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: white;
+  background: color-mix(in srgb, black 55%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.bv-badge[hidden] { display: none; }
+.bv-badge .bv-dot { margin: 0; }
+.bv-need .bv-badge { background: color-mix(in srgb, var(--orange-ink, var(--amber)) 88%, black); }
+.bv-zoom { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: white;
+  background: color-mix(in srgb, black 55%, transparent); opacity: 0; transition: opacity .15s ease; }
+.bv-card:hover .bv-zoom, .bv-card:focus-visible .bv-zoom { opacity: 1; }
+.bv-meta { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 18px 9px 6px;
+  background: linear-gradient(to top, color-mix(in srgb, black 72%, transparent), transparent); }
+.bv-t { font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: white; }
+.bv-s { display: none; font-size: 11px; line-height: 14px; color: color-mix(in srgb, white 78%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bv-card:hover .bv-s, .bv-card:focus-visible .bv-s { display: block; }
+.bv-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; background: var(--faint); }
+.bv-live .bv-dot { background: var(--mint); box-shadow: 0 0 0 3px var(--mint-soft); }
+.bv-badge .bv-dot { width: 6px; height: 6px; box-shadow: none; }
+.bv-live .bv-badge .bv-dot { background: var(--mint); animation: bv-pulse 2s ease-in-out infinite; }
+.bv-need .bv-badge .bv-dot { background: white; animation: none; }
+.bv-wait .bv-badge .bv-dot { background: color-mix(in srgb, white 70%, transparent); }
+@keyframes bv-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .bv-live .bv-badge .bv-dot { animation: none; } }
+.bv-wait .bv-dot { background: var(--muted); }
+.bv-off .bv-dot { background: var(--amber); }
+.bv-closed .bv-dot { background: var(--line-strong); }
+/* Off, signing in, no page: no picture, so the words sit plain under the icon instead of on a scrim. */
+.bv-card.bv-off .bv-shot, .bv-card.bv-closed .bv-shot { aspect-ratio: 16 / 6; background: var(--panel); }
+.bv-card.bv-off .bv-meta, .bv-card.bv-closed .bv-meta { background: none; }
+.bv-card.bv-off .bv-t, .bv-card.bv-closed .bv-t { color: var(--muted); font-weight: 500; text-align: center; }
+.bv-card.bv-off .bv-s, .bv-card.bv-closed .bv-s { color: var(--faint-text, var(--muted)); text-align: center; }
+
+/* The slim line for a browser that can't be watched (no live view, view off): one chip-height row, no picture, no click. */
+.bv-line { display: flex; align-items: center; min-width: 0; height: 22px; padding: 0 10px; font-size: 11.5px; line-height: 22px;
+  color: var(--muted); background: var(--panel); border: .5px solid var(--line); border-radius: 11px; align-self: center; margin-right: auto; max-width: 100%; }
+.bv-line span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bv-line .bv-dot { flex: none; }
+.phone .bv-line { height: 26px; line-height: 26px; font-size: 13px; border-radius: 13px; }
+
+/* The enlarged view (ruled 4:48 PM CST 2026-11-11): a browser-like frame over a dark backdrop: one slim top bar (live
+   dot, host, login, the tabs inline, a "View only" lock badge, ✕), the picture edge to edge below it. Full screen on the phone. */
+.bv-wrap { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: center; }
+.bv-veil { position: absolute; inset: 0; background: color-mix(in srgb, black 62%, transparent); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.bv-panel { position: relative; width: min(1240px, calc(100vw - 48px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+  background: var(--menu); color: var(--fg); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 24px 70px color-mix(in srgb, black 45%, transparent), 0 0 0 .5px var(--line-strong); }
+.bv-head { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 6px 0 14px; border-bottom: .5px solid var(--line); min-width: 0; }
+.bv-h { display: flex; align-items: center; gap: 0; min-width: 0; flex: 0 1 auto; }
+.bv-head .bv-t { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--fg); }
+.bv-head .bv-s { display: block; flex: 0 1 auto; margin-left: 8px; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bv-head .bv-s:empty { display: none; }
+.bv-tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; margin-left: 6px; overflow-x: auto; scrollbar-width: none; }
+.bv-tabs[hidden] { display: none; }
+.bv-tabs::-webkit-scrollbar { display: none; }
+.bv-tab { flex: none; font: inherit; font-size: 12px; line-height: 18px; padding: 3px 10px; border-radius: 7px; color: var(--muted);
+  background: transparent; border: 0; cursor: pointer; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv-tab:hover { background: var(--hover); color: var(--fg); }
+.bv-tab.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); font-weight: 600; }
+.bv-lock { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px;
+  color: var(--muted); background: color-mix(in srgb, var(--fg) 6%, transparent); white-space: nowrap; }
+.bv-lock.bv-lock-on { color: white; background: color-mix(in srgb, var(--orange-ink, var(--amber)) 88%, black); font-weight: 600; }
+.bv-lock.bv-lock-warn { background: var(--orange-ink, var(--amber)); }
+.bv-lock .bv-why { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.bv-lock { min-width: 0; }
+.bv-ctl { flex: none; margin-left: auto; height: 22px; padding: 0 10px; border: 0; border-radius: 11px; font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--on-blue, white); background: var(--blue); cursor: pointer; white-space: nowrap; }
+.bv-ctl.bv-ctl-on { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); }
+.bv-ctl:not([hidden]) + .bv-lock { margin-left: 0; }
+.bv-ctl:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.phone .bv-ctl { height: 26px; font-size: 12px; border-radius: 13px; }
+.bv-x { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; color: var(--muted);
+  background: transparent; cursor: pointer; }
+.bv-x:hover { background: var(--hover); color: var(--fg); }
+.bv-x:focus-visible, .bv-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.bv-stage { position: relative; flex: 1; min-height: 240px; display: grid; place-items: center; overflow: hidden;
+  background: color-mix(in srgb, black 88%, var(--menu)); }
+.bv-stage img { display: block; max-width: 100%; max-height: calc(100vh - 92px); object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.bv-stage img[hidden], .bv-msg[hidden] { display: none; }
+.bv-msg { color: color-mix(in srgb, white 70%, transparent); font-size: 13px; padding: 40px 16px; text-align: center; }
+/* A passing notice ("Too long to paste here"). On the Mac it floats over the panel's bottom edge: in the flow it made
+   the centered panel taller, so the whole view jumped (ruled 3:44 PM CST 2026-11-20). The phone's panel is the full
+   screen, so there it stays in the flow, above nothing it could cover. */
+.bv-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 7px 14px; font-size: 12px; color: var(--muted);
+  background: var(--menu); border-top: .5px solid var(--line); }
+.bv-foot[hidden] { display: none; }
+/* Waiting on you: the picture takes clicks, a row below it takes typing (SPEC "Browser live view › Waiting on you"). */
+.bv-stage:focus { outline: none; }
+.bv-stage img.bv-click { cursor: pointer; }
+.bv-foot.bv-foot-on { color: var(--blue-ink); }
+.bv-type { display: flex; gap: 6px; align-items: center; padding: 8px 16px; border-top: .5px solid var(--line); min-width: 0; }
+.bv-type[hidden] { display: none; }
+.bv-type input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px;
+  border: .5px solid var(--line); background: var(--panel, transparent); color: inherit; }
+.bv-key { flex: none; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: .5px solid var(--line);
+  background: transparent; color: var(--blue-ink); cursor: pointer; }
+.bv-send { font-weight: 600; }
+.phone .bv-type input { font-size: 16px; } /* 16px: iOS does not zoom into the box */
+.phone .bv-key { min-height: 40px; padding: 6px 12px; }
+
+/* Robots › Watch and "Other browsers" (robots.js). */
+.rb-group { padding: 8px 16px 2px; font-size: 11px; font-weight: 600; color: var(--faint-text); letter-spacing: .02em; }
+.bv-watch { color: var(--blue-ink); }
+.rb-chip.bv-chip.bv-live { color: var(--mint-ink); }
+.rb-chip.bv-chip.bv-off { color: var(--amber-ink); }
+
+/* The phone: the same tile sized for the thumb; the enlarged view is the whole screen over the chat, dimmed and blurred
+   so it still shows through (ruled 5:22 PM CST 2026-11-11: no wall of black), the picture zoomed out to the screen's
+   width, centered and framed (pinch, double-tap, drag: browserview.js), Back top-left, tabs on their own row. */
+.phone .bv-card { width: 184px; }
+.phone .bv-card:hover { transform: none; }
+.phone .bv-t { font-size: 13px; line-height: 17px; }
+.phone .bv-zoom { opacity: 1; width: 24px; height: 24px; }
+.phone .bv-wrap { align-items: stretch; }
+.phone .bv-veil { background: color-mix(in srgb, black 66%, transparent); backdrop-filter: blur(18px) saturate(.8); -webkit-backdrop-filter: blur(18px) saturate(.8); }
+.phone .bv-panel { width: 100%; max-height: none; border-radius: 0; box-shadow: none; background: transparent; color: white;
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.phone .bv-head { flex-wrap: wrap; gap: 4px 8px; padding: 2px 10px 2px 2px; border-bottom: 0; background: transparent; }
+.phone .bv-head .bv-t { color: white; font-size: 15px; }
+.phone .bv-head .bv-s { display: none; } /* the host is enough on a phone's width; the tile's title names the login */
+.phone .bv-h { flex: 1 1 0; }
+.phone .bv-tabs { order: 5; flex: 1 0 100%; margin: 0 0 6px 8px; }
+.phone .bv-tab { font-size: 14px; line-height: 30px; padding: 0 12px; border-radius: 15px; color: color-mix(in srgb, white 65%, transparent); }
+.phone .bv-tab.on { color: white; background: color-mix(in srgb, white 16%, transparent); }
+.phone .bv-lock { color: color-mix(in srgb, white 75%, transparent); background: color-mix(in srgb, white 12%, transparent); height: 24px; font-size: 12px; border-radius: 12px; }
+.phone .bv-lock.bv-lock-on { color: white; }
+.phone .bv-stage { background: transparent; place-items: center; padding: 0 12px; touch-action: none; }
+.phone .bv-foot { position: static; background: transparent; font-size: 12.5px; color: color-mix(in srgb, white 70%, transparent); border-top-color: color-mix(in srgb, white 15%, transparent); }
+.phone .bv-type { border-top-color: color-mix(in srgb, white 15%, transparent); }
+.phone .bv-type input { background: color-mix(in srgb, white 10%, transparent); color: white; border-color: color-mix(in srgb, white 20%, transparent); }
+.phone .bv-key { color: white; border-color: color-mix(in srgb, white 25%, transparent); }
+@media (orientation: landscape) and (max-height: 500px) { .phone .bv-tabs { margin-bottom: 2px; } .phone .bv-stage { padding: 0 12px 8px; } }
+
+/* The enlarged view's way back: ✕ top-right on the Mac, "‹ Back" top-left on the phone. */
+.bv-back { display: none; align-items: center; gap: 4px; font: inherit; font-size: 16px; color: var(--blue-ink); background: transparent;
+  border: 0; padding: 0 8px 0 4px; min-height: 44px; cursor: pointer; flex: none; }
+.phone .bv-back { display: inline-flex; color: white; }
+.phone .bv-x { display: none; }
+/* Phone: the picture zoomed out to fit (portrait: the screen's width less a 12px margin; landscape: the height), centered
+   and framed so the space around it reads as the dimmed chat, not a dead screen. Zoomed in, the frame's corners go. */
+.phone .bv-stage { min-height: 0; }
+.phone .bv-stage img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; will-change: transform;
+  border-radius: 10px; box-shadow: 0 12px 40px color-mix(in srgb, black 50%, transparent), 0 0 0 .5px color-mix(in srgb, white 18%, transparent);
+  transition: border-radius .15s ease; }
+.phone .bv-stage img.bv-zoomed { border-radius: 0; box-shadow: none; }
+
+/* A narrow pane (three or four splits): the card's thumbnail shrinks, its words end in "…", nothing scrolls sideways. */
+.bv-card, .bv-line { max-width: 100%; box-sizing: border-box; }
+.bv-t, .bv-s { min-width: 0; }
+@container pane (max-width: 444px) { .bv-card { width: 184px; } }
+@container pane (max-width: 324px) {
+  .bv-card { width: 136px; }
+  .bv-badge { top: 5px; left: 5px; height: 16px; padding: 0 5px; font-size: 9px; }
+  .bv-t { font-size: 11px; }
+  .bv-card:hover .bv-s { display: none; }
+}
+
+/* The row's ONE activity pill (app.js activityChipHtml): the .subchip look; icons the spinner's size. */
+.act { gap: 4px; min-height: 17px; box-sizing: border-box; }
+.act .act-i { flex: none; width: 10px; height: 10px; }
+.act-w { white-space: nowrap; }
+.act-icons { gap: 4px; padding: 0 5px 0 4px; }
+.act-k { display: inline-flex; align-items: center; gap: 1px; }
+.act-k b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.act-b[role="button"] { cursor: pointer; }
+.act-b[role="button"]:hover, .act-b[role="button"]:focus-visible { color: var(--blue-ink); outline: none; }
+.act.act-b[role="button"]:hover { border-color: color-mix(in srgb, var(--blue) 45%, transparent); }
+.phone .act .act-i { width: 11px; height: 11px; }
+/* The same pill in the chat header beside the status words (app.js headActHtml), both doors: the row's look, never
+   shrunk or clipped (the status words ellipsize first); icons with counts in a pane 300px or narrower. Clickable inside
+   the Mac's window-drag header. Undo the header's span and b rules (.pane-title span, .pane-title b, .phead-t b). */
+.hd-act { flex: none; display: inline-flex; align-items: center; align-self: center; -webkit-app-region: no-drag; }
+.hd-act:empty { display: none; }
+.hd-act .hd-long, .hd-act .hd-short { display: inline-flex; }
+.hd-act .hd-short { display: none; }
+@container pane (max-width: 300px) {
+  .hd-act .hd-long { display: none; }
+  .hd-act .hd-short { display: inline-flex; }
+}
+.hd-act .act { margin: 0; height: 17px; min-height: 17px; display: inline-flex; align-items: center; box-sizing: border-box; }
+.pane .pane-title .hd-act span, .pane .phead-t .hd-act span { overflow: visible; text-overflow: clip; letter-spacing: .01em; }
+.pane .pane-title .hd-act .act, .pane .phead-t .hd-act .act { font-size: 10.5px; color: var(--muted); }
+.pane .pane-title .hd-act .act span, .pane .phead-t .hd-act .act span { font-size: inherit; color: inherit; }
+.pane .pane-title .hd-act b, .pane .phead-t .hd-act b { flex: none; font-size: inherit; font-weight: 600; letter-spacing: inherit; color: inherit; overflow: visible; }
+.pane .pane-title .hd-act .act-b[role="button"]:hover, .pane .pane-title .hd-act .act-b[role="button"]:focus-visible,
+.pane .phead-t .hd-act .act-b[role="button"]:hover, .pane .phead-t .hd-act .act-b[role="button"]:focus-visible { color: var(--blue-ink); }
+.pane.working .hd-act .spin { border-top-color: var(--mint-ink); }
+.phead-t .hd-act .act { height: 16px; min-height: 16px; } /* the phone's status line is 16px: the header keeps its height */
+/* The pill's words on a long-press (phone: no hover). */
+.act-tip { position: fixed; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; font-size: 13px; line-height: 18px;
+  color: var(--fg); background: var(--menu); box-shadow: var(--bc-shadow); pointer-events: none; }
+
+/* A packed line 2 (app.js lineFit): every chip at its smallest so nothing is ever clipped; 17px tall everywhere. */
+.waitchip .wc-short { display: none; align-items: center; gap: 3px; }
+.pack .waitchip .wc-long { display: none; }
+.pack .waitchip .wc-short { display: inline-flex; }
+.pack .waitchip { padding: 0 5px; overflow: visible; }
+.pack .mail { padding: 1px 4px 1px 4px; }
+.pack .mail .part { display: none; }
+.pack .mail .tot { display: inline; }
+.pack .mail .on-hover { display: none; }
+.pack .mail:hover .at-rest, .pack .mail:focus-visible .at-rest { visibility: visible; }
+.l2 .waitchip, .l2 .act, .ag-p .waitchip, .ag-p .act, .ag-c .act { box-sizing: border-box; height: 17px; min-height: 17px; display: inline-flex; align-items: center; }
+.l2 .waitchip, .ag-p .waitchip { display: inline-block; line-height: 15.5px; }
+.pack .waitchip { display: inline-flex; }
+/* The wait pill (app.js waitPillHtml): first of the pills, on every state. Its short form ("⏱ E +1") comes first when
+   room runs out: a packed line, a long label beside it (.wshort, CRActivity.waitShort), a narrow rail or the phone's
+   row (container queries on line 2), a narrow pane's header. The row's name keeps its min width either way. */
+.row .l2, .ag-p { container-type: inline-size; }
+.wshort .waitchip .wc-long { display: none; }
+.wshort .waitchip .wc-short { display: inline-flex; }
+.wshort .waitchip { display: inline-flex; padding: 0 5px; overflow: visible; }
+@container (max-width: 180px) {
+  .row .l2 .waitchip .wc-long { display: none; }
+  .row .l2 .waitchip .wc-short { display: inline-flex; }
+  .row .l2 .waitchip { display: inline-flex; padding: 0 5px; overflow: visible; }
+}
+@container (max-width: 320px) {
+  .ag-p .waitchip .wc-long { display: none; }
+  .ag-p .waitchip .wc-short { display: inline-flex; }
+  .ag-p .waitchip { display: inline-flex; padding: 0 5px; overflow: visible; }
+}
+.hd-act { gap: 6px; }
+.hd-act .waitchip { flex: none; margin: 0; height: 17px; min-height: 17px; display: inline-flex; align-items: center; box-sizing: border-box; }
+.phead-t .hd-act .waitchip { height: 16px; min-height: 16px; }
+@container pane (max-width: 360px) {
+  .hd-act .waitchip .wc-long { display: none; }
+  .hd-act .waitchip .wc-short { display: inline-flex; }
+  .hd-act .waitchip { padding: 0 5px; }
+}
+.pane .pane-title .hd-act .waitchip span, .pane .phead-t .hd-act .waitchip span { font-size: inherit; color: inherit; }
+/* Undo the header's span rule (.pane-title span: muted 11.5px) for the pill itself: the row's look. */
+.pane :is(.pane-title, .phead-t) .hd-act .waitchip { font-size: 10px; color: var(--faint-text); }
+.pane :is(.pane-title, .phead-t) .hd-act .waitchip.amber { color: var(--orange-ink); }
+.pane :is(.pane-title, .phead-t) .hd-act .waitchip.warn { color: color-mix(in srgb, var(--amber-ink) 70%, var(--faint-text)); }
+.pane :is(.pane-title, .phead-t) .hd-act .waitchip[role="button"]:hover { color: var(--blue-ink); }
+/* A tap opens the lane it waits on. */
+.waitchip[role="button"] { cursor: pointer; -webkit-app-region: no-drag; }
+.waitchip[role="button"]:hover, .waitchip[role="button"]:focus-visible { color: var(--blue-ink); border-color: color-mix(in srgb, var(--blue) 45%, transparent); outline: none; }
+/* A target offline, paused or compacting: a muted warning tint (dashed amber edge, no fill); the title says why. */
+.waitchip.warn, .waitchip.warn.amber { color: color-mix(in srgb, var(--amber-ink) 70%, var(--faint-text)); background: transparent;
+  border-style: dashed; border-color: color-mix(in srgb, var(--amber-ink) 45%, transparent); }
+.l2 .mail, .ag-c .mail { box-sizing: border-box; height: 17px; align-items: center; }
+/* With chips at its right the label gives way (ellipsis) before any chip is pushed past the row's edge. */
+.row .l2.crowd .lbl, .ag-p.crowd .lbl { flex-shrink: 1; min-width: 0; }
+/* The preview gives way first; the label only once the preview is gone. */
+.row .l2.crowd .pv, .ag-p.crowd .pv { flex: 1 1 0; }
+/* A sidebar mail chip is as wide as its icon, name and count; its hover words ("Have F work these") open leftward
+   over the line instead of widening the chip past the row's edge. */
+.row .mail { position: relative; display: inline-flex; }
+.row .mail .on-hover { position: absolute; right: -.5px; top: -.5px; bottom: -.5px; padding: 1px 7px 1px 5px; border: .5px solid var(--muted);
+  border-radius: 5px; background: var(--panel); z-index: 1; }
+/* A packed line too narrow for words: the label and preview step aside entirely (the dot and the chips say it). */
+.row .l2.pack { container-type: inline-size; }
+@container (max-width: 190px) { .pack > .lbl, .pack > .pv { display: none; } }
+
+/* One tile per lane: the "N tabs" mark over the picture's foot, right (ruled 4:27 PM CST 2026-11-12). */
+.bv-ntabs { position: absolute; right: 7px; bottom: 6px; z-index: 1; height: 18px; padding: 0 7px; border-radius: 9px; font-size: 11px; line-height: 18px;
+  font-weight: 600; color: white; background: color-mix(in srgb, black 55%, transparent); pointer-events: none; }
+.bv-ntabs[hidden] { display: none; }
+.bv-card:has(.bv-ntabs:not([hidden])) .bv-meta { padding-right: 58px; }
+/* The picture's right-click menu: one row, Paste (browserview.js contextmenu). */
+.bv-menu { position: fixed; z-index: 5; padding: 4px; border-radius: 8px; background: var(--panel); border: .5px solid var(--line-strong);
+  box-shadow: 0 6px 24px color-mix(in srgb, black 35%, transparent); }
+.bv-menu button { display: block; min-width: 112px; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 5px; color: var(--fg); }
+.bv-menu button:hover { background: var(--blue); color: var(--on-blue); }

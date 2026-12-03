@@ -1,0 +1,40 @@
+"use strict";
+// The composer's slash menu: when it opens, how it filters, and how a pick lands in the draft. Pure; shared
+// with the renderer (a plain script there, so the block keeps names out of global scope).
+
+{
+// "/comp" → "comp", "/" → "": the menu is open while the draft is one slash word and nothing else.
+function slashQuery(text) {
+  const m = /^\/([^\s/]*)$/.exec(String(text ?? ""));
+  return m ? m[1] : null;
+}
+
+// Best match first, ties in list order: 0 name is it · 1 name starts with it · 2 a part of the name
+// (split on - _ : .) starts with it · 3 name contains it · 4 description contains it. 3–4 need two characters.
+function filterCommands(list, query) {
+  const q = String(query ?? "").trim().toLowerCase().replace(/^\//, "");
+  const all = list || [];
+  if (!q) return all.slice();
+  const rank = (c) => {
+    const n = String(c.name || "").toLowerCase();
+    if (n === q) return 0;
+    if (n.startsWith(q)) return 1;
+    if (n.split(/[-_:.]+/).some((w) => w.startsWith(q))) return 2;
+    if (q.length < 2) return -1;
+    if (n.includes(q)) return 3;
+    if (String(c.description || "").toLowerCase().includes(q)) return 4;
+    return -1;
+  };
+  return all.map((c, i) => ({ c, i, r: rank(c) })).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.c);
+}
+
+// Puts "/name " at the start of a draft, replacing a slash word already there; the rest stays as its arguments.
+function insertCommand(text, name) {
+  const rest = String(text ?? "").replace(/^\s*\/\S*\s*/, "").replace(/^\s+/, "");
+  return "/" + name + " " + rest;
+}
+
+const api = { slashQuery, filterCommands, insertCommand };
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+else globalThis.CRSlash = api;
+}

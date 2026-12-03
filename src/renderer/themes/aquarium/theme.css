@@ -1,0 +1,101 @@
+/* Aquarium (scene.js draws the tank behind the whole window): every surface becomes frosted glass, a translucent tint
+   over a scene that is already drawn soft, so no backdrop-filter is needed. Chat text sits on frosted plates (the user's
+   bubble, the agent's replies, tool lines, steps, notes, cards, composer). All tints are --aq-* in tokens.css and
+   are checked for 4.5:1 over anything in the tank by test/aquarium.test.js. Menus and sheets stay opaque. */
+
+:root[data-skin="aquarium"] .rail { background: var(--aq-glass-side); }
+:root[data-skin="aquarium"] .pflushview { background: var(--aq-glass-side); }   /* the phone's Flush screen: glass over the one tank */
+:root[data-skin="aquarium"] .stage { background: transparent; }
+:root[data-skin="aquarium"] .pane { background: var(--aq-glass-pane); }
+:root[data-skin="aquarium"] .pane.focused { background: var(--aq-glass-focus); }
+
+/* Plates under every piece of chat text. */
+:root[data-skin="aquarium"] .turn.me, :root[data-skin="aquarium"] .turn.me .me-text { background: var(--aq-bubble-me); }
+:root[data-skin="aquarium"] .turn.claude { background: var(--aq-plate); padding: 9px 14px; border-radius: 14px; align-self: flex-start; }
+:root[data-skin="aquarium"] .tool,
+:root[data-skin="aquarium"] .note,
+:root[data-skin="aquarium"] .thinking,
+:root[data-skin="aquarium"] .live-row { background: var(--aq-plate); padding: 2px 9px; border-radius: 8px; align-self: flex-start; width: fit-content; max-width: 100%; }
+/* The Cleared divider spans the chat: a rule each side, the label on its own plate in the middle. */
+:root[data-skin="aquarium"] .note.divider { background: none; padding: 0; border-radius: 0; align-self: stretch; width: auto; }
+:root[data-skin="aquarium"] .note.divider::before, :root[data-skin="aquarium"] .note.divider::after { border-top-color: var(--fg); opacity: .45; }
+:root[data-skin="aquarium"] .note.divider span { background: var(--aq-plate); padding: 2px 10px; border-radius: 8px; }
+:root[data-skin="aquarium"] .tool + .tool { margin-top: -12px; }
+:root[data-skin="aquarium"] .steps { background: var(--aq-plate); padding: 3px 9px; border-radius: 8px; margin: 0; align-self: flex-start; max-width: 100%; }
+:root[data-skin="aquarium"] .steps .step.note { background: none; padding: 0 4px; border-radius: 4px; }
+:root[data-skin="aquarium"] .composer,
+:root[data-skin="aquarium"] .ask { background: var(--aq-plate); }
+
+/* The feeding leaderboard's card (board.js): an opaque menu over the tank, one placard per fish. Medal colors are
+   fixed (gold, silver, bronze) with dark numerals; everything else is the theme's own tokens. */
+:root[data-skin="aquarium"] .menu.aq-board { width: min(330px, calc(100vw - 16px)); max-height: min(70vh, 620px); overflow-y: auto; padding: 10px 10px 8px; display: block; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-head { display: flex; align-items: center; gap: 8px; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-title { font-size: 13px; font-weight: 700; flex: 1; min-width: 0; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-seg { display: flex; background: var(--blue-soft); border-radius: 7px; padding: 2px; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-seg button { display: block; padding: 2px 9px; border-radius: 5px; font-size: 11px; font-weight: 600; color: var(--muted); background: none; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-seg button.on, :root[data-skin="aquarium"] .menu.aq-board .aq-seg button.on:hover { background: var(--blue); color: var(--on-blue); }
+:root[data-skin="aquarium"] .menu.aq-board .aq-seg button:hover { background: none; color: var(--fg); }
+:root[data-skin="aquarium"] .menu.aq-board .aq-x { display: block; width: 22px; height: 22px; padding: 0; border-radius: 11px; text-align: center; font-size: 16px; line-height: 20px; color: var(--muted); }
+:root[data-skin="aquarium"] .menu.aq-board .aq-x:hover { background: var(--blue-soft); color: var(--fg); }
+:root[data-skin="aquarium"] .menu.aq-board .aq-sub { font-size: 11px; color: var(--faint-text); margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-list { list-style: none; margin: 0; padding: 0; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-row { display: grid; grid-template-columns: 22px 54px minmax(0, 1fr) auto; grid-template-areas: "rank fish who num" "rank fish bar bar" "rank fish more more";
+  column-gap: 8px; align-items: center; padding: 7px 4px; border-top: .5px solid var(--line); }
+:root[data-skin="aquarium"] .menu.aq-board .aq-row:first-child { border-top: 0; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-rank { grid-area: rank; width: 20px; height: 20px; border-radius: 10px; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; color: var(--faint-text); font-variant-numeric: tabular-nums; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-row.m1 .aq-rank { background: #e9b949; color: #3d2a00; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-row.m2 .aq-rank { background: #c3ccd3; color: #1f2a31; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-row.m3 .aq-rank { background: #d19263; color: #3a1c06; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-fish { grid-area: fish; width: 54px; height: 34px; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-who { grid-area: who; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-who b { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-who i, :root[data-skin="aquarium"] .menu.aq-board .aq-num i { font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-num { grid-area: num; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-num b { font-size: 14px; font-weight: 700; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-bar { grid-area: bar; height: 4px; border-radius: 2px; background: var(--blue-soft); overflow: hidden; margin: 3px 0; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-bar span { display: block; height: 100%; border-radius: 2px; background: var(--blue); min-width: 0; }
+:root[data-skin="aquarium"] .menu.aq-board .aq-more { grid-area: more; font-size: 11px; color: var(--faint-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+:root[data-skin="aquarium"] .sm-aq hr { border: 0; border-top: .5px solid var(--line); margin: 6px 6px; }
+
+/* Just the tank (scene.js tankOn): every surface of the app steps back, the scene stays. The Back pill is opaque, so
+   its ink needs no glass check; on the Mac it sits clear of the window's drag strip. */
+:root[data-skin="aquarium"].aq-tank .app > :not(.theme-scene) { opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+:root[data-skin="aquarium"].aq-tank-out .app > :not(.theme-scene) { transition: opacity .35s ease; }
+/* Just the tank: nothing to scroll, so a swipe is the user's finger in the water (ripples), never a pan the browser cancels. */
+:root[data-skin="aquarium"].aq-tank, :root[data-skin="aquarium"].aq-tank body, :root[data-skin="aquarium"].aq-tank .app { touch-action: none; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:root[data-skin="aquarium"] .aq-tankbar { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%); z-index: 2147482000;
+  display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 14px; border: 0; border-radius: 16px; cursor: pointer;
+  background: var(--menu); color: var(--fg); box-shadow: var(--shadow); font: inherit; font-size: 12px; font-weight: 600;
+  opacity: .62; transition: opacity .2s ease; -webkit-app-region: no-drag; }
+:root[data-skin="aquarium"] .aq-tankbar:hover, :root[data-skin="aquarium"] .aq-tankbar:focus-visible, :root[data-skin="aquarium"] .aq-tankbar.needs { opacity: 1; }
+:root[data-skin="aquarium"] .aq-tankbar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:root[data-skin="aquarium"] .aq-tankbar i { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); }
+:root[data-skin="aquarium"] .aq-tankbar.needs i { display: block; }
+@media (pointer: coarse) { :root[data-skin="aquarium"] .aq-tankbar { min-height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { :root[data-skin="aquarium"].aq-tank .app > :not(.theme-scene), :root[data-skin="aquarium"].aq-tank-out .app > :not(.theme-scene) { transition: none; } }
+/* Notes (notes.css; SPEC "Notes" › Aquarium): no solid surface. The panel is the rail's glass; the user's slips and the jot
+   box are paper-tinted frosted glass (--aq-note), a lane's slip, History, the fold and the small fields the chat's
+   plate. Words take the theme's own inks at full strength (notes.css dims with opacity, which no contrast check
+   sees): test/aquarium.test.js checks every ink through --aq-note like the other glass. Mac and phone both. */
+:root[data-skin="aquarium"] .nt-panel { background: var(--aq-glass-side); }
+:root[data-skin="aquarium"] .nt-slip { background: var(--aq-note); color: var(--fg); border-color: color-mix(in srgb, var(--nt-note-line) 70%, transparent); }
+:root[data-skin="aquarium"] .nt-slip.nt-lane { background: var(--aq-plate); border-color: var(--line-strong); }
+:root[data-skin="aquarium"] .nt-slip.nt-old { background: var(--aq-plate); color: var(--muted); border-color: var(--line); }
+:root[data-skin="aquarium"] .nt-cap textarea { background: var(--aq-note); color: var(--fg); border-color: color-mix(in srgb, var(--nt-note-line) 70%, transparent); }
+:root[data-skin="aquarium"] .nt-cap textarea::placeholder { color: var(--muted); opacity: 1; }
+:root[data-skin="aquarium"] .nt-fold, :root[data-skin="aquarium"] .nt-word, :root[data-skin="aquarium"] .nt-date, :root[data-skin="aquarium"] .nt-pick button:not(:hover) { background: var(--aq-plate); }
+:root[data-skin="aquarium"] .nt-meta, :root[data-skin="aquarium"] .nt-facts dt, :root[data-skin="aquarium"] .nt-acts button:not(:disabled) { opacity: 1; color: var(--muted); }
+:root[data-skin="aquarium"] .nt-acts button:not(:disabled):hover { color: var(--fg); }
+/* The card's due words and ⋯, and the sheet: the chat's plate, frosted, never a solid surface; its rows sit on that plate. */
+:root[data-skin="aquarium"] .nt-when:not(.nt-due) { opacity: 1; color: var(--muted); }
+:root[data-skin="aquarium"] .nt-more { color: var(--muted); }
+:root[data-skin="aquarium"] .nt-sheet-in { background: var(--aq-plate); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+:root[data-skin="aquarium"] .nt-rows { background: transparent; }
+:root[data-skin="aquarium"] .nt-send button[aria-pressed="true"]:not(:hover) { background: var(--blue); }
+/* Screenshots (shots.css; SPEC "Screenshots"): it sits on the same glass as Notes. Tiles, the fold, the play mark and the lane picker take the chat's plate; actions take --muted at full strength, not opacity. */
+:root[data-skin="aquarium"] .sh-tile, :root[data-skin="aquarium"] .sh-fold,
+:root[data-skin="aquarium"] .sh-pick button:not(:hover) { background: var(--aq-plate); }
+:root[data-skin="aquarium"] .sh-tile.sh-gone { background: transparent; }
+/* The Mac's Notes button floats over the last pane's header: a plate, like the composer. The phone's keeps its header look. */
+:root[data-skin="aquarium"] .nt-toggle .nt-n { background: var(--aq-plate); }

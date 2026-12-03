@@ -1,0 +1,24 @@
+────────────────────────────────────────────────────────────────────────────────
+←  ☒ Fruit  ☐ Size  ✔ Submit  →
+
+Which size for the test?
+
+❯ 1. Small
+     A little one
+  2. Large
+     A big one
+  3. Type something.
+────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel
+
+
+
+
+
+
+
+
+
+

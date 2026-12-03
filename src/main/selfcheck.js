@@ -1,0 +1,215 @@
+"use strict";
+// The self-check, main's side (SPEC "Self-check"): reads the files Claude Code writes that the app depends on and
+// asks lib/selfcheck.js whether their shapes still match. Runs every Monday 3:30 AM Central, once after launch when
+// the installed Claude Code version differs from the last checked one, and on the user's "Run self-check" click in
+// Settings. One run at a time, async, under a time budget; it never runs during startup (launch() waits
+// LAUNCH_DELAY_MS) and never touches the keychain. READ ONLY: ~/.claude/settings.json, the events log, the lanes'
+// transcripts (tails only) and ~/.claude/sessions/<pid>.json are opened for reading and never written. Nothing read
+// is kept, logged or sent: the stored result holds check names, pass/fail/unknown and one line of counts each.
+
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
+const { execFile } = require("child_process");
+const SC = require("../lib/selfcheck");
+const { findBin } = require("../lib/signalcheck");
+
+const BUDGET_MS = 60000;               // a run gives up (the rest "unknown") past this
+const LAUNCH_DELAY_MS = 30000;         // the launch check waits until startup is long done
+const TICK_MS = 60000;                 // the Monday check is due-based, so a sleeping Mac runs it on wake
+const EVENTS_TAIL_BYTES = 8 << 20;
+const ACTIVITY_TAIL_BYTES = 1 << 20; // a lane's last turn sits under its idle bookkeeping rows
+const TRANSCRIPT_TAIL_BYTES = 4 << 20; // main.js TRANSCRIPT_TAIL_BYTES: transcripts reach 2.6 GB, never read whole
+const YIELD_EVERY = 2000;              // rows between yields, so main's polls keep running
+const CLAUDE_CANDIDATES = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", path.join(os.homedir(), ".local", "bin", "claude"),
+  path.join(os.homedir(), ".claude", "local", "claude")];
+
+const centralText = (ms) => new Date(ms).toLocaleString("en-US", { timeZone: SC.TZ, weekday: "short", month: "short", day: "numeric",
+  hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+const pause = () => new Promise((r) => setImmediate(r));
+
+// The last `bytes` of a file as complete lines (the first, cut, line dropped when the read did not start at 0).
+async function tailLines(file, bytes) {
+  const fh = await fs.promises.open(file, "r");
+  try {
+    const { size } = await fh.stat();
+    const n = Math.min(size, bytes), buf = Buffer.alloc(n);
+    await fh.read(buf, 0, n, size - n);
+    const lines = buf.toString("utf8").split("\n");
+    if (size > n) lines.shift();
+    return lines;
+  } finally { await fh.close(); }
+}
+
+// `claude --version` from the binary the lanes run (they start `claude` from the user's PATH: Homebrew's). Also the signals
+// check's version trigger (signalcheck.js).
+function claudeVersion(bins = CLAUDE_CANDIDATES, env = process.env) {
+  const bin = findBin(bins, "claude", { env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
+  if (!bin) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    execFile(bin, ["--version"], { timeout: 10000, maxBuffer: 1 << 16 }, (err, stdout) => resolve(err ? null : SC.parseVersion(stdout)));
+  });
+}
+
+// The self-check code this app runs: a hash of its two files, read once at load (an install replaces the app; the
+// next launch reads the new ones). A stored result from other code is stale and runs again at launch, so a fail a fix
+// already cleared never lingers in the banner after the user's Update click (ruled 2026-11-12 12:48 PM CST).
+function codeIdOf(files = [path.join(__dirname, "..", "lib", "selfcheck.js"), __filename]) {
+  const h = crypto.createHash("sha256");
+  for (const f of files) { try { h.update(fs.readFileSync(f)); } catch { h.update("missing:" + path.basename(f)); } }
+  return h.digest("hex").slice(0, 16);
+}
+const CODE_ID = codeIdOf();
+
+const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o === "object" && !Array.isArray(o) ? o : null; } catch { return null; } };
+
+// deps: { store, codeId? (tests; default CODE_ID), lanes() → [{ key, pid, sessionId, transcriptPath, panes: [pane ids] }] (running agents only),
+//         tracked() → [transcript paths the app has open], onChange(), home?, now?, log?, version?() (tests),
+//         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()) }
+function createSelfCheck(d) {
+  const now = d.now || Date.now;
+  const log = d.log || ((m) => console.log("selfcheck: " + m));
+  const home = d.home || os.homedir();
+  const projectsDir = path.join(home, ".claude", "projects") + path.sep;
+  let inflight = null, due = SC.nextRun(now()), timers = [];
+
+  const codeId = d.codeId || CODE_ID;
+  const installedVersion = () => (d.version ? d.version() : claudeVersion(d.claudeBins));
+
+  async function readJson(file) { try { return parse(await fs.promises.readFile(file, "utf8")); } catch { return null; } }
+
+  async function doRun(trigger) {
+    const start = now(), deadline = start + BUDGET_MS, late = () => now() > deadline;
+    const checks = [];
+    const lanes = d.lanes(), w = d.words ? d.words() : null;
+    const sessions = await Promise.all(lanes.map((l) => readJson(path.join(home, ".claude", "sessions", `${l.pid}.json`))));
+
+    // 1. version
+    const version = await installedVersion();
+    checks.push(SC.versionCheck(version, sessions.map((s) => s && s.version), w));
+
+    // 2. hook wiring (settings read, never written)
+    const settingsFile = path.join(home, ".claude", "settings.json");   // no file at all = no hooks yet (a new Mac), not "could not be read"
+    const settings = await readJson(settingsFile) || await fs.promises.access(settingsFile).then(() => null, (e) => (e && e.code === "ENOENT" ? {} : null));
+    checks.push(SC.hookWiringCheck(settings), SC.listenWiringCheck(settings));
+
+    // 2–3. the events log's last 24 hours, the lanes' lines only
+    let events = [];
+    const sids = new Set(lanes.map((l) => l.sessionId).filter(Boolean)), panes = new Set(lanes.flatMap((l) => l.panes || []));
+    // The rotated file first: a run right after a rotation would otherwise see minutes, not 24 h (11-21 false fail).
+    const eventsSince = start - SC.EVENTS_WINDOW_MS;
+    for (const name of ["events.1.jsonl", "events.jsonl"]) {
+      let lines = [];
+      try { lines = await tailLines(path.join(home, ".control-room", "events", name), EVENTS_TAIL_BYTES); } catch { /* none */ }
+      for (const line of lines) {
+        const e = parse(line);
+        if (!e || !(Date.parse(e.ts) >= eventsSince)) continue;
+        if ((e.session_id && sids.has(e.session_id)) || (e.pane && panes.has(e.pane))) events.push(e);
+      }
+    }
+    const activity = await Promise.all(lanes.map(async (l) => {
+      let active = false;
+      try { active = !!l.transcriptPath && start - SC.lastTurnAt((await tailLines(l.transcriptPath, ACTIVITY_TAIL_BYTES)).map(parse)) < SC.EVENTS_WINDOW_MS; } catch { /* none */ }
+      return { key: l.key, sessionId: l.sessionId, panes: l.panes || [], active };
+    }));
+    checks.push(SC.hookActivityCheck(events, activity, w));
+    checks.push(SC.eventShapeCheck(events, w));
+
+    // 4. transcript shapes, the last 7 days of the files the app tracks or the lanes run now
+    const files = [...new Set([...lanes.map((l) => l.transcriptPath), ...d.tracked()].filter(Boolean).map((p) => path.resolve(String(p))))]
+      .filter((p) => p.startsWith(projectsDir) && p.endsWith(".jsonl"));
+    const scan = SC.newScan(), since = start - SC.TRANSCRIPT_WINDOW_MS;
+    let cut = false;
+    for (const file of files) {
+      if (late()) { cut = true; break; }
+      let lines = [];
+      try { lines = await tailLines(file, TRANSCRIPT_TAIL_BYTES); } catch { continue; }
+      for (let i = 0; i < lines.length; i++) {
+        if (i % YIELD_EVERY === YIELD_EVERY - 1) await pause();
+        // Rows with no time of their own (permission-mode rows carry none on 2.1.285) are judged by the tail they sit in.
+        const o = parse(lines[i]), ts = o ? Date.parse(o.timestamp) : NaN;
+        if (o && (ts >= since || !Number.isFinite(ts))) SC.scanRow(scan, o);
+      }
+      await pause();
+    }
+    const tchecks = SC.transcriptChecks(scan, SC.eventPeerCounts(events));
+    checks.push(...(cut ? tchecks.map((c) => (c.result === "pass" ? c : { ...c, result: "unknown", reason: "ran out of time before every transcript was read" })) : tchecks));
+
+    // 5. session status files
+    checks.push(SC.sessionStatusCheck(sessions.filter(Boolean).map((s) => s.status), w));
+
+    const sum = SC.summarize(checks);
+    const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ms: now() - start, ...sum, checks };
+    d.store.set("selfcheck", result);
+    log(`${trigger} run: ${sum.passed} pass, ${sum.failed} fail, ${sum.unknown} unknown` + (sum.failed ? " (" + checks.filter((c) => c.result === "fail").map((c) => c.id).join(", ") + ")" : ""));
+    return result;
+  }
+
+  // One run at a time: a second ask while one runs gets that run's result.
+  function run(trigger = "manual") {
+    if (inflight) return inflight;
+    // The Claude Code signals check rides along on the Monday run and the user's click (its own version trigger is hourly).
+    if (d.signals && (trigger === "weekly" || trigger === "manual")) d.signals.run(trigger);
+    inflight = doRun(trigger)
+      .catch((e) => { log("run failed: " + (e && e.name ? e.name : "error")); return d.store.get("selfcheck") || null; })
+      .finally(() => { inflight = null; d.onChange(); });
+    d.onChange();
+    return inflight;
+  }
+
+  // Once after launch: only when the installed version is not the one last checked, or other self-check code made it.
+  async function launch() {
+    const last = d.store.get("selfcheck");
+    const v = await installedVersion();
+    if (!last || last.version !== v || last.codeId !== codeId) await run("launch");
+  }
+
+  // The weekly run, due-based (a timer of a week would drift over sleep).
+  function tick() {
+    if (now() < due) return false;
+    due = SC.nextRun(now());
+    run("weekly");
+    return true;
+  }
+
+  return {
+    run, launch, tick,
+    get due() { return due; },
+    start() {
+      timers.push(setTimeout(() => { launch().catch(() => {}); }, LAUNCH_DELAY_MS));
+      timers.push(setInterval(tick, TICK_MS));
+    },
+    stop() { for (const t of timers) { clearTimeout(t); clearInterval(t); } timers = []; },
+    // The snapshot's part: the banner's numbers only (the details come from details()).
+    view() {
+      const r = d.store.get("selfcheck") || null;
+      const v = r ? { runId: r.runId, at: r.at, version: r.version || null, failed: r.failed || 0, setup: r.setup || 0, dismissed: d.store.get("selfcheckDismissed") === r.runId }
+        : { runId: null, at: null, version: null, failed: 0, setup: 0, dismissed: false };
+      const sig = d.signals ? d.signals.check() : null;
+      return { ...v, running: !!inflight, notice: SC.noticeText(v), signalsFailed: !!(sig && sig.result === "fail") };
+    },
+    details() {
+      const sig = d.signals && d.signals.result ? d.signals.result() : null;
+      return { running: !!inflight, result: d.store.get("selfcheck") || null, due,
+        signals: d.signals ? d.signals.check() : null, signalsRunning: !!(d.signals && d.signals.running), signalsAt: sig && Number.isFinite(sig.at) ? sig.at : null };
+    },
+    // Settings › Self-check opened (state-api selfCheckDetails): a stale signals result runs first (signalcheck.js
+    // freshen), so the panel opens on "Checking…" instead of a fail from older code. Robots read details() only.
+    open() {
+      const r = d.store.get("selfcheck");
+      if (d.signals && d.signals.freshen) d.signals.freshen(r && r.version);
+      return this.details();
+    },
+    // Hides the banner for this run only (both doors); the next run with a fail shows it again.
+    dismiss(runId) {
+      const r = d.store.get("selfcheck");
+      if (!r || r.runId !== runId) return false;
+      d.store.set("selfcheckDismissed", runId);
+      d.onChange();
+      return true;
+    },
+  };
+}
+
+module.exports = { createSelfCheck, claudeVersion, LAUNCH_DELAY_MS };

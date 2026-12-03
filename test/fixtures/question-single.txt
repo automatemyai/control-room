@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.285
+▝▜██████▀  Haiku 4.5 · Claude Team
+ ▝▝   ▝▝   /private/tmp/claude-501/crtest-scratch
+
+
+❯ Run this exact bash command with the Bash tool and nothing else: echo crtest-hello > crtest-out.txt
+
+  Ran 1 shell command
+
+⏺ Done.
+
+✻ Baked for 3s · done 2:04 PM
+
+❯ Use the Write tool to create notes.txt containing the single line: hello from crtest
+
+⏺ Write(notes.txt)
+  ⎿  User rejected write to notes.txt
+      1 hello from crtest
+
+✻ Churned for 2s · done 2:04 PM
+
+❯ Use the AskUserQuestion tool to ask me one single-select question: "Which fruit for the test?" with header "Fruit"
+  and three options: Apple (description: A red fruit), Banana (description: A yellow fruit), Cherry (description: A
+  small fruit). Then tell me my answer.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Fruit
+
+Which fruit for the test?
+
+❯ 1. Apple
+     A red fruit
+  2. Banana
+     A yellow fruit
+  3. Cherry
+     A small fruit
+  4. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+
+
+
+

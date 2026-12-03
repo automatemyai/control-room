@@ -1,0 +1,59 @@
+/* The offline screen (offline.js; SPEC "Phone · When the Mac goes away"), in the last theme's tokens. Every theme but
+   the aquarium gets the plain calm screen; the aquarium (body.aq) gets its tank: dimmed water, fish asleep, an
+   unplugged cable drifting. Reduced motion: everything still. */
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 21px; -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent; overflow: hidden; transition: opacity .35s ease; }
+body.leaving { opacity: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+.off { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; text-align: center; padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
+  calc(40px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left)); }
+.off-art { width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center; color: var(--muted); background: var(--panel);
+  box-shadow: var(--shadow); margin-bottom: 6px; }
+.off h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; max-width: 320px; }
+.off-last { margin: 0; color: var(--muted); }
+.off-try { margin: 6px 0 0; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; min-height: 21px; }
+.off-spin { display: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--muted); }
+.probing .off-spin { display: block; animation: off-spin .9s linear infinite; }
+.off-btn { margin-top: 6px; min-width: 200px; height: 50px; padding: 0 24px; border-radius: 16px; font-size: 16px; font-weight: 600;
+  background: var(--panel); color: var(--blue-ink); box-shadow: var(--shadow); }
+.off-btn:active { opacity: .7; }
+.off-tip { margin: 6px 0 0; max-width: 320px; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- the aquarium's tank, asleep ---------- */
+.off-tank { display: none; }
+.aq .off-tank { display: block; position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+.aq .off-art { display: none; }
+.aq .off { justify-content: flex-start; padding-top: calc(16vh + env(safe-area-inset-top)); }
+.aq .off-btn { background: var(--panel); }
+/* The tank in the aquarium's own tokens (light and dark come with them), dimmed: the lights are off. */
+.off-water { position: absolute; inset: 0; width: 100%; height: 100%; }
+.off-water .w0 { stop-color: var(--side); } .off-water .w1 { stop-color: var(--bg); }
+.off-water .sand { fill: var(--amber); opacity: .28; } .off-water .weed { fill: none; stroke: var(--mint); stroke-width: 5; stroke-linecap: round; opacity: .35; }
+.off-fish { position: absolute; width: 64px; height: 35px; opacity: .7; }
+.off-fish .fb { fill: var(--faint); } .off-fish .ft { fill: var(--faint); opacity: .8; }
+.off-fish.f2 .fb, .off-fish.f2 .ft { fill: var(--amber); } .off-fish.f3 .fb, .off-fish.f3 .ft { fill: var(--orange); }
+.off-fish .fe { fill: none; stroke: var(--fg); stroke-width: 1.6; stroke-linecap: round; }
+.off-fish .z { font: 600 11px var(--sans); fill: var(--muted); opacity: .55; }
+.off-fish.f1 { left: 14%; top: 64%; } .off-fish.f2 { right: 12%; top: 70%; transform: scaleX(-1); } .off-fish.f3 { left: 42%; top: 79%; width: 52px; }
+.off-cable { position: absolute; right: 2%; top: -2%; width: 64px; height: 140px; transform-origin: 50% 0; }
+.off-cable .cord { fill: none; stroke: var(--muted); stroke-width: 4; stroke-linecap: round; opacity: .7; }
+.off-cable .plug { fill: var(--muted); opacity: .8; } .off-cable .pins { stroke: var(--faint); stroke-width: 3; stroke-linecap: round; }
+.aq .off-tank::after { content: ""; position: absolute; inset: 0; background: var(--bc-veil); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .aq .off-fish { animation: off-doze 7s ease-in-out infinite; }
+  .aq .off-fish.f2 { animation-name: off-doze-r; animation-delay: -2.4s; }
+  .aq .off-fish.f3 { animation-delay: -4.8s; }
+  .aq .off-fish .z { animation: off-z 4s ease-in-out infinite; }
+  .aq .off-cable { animation: off-drift 9s ease-in-out infinite; }
+}
+@keyframes off-doze { 50% { transform: translateY(4px); } }
+@keyframes off-doze-r { 0%, 100% { transform: scaleX(-1); } 50% { transform: scaleX(-1) translateY(4px); } }
+@keyframes off-z { 0% { opacity: 0; transform: translate(0, 4px); } 40% { opacity: .55; } 100% { opacity: 0; transform: translate(4px, -6px); } }
+@keyframes off-drift { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+@keyframes off-spin { to { transform: rotate(360deg); } }

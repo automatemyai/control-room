@@ -1,0 +1,1286 @@
+"use strict";
+// Control Room main process:
+// - polls `tmux list-panes` (the agents' session only: config tmuxSession, default cc) to learn which pane is which agent,
+// - tails ~/.control-room/events/events.jsonl (written by hooks/cr-hook.mjs) to drive agent states,
+// - tails each agent's session transcript to feed its chat pane and activity line,
+// - tracks each lane's running sub-agents from its transcript (lib/subagents.js),
+// - lists slash commands for the composer (lib/commands.js; names and descriptions only),
+// - reads each agent's status file (hooks/cr-status.mjs) for its context ring and the plan-usage meters,
+// - reads the screen of an agent in needs-you to show its permission or question dialog as a card
+//   (kept in memory only, never written to disk),
+// - types into a pane only through actions.js (composer.js, answerer.js), on the user's click or Enter,
+// - runs a command from a chat code block only on the user's click in the Run confirm, in tmux session crrun
+//   (runner.js, run-actions.js), never in cc,
+// - derives the flush view from transcripts and the project's queue commits, and clocks how long a lane in the
+//   flush has waited on the user (addons/flush; it sends no text message),
+// - counts D, F and G's unread bot-board posts for the mail chips, read-only (mailwatch.js),
+// - serves the phone page and the same window.cr functions to a passkey-signed-in phone on 127.0.0.1:4180
+//   (phone/server.js, phone/auth.js; published to the user's tailnet by `tailscale serve`),
+// - sends lock-screen alerts to that phone only while the user is away from the Mac (alertwatch.js, phone/push.js),
+// - pages, searches and recaps the loaded chats for both doors (chattools.js),
+// - keeps the user's mail sidebar token for the native Inbox view: the token kept in a 0600 file in the app's
+//   data dir (desk.js DESK_STORE "file"; the keychain only for a one-time migration), the Inbox entry's count read from the Mail lane's route (inbox.js),
+// - checks weekly, and after a Claude Code update, that the signals it reads still have their shapes (selfcheck.js),
+// - notices a new install and offers one "Update" (window reload or app relaunch), acting only on the user's click or tap (updates.js),
+// - lists the user's Mac automations (launchd jobs under config robots.prefix) with schedule, last run and health, read only (robots.js),
+// - shows a held Chrome login as a view-only live thumbnail while someone looks (browsers.js; cdp.js is the one
+//   allowlisted door to Chrome: screencast start, ack and stop on 127.0.0.1, nothing else),
+// - switches the user's Claude account on the user's click: asks the lanes, swaps the sign-in, guards it, watches the lane watchdog
+//   bring every lane back (account.js; the sign-ins stay in main's memory, keychain to keychain).
+
+const { app, BrowserWindow, ipcMain, screen, shell, clipboard, powerMonitor, safeStorage, session, dialog, protocol, nativeImage } = require("electron");
+// First, before any module of ours: a dev snapshot never shows an error dialog (snapshot-guard.js).
+require("./snapshot-guard").install({ dialog, exit: (code) => app.exit(code) });
+const path = require("path");
+const Button = require("../lib/buttontag");
+const Broadcast = require("../lib/broadcast");
+const os = require("os");
+const fs = require("fs");
+const { execFile, execFileSync, spawn } = require("child_process");
+
+const { createRoster, TMUX_SESSION, PANE_FORMAT, buildSockMap, resolveAgentKey, peerFromPrompt } = require("../lib/agents");
+// The user's agents, from private config (config.js roster); read once at launch, a change needs a restart.
+const { agents: AGENTS, defaultMuted: DEFAULT_MUTED, parsePaneList, keyFromAddress, keyFromPeer, keyFromLabel } =
+  createRoster(require("./config").rosterRows());
+const { initialRecord, applyEvent, applyCompacted, applyPeerAsk, applyPeerNotes, applyHisMessage, applyPeerDone, doneAtOf, setLastTool, replyLine, lookingAt, limitPaused, hookLimit, laneRunning, applyLaneSession, applyIdleSession, applyStopped, adoptVerdict, wakeSnooze } = require("../lib/state");
+const { stepLimit, noticeText, modelName } = require("../lib/limits");
+const { parseLines } = require("../lib/transcript");
+const { fold } = require("../lib/fold");
+const { sessionsByKey, keyFromSessionName, sessionStatus, trustedStatus, projectDirName, pidsFromSessionFiles, mergeSockMaps, needsPs } = require("../lib/sessions");
+const { openEventLog } = require("../lib/eventlog");
+const { createSubs, applySubItem, endSubByAgent, pruneSubs, listSubs } = require("../lib/subagents");
+const { createBg, applyBgItem, pruneBg, listBg, withCount, bgCount } = require("../lib/bgtasks");
+const { CommandReader } = require("../lib/commands");
+const { LineTailer } = require("../lib/tailer");
+const PastChats = require("../lib/pastchats");
+const { StatusReader, latestUsage, sessionIdOf } = require("../lib/status");
+const modelPick = require("../lib/modelpick");
+const { modelFamily } = require("../lib/ui");
+const { Store } = require("./store");
+const { Composer } = require("./composer");
+const { Answerer } = require("./answerer");
+const { PaneLocks } = require("./panelock");
+const { fromAppWindow } = require("./guard");
+const { clampBounds } = require("../lib/bounds");
+const { badgeCount, badgeText } = require("../lib/ui");
+const { parseDialog, cardFor, cardNote, promptWatch, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
+const { inputBox, modeFromScreen } = require("../lib/prompt");
+const { registerActions } = require("./actions");
+const { startPermit } = require("./permit");
+const { startNotesDoor } = require("./notesdoor");
+const { clearLane, clearNote, canClear } = require("./clearlane");
+const { McpDrive } = require("./mcpdrive");
+const { serial } = require("../lib/serial");
+const { startRuns } = require("./run-actions");
+const devSnapshot = require("./snapshot");
+const { createWeatherWatch } = require("./weatherwatch");
+const { createConnectorsWatch } = require("./connectors");
+const { createStateApi, registerStateIpc } = require("./state-api");
+const { createFed } = require("./aquarium-fed");
+const { createNotes } = require("./notes");
+const { createShots, registerShotsIpc } = require("./shots");
+const { createPhoneDoor } = require("./phone/door");
+const { createAlertWatch } = require("./alertwatch");
+const { createChatTools } = require("./chattools");
+const CONFIG = require("./config"); // The user's private settings (main/config.js)
+require("../lib/aquarium").setAssign(CONFIG.fish()); // the creature per agent, for main's own mail tank and the mail sidebar's page
+const { createDeepLinks, isBuiltApp } = require("./deeplinks");
+
+// A click in the page: through the link router (the laptop when the user's switch is on and it is here, else this Mac's
+// browser: Dia in the link's profile, linkrouter.js openOnMac). Before the router is up: the default browser.
+function openLink(url) {
+  if (linkRouter) { linkRouter.route(url, "app"); return; }
+  shell.openExternal(url);
+}
+const { createSelfCheck, claudeVersion } = require("./selfcheck");
+const ADDONS = require("./addons");
+const ADDONS_NOW = ADDONS.resolve(require("./config").addons(), require("./config").config());
+const ADDON_ON = new Set(ADDONS_NOW.on.map((a) => a.name));
+// The mail add-on's on-screen rules (its setting's name); null while the add-on is off, so the setting is not one.
+// The mail add-on's main half (the add-on whose manifest role is "mail": its folder's main.js), or null.
+const MailMain = ADDONS.mainOf(ADDONS_NOW.on, "mail");
+const MailOnScreen = MailMain ? MailMain.onScreen : null;
+// The private desk add-on (src/addons/desk, one user's own, not shipped): the Inbox, desk and desk agents, sidebar
+// chat, email draft cards, thread proposals and steps, mail chips. Off = every one of them null; each consumer treats null as off.
+const DeskAddon = ADDONS.mainOf(ADDONS_NOW.on, "desk"); // its folder's main.js (manifest role "desk")
+const { createSignalCheck } = require("./signalcheck");
+const { createBrowsers } = require("./browsers");
+const { createUpdates, registerUpdateIpc, veilColor } = require("./updates");
+const { createAccountSwitch } = require("./account");
+const { createRelaunch } = require("./relaunch");
+const { clearStaleHolders } = require("./stalelock");
+const { accountLaneDeps } = require("./account-lanes");
+const { createChatFiles } = require("./chatfiles");
+const CRFiles = require("../lib/chatfiles");
+const MAIL_APP = CRFiles.setMailApp(ADDONS.mailApp(ADDONS_NOW.on)); // the mail app a thread marker names; null = no mail add-on, no thread chips
+// The tmux session holding the agents: config tmuxSession, else "cc". The hidden dev snapshot may point it at a throwaway session.
+const SESSION = (devSnapshot.snapshotMode() && process.env.CR_TMUX_SESSION) || CONFIG.tmuxSession() || TMUX_SESSION;
+
+const EVENTS_FILE = path.join(os.homedir(), ".control-room", "events", "events.jsonl");
+const EVENTS_ROTATE_BYTES = 20 << 20;
+const TRANSCRIPT_TAIL_BYTES = 4 << 20;
+const MAX_ITEMS = 1000;
+const TMUX_CANDIDATES = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]; // the usual folders; then the app's PATH (lib/signalcheck.js findBin)
+const KEYS = new Set(AGENTS.map((a) => a.key));
+// The lead agent (the integrator add-on), else null.
+const LEAD = ADDON_ON.has("integrator") ? require("../addons/integrator/main").leadKey(CONFIG.config(), AGENTS) : null;
+const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lane letters
+const Themes = require("../lib/themes");
+const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, layout: null, phoneServer: [true, false],
+  alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
+  notesOpen: [true, false], sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"] };
+
+// Light or dark for the whole window (vibrancy and the page's prefers-color-scheme follow it): a dark-only theme
+// forces dark, else the user's Appearance setting. The dev snapshot's CR_SNAPSHOT_THEME wins there.
+function applyAppearance() {
+  if (devSnapshot.snapshotMode() && process.env.CR_SNAPSHOT_THEME) return;
+  const s = store.get("settings") || {};
+  require("electron").nativeTheme.themeSource = Themes.themeSource(s.theme, s.appearance);
+}
+
+let win = null;
+let store = null;
+// Files in chat (SPEC "Files in chat"): a reply's trailing [file:<path>] lines become opaque ids before anything keeps or
+// sends the item; the page asks by id (state-api.js), the Mac's bytes come from crfile://f/<id>, the phone's from
+// GET /api/file/<id>. Open / Show in Finder / Save a copy: the user's clicks in the app window.
+const chatFiles = createChatFiles({ shell,
+  pickSave: async (name) => {
+    const opts = { defaultPath: path.join(app.getPath("downloads"), name) };
+    const r = await (win && !win.isDestroyed() ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts));
+    return r.canceled || !r.filePath ? null : r.filePath;
+  },
+  downloadsDir: () => app.getPath("downloads") });
+// Registered before ready (Electron's rule): standard + secure so an <img> or the PDF viewer's frame can load it.
+protocol.registerSchemesAsPrivileged([{ scheme: "crfile", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+let focusedKey = null;              // the desktop's focused pane (window.cr.focus)
+let phoneFocus = null;              // { key, at }: the chat open on a visible phone page, as last reported (phoneFocus)
+
+const records = {};                 // key -> state record
+let paneToKey = new Map();          // tmux pane id -> agent key, replaced wholesale on every poll
+let tmuxAgents = new Map();         // key -> { paneId, panePid, title, command }
+let sockMap = new Map();            // claude pid -> key (peer addresses are uds:/tmp/cc-socks/<pid>.sock)
+const laneStatus = (key) => trustedStatus(sessionStatus(sockMap, key, SESSIONS_DIR), records[key]); // lib/sessions.js
+let tmuxOk = false;
+const transcripts = {};             // key -> { path, tailer, ctx, items[], todo, mode, model, subs, pid, lastReply }
+const sessionInfo = new Map();      // key -> { pid, sessionId, cwd } from ~/.claude/sessions
+const liveModes = {};               // key -> mode read off the screen after a mode change
+const screenModes = {};             // key -> mode last read off the pane's footer (pollDialogs); the composer never shows a bare "Mode" for a running lane
+const dialogs = {};                 // key -> card for the dialog on screen (memory only)
+let chromeRefuser = null;           // (key, fp, i) → Promise: the Claude in Chrome offer refused by keys (whenReady; refuseChrome)
+let permit = null;                  // the hook-fed permission cards (permit.js; SPEC § Prompts from the hook)
+const statuses = {};                // key -> parsed status file of its current session
+// The model switch (lib/modelpick.js): key -> { want, file, requestedAt, result? } until the lane reports the new model.
+// Its folders are the watchdog's (config watchdogDir); unset → "" and the switch is off.
+const MODEL_REQ_DIR = CONFIG.watchdogDir() && path.join(CONFIG.watchdogDir(), "model-requests");
+const MODEL_RES_DIR = CONFIG.watchdogDir() && path.join(CONFIG.watchdogDir(), "model-results");
+const laneModel = (key) => (statuses[key] && statuses[key].modelId) || (transcripts[key] && transcripts[key].model) || null;
+let usage = null;                   // account-wide plan usage, or null when the plan reports none
+let planLimit = null;               // the app-wide plan limit (lib/limits.js stepLimit): { scope, resetsAt, since } or null
+let flushWatch = null;              // the flush view (flushwatch.js); null until the store is read
+let waitClock = null;               // how long a flush lane has waited on the user (waitclock.js)
+let connectorsWatch = null;         // each lane's MCP servers from Claude Code's logs (connectors.js; SPEC § Connectors)
+let weatherWatch = null;            // the user's weather for the aquarium (weatherwatch.js)
+let mailWatch = null;               // unread bot-board counts for the mail chips (mailwatch.js)
+let phone = null;                   // the phone door (phone/door.js): its server, passkeys and pairing
+let alertWatch = null;              // lock-screen alerts while the user is away (alertwatch.js)
+let mailSidebar = null;             // the mail add-on's sidebar door (MailMain.createSidebar): looking() after a tap there
+// Nobody is looking (the Mac locked or idle 5 min, the phone not in use, no tap in the mail sidebar for 5 min): lane C's
+// polled sidebar reads hold (ruled 2026-12-02, the hosting bill; the sidebar tap ruled 4:00 PM CST).
+const nobodyLooking = () => !!alertWatch && alertWatch.away() && !(mailSidebar && mailSidebar.looking());
+let chat = null;                    // paging, search, the away card and today's recap (chattools.js)
+let desk = null;                    // The user's desk page (the Inbox pane): its saved token and calls (desk.js)
+let mailSettings = null;         // The user's own mail sidebar's address and key, Settings on the Mac only (the mail add-on)
+let inbox = null;                   // the Inbox entry's count and line (inbox.js)
+let mailOnScreen = null;         // whether the mail app has a window on the current desktop (the Mac's Inbox entry steps aside)
+let sideTank = null;         // detached CSS-only holder and the one-tank trip clock; launched only by the user's click
+let deskAgents = null;              // the Inbox card's Desk and thread-agent counts, from lane C's registry, read only (deskagents.js)
+let inboxList = null;               // the inbox add-on's Inbox rows (watch.items), else null
+let inboxDraftList = null;          // the inbox add-on's Drafts read (drafts.read), else null
+let inboxRules = null;              // the inbox add-on's Clear and Snooze (rules.js), else null
+let inboxApi = null;               // the native Inbox view's reads and the user's-click writes (inboxapi.js)
+let agentSteps = null;             // the desk's and thread agents' steps and controls (the desk add-on): the mail app's sidebar and CR's Inbox
+let sideChat = null;                // the Inbox pane's read-only Sidebar chat section (sidechat.js)
+let started = false;                // the window may be made (whenReady's setup is done)
+let selfCheck = null;               // the self-check of Claude Code's signals (selfcheck.js)
+let robots = null;                  // The user's Mac automations, read only (robots.js)
+let signalCheck = null;             // Claude Code's hook signals re-measured on a mock API (signalcheck.js)
+let laptop = null;                  // Open on laptop: the user's laptop opens a link over SSH (laptop.js)
+let linkRouter = null;              // every link → the laptop when it is here (linkrouter.js; Link Router.app hands links in)
+let browsers = null;                // held Chrome logins and their view-only screencasts (browsers.js)
+let updates = null;                 // the installed build vs the running one (updates.js)
+// Started by the Update button's relaunch (relaunchApp): the first window fades in (renderer/update.js).
+let freshFromUpdate = process.argv.includes("--cr-updated"); // relaunch.js UPDATED_FLAG
+let account = null;                 // the Claude account switch (account.js)
+let emailDrafts = null;             // email draft cards and Drafts waiting (emaildrafts.js)
+let runNotes = null;                // run notes (runnotes.js): also carries the Sent note from emaildrafts.js
+let itemSeq = 0;                    // every transcript item's number (seq): the paging cursor
+
+// ---------- tmux ----------
+
+const tmuxBin = require("../lib/signalcheck").findBin(TMUX_CANDIDATES, "tmux", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "tmux";
+
+function exec(bin, args) {
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { timeout: 3000, maxBuffer: 8 << 20 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+const runTmux = (args) => exec(tmuxBin, args);
+
+async function pollTmux() {
+  // Only the pane list failing means tmux is down; a fault after it (session files, ps, adopting transcripts) keeps
+  // the lanes as listed and is logged, instead of blanking every lane as "not running".
+  let parsed;
+  try { parsed = parsePaneList(await runTmux(["list-panes", "-a", "-F", PANE_FORMAT]), SESSION); }
+  catch { tmuxOk = false; tmuxAgents = new Map(); paneToKey = new Map(); schedulePush(); return; }
+  tmuxOk = true;
+  paneToKey = parsed.panes;
+  tmuxAgents = parsed.agents;
+  try {
+    // Claude Code's session files name their pane ("tmux": "cc:@7.%7"); ps (the pane's child process) covers the rest.
+    const fromFiles = pidsFromSessionFiles(SESSIONS_DIR, paneToKey, SESSION);
+    const running = [...tmuxAgents].filter(([, a]) => /claude/i.test(a.command)).map(([k]) => k);
+    if (!needsPs(fromFiles, running)) sockMap = fromFiles;
+    else {
+      try { sockMap = mergeSockMaps(fromFiles, buildSockMap(await exec("/bin/ps", ["-A", "-o", "pid=,ppid="]), tmuxAgents)); }
+      catch { if (fromFiles.size) sockMap = mergeSockMaps(fromFiles, sockMap); /* else keep the last map */ }
+    }
+    adoptSessionTranscripts();
+  } catch (e) { console.error("tmux:", e && e.message); }
+  schedulePush();
+}
+
+// A chat shows on app open (and follows a resume) without waiting for the agent's next hook event.
+const SESSIONS_DIR = path.join(os.homedir(), ".claude", "sessions");
+function adoptSessionTranscripts() {
+  let dirty = false;
+  sessionInfo.clear();
+  for (const [key, info] of sessionsByKey(sockMap, SESSIONS_DIR)) {
+    if (!validKey(key)) continue;
+    sessionInfo.set(key, info);
+    // A restarted process took its sub-agents with it, even when it resumed the same transcript.
+    const cur = transcripts[key];
+    if (cur && cur.pid && cur.pid !== info.pid && (cur.subs.size || cur.bg.size)) { cur.subs.clear(); cur.bg.clear(); schedulePush(); }
+    if (cur) cur.pid = info.pid;
+    // A session opened before its process was known (the app restarted mid-session): its start pid is the first one seen
+    // running THIS transcript, so a later /clear in the same process is labeled "Cleared", not "New session".
+    if (cur && !cur.startPid && info.pid && info.sessionId && path.basename(cur.path, ".jsonl") === info.sessionId) cur.startPid = info.pid;
+    // A stranger's end or failure (another tmux server's %0) or a left session's: not the lane's now.
+    const cleared = applyLaneSession(records[key], info.sessionId);
+    if (cleared !== records[key]) { records[key] = cleared; dirty = true; schedulePush(); }
+    // A stopped turn sends no Stop hook: Claude Code's own "idle" ends "working" (state.js applyIdleSession).
+    const idled = applyIdleSession(records[key], info);
+    if (idled !== records[key]) { records[key] = idled; dirty = true; schedulePush(); }
+    const file = path.join(PROJECTS_DIR, projectDirName(info.cwd), `${info.sessionId}.jsonl`);
+    if (!fs.existsSync(file)) continue;
+    const rec = records[key] || initialRecord();
+    if (rec.transcriptPath === file) continue;
+    records[key] = { ...rec, transcriptPath: file };
+    if (!transcripts[key] || transcripts[key].path !== file) openTranscript(key, file);
+    dirty = true;
+  }
+  if (dirty) store.set("agents", records);
+}
+
+// The ids of a thread agent's live proposals, for the lock-screen alert (alertwatch.js ticks once a second; the folder
+// is read at most every 5 s).
+function liveProposalIds(door, every = 5000) {
+  let at = 0, ids = [];
+  return () => {
+    const t = Date.now();
+    if (t - at >= every) { at = t; try { ids = door.list().filter((v) => v.state === "live").map((v) => v.id); } catch { ids = []; } }
+    return ids;
+  };
+}
+
+function isRunning(key) {
+  const t = tmuxAgents.get(key);
+  return !!t && /claude/i.test(t.command);
+}
+
+// ---------- events log ----------
+
+let eventsTailer = null;
+// Events from a session no lane record or session file confirms yet, in log order (state.js adoptVerdict). In memory
+// only: a restart inside the hold drops them.
+let heldEvents = [];
+
+async function pollEvents() {
+  const { lines } = await eventsTailer.poll();
+  const queue = heldEvents;
+  heldEvents = [];
+  for (const line of lines) {
+    let ev;
+    try { ev = JSON.parse(line); } catch { continue; }
+    if (!ev || typeof ev !== "object") continue;
+    const key = resolveAgentKey(ev, paneToKey, records);
+    if (!key) continue; // not one of the tmux agents (e.g. the desktop app)
+    enrich(ev);
+    queue.push({ key, ev });
+  }
+  const now = Date.now();
+  for (const { key, ev } of queue) {
+    const verdict = adoptVerdict(records[key], ev, { laneSessionId: (sessionInfo.get(key) || {}).sessionId || null, laneRunning: isRunning(key) }, now);
+    if (verdict === "hold") heldEvents.push({ key, ev });
+    if (verdict !== "apply") continue;
+    // A peer no lane answers to messaged this lane: a working thread agent's fish meets it at the mail app's edge.
+    if (ev.event === "UserPromptSubmit" && ev.from_peer && !ev.peer_key && sideTank) {
+      const p = peerFromPrompt(ev.prompt_head); if (p && !p.idle) sideTank.peer(key, p.from, p.name);
+    }
+    // SubagentStop ends a helper the transcript tracker holds, by agent_id; one that matches none is ignored (SPEC "Hook signals").
+    if (ev.event === "SubagentStop" && transcripts[key] && endSubByAgent(transcripts[key].subs, ev.agent_id)) dirty = true;
+    const before = records[key];
+    const ctx = { key, focused: looking(key), laneSessionId: (sessionInfo.get(key) || {}).sessionId || null, lead: LEAD };
+    let after = applyEvent(before, ev, ctx);
+    if (after !== before && transcripts[key]) after = applyPeerAsk(after, transcripts[key].items);
+    if (after !== before) {
+      records[key] = after;
+      if (after.transcriptPath && after.transcriptPath !== (transcripts[key] && transcripts[key].path)) openTranscript(key, after.transcriptPath);
+      dirty = true;
+    }
+  }
+  if (lines.length) store.set("eventsOffset", eventsTailer.committedOffset);
+  if (dirty) { store.set("agents", records); schedulePush(); }
+}
+
+// The user is looking at this lane's chat now, on either door (lib/state.js lookingAt; SPEC "When statuses appear and clear").
+function looking(key) {
+  return lookingAt(key, { desktopKey: focusedKey, windowFocused: !!win && !win.isDestroyed() && win.isFocused(),
+    away: alertWatch ? alertWatch.macAway() : false, phone: phoneFocus, now: Date.now() });
+}
+
+// Resolve who a SendMessage went to and who a peer prompt came from, by name or by socket pid.
+function enrich(ev) {
+  if (ev.event === "PostToolUse" && ev.tool_name === "SendMessage" && ev.send_to) ev.target_key = keyFromAddress(ev.send_to, sockMap) || byName(ev.send_to);
+  // The hook's from_peer only sees a prompt that STARTS with the wrapper; the app's own read also knows the lead-in line.
+  if (ev.event === "UserPromptSubmit" && !ev.from_peer) { const p = peerFromPrompt(ev.prompt_head); if (p && !p.idle) ev.from_peer = true; }
+  // An idle notice names the peer that stopped (a label or a uds: address): it ends a wait on that peer (state.js nextWaiting).
+  if (ev.event === "UserPromptSubmit") { const p = peerFromPrompt(ev.prompt_head); if (p && p.idle) ev.idle_key = keyFromPeerName(p.name); }
+  if (ev.event === "UserPromptSubmit" && ev.from_peer) {
+    const peer = peerFromPrompt(ev.prompt_head);
+    if (peer && !peer.idle) ev.peer_key = keyFromPeer(peer, sockMap) || byName(peer.name);
+  }
+}
+
+// A peer's name as an idle notice or a note quotes it ("C: Mail", "Researcher", or "uds:/tmp/cc-socks/<pid>.sock") → key.
+const keyFromPeerName = (name) => keyFromLabel(name) || keyFromAddress(name, sockMap) || byName(name);
+// A lane named by its session name ("acme-app-c6"), not its label: the live session files say whose it is.
+const byName = (name) => keyFromSessionName(name, sessionInfo);
+
+// ---------- transcripts ----------
+
+const PROJECTS_DIR = path.join(os.homedir(), ".claude", "projects") + path.sep;
+
+// Only Claude Code session transcripts, never an arbitrary path that landed in the events log.
+const transcriptFile = (file) => { const r = path.resolve(String(file)); return r.startsWith(PROJECTS_DIR) && r.endsWith(".jsonl") ? r : null; };
+
+function openTranscript(key, file) {
+  const resolved = transcriptFile(file);
+  if (!resolved) return;
+  // A new session in the lane (a /clear, a restart): its chat keeps the earlier ones above a divider (lib/pastchats.js).
+  const info = sessionInfo.get(key) || {}, old = transcripts[key], pid = info.pid || null;
+  let prior = [], load = null;
+  if (old && old.path !== file) {
+    const label = PastChats.labelFor(old.startPid, pid, { switches: store.get("accountSwitches"), started: info.startedAt || 0 }), at = Date.now(), tokens = old.ctx && old.ctx.tokens;
+    prior = PastChats.capped([...old.prior, ...old.items, PastChats.dividerItem(label, at, ++itemSeq, tokens)], MAX_ITEMS);
+    const past = store.get("pastChats") || {};
+    store.set("pastChats", { ...past, [key]: PastChats.remember(past[key], old.path, label, at, undefined, tokens) });
+  } else if (old) prior = old.prior;
+  else load = ((store.get("pastChats") || {})[key] || []).filter((p) => p.path !== file);
+  transcripts[key] = { path: file, tailer: new LineTailer(resolved, { tailBytes: TRANSCRIPT_TAIL_BYTES }), ctx: {}, items: [], todo: null, mode: null, model: null,
+    // A /clear keeps the process and its background tasks: carry them over; a new process starts empty.
+    subs: createSubs(), bg: old && pid && old.pid === pid ? old.bg : createBg(), pid, startPid: pid, lastReply: null, limit: null, prior, load: load && load.length ? load : null };
+  if (flushWatch) flushWatch.reset(key, !!old && old.path !== file);
+  send("cr:transcript", { key, items: prior, reset: true });
+}
+
+// What the chat shows: the earlier sessions, then this one. Everything that reads the lane's state uses items alone.
+const chatItems = (key) => (transcripts[key] ? [...transcripts[key].prior, ...transcripts[key].items] : []);
+
+// At app start: the lane's earlier sessions read back from their transcripts (display only: no statuses, drafts or fish).
+async function loadPast(list) {
+  const out = [];
+  for (const p of list) {
+    const resolved = transcriptFile(p.path);
+    if (!resolved || !fs.existsSync(resolved)) continue;
+    const { lines } = await new LineTailer(resolved, { tailBytes: TRANSCRIPT_TAIL_BYTES }).poll();
+    for (const item of parseLines(lines, {})) {
+      if (PAST_SKIP.has(item.kind)) continue;
+      item.seq = ++itemSeq;
+      if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text);
+      else if (item.kind === "user") item.text = chatFiles.rewriteHis(item.text);
+      out.push(item);
+    }
+    out.push(PastChats.dividerItem(p.label || "New session", p.at || 0, ++itemSeq, p.tokens));
+  }
+  return PastChats.capped(out, MAX_ITEMS);
+}
+const PAST_SKIP = new Set(["todo", "mode", "ctx", "model", "taskdone"]);
+
+async function pollTranscripts() {
+  for (const key of Object.keys(transcripts)) {
+    const t = transcripts[key];
+    if (t.load) { // first, so the earlier sessions' items take the lower seqs (paging reads them in order)
+      const list = t.load; t.load = null;
+      const prior = await loadPast(list);
+      if (transcripts[key] !== t) continue;
+      t.prior = prior;
+      send("cr:transcript", { key, items: chatItems(key), reset: true });
+    }
+    const { lines, reset } = await t.tailer.poll();
+    if (transcripts[key] !== t) continue; // replaced while reading
+    if (reset) { t.items = []; t.ctx = {}; t.subs.clear(); t.bg.clear(); t.lastReply = null; t.limit = null; if (flushWatch) flushWatch.reset(key); }
+    const added = [];
+    for (const item of parseLines(lines, t.ctx)) {
+      item.seq = ++itemSeq;
+      // Files in chat: [file:<path>] lines at a reply's end become [cr-file:<id>] here, first, so no path is ever kept or sent.
+      if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text);
+      else if (item.kind === "user") item.text = chatFiles.rewriteHis(item.text); /* his attachments' paths, the same way */ else if (item.kind === "note" && item.limit && item.limit.scope === "model") { item.limit = { ...item.limit, model: modelName(t.model || laneModel(key)) }; item.text = noticeText(item.limit); } // a model limit names the model of the lane's last real reply ("Fable limit reached")
+      if (flushWatch) flushWatch.item(key, item); // kept apart from items[], which drops all but the last 1000
+      if (chat) chat.item(key, item);
+      if (applySubItem(t.subs, item)) dirty = true;
+      if (applyBgItem(t.bg, item)) dirty = true; // background shells (bgtasks.js)
+      if (item.kind === "taskdone") continue;
+      // Who a send went to and which peer a note is from, as keys: the chat names them and pairs an ask with its answer.
+      if (item.kind === "tool" && item.to) item.peerKey = keyFromAddress(item.to, sockMap) || byName(item.to) || undefined;
+      if (item.kind === "note" && item.peer && item.from) item.peerKey = keyFromPeerName(item.from) || undefined;
+      if (item.kind === "todo") { t.todo = item.text || null; dirty = true; continue; }
+      if (item.kind === "mode") { if (t.mode !== item.mode) { t.mode = item.mode; delete liveModes[key]; delete screenModes[key]; dirty = true; } continue; }
+      if (item.kind === "ctx") { if (t.ctxTokens !== item.tokens) { t.ctxTokens = item.tokens; dirty = true; } continue; }
+      if (item.kind === "model") { if (t.model !== item.model) { t.model = item.model; dirty = true; } continue; }
+      if (item.kind === "note" && item.text === "Compacted" && item.ts) {
+        const next = applyCompacted(records[key], item.ts, { focused: looking(key) });
+        if (next !== records[key]) { records[key] = next; store.set("agents", records); }
+      }
+      // The plan-limit notice while it is the newest thing in the transcript (anything rendered after it is a new turn).
+      if (item.kind === "note" && item.limit) { t.limit = { ...item.limit, at: item.ts || Date.now() }; dirty = true; }
+      else if (t.limit && LIMIT_ENDERS.has(item.kind)) { t.limit = null; dirty = true; }
+      // The user's message mid-turn in a turn a peer started: the turn is the user's from here (no more "Helping E").
+      if (item.kind === "user" && records[key] && records[key].fromPeer && records[key].status === "working") {
+        const next = applyHisMessage(records[key], item.ts);
+        if (next !== records[key]) { records[key] = next; store.set("agents", records); dirty = true; }
+      }
+      // The row's preview (state.js rowPreview): the newest reply's plain first line, kept as items arrive.
+      // A trailing block of file and thread markers is not the reply's words (lib/chatfiles.js parseTail; its email line kept last).
+      const tail = item.kind === "assistant" ? CRFiles.parseTail(item.text) : null;
+      if (item.kind === "assistant") { const text = replyLine(tail ? tail.text : item.text); if (text) t.lastReply = { text, at: item.ts || Date.now() }; }
+      // a reply ending [email-draft <mail>:<id>] lists it in Drafts waiting; a fresh one also sends the lane's fish to meet
+      // its thread at the mail app's edge (the thread from the reply's own thread marker, when it has one)
+      if (emailDrafts && emailDrafts.note(key, tail ? { ...item, text: tail.text } : item) && sideTank && Date.now() - (Number(item.ts) || 0) < 120000)
+        sideTank.draft(key, tail && tail.threads[0]);
+      if (item.kind === "tool" && records[key] && records[key].status === "working") {
+        const next = setLastTool(records[key], item.summary ? `${item.name} ${item.summary}` : item.name);
+        if (next !== records[key]) { records[key] = next; dirty = true; }
+      }
+      added.push(item);
+    }
+    if (added.length || reset) {
+      dirty = true; // the sidebar live line follows every transcript change (working, compacting)
+      t.items.push(...added);
+      if (t.items.length > MAX_ITEMS) t.items.splice(0, t.items.length - MAX_ITEMS);
+      // The Stop can land before the reply it ends: a peer turn asking "For you" turns unread once the text arrives.
+      const answered = applyPeerNotes(records[key], added, keyFromPeerName); // a reply or idle notice that came mid-turn ends the wait too
+      if (answered !== records[key]) { records[key] = answered; store.set("agents", records); }
+      const asked = applyPeerAsk(records[key], t.items);
+      if (asked !== records[key]) { records[key] = asked; store.set("agents", records); }
+      send("cr:transcript", { key, items: reset ? chatItems(key) : added, reset });
+    }
+  }
+  if (dirty) schedulePush();
+}
+
+// Every stored wait re-checked against the peer's own record (state.js applyPeerDone): stale ones clear, on start too.
+function sweepWaits() {
+  let changed = false;
+  for (const a of AGENTS) {
+    const r = records[a.key], next = applyPeerDone(r, (k) => doneAtOf(records[k]));
+    if (next !== r) { records[a.key] = next; changed = true; }
+  }
+  if (changed) { store.set("agents", records); dirty = true; }
+}
+
+const LIMIT_ENDERS = new Set(["user", "assistant", "tool", "thinking", "note"]);
+
+// A lane's limit notice, only while it belongs to the live account (a switch since then leaves it behind).
+function laneLimit(key) {
+  const t = transcripts[key], l = t && t.limit;
+  return l && l.at >= (store.get("accountSwitchedAt") || 0) && !movedOff(key, l) ? l : null; // a model's limit ends once the lane runs another model (12-02: C on Opus still read "Paused · Fable limit")
+}
+// The lane's pause: its transcript's limit notice (it carries the reset time), else a StopFailure limit error that came
+// first (state.js hookLimit; no reset time). Lane only: the app-wide limit (refreshLimit) waits for the notice.
+function lanePause(key) {
+  const l = laneLimit(key);
+  if (l) return l;
+  const h = hookLimit(records[key]);
+  return h && h.at >= (store.get("accountSwitchedAt") || 0) && !movedOff(key, h) ? h : null;
+} const movedOff = (key, l) => { const now = modelFamily(statuses[key] && statuses[key].modelId); return l.scope === "model" && !!l.model && !!now && now !== modelFamily(l.model); }; // the live status line's model, never the last reply's
+
+// The app-wide limit: the meters (the live account's) and every lane stopped by a notice (lib/limits.js stepLimit).
+function refreshLimit() {
+  const notices = AGENTS.map((a) => laneLimit(a.key)).filter(Boolean);
+  const next = stepLimit(planLimit, { usage, notices, now: Date.now() });
+  if (JSON.stringify(next) !== JSON.stringify(planLimit)) { planLimit = next; dirty = true; }
+}
+
+// ---------- dialogs ----------
+
+// Only agents in needs-you are read (every 300 ms, so a card follows its needs-you within a moment); a card goes away
+// as soon as its screen shows no dialog, and needs-you itself once the input box has shown for a second
+// (lib/dialog.js promptWatch): it never outlives the prompt on screen.
+const promptGoneSince = {};          // key -> when the input box was first seen while in needs-you
+function clearNeedsNow(key, status) {
+  const r = records[key];
+  if (!r || r.status !== "needs") return;
+  records[key] = { ...r, status, needsKind: null, needsAgent: null, ask: null, ...(status === "working" ? { since: Date.now() } : {}) };
+  store.set("agents", records); schedulePush();
+}
+// A dialog the hooks no longer say is open: a background sub-agent's MCP Accept/Decline sent elicitation_dialog, then the
+// main turn's own hooks moved the lane on, so no card drew while the pane held the dialog and every send was held "until
+// you answer A" (ruled 2026-11-12 9:50 AM CST). So every UNSEEN_EVERY polls the other running panes are read too:
+// no input box and a dialog this app reads → its card, kept until a later read shows it gone.
+// The same reads carry the footer's permission mode (ruled 2026-11-14 7:14 AM CST: the mode control read a bare
+// "Mode" until the user tapped it). A footer that names a mode is the newest word on it, so it replaces a switch's own read;
+// a screen with no footer (a dialog is up) keeps the last one.
+function noteScreenMode(key, screen) {
+  let m = null;
+  try { m = screen === null ? null : modeFromScreen(screen); } catch { m = null; }
+  if (!m) return;
+  if (liveModes[key] && liveModes[key] !== m) { delete liveModes[key]; dirty = true; }
+  if (screenModes[key] !== m) { screenModes[key] = m; dirty = true; }
+}
+// One pass at a time: the 300 ms tick and every "something changed" request share this guard (lib/serial.js).
+const dialogPoll = serial(() => pollDialogs(), (e) => console.error("dialogs:", e && e.message));
+const tmuxPoll = serial(() => pollTmux(), (e) => console.error("tmux:", e && e.message));
+const UNSEEN_EVERY = 7;
+let unseenTick = 0;
+// The Claude in Chrome offer ("Claude wants to use your browser"): no lane may ever use that extension (ruled
+// 2026-11-24). Control Room picks "Don't ask again" itself, draws no card, keeps the lane out of needs-you (so nothing
+// is held for it) and tells the lane (CHROME_REFUSED). true = d is that offer and is being handled; after CHROME_TRIES
+// failed refusals of one lane it falls back to the ordinary card, so a lane is never stuck on a prompt nobody sees.
+const chromeBusy = new Set(), chromeFails = {}, CHROME_TRIES = 3;
+function refuseChrome(key, d) {
+  const i = chromeRefusal(d);
+  if (i < 0 || !chromeRefuser || (chromeFails[key] || 0) >= CHROME_TRIES) return false;
+  clearNeedsNow(key, "working");
+  if (chromeBusy.has(key)) return true;
+  chromeBusy.add(key);
+  chromeRefuser(key, fingerprint(d), i)
+    .then((r) => { if (r && r.moved) delete chromeFails[key]; else chromeFails[key] = (chromeFails[key] || 0) + 1; })
+    .catch((e) => { chromeFails[key] = (chromeFails[key] || 0) + 1; console.error("chrome refusal:", e && e.message); })
+    .finally(() => { chromeBusy.delete(key); dialogPoll.request(); });
+  return true;
+}
+async function pollDialogs() {
+  const scanUnseen = ++unseenTick % UNSEEN_EVERY === 0;
+  for (const a of AGENTS) {
+    const key = a.key, r = records[key];
+    let card = null;
+    if (r && r.status !== "needs" && isRunning(key)) {
+      delete promptGoneSince[key];
+      card = dialogs[key] || null;
+      if (scanUnseen) {
+        let screen = null;
+        try { screen = await runTmux(["capture-pane", "-p", "-t", `=${SESSION}:=${key}`]); } catch { screen = null; }
+        let d = null;
+        noteScreenMode(key, screen);
+        try { d = screen === null || inputBox(screen).found ? null : parseDialog(screen); } catch { d = null; }
+        if (refuseChrome(key, d)) d = null;
+        card = d && ["permission", "question", "menu"].includes(d.kind) ? cardFor(d, null) : null;
+      }
+    } else if (r && r.status === "needs" && isRunning(key)) {
+      let screen = null;
+      try { screen = await runTmux(["capture-pane", "-p", "-t", `=${SESSION}:=${key}`]); } catch { screen = null; }
+      let d = null;
+      try { d = screen === null ? null : parseDialog(screen); } catch { d = null; }
+      noteScreenMode(key, screen);
+      if (refuseChrome(key, d)) delete promptGoneSince[key];
+      else {
+        try { card = screen === null ? null : cardFor(d, r.ask); } catch { card = null; }
+        const w = promptWatch(promptGoneSince[key] ?? null, { needsAt: r.since, box: screen !== null && inputBox(screen).found, now: Date.now() });
+        promptGoneSince[key] = w.since;
+        if (w.clear && !(permit && permit.cardOf(key))) { delete promptGoneSince[key]; card = null; clearNeedsNow(key, laneStatus(key) === "busy" ? "working" : "read"); }
+      }
+    } else { delete promptGoneSince[key]; if (!isRunning(key)) delete screenModes[key]; }
+    // A hook card outranks the screen's: the screen read keeps only its countdown (blockIn). Its connection, not the
+    // screen, ends it (permit.js), so the input-box watch does not clear needs-you while it is held.
+    const hooked = permit && isRunning(key) ? permit.cardOf(key) : null;
+    if (hooked) {
+      if (promptGoneSince[key] !== undefined) delete promptGoneSince[key];
+      card = { ...hooked, ...(card && card.kind === "permission" && card.blockIn !== undefined ? { blockIn: card.blockIn } : {}) };
+    }
+    card = stampBlock(card, dialogs[key] || null, Date.now());
+    if (JSON.stringify(card) !== JSON.stringify(dialogs[key] || null)) {
+      if (card) dialogs[key] = card; else delete dialogs[key];
+      dirty = true;
+    }
+  }
+  if (dirty) schedulePush();
+}
+
+// ---------- status line ----------
+
+const STATUS_DIR = path.join(os.homedir(), ".control-room", "status");
+const statusReader = new StatusReader(STATUS_DIR);
+
+// Stats one small file per agent; re-reads only on a new mtime.
+async function pollStatus() {
+  for (const a of AGENTS) {
+    const t = transcripts[a.key];
+    const s = t ? statusReader.get(sessionIdOf(t.path)) : null;
+    if (JSON.stringify(s) !== JSON.stringify(statuses[a.key] || null)) {
+      if (s) statuses[a.key] = s; else delete statuses[a.key];
+      dirty = true;
+    }
+  }
+  for (const t of Object.values(transcripts)) if (pruneSubs(t.subs) | pruneBg(t.bg)) dirty = true; // sub-agents past 2 hours, shells past 6
+  // The live account's meters only: readings from processes started after it went live (account.js usageFor).
+  const u = account ? account.usageFor(AGENTS.filter((a) => statuses[a.key]).map((a) => ({ ...statuses[a.key], startedAt: (sessionInfo.get(a.key) || {}).startedAt || 0 })))
+    : latestUsage(Object.values(statuses));
+  if (JSON.stringify(u) !== JSON.stringify(usage)) { usage = u; dirty = true; }
+  // A snoozed row whose hour is up comes back unread (lib/state.js wakeSnooze).
+  let woke = false;
+  for (const a of AGENTS) {
+    const r = records[a.key], next = r && r.snoozedUntil ? wakeSnooze(r, Date.now(), looking(a.key)) : r;
+    if (next !== r) { records[a.key] = next; woke = true; }
+  }
+  if (woke) { store.set("agents", records); dirty = true; }
+  pollModelPicks();
+  refreshLimit();
+  sweepWaits();
+  if (flushWatch) { await flushWatch.pollGit(); if (flushWatch.update()) dirty = true; }
+  if (alertWatch) alertWatch.tick();
+  if (dirty) schedulePush();
+}
+
+// Each pending model pick against the watchdog's result file and the lane's own report.
+function pollModelPicks() {
+  const picks = store.get("modelPicks") || {}, now = Date.now();
+  let changed = false;
+  for (const [key, p] of Object.entries(picks)) {
+    const next = modelPick.settle(p, p.result ? null : (MODEL_RES_DIR ? modelPick.readResult(MODEL_RES_DIR, p.file) : null), laneModel(key), now);
+    if (JSON.stringify(next) === JSON.stringify(p)) continue;
+    if (next) picks[key] = next; else delete picks[key];
+    changed = true;
+  }
+  if (changed) { store.set("modelPicks", picks); dirty = true; }
+}
+
+// The user's pick (either door): the request file for the watchdog. Refused when the session's name is unknown (the watchdog
+// finds the lane by it) or the lane already runs that model with nothing pending.
+function requestModel(key, model) {
+  if (!MODEL_REQ_DIR) throw new Error("The model switch is not set up (watchdogDir in Control Room's config).");
+  if (!modelPick.isPick(model)) throw new Error("Pick Opus, Fable or Sonnet.");
+  const info = sessionInfo.get(key) || {}, picks = store.get("modelPicks") || {};
+  if (!info.name) throw new Error("This lane's session name is not known yet. Try again in a minute.");
+  if (!picks[key] && modelFamily(laneModel(key)) === model) throw new Error("Already on that model.");
+  const { file, requestedAt } = modelPick.writeRequest(MODEL_REQ_DIR, { name: info.name, sessionId: info.sessionId || null, model });
+  picks[key] = { want: model, file, requestedAt };
+  store.set("modelPicks", picks);
+  schedulePush();
+  nudgeWatchdog();
+  return {};
+}
+
+// Start the lanes watchdog now and every 10 s while a fresh pick waits (SPEC "Model switch"). kickstart without -k
+// only starts a job that is not running, and the watchdog holds its own lock, so an extra start is harmless.
+let nudgeTimer = null;
+function nudgeWatchdog() {
+  const job = CONFIG.watchdogJob();
+  if (!job) return;
+  const kick = () => execFile("/bin/launchctl", ["kickstart", `gui/${process.getuid()}/${job}`], { timeout: 5000 }, () => {});
+  kick();
+  if (nudgeTimer) return;
+  nudgeTimer = setInterval(() => {
+    if (modelPick.wantsNudge(store.get("modelPicks"), Date.now())) return kick();
+    clearInterval(nudgeTimer); nudgeTimer = null;
+  }, modelPick.NUDGE_EVERY_MS);
+}
+
+// ---------- renderer sync ----------
+
+let dirty = false;
+let pushTimer = null;
+
+// The phone gets the same state and transcript pushes over Server-Sent Events.
+const PHONE_EVENTS = { "cr:state": "state", "cr:transcript": "transcript" };
+function send(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  if (phone && PHONE_EVENTS[channel]) phone.push(PHONE_EVENTS[channel], payload);
+}
+
+function firstLine(s) {
+  return String(s || "").split("\n").find((l) => l.trim()) || "";
+}
+
+// The sidebar's live line matches the chat's: the running call or "Thinking", with when it started.
+function liveOf(t, working) {
+  if (!t || !t.items.length) return null;
+  const last = fold(t.items.slice(-120), { working }).filter((b) => b.type === "live").pop();
+  return last ? { label: last.label, since: last.since || 0, ...(last.compacting ? { compacting: true } : {}) } : null;
+}
+
+// When an agent has no status file yet, the ring comes from the transcript's last usage. Window sizes measured 2026-11-04: Haiku 200k; Opus/Sonnet
+// lanes 1M (a compact ran at 722,920 tokens). A "[1m]" model id is 1M too.
+function transcriptCtx(t) {
+  if (!t || !t.ctxTokens) return null;
+  const size = /haiku/i.test(t.model || "") && !/\[1m\]/i.test(t.model || "") ? 200000 : 1000000;
+  return { pct: Math.min(100, (t.ctxTokens / size) * 100), size, tokens: t.ctxTokens };
+}
+
+// The newest chat item's seq (this session's last, else the earlier sessions' last), 0 with none. Never builds chatItems().
+function lastSeqOf(t) {
+  if (!t) return 0;
+  const last = t.items.length ? t.items[t.items.length - 1] : t.prior.length ? t.prior[t.prior.length - 1] : null;
+  return (last && last.seq) || 0;
+}
+
+function snapshot() {
+  const agents = {};
+  for (const a of AGENTS) {
+    const t = transcripts[a.key];
+    // Cut off by the plan limit: the turn it ended never sent Stop, so "working" is stale (no timer, no Thinking…).
+    const limit = lanePause(a.key), raw = records[a.key] || initialRecord(), paused = !!limit && limitPaused({ ...raw, limit });
+    const rec = paused && raw.status === "working" ? { ...raw, status: "read" } : raw;
+    agents[a.key] = {
+      ...rec,
+      limit: paused ? limit : null,
+      running: laneRunning(raw, isRunning(a.key)), // the pane, or offline at once on a SessionEnd (state.js laneRunning)
+      // Automatic subtitle: the in-progress todo when there is one, else the user's latest prompt.
+      subtitle: (t && t.todo) || firstLine(rec.lastPrompt) || "",
+      mode: liveModes[a.key] || screenModes[a.key] || (t && t.mode) || null,
+      model: laneModel(a.key),
+      modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
+      dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || canClear((sessionInfo.get(a.key) || {}).cwd), // Clear is drawn only where the project has the self-clear script (clearlane.js)
+      live: liveOf(t, rec.status === "working"),
+      ctx: (statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t),
+      subagents: t ? listSubs(t.subs) : [],
+      // Background tasks still running (the row's "1 task" chip; the account switch), padded to the lane's own Stop count.
+      bgTasks: withCount(t ? listBg(t.bg) : [], bgCount(t ? t.bg : null, raw.lastStop, (sessionInfo.get(a.key) || {}).startedAt || 0), raw.lastStop && raw.lastStop.bgIds && raw.lastStop.bgIds.filter((id) => !(t && t.bg && t.bg.ended && t.bg.ended.has(id)))),
+      lastReply: (t && t.lastReply) || null, // the row's preview; the user's side is rec.lastPrompt / lastPromptAt
+      lastSeq: lastSeqOf(t), // the newest chat item's seq: the phone refetches an open chat that falls behind it (shim.js)
+      tripAway: (sideTank && sideTank.away(a.key)) || false, // "left" | "right": the edge its fish swims out of
+      connectors: (connectorsWatch && connectorsWatch.of(a.key)) || null, // { iso, servers, missing }: names and states only
+      tripPath: (sideTank && sideTank.trip(a.key)) || null, // the path its fish swims in the mail app: Control Room's copy plays it at the seam
+      tripAim: (sideTank && sideTank.aim(a.key)) || null, // { x, fromBottom }: the user's cursor in the mail app, where a fish sent after it heads
+      tripDoor: (sideTank && sideTank.door(a.key)) || null, // { hi, lo }: the doorway's heights above this window's bottom, while its fish swims out
+      tripSunk: !!(sideTank && sideTank.sunk(a.key)), // the doorway is gone: its fish is shrinking into the background
+      tripReturn: (sideTank && sideTank.back(a.key)) || null, // ms: when it was sent home, to grow back out of the background
+    };
+  }
+  return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!MODEL_REQ_DIR, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
+    flush: flushWatch ? flushWatch.view() : null, mail: mailWatch ? mailWatch.view() : null,
+    weather: weatherWatch ? weatherWatch.view() : null, // { at, sky, rain, storm, wind }: the aquarium's weather at the user's station
+    desk: desk ? desk.view() : { set: false }, // never the token
+    inbox: inbox ? inbox.view() : null, // { count, subtitle, at } (+ more: the inbox add-on) while a token is saved: never the token or the address
+    deskAgents: deskAgents ? deskAgents.view() : null, // { desk, working, waiting } counts (+ model labels, context %): never an id or a subject
+    mailOnScreen: mailOnScreen ? mailOnScreen.present() : false, // the Mac only: a bool, never a window title
+    sideTank: sideTank ? sideTank.view() : null,
+    selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null,
+    addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only: the page loads each one's renderer (renderer/addons.js)
+    robots: robots ? robots.view() : null, // counts only: the menu row's badge and the gear's dot
+    browsers: browsers ? browsers.view() : [], // who holds a browser and its tab's host: never a URL or a frame
+    browsersUnlisted: browsers ? browsers.unlisted() : [], // Chromes no registry entry covers: profile name, memory, age only
+    emailDrafts: emailDrafts ? emailDrafts.view() : [], // Drafts waiting: ids, lanes and times only, never content
+    notes: { ...notes.counts(), rev: notes.rev() }, // { mine, lanes, rev }: open counts and a change stamp only, never a note's words
+    shots: shots.on ? { rev: shots.rev() } : null, // the Screenshots folder's change stamp only: an open tab reads the list again. null = Screenshots is off: the page draws none of it
+    account: account ? account.view() : null }; // emails and words only, never a sign-in
+}
+
+function schedulePush() {
+  dirty = false;
+  if (pushTimer) return;
+  pushTimer = setTimeout(() => { pushTimer = null; const s = snapshot(); send("cr:state", s); setBadge(s.agents); }, 80);
+}
+
+// Dock badge: how many agents wait on the user (needs-you only); no badge at zero. No notifications.
+let badge = "";
+function setBadge(agents) {
+  const text = badgeText(badgeCount(agents));
+  if (text === badge || !app.dock || devSnapshot.snapshotMode()) return;
+  badge = text;
+  app.dock.setBadge(text);
+}
+
+function validKey(k) { return typeof k === "string" && KEYS.has(k); }
+function agentName(key) { const a = AGENTS.find((x) => x.key === key); return a ? (a.letter ? `${a.letter} ${a.name}` : a.name) : key; }
+
+// The window.cr state calls (state-api.js): one function each, for the window's IPC door and the phone's.
+const commandReader = new CommandReader({ home: os.homedir() });
+const fed = createFed({ file: path.join(os.homedir(), ".control-room", "aquarium-fed.json") });   // the feeding leaderboard's one store
+// The notes store (SPEC "Notes"). The dev snapshot gets a throwaway list, never the user's.
+const notes = createNotes({ file: devSnapshot.snapshotMode() ? path.join(os.tmpdir(), `cr-snapshot-notes-${process.pid}.json`)
+  : path.join(os.homedir(), ".control-room", "notes.json"), letters: LETTERS });
+// Screenshots (SPEC "Screenshots"): the folder the user's config names (screenshotsDir; none = off, and no folder is
+// read or watched); the dev snapshot gets an empty folder of its own.
+const shots = createShots({ dir: devSnapshot.snapshotMode() ? path.join(os.tmpdir(), `cr-snapshot-shots-${process.pid}`) : CONFIG.screenshotsDir(),
+  nativeImage, shell, clipboard, copyIn: require("./uploads").copyIn, fileId: (p) => chatFiles.idFor(p), spawn, onChange: () => schedulePush() });
+let actionsApi = null;   // actions.js, made in whenReady: Send to lane reaches the composer's own send through it
+const stateApi = createStateApi({
+  snapshot, validKey, commandReader, records, schedulePush, settings: SETTINGS,
+  get store() { return store; },
+  cwdOf: (key) => (sessionInfo.get(key) || {}).cwd || null,
+  itemsOf: chatItems,
+  setFocus: (key) => { focusedKey = key; },
+  setPhoneFocus: (key) => { phoneFocus = key ? { key, at: Date.now() } : null; },
+  onActivity: () => { if (waitClock) waitClock.click(Date.now()); if (alertWatch) alertWatch.seen(); },
+  onPresence: (visible, ago) => (alertWatch ? alertWatch.phoneBeat(visible, ago) : []),
+  get chat() { return chat; },
+  get push() { return phone && phone.alerts; },
+  get desk() { return desk; },
+  get mailSettings() { return mailSettings; },
+  get sideChat() { return sideChat; },
+  get inboxApi() { return inboxApi; },
+  get inboxList() { return inboxList; },
+  get inboxDraftList() { return inboxDraftList; },
+  get inboxRules() { return inboxRules; },
+  get inboxSteps() { return agentSteps; },
+  get selfCheck() { return selfCheck; },
+  get robots() { return robots; },
+  fed, notes,
+  sendToLane: (key, text, button) => (actionsApi ? actionsApi.send(key, text, { button }) : { ok: false, error: "Control Room is still starting." }),
+  laneLabel: (key) => { const a = AGENTS.find((x) => x.key === key); return a ? a.letter || a.name : key; },
+  laneKey: (label) => { const a = AGENTS.find((x) => (x.letter || x.name) === label); return a ? a.key : null; },
+  letters: LETTERS, lead: LEAD,
+  get browsers() { return browsers; },
+  get emailDrafts() { return emailDrafts; },
+  get account() { return account; },
+  files: chatFiles,
+  openExternal: (url) => shell.openExternal(url),
+  get laptop() { return laptop; },
+  get linkRouter() { return linkRouter; },
+  afterSetting: (name, value) => {
+    if (name === "theme" || name === "appearance") applyAppearance();
+    if (name === "phoneServer" && phone) (value ? phone.start() : phone.stop());
+    if (name.startsWith("alert")) schedulePush(); // one switch on both doors: the other door's menu reads it from the state
+    if (mailOnScreen && name === MailOnScreen.SETTING) { mailOnScreen.tick(); schedulePush(); }
+  },
+});
+registerStateIpc(ipcMain, stateApi, { fromApp: (e) => fromAppWindow(e, win), clipboard });
+registerShotsIpc(ipcMain, shots, { fromApp: (e) => fromAppWindow(e, win) });
+ipcMain.handle("cr:side-tank-open", (e) => fromAppWindow(e, win) && sideTank ? sideTank.launch() : { ok: false, error: "Not available." });
+ipcMain.handle("cr:side-tank-sprites", (e, value) => fromAppWindow(e, win) && sideTank ? { ok: sideTank.setSprites(value) } : { ok: false });
+// from: { fromBottom, vx, vy } as the fish's nose reaches the edge, each a bounded finite number, else ignored; x (its
+// centre, Control Room's px) and faceA (its drawn turn) ride along when they are bounded numbers too.
+const goneFrom = (f) => f && typeof f === "object" && [f.fromBottom, f.vx, f.vy].every(Number.isFinite) && Math.abs(f.fromBottom) < 10000
+  && Math.abs(f.vx) < 1000 && Math.abs(f.vy) < 1000 ? { fromBottom: f.fromBottom, vx: f.vx, vy: f.vy, near: f.near === true,
+    x: Number.isFinite(f.x) && Math.abs(f.x) < 20000 ? f.x : NaN, faceA: Number.isFinite(f.faceA) && Math.abs(f.faceA) <= 1 ? f.faceA : NaN } : null;
+ipcMain.handle("cr:side-tank-follow", (e, key) => fromAppWindow(e, win) && sideTank && typeof key === "string" && key.length < 200 ? { ok: sideTank.follow(key) } : { ok: false });
+ipcMain.handle("cr:side-tank-gone", (e, key, from) => fromAppWindow(e, win) && sideTank && typeof key === "string" && key.length < 200 ? { ok: sideTank.gone(key, goneFrom(from)) } : { ok: false });
+
+// ---------- app ----------
+
+const MIN_W = 720, MIN_H = 480;
+
+// The last size and position, clamped onto a display attached now (the dev snapshot keeps the default).
+function savedBounds() {
+  if (devSnapshot.snapshotMode()) return { width: 1320, height: 860 };
+  return clampBounds(store.get("bounds"), screen.getAllDisplays().map((d) => d.workArea), { minWidth: MIN_W, minHeight: MIN_H }) ||
+    { width: 1320, height: 860 };
+}
+
+const { reveal, showBackstop } = require("./reveal");
+
+function createWindow() {
+  win = new BrowserWindow({
+    // Shown on ready-to-show: a transparent window shows bare vibrancy until the page paints.
+    show: false,
+    ...savedBounds(), minWidth: MIN_W, minHeight: MIN_H,
+    title: "Control Room",
+    titleBarStyle: "hiddenInset",
+    trafficLightPosition: { x: 16, y: 16 },
+    // Frosted sidebar: native vibrancy behind a transparent page. The page paints everything but the
+    // sidebar opaque, and the sidebar's own tint (--side-glass) keeps it mostly solid.
+    vibrancy: "sidebar",
+    visualEffectState: "followWindow",
+    // Relaunched by an update: opens opaque in the theme's tank color under the page's veil (transparent again once
+    // the veil has faded: cr:update-settled), never a bare dark fill.
+    backgroundColor: freshFromUpdate ? veilColor(Themes.byId((store.get("settings") || {}).theme).id, require("electron").nativeTheme.shouldUseDarkColors) : "#00000000",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false, // no page is embedded: the Inbox pane is drawn natively (inboxview.js)
+      // Chromium's built-in PDF view, for a PDF in the file viewer (SPEC "Files in chat"); no other plugin exists.
+      plugins: true,
+    },
+  });
+  // A deep link waits for the page (SPEC "Deep links"); a reload or a closed window holds the next one again.
+  deepLinks.notReady();
+  win.webContents.on("did-start-loading", () => deepLinks.notReady());
+  win.webContents.on("did-finish-load", () => deepLinks.ready());
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) openLink(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  if (!devSnapshot.snapshotMode()) {
+    win.once("ready-to-show", () => win.show());
+    win.webContents.once("did-finish-load", () => showBackstop(win)); // ready-to-show never came (11-13): show anyway
+    const keep = () => { if (win && !win.isDestroyed() && !win.isFullScreen() && !win.isMinimized()) store.set("bounds", win.getNormalBounds()); };
+    win.on("resize", keep);
+    win.on("move", keep);
+  }
+  // The tank's doorway follows this window the instant it moves (SPEC item 7 "Where the windows are").
+  const tank = () => { if (sideTank) sideTank.refresh(); };
+  for (const ev of ["resize", "move", "minimize", "restore", "enter-full-screen", "leave-full-screen", "show", "hide"]) win.on(ev, tank);
+  // ⌘W closes the focused split, never the window: caught here before the default menu's Close Window.
+  win.webContents.on("before-input-event", (e, input) => {
+    if (input.type === "keyDown" && input.meta && !input.control && !input.alt && !input.shift && String(input.key).toLowerCase() === "w") {
+      e.preventDefault();
+      send("cr:shortcut", "close-split");
+    }
+  });
+  win.on("focus", () => { if (mailWatch) mailWatch.poll(true); if (mailOnScreen) mailOnScreen.tick(); });
+  win.on("closed", () => { win = null; deepLinks.notReady(); });
+  if (updates) updates.windowLoaded();
+  // The saved theme rides in the URL so themer.js paints it before the first state arrives.
+  const query = { skin: (store.get("settings") || {}).theme || Themes.DEFAULT };
+  if (freshFromUpdate) { query.updated = "1"; freshFromUpdate = false; }
+  win.loadFile(path.join(__dirname, "..", "renderer", "index.html"), { query });
+  if (devSnapshot.snapshotMode()) devSnapshot.run(win, app);
+}
+
+if (devSnapshot.snapshotMode()) devSnapshot.prepare(app);
+
+// ---------- deep links (SPEC "Deep links") ----------
+// controlroom://inbox · controlroom://thread/<mail conversation id> · controlroom://lane/<KEY>. Navigation only:
+// the window comes forward and the page opens a pane (deeplinks.js, lib/deeplink.js). The built app only registers
+// the scheme (Info.plist CFBundleURLTypes from scripts/build-app.mjs, plus setAsDefaultProtocolClient) and holds the
+// single-instance lock; a dev run and the dev snapshot do neither.
+const linkActions = new Map(); // action link name → what its add-on does for it (set once that add-on starts)
+const deepLinks = createDeepLinks({
+  keys: AGENTS.map((a) => a.key),
+  show: () => {
+    if (!started) return; // at launch: the window is made by whenReady, and the link waits for its page
+    reveal(win, createWindow);
+  },
+  actions: ADDONS.links(ADDONS_NOW.on), // the add-ons' own action links (e.g. a Dock app one installs)
+  deliver: (link) => { if (link && link.kind === "action") { const act = linkActions.get(link.name); if (act) act(); return; }
+    if (win && !win.isDestroyed()) win.webContents.send("cr:deeplink", link); },
+});
+// macOS hands a clicked link to the running app (or the launching one, before ready): registered at once.
+app.on("open-url", (e, url) => { e.preventDefault(); deepLinks.handle(url); });
+if (isBuiltApp() && !devSnapshot.snapshotMode()) {
+  // Another Control Room is running: it gets the link and this launch quits. Unless that copy is older than the
+  // display server (it can never draw again, stalelock.js): then it is ended and this launch takes the lock.
+  if (!app.requestSingleInstanceLock()) {
+    const cleared = clearStaleHolders({ exec: (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", timeout: 5000, maxBuffer: 16 * 1024 * 1024 }),
+      kill: (pid, sig) => process.kill(pid, sig), alive: (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } },
+      exe: process.execPath, selfPid: process.pid });
+    if (!cleared || !app.requestSingleInstanceLock()) app.exit(0);
+  }
+  app.on("second-instance", (_e, argv) => deepLinks.fromArgv(argv));
+  if (!app.isDefaultProtocolClient("controlroom")) app.setAsDefaultProtocolClient("controlroom");
+}
+
+app.whenReady().then(async () => {
+  shots.watch(); // the Screenshots folder's changes bump the state push's stamp
+  // Files in chat on the Mac: crfile://f/<id>[?dl=1], GET only, for the window's own session; the same checks and
+  // headers as the phone's route (chatfiles.js serve). Anything else answers 404.
+  protocol.handle("crfile", (req) => {
+    const m = /^crfile:\/\/f\/([0-9a-f]{32})(\?dl=1)?$/.exec(req.url);
+    const s = m && req.method === "GET" ? chatFiles.serve(m[1], { download: !!m[2] }) : null;
+    if (!s || !s.ok) return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain", "X-Content-Type-Options": "nosniff" } });
+    const body = require("stream").Readable.toWeb(fs.createReadStream(null, { fd: s.fd, autoClose: true }));
+    return new Response(body, { status: 200, headers: s.headers });
+  });
+  const defaultsMuted = Object.fromEntries(AGENTS.map((a) => [a.key, DEFAULT_MUTED.includes(a.key)]));
+  store = new Store(app.getPath("userData"), { muted: defaultsMuted, agents: {}, eventsOffset: null, broadcasts: [], settings: { theme: "studio", railWidth: 272 }, bounds: null, flushWaits: {} });
+  for (const [k, rec] of Object.entries(store.get("agents") || {})) if (validKey(k)) records[k] = { ...initialRecord(), ...rec };
+  // Chips saved before only reply-wanted asks counted (2026-11-04) were mostly FYIs: drop them once.
+  if (store.get("waitRule") !== 2) { for (const k of Object.keys(records)) records[k] = { ...records[k], waitingOn: {} }; store.set("agents", records); store.set("waitRule", 2); }
+  if (ADDON_ON.has("flush")) ({ flushWatch, clock: waitClock } = require("../addons/flush/main").createFlushWatch({ store, records, isRunning })); // the shared-repo queue add-on: off = no flush view, no clock
+  // The dev snapshot gets fake counts and never touches the network.
+  mailWatch = DeskAddon && DeskAddon.createMailWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
+  weatherWatch = createWeatherWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
+  connectorsWatch = createConnectorsWatch({ sessions: () => [...sessionInfo], onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
+  chat = createChatTools({ keys: AGENTS.map((a) => a.key), itemsOf: chatItems,
+    records, nameOf: agentName, store, lastSeen: () => (alertWatch ? alertWatch.lastSeen() : Date.now()) });
+  // Email draft cards: made before the transcripts open, so a replayed reply's marker lists its draft. The dev snapshot
+  // never runs the reader (no network); its cards are faked in the page.
+  // A lane's draft first seen Sent: that lane hears it once, through Run notes (made below with the runs; none in the dev snapshot).
+  emailDrafts = DeskAddon && DeskAddon.createEmailDrafts({ store, onChange: schedulePush, open: (url) => shell.openExternal(url),
+    who: CONFIG.userName(), onSent: ({ id, key, text }) => { if (runNotes) runNotes.tell("sent:" + id, key, text); },
+    ...(devSnapshot.snapshotMode() ? { exec: (_f, _a, _o, cb) => cb(Object.assign(new Error("snapshot"), { code: 1 }), "", "") } : {}) });
+  for (const [k, rec] of Object.entries(records)) if (rec.transcriptPath) openTranscript(k, rec.transcriptPath);
+  let deskTokens = null;
+  if (DeskAddon) {
+    // A change in the link's state (read from its file; during the one-time migration from the keychain store: waiting on
+    // the keychain prompt, denied, relink) redraws the Inbox line on both doors, and a loaded link starts the reads at once.
+    deskTokens = DeskAddon.createDeskToken({ dir: app.getPath("userData"), safeStorage,
+      onChange: () => { schedulePush(); if (inbox) Promise.resolve(inbox.tick()).catch(() => {}); } });
+    desk = DeskAddon.createDesk({ tokens: deskTokens, origin: CONFIG.appOrigin() });
+    // The Inbox entry's reads: only once the link is loaded in this run (the reads never open the keychain), 20 s while
+    // The user can see it, 60 s otherwise. The dev snapshot shows fake numbers and never touches the network.
+    inbox = DeskAddon.createInboxWatch({ origin: CONFIG.appOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a), onChange: schedulePush, fake: !!devSnapshot.snapshotMode(),
+      visible: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+      phone: () => !!(phone && phone.watching()), away: nobodyLooking });
+    // The Inbox card's status line: the Desk and thread agents working or waiting, read from lane C's registry (never
+    // written). The dev snapshot never reads it (its numbers are set in the page).
+    deskAgents = DeskAddon.createDeskAgentsWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
+    deskAgents.start();
+  }
+  // The inbox add-on (manifest role "inbox"; never beside desk): the user's own API token, pasted in Settings › Inbox
+  // through the same desk calls; its Inbox read from the mail app's API with it (the snapshot's `inbox`, the same slot
+  // desk fills: 60 s while a door is looked at, 5 min otherwise); its Drafts tab's read; and Clear and Snooze through
+  // core's inboxAct (a Mac click or a paired-phone tap only).
+  const InboxMain = ADDONS.mainOf(ADDONS_NOW.on, "inbox");
+  if (InboxMain) {
+    const own = InboxMain.start({ dir: app.getPath("userData"), config: () => CONFIG.config(), fetch: (...a) => fetch(...a),
+      onChange: schedulePush, fake: !!devSnapshot.snapshotMode(),
+      visible: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+      phone: () => !!(phone && phone.watching()) });
+    desk = own.desk; inbox = own.inbox; inboxList = own.list; inboxDraftList = own.drafts; inboxRules = own.rules;
+  }
+  // The mail add-on (MailMain): off = no on-screen read, no tank holder, no mail sidebar door.
+  if (MailMain) {
+    // The Mac's Inbox entry steps aside while the mail app is on the current desktop: one window-list read every 3 s, only
+    // while this window is on screen and the setting is on. Never in the dev snapshot.
+    if (DeskAddon) mailOnScreen = MailMain.createOnScreen({ // only the desk add-on's Inbox entry uses the answer: without it, no read onChange: schedulePush, fake: !!devSnapshot.snapshotMode(),
+      visible: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+      enabled: () => (store.get("settings") || {})[MailOnScreen.SETTING] !== false });
+    if (mailOnScreen) mailOnScreen.start();
+    linkActions.set(MailMain.TANK_LINK, () => { if (sideTank) sideTank.launch(); }); // its Dock app's click
+    sideTank = MailMain.createTank({ dir: app.getPath("userData"), electron: process.execPath, weather: () => (weatherWatch ? weatherWatch.view() : null),
+      onChange: schedulePush,
+      // The project's thread agents swim too: the registry is desk's; off = none.
+      registry: DeskAddon ? DeskAddon.threadRegistry : null,
+      threadState: DeskAddon ? DeskAddon.threadState : null, deskKey: DeskAddon ? DeskAddon.deskKey : null, proposals: DeskAddon ? DeskAddon.proposalsDir : null,
+      cursor: () => screen.getCursorScreenPoint(),   // the screen point only: a fish follows it into the mail app
+      // This window's own rectangle, straight from Electron; false while it shows no tank to swim into.
+      ownBounds: () => (!win || win.isDestroyed() ? null : !win.isVisible() || win.isMinimized() || win.isFullScreen() ? false : win.getBounds()),
+      displays: () => screen.getAllDisplays().map((d) => d.workArea),   // a doorway is only what shows on one screen
+      inbox: () => { const v = inbox && inbox.view(); return v && Number.isInteger(v.count) ? v.count : null; }, // the count only: the crowd and the cleaner
+      agents: () => Object.entries(snapshot().agents).map(([key, a]) => ({ key, running: a.running,
+        look: a.status === "working" ? "working" : a.status === "needs" ? "needs" : a.status === "compacted" ? "compacted" : "read" })) });
+    sideTank.start();
+  }
+  if (DeskAddon) {
+    // The Inbox pane's Sidebar chat section: lane C's read-only chat route, the same token (never the keychain).
+    // His attachments in those chats: fetched once from C's file door, kept in the composer's uploads folder.
+    const hisFiles = DeskAddon.createHisFiles({ origin: CONFIG.appOrigin(), putOrigin: CONFIG.uploadOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a),
+      dir: path.join(require("./uploads").ROOT, "sidebar"), idFor: (p) => chatFiles.idFor(p) }).swap;
+    sideChat = DeskAddon.createSideChat({ origin: CONFIG.appOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a), nextId: () => inbox.nextId(), away: nobodyLooking, rewrite: chatFiles.rewrite, hisFiles });
+    // The native Inbox view: the same routes and token; its Next thread queue is the Inbox read's items (no new read).
+    inboxApi = DeskAddon.createInboxApi({ origin: CONFIG.appOrigin(), putOrigin: CONFIG.uploadOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a), items: () => inbox.items(), away: nobodyLooking, rewrite: chatFiles.rewrite, hisFiles });
+  }
+  // At launch warm() reads the token file, or runs the one-time migration from the old keychain store (async, never
+  // awaited: its keychain prompt, if macOS shows one that last time, blocks nothing), so the Inbox works from the phone
+  // without the desk being opened here. Never in the dev snapshot.
+  if (deskTokens && !devSnapshot.snapshotMode()) deskTokens.warm();
+  // Read only, off startup: the running lanes' session, transcript and panes, and every transcript the app has open.
+  // The signals check runs in a child process (3-minute cap): on a new Claude Code version (hourly), Mondays, by hand.
+  signalCheck = createSignalCheck({ store, onChange: schedulePush, version: () => claudeVersion(), signedIn: () => require("./account-io").signedIn() });
+  selfCheck = createSelfCheck({ store, words: CONFIG.groupNames, onChange: schedulePush, signals: signalCheck,
+    lanes: () => [...sessionInfo].filter(([key]) => isRunning(key)).map(([key, s]) => ({ key, pid: s.pid, sessionId: s.sessionId,
+      transcriptPath: path.join(PROJECTS_DIR, projectDirName(s.cwd), `${s.sessionId}.jsonl`),
+      panes: [...paneToKey].filter(([, k]) => k === key).map(([p]) => p) })),
+    tracked: () => Object.values(transcripts).map((t) => t.path) });
+  // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).
+  // "Have X fix it" sends through the composer's own send (actionsApi, made below; called only later) and never opens the chat.
+  if (ADDON_ON.has("robots")) robots = require("../addons/robots/main").createRobots({ store, onChange: schedulePush,
+    selfCheck: () => { const r = selfCheck.details(); return { at: r.result ? r.result.at : null, running: r.running, version: r.result ? r.result.version || null : null,
+      fails: ((r.result && r.result.checks) || []).filter((c) => c.result === "fail").map((c) => ({ name: c.name, reason: c.reason })) }; },
+    signals: () => signalCheck.robot(),
+    lanes: { send: (key, text, button) => actionsApi.send(key, text, { button }), items: (key) => (transcripts[key] ? transcripts[key].items : []),
+      lane: (key) => (validKey(key) && isRunning(key) && records[key] ? { status: records[key].status, since: records[key].since } : null) },
+    reveal: (p) => shell.showItemInFolder(p), owners: { keys: AGENTS.map((a) => a.key), keeper: CONFIG.keeper() } });
+
+  const paneLocks = new PaneLocks(); // one typer per pane: a send and a dialog answer never interleave
+  const composer = new Composer({ run: runTmux, session: SESSION, busy: (key) => laneStatus(key), locks: paneLocks,
+    stopLog: path.join(os.homedir(), ".control-room", "composer-stops.log"),
+    // The feedback-draft card sends no hook, so nothing else marks the lane needs-you: without this the user's held message
+    // waited on a prompt Control Room never showed (2026-11-11). promptWatch clears it once the box is back.
+    onCard: (key) => {
+      const r = records[key];
+      if (!r || r.status === "needs") return;
+      records[key] = { ...r, status: "needs", needsKind: "permission", needsAgent: null, needsTool: null, ask: null, since: Date.now() };
+      store.set("agents", records); schedulePush();
+      dialogPoll.request();
+    } });
+  // The user's answer to a feedback-draft card goes to the lane as a note once its box is back (a few tries a second apart;
+  // the composer refuses while the card or any text is there). Never in the dev snapshot.
+  const cardAnswered = devSnapshot.snapshotMode() ? null : (key, label) => {
+    let tries = 0;
+    const go = () => composer.sendText(key, cardNote(label, CONFIG.userName()), { note: true, button: Button.of(/^send$/i.test(label) ? "feedbackSent" : "feedbackDismissed") })
+      .catch(() => { if (++tries < 20) setTimeout(go, 1000); });
+    setTimeout(go, 1000);
+  };
+  // The Chrome offer's refusal (refuseChrome): the same fingerprint-checked keys a card's click sends, then one line to the
+  // lane once its box is back (as cardAnswered) and a line in chrome-refusals.log. Never in the dev snapshot.
+  const answerer = new Answerer({ run: runTmux, session: SESSION, locks: paneLocks });
+  if (!devSnapshot.snapshotMode()) chromeRefuser = async (key, fp, i) => {
+    const r = await answerer.menu(key, fp, i);
+    if (!r.moved) return r;
+    try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "chrome-refusals.log"), `${new Date().toISOString()} ${key} refused\n`); } catch { /* log only */ }
+    let tries = 0;
+    const go = () => composer.sendText(key, CHROME_REFUSED, { note: true }).catch(() => { if (++tries < 20) setTimeout(go, 1000); });
+    setTimeout(go, 1000);
+    return r;
+  };
+  permit = devSnapshot.snapshotMode() ? null : startPermit({
+    sockPath: path.join(os.homedir(), ".control-room", "permit.sock"), who: CONFIG.userName(),
+    laneOf: (sid) => { for (const [key, s] of sessionInfo) if (s && s.sessionId === sid && isRunning(key)) return key; return null; },
+    changed: () => { dialogPoll.request(); },
+  });
+  // The lanes' door to Notes (notesdoor.js ← hooks/cr-note.mjs): the caller's lane comes from its own session.
+  if (!devSnapshot.snapshotMode()) startNotesDoor({
+    sockPath: path.join(os.homedir(), ".control-room", "notes.sock"),
+    laneOf: (sid) => { for (const [key, s] of sessionInfo) if (s && s.sessionId === sid && isRunning(key)) return key; return null; },
+    handle: (key, req) => stateApi.laneNote(key, req),
+  });
+  const mcpDrive = new McpDrive({ run: runTmux, session: SESSION, locks: paneLocks, status: (key) => laneStatus(key), watch: connectorsWatch });
+  actionsApi = registerActions({
+    composer, cardAnswered, permit, fileId: (p) => chatFiles.idFor(p),
+    answerer,
+    fromApp: (e) => fromAppWindow(e, win),
+    commandsOf: (key) => { try { return commandReader.list((sessionInfo.get(key) || {}).cwd || null); } catch { return null; } },
+    dialogChanged: () => { dialogPoll.request(); },
+    changed: () => schedulePush(),
+    clearNeeds: (key) => clearNeedsNow(key, "read"),
+    stopped: (key) => { const r = applyStopped(records[key]); if (r !== records[key]) { records[key] = r; store.set("agents", records); schedulePush(); } },
+    validKey, records, isRunning, transcripts, store,
+    setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
+    requestModel, modelStop: (key) => { const l = lanePause(key); return l && l.scope === "model" && limitPaused({ ...(records[key] || initialRecord()), limit: l }) ? (l.model || "model") : null; },
+    clearLane: async (key) => {
+      const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd });
+      return { ...r, note: clearNote(agentName(key), r) };
+    },
+    // Connectors' Reconnect (mcpdrive.js): /mcp by keys under the same pane lock; the log proves it (connectorsWatch).
+    reconnectTools: devSnapshot.snapshotMode() ? null : (key, only) => mcpDrive.reconnect(key, only),
+  });
+
+  // Run and Copy: commands the user approved run in session crrun on the app's own tmux server (-L crrun); records from earlier launches are read back.
+  // Cleanup (finished windows after 15 min unattached, old files) runs now and every minute; it never starts tmux (run-actions.js startRuns).
+  const runs = startRuns({
+    run: runTmux, fromApp: (e) => fromAppWindow(e, win), validKey, tmuxBin, clipboard,
+    cwdOf: (key) => (sessionInfo.get(key) || {}).cwd || null,
+    paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null, // a run acts as in the lane's pane (runner.js WRAPPER)
+    sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null, // and as that lane's session: its held browser lets it in
+    envOf: (key) => require("./account-io").laneEnv((tmuxAgents.get(key) || {}).paneId), // and with its launch markers (runner.js laneMarks)
+    marks: CONFIG.launchMarks(), dbWords: CONFIG.dbWriteWords, // which of them: config launchMarks
+    nameOf: agentName,
+    phoneAuth: () => (phone && phone.auth) || null, // a phone run's Face ID check (the door is made below)
+    // The lane hears how a run went once it ends and the lane is free (runnotes.js): the composer's own send, which
+    // refuses a dialog or any text in its box. Never in the dev snapshot.
+    note: devSnapshot.snapshotMode() ? null : { store,
+      who: CONFIG.userName(),
+      send: (key, text) => composer.sendText(key, text, { note: true }).catch((e) => ({ ok: false, error: String(e && e.message || e) })),
+      lane: (key) => (validKey(key) && isRunning(key) && records[key] ? { status: records[key].status, since: records[key].since } : null) },
+  });
+  // A thread agent's proposals (proposals.js): the user's Confirm runs on the same runner as Run; one table with Run's calls.
+  runNotes = runs.notes;
+  const proposalDoor = DeskAddon && DeskAddon.registerProposals({ into: runs.api, runner: runs.runner, fromApp: (e) => fromAppWindow(e, win), onChange: () => schedulePush(),
+    phoneAuth: () => (phone && phone.auth) || null, ...(devSnapshot.snapshotMode() ? { dir: path.join(app.getPath("userData"), "no-proposals") } : {}) });
+  const runApi = runs.api;
+
+  updates = createUpdates({ appDir: path.join(__dirname, "..", ".."), onChange: schedulePush, relaunch: relaunchApp, busy: () => !!(actionsApi && actionsApi.broadcasting()),
+    handoffFile: devSnapshot.snapshotMode() ? null : path.join(app.getPath("userData"), "update-handoff.json"), // the view across a relaunch
+    reloadWindow: () => { if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache(); },
+    onRelaunching: () => { if (win && !win.isDestroyed()) win.webContents.send("cr:updating"); } }); // whoever asked: the window shows "Updating…"
+  const updateApi = updates.phoneApi;
+  const shotsApi = shots.phoneApi; // phone only: no IPC door
+  registerUpdateIpc(ipcMain, updates, { fromApp: (e) => fromAppWindow(e, win),
+    onSettled: () => { if (win && !win.isDestroyed()) win.setBackgroundColor("#00000000"); } });
+
+  // One table of functions for both doors (phone/routes.js picks the ones the phone may call). Never in the dev snapshot.
+  // The user's own mail sidebar: on the mail sidebar's page with its key, no Mac powers.
+  agentSteps = !DeskAddon || devSnapshot.snapshotMode() ? null : DeskAddon.createAgentSteps(); // one reader for both views
+  const mailKeys = MailMain && MailMain.createKeys();
+  mailSettings = MailMain && MailMain.createSettings({ keys: mailKeys, origin: CONFIG.phoneOrigin() });
+  const sidebar = MailMain && MailMain.createSidebar({ keys: mailKeys, origin: CONFIG.phoneOrigin(), inbox: inboxApi, chat: sideChat, agents: AGENTS,
+    itemsOf: (key) => (transcripts[key] ? transcripts[key].items : []), steps: agentSteps,
+    replies: devSnapshot.snapshotMode() ? null : MailMain.createReplies(), files: chatFiles, noteEmail: (thread) => stateApi.noteEmail(thread),
+    skin: () => (store.get("settings") || {}).theme || Themes.DEFAULT, page: DeskAddon ? DeskAddon.mailPage : null,
+    shots: devSnapshot.snapshotMode() || !shots.on ? null : shots, prompts: () => Broadcast.promptsFor(LEAD, CONFIG.holdSends(), CONFIG.prompts()) });
+  mailSidebar = sidebar || null;
+  phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
+    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
+  // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
+  if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
+  // Alerts never go from the dev snapshot (no phone door there).
+  alertWatch = createAlertWatch({ powerMonitor, push: phone.alerts, clock: waitClock, settings: () => store.get("settings"), flushView: () => (flushWatch ? flushWatch.view() : null),
+    records, isRunning, nameOf: agentName, keys: AGENTS.map((a) => a.key), proposals: proposalDoor ? liveProposalIds(proposalDoor) : null });
+
+  await pollTmux(); // pane ids must be known before replaying events
+  // Rotated only here, at start; lines a hook appended across the rename are still read (lib/eventlog.js).
+  eventsTailer = openEventLog(EVENTS_FILE, { offset: store.get("eventsOffset") ?? 0, rotateBytes: EVENTS_ROTATE_BYTES });
+  await pollEvents();
+
+  applyAppearance();
+  started = true;
+  createWindow();
+  setInterval(() => tmuxPoll.tick(), 2000);
+  // Four reads a second; a poll still running skips the next tick instead of overlapping it (lib/serial.js).
+  const guarded = (fn, label) => { const s = serial(fn, (e) => console.error(label, e && e.message)); return () => s.tick(); };
+  setInterval(guarded(pollEvents, "events:"), 250);
+  const pollT = guarded(pollTranscripts, "transcripts:");   // one guard for the first pass and the ticks: two passes at once misnumber history
+  setInterval(pollT, 250);
+  setInterval(guarded(pollStatus, "status:"), 1000);
+  setInterval(() => dialogPoll.tick(), 300);
+  // Checked every 5 s; it reads at most once a minute, or at once when the window gains focus.
+  if (mailWatch) { mailWatch.poll(); setInterval(() => mailWatch.poll(), 5000); }
+  weatherWatch.poll();
+  setInterval(() => weatherWatch.poll(), 60000);   // reads every 15 min; each minute only checks a reading has not gone stale
+  // Read at most every 30 s (connectors.js).
+  setInterval(() => connectorsWatch.poll().catch((e) => console.error("connectors:", e.message)), 5000);
+  pollT();
+  if ((store.get("settings") || {}).phoneServer !== false) phone.start();
+  if (!devSnapshot.snapshotMode()) { selfCheck.start(); signalCheck.start(); } // launch checks wait 30 / 45 s; never during startup
+  if (!devSnapshot.snapshotMode()) updates.start();
+  if (inbox) inbox.start();
+  if (robots) robots.start(); // read only, so the dev snapshot reads the real list too
+  // The live view: never in the dev snapshot (a scan deletes dead-pid entries; the snapshot fakes its own).
+  if (ADDON_ON.has("linkrouter")) { // the link router add-on (src/addons/linkrouter): off = every link opens plainly
+    const LR = require("../addons/linkrouter/router");
+    const rules = require("../addons/linkrouter/linkroute").parseLinkRules(CONFIG.config().linkRules);
+    laptop = require("../addons/linkrouter/laptop").createLaptop({ store, rules });
+    if (!devSnapshot.snapshotMode()) { linkRouter = LR.createLinkRouter({ store, laptop, log: (m) => console.log(m) }); linkRouter.start(); }
+  }
+  // The user's Take control / Done tells the lane in its chat (a note once its box is back, a few tries a second apart), so a
+  // lane between commands knows whether the agent may drive. Never in the dev snapshot.
+  const loginName = (login) => require("../lib/activity").shortLogin(login, CONFIG.loginNamesNow());
+  const onHand = devSnapshot.snapshotMode() ? null : ({ chat, login }, what) => {
+    const name = loginName(login);
+    const who = CONFIG.userName() || "The user";
+    const text = what === "took" ? `${who} took control of the ${name} browser — wait until they are done.`
+      : `${who} is done with the ${name} browser.`;
+    let tries = 0;
+    const go = () => composer.sendText(chat, text, { note: true, button: Button.of(what === "took" ? "tookBrowser" : "doneBrowser") })
+      .then((r) => { if (r && r.ok === false && ++tries < 20) setTimeout(go, 1000); })
+      .catch(() => { if (++tries < 20) setTimeout(go, 1000); });
+    go();
+  };
+  // Off without config browsersDir: no live view, no Unlisted Chrome (snapshot and state-api treat null as none).
+  if (CONFIG.browsersDir()) {
+    browsers = createBrowsers({ dir: CONFIG.browsersDir(), keys: AGENTS.map((a) => a.key), nameOf: loginName, robotPrefix: CONFIG.robots().prefix, onChange: schedulePush, onHand: onHand || undefined });
+    if (!devSnapshot.snapshotMode()) browsers.start();
+  }
+
+  // The Claude account switch. The dev snapshot reads which email is where and never a keychain item.
+  const accountIo = require("./account-io");
+  account = createAccountSwitch({ home: accountIo.HOME, parkedDirs: accountIo.PARKED_DIRS, files: accountIo.files,
+    keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, sessions: accountIo.sessions, words: CONFIG.groupNames,
+    statusReadings: accountIo.statusReadings, // the account screen's backfill (an account with no kept reading)
+    alive: accountIo.alive, watchdog: accountIo.watchdog, watchdogLine: accountIo.watchdogLine, kickWatchdog: () => nudgeWatchdog(),
+    // lanes, idleOf, broadcast, itemsOf, quietMsOf, bgOf, laneNow: main's live state (account-lanes.js).
+    ...accountLaneDeps({ agents: AGENTS, nameOf: agentName, sessionOf: (key) => sessionInfo.get(key), isRunning, projectsDir: PROJECTS_DIR,
+      records, transcripts, capture: (key) => runTmux(["capture-pane", "-p", "-e", "-t", `=${SESSION}:=${key}`]),
+      statusOf: (key) => laneStatus(key), broadcast: actionsApi.broadcast, store, lanePause, liveOf }),
+    scheduleLines: accountIo.scheduleLines, // live session-only schedules at the swap (lib/schedules.js)
+    usage: () => usage, phoneAuth: () => (phone && phone.auth) || null, store, onChange: schedulePush,
+    flushView: () => (flushWatch ? flushWatch.view() : null), // "Switch when the flush ends"
+    limit: () => planLimit, // switching at the limit (lib/account.js limitLane)
+    off: !!devSnapshot.snapshotMode() });
+  account.start();
+
+  app.on("activate", () => reveal(win, createWindow)); // a Dock click always ends with the window on screen (reveal.js)
+});
+
+// The Update pill's relaunch (updates.js apply: the user's click, or the user's tap on the phone; relaunch.js): save what is in memory,
+// free the phone's port (its sign-ins stay: the session table is on disk), then start again with an 8 s kill backstop.
+const relaunchApp = createRelaunch({ app, spawn,
+  save: () => { if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (phone) phone.close(); } });
+
+app.on("before-quit", () => { shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });
+app.on("window-all-closed", () => { if (store) store.flush(); app.quit(); });

@@ -1,0 +1,18 @@
+# The release leak gate (gitleaks): the default rules, minus the fake secrets tests and dev snapshots carry on
+# purpose. Each entry is one exact fake value, never a file or a folder, so a real secret anywhere still blocks.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake secrets in tests and dev snapshots"
+regexTarget = "secret"
+regexes = [
+  '''^4f9c2e7a1b8d3f6e0a5c9b2d7e4f1a8c3b6d9e2f5a8c1b4d7e0f3a6c9b2e5d8f1a4c7$''',
+  '''^Zq3vK9xT_w2-LmP8rNs4bYc7HdE1fGh5JkA0uVoWiXy$''',
+  '''^abc123def456$''',
+  '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlLWZha2U$''',
+  '''^[a-z]+_pat-AbCdEf0123456789_xyz$''',
+  '''^q1w2e3r4t5$''',
+  # The web-push library's own example subscription key.
+  '''^tBHItJI5svbpez7KI4CCXg$''',
+]

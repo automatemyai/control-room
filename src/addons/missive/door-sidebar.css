@@ -1,0 +1,205 @@
+/* His own Missive sidebar (phone-missive.js): drawn by Control Room in his theme. Colors are the theme's tokens
+   (themes/<id>/tokens.css; light or dark follows the device), chat rows are the app's own (styles.css, inboxview.css);
+   only the narrow frame's layout is here. */
+html, body { height: 100%; margin: 0; }
+/* iOS enlarges a long one-line row on its own (the activity summary) unless told not to; phone.css says the same. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+.ms-aquarium { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+/* See-through under EVERY theme (ruled 2026-11-19; the Aquarium first, 2026-11-10 3:53 PM CST): the page
+   paints no ground of its own, so Missive's own panel (or, under the Aquarium, its tank) shows behind. A see-through
+   frame (ruled 2026-11-13): a fish crossing Missive's window shows behind the frame as it does behind
+   Missive's own panels; Missive's rail glass (lib-aquarium.js SIDE) lies under the frame, so the chat area adds
+   no tint of its own and the header keeps a light glass. Words get plates (below) only under the Aquarium, where a
+   fish can pass behind them. */
+html, body { background: transparent !important; }
+/* :root on each: the base rules below (.ms-tabs, .ms-lanes) come later and would win a tie. */
+:root .ms-top { position: relative; z-index: 3; background: color-mix(in srgb, var(--panel) 40%, transparent); }
+:root .ms-tabs { background: linear-gradient(var(--hover), var(--hover)), color-mix(in srgb, var(--panel) 78%, transparent); }
+:root .ms-main { position: relative; z-index: 1; background: transparent; }
+:root .composer.ms-comp { position: relative; z-index: 1; background: color-mix(in srgb, var(--panel) 78%, transparent); }
+:root .ms-lanes { background: color-mix(in srgb, var(--panel) 78%, transparent); }
+/* The Mac's plates (themes/aquarium/theme.css), with the page's own glass for --aq-plate, which it does not load: 92% under
+   text, so a fish behind never reads as on top of the words (ruled 2026-11-11, "fish on top of text"). */
+:root[data-skin="aquarium"] .turn.claude { background: color-mix(in srgb, var(--panel) 92%, transparent); padding: 9px 14px; border-radius: 14px; align-self: flex-start; }
+/* His own bubble is a 10% tint, so it gets the same plate under its tint (a fish over his words). */
+:root[data-skin="aquarium"] .turn.me { background: linear-gradient(var(--bubble), var(--bubble)), color-mix(in srgb, var(--panel) 92%, transparent); }
+/* His words when files sit above them: the same plate on their own bubble (files.css .me-text). */
+:root[data-skin="aquarium"] .turn.me .me-text { background: linear-gradient(var(--bubble), var(--bubble)), color-mix(in srgb, var(--panel) 92%, transparent); }
+:root[data-skin="aquarium"] .note, :root[data-skin="aquarium"] .live-row { background: color-mix(in srgb, var(--panel) 92%, transparent); padding: 2px 9px; border-radius: 8px; align-self: flex-start; width: fit-content; max-width: 100%; }
+:root[data-skin="aquarium"] .steps { background: color-mix(in srgb, var(--panel) 92%, transparent); padding: 3px 9px; border-radius: 8px; margin: 0; align-self: flex-start; max-width: 100%; }
+:root[data-skin="aquarium"] .ask, :root[data-skin="aquarium"] .ms-log .iv-empty { background: color-mix(in srgb, var(--panel) 92%, transparent); }
+:root[data-skin="aquarium"] .ms-log .iv-empty { padding: 6px 10px; border-radius: 8px; align-self: flex-start; }
+.ms-top { flex: none; display: flex; align-items: center; justify-content: center; padding: 8px 10px 6px; border-bottom: .5px solid var(--line); }
+/* Replied: a quiet chip right of the centered tabs (they never move), and its list dropping under the header, over the
+   chat and Related threads (ruled 2026-11-12: "LOOK good and not conflict with related"). */
+.ms-top { position: relative; z-index: 3; }
+.ms-rep { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--fg); background: var(--hover); cursor: pointer; font-variant-numeric: tabular-nums; }
+.ms-rep[hidden] { display: none; }
+.ms-rep:hover, .ms-rep.on { background: color-mix(in srgb, var(--blue) 14%, var(--panel)); }
+.ms-rep-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+.ms-rep-pop { position: absolute; top: calc(100% + 4px); right: 8px; width: min(280px, calc(100vw - 16px)); max-height: 50vh; overflow-y: auto;
+  border: .5px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.ms-rep-pop[hidden] { display: none; }
+.ms-rep-h { padding: 6px 10px; color: var(--muted); }
+.ms-rep-i { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px; border-top: .5px solid var(--line); text-align: left; cursor: pointer; font-weight: 600; color: var(--fg); }
+.ms-rep-i > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-rep-i:hover { background: var(--hover); }
+.ms-rep-f { padding: 6px 10px; border-top: .5px solid var(--line); color: var(--faint-text); }
+.ms-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--hover); }
+.ms-tabs button { padding: 3px 10px; border-radius: 6px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.ms-tabs button.on { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 .5px 1px rgba(0,0,0,.08); }
+.ms-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ms-top[hidden], .ms-tabs[hidden] { display: none; } /* no chat half: one view, no tabs */
+.ms-log.log { padding: 12px 16px 8px; }
+.ms-log .iv-empty { padding: 16px 2px; font-size: 13px; color: var(--muted); }
+/* "from <thread>" under a line a merge moved here: tucked up against its line, on his side under his bubble. */
+.note.divider.ms-merged, :root[data-skin="aquarium"] .note.divider.ms-merged,
+.note.divider.ms-cleared, :root[data-skin="aquarium"] .note.divider.ms-cleared,
+.note.divider.ms-day, :root[data-skin="aquarium"] .note.divider.ms-day { margin: 10px 0; align-self: stretch; width: auto; max-width: none; background: none; padding: 0; }
+.note.divider.ms-merged span, .note.divider.ms-cleared span { white-space: normal; overflow-wrap: anywhere; }
+.note.ms-from { margin-top: -10px; font-size: 11px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note.ms-from.me, :root[data-skin="aquarium"] .note.ms-from.me { align-self: flex-end; text-align: right; }
+.composer.ms-comp { margin: 6px 8px 8px; }
+.ms-comp textarea { field-sizing: content; max-height: 35vh; overflow-y: auto; box-sizing: border-box; }
+.ms-comp .comp-msg:empty { display: none; }
+/* The agent's model and context ring, left of Send: plain labels, or the Mac composer's model button (.mode.model)
+   once lane C serves the control. Menus stay inside the narrow frame. */
+.ms-menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
+.ms-comp .ghost[hidden] { display: none; }
+.ms-info { display: inline-flex; align-items: center; gap: 2px; min-width: 0; margin-right: auto; }
+.ms-info .ms-model { cursor: default; }
+.ms-info .ms-model:hover { background: none; color: var(--muted); }
+/* The ring as a button (lane C serves clear): the model button's look, the ring's own type. */
+.ms-info .ctx-btn, .ms-info .ctx-btn .ctx { cursor: pointer; }
+.ms-comp .comp-msg { padding: 8px 12px 0; font-size: 12px; color: var(--orange-ink); }
+.ms-lanes { flex: none; border: .5px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 12px; }
+.ms-lanes summary { padding: 6px 10px; cursor: pointer; color: var(--muted); }
+.ms-lane { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 6px 10px; border-top: .5px solid var(--line); text-align: left; cursor: pointer; }
+.ms-lane:hover { background: var(--hover); }
+.ms-head { display: flex; justify-content: space-between; gap: 8px; }
+.ms-head b { font-weight: 600; }
+.ms-time { color: var(--faint-text); white-space: nowrap; }
+.ms-line { color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Pinned while the chat scrolls under it (ruled 2026-11-12). top: -12px cancels the log's top padding so
+   no chat line shows above it. One bar until he opens it (ruled 2026-11-30): then about three rows, the rest scroll
+   inside. SOLID under every theme, the Aquarium too: no chat line and no fish shows through it. */
+/* Navigation, never chat (ruled 2026-11-12: it got confused with the chat), but calm (2026-11-13 10:04 AM CST:
+   the blue-edged tinted card "reads AI design"): a plain panel with a hairline border, a quiet sentence-case label with
+   its count, subjects in body ink with a hover underline. It still STANDS OUT from the chat (his 10:11 AM CST): a grey
+   filled surface the chat never uses, a solid border, and a ↗ on every subject (opens elsewhere, not a message).
+   The tint is LAYERED over the solid panel, never color-mixed with it: --hover is ~4% alpha, so a mix left the sticky
+   panel ~67% see-through and the chat drew through it (his 10:49 AM CST 11-13 "super busted"). */
+.ms-rel { flex: none; position: sticky; top: -12px; z-index: 2; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px; background: linear-gradient(var(--hover), var(--hover)), var(--panel); font-size: 12px; }
+.ms-rel-l { max-height: 150px; overflow-y: auto; }
+.ms-rel-s > span:first-child::after { content: " ↗"; color: var(--faint-text); font-weight: 400; }
+.ms-rel-h { display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 6px 10px; color: var(--muted); font-size: 11px; font-weight: 500; text-align: left; cursor: pointer; }
+.ms-rel-h:hover { color: var(--fg); }
+.ms-rel-h .chev { flex: none; margin-left: auto; opacity: .6; transition: transform .15s; }
+.ms-rel.open .ms-rel-h .chev { transform: rotate(90deg); }
+.ms-rel-n { color: var(--faint-text); font-variant-numeric: tabular-nums; }
+.ms-prop { margin-top: 8px; }
+.ms-rel-i { display: flex; flex-direction: column; gap: 1px; padding: 5px 10px; border-top: .5px solid var(--line); }
+.ms-rel-s { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; cursor: pointer; font-weight: 500; color: inherit; }
+.ms-rel-s > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-rel-s:hover > span:first-child { text-decoration: underline; }
+.ms-rel-w { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.ms-rel-w.full { white-space: normal; overflow-wrap: anywhere; }
+/* Missive's phone app (pointer: coarse): every control a 44px tap target, the phone app's own rule (phone.css). Rows grow
+   to 44px; small chips keep a smaller face and get the rest from an invisible ::after, so the narrow header and composer
+   row do not swell. The draft box is 16px so iOS does not zoom the frame when it takes focus. */
+@media (pointer: coarse) {
+  .iv-choices .btn { padding: 8px 14px; font-size: 14px; }
+  .ms-tabs button, .ms-comp .ghost, .ms-comp .send, .ms-info button, .ms-rel-s { position: relative; }
+  .ms-tabs button { min-height: 36px; padding: 0 14px; font-size: 14px; }
+  .ms-tabs button::after, .ms-info button::after, .ms-rel-s::after { content: ""; position: absolute; inset: -4px 0; }
+  .ms-rep { min-height: 32px; padding: 0 12px; font-size: 13px; }
+  .ms-rep::after { content: ""; position: absolute; inset: -6px -4px; }
+  .ms-rep-i, .ms-lane, .ms-lanes summary { min-height: 44px; box-sizing: border-box; }
+  .ms-rep-i { align-items: center; }
+  .ms-lanes summary { padding-block: 13px; }
+  .ms-rel-s { min-height: 36px; align-items: center; }
+  .ms-rel-h { min-height: 44px; }
+  .ms-rel-l { max-height: 205px; }
+  .ms-note { min-height: 44px; font-size: 14px; }
+  .ms-comp .ghost, .ms-comp .send:not(.is-after) { width: 36px; height: 36px; }
+  .ms-comp .send.is-after { height: 36px; border-radius: 18px; }
+  .ms-info button { min-height: 36px; }
+  .ms-comp .ghost::after, .ms-comp .send::after { content: ""; position: absolute; inset: -4px; }
+  .ms-comp textarea { font-size: 16px; }
+  .ms-menu button { min-height: 44px; align-items: center; font-size: 15px; }
+}
+/* Note this email (SPEC "Notes"): one paper-colored button between the thread's chat and the draft. The paper is the
+   notes' own (--nt-note*, renderer/notes.css, served here as /missive/notes.css). Under the Aquarium it is this page's
+   92% plate in that paper, like every other word here. Its words change in place ("Noted. …"), so nothing else moves. */
+.ms-notebar { flex: none; position: relative; z-index: 1; display: flex; padding: 6px 10px 0; }
+.ms-notebar[hidden] { display: none; }
+.ms-note { max-width: 100%; min-height: 28px; padding: 5px 10px; border-radius: 8px; font-size: 12px; line-height: 16px; font-weight: 600; text-align: left;
+  color: var(--nt-note-ink); background: var(--nt-note); border: .5px solid var(--nt-note-line); }
+.ms-note:disabled { opacity: .6; }
+:root[data-skin="aquarium"] .ms-note { background: color-mix(in srgb, var(--nt-note) 92%, transparent); border-color: color-mix(in srgb, var(--nt-note-line) 92%, transparent); }
+
+/* Jump to latest (styles.css .jump): a zero-height row under the log, so the round ↓ floats over the log's bottom edge
+   and takes no room of its own. */
+.ms-jumpbar { flex: none; position: relative; z-index: 2; height: 0; }
+.ms-jump.jump { bottom: 10px; width: 36px; height: 36px; margin-left: -18px; }
+.ms-jump::before { content: ""; position: absolute; inset: -4px; } /* a 44px tap target */
+
+/* The Mac's composer box answers focus as a Control Room chat's does (styles.css .pane.focused .composer). */
+.composer.ms-comp { border-color: var(--line-strong); }
+.composer.ms-comp:focus-within { border-color: var(--muted); box-shadow: 0 0 0 3px var(--hover); }
+.ms-menu.plus-menu button:disabled { opacity: .5; }
+.ms-menu.plus-menu .pm-t span { white-space: normal; } /* a narrow sidebar: the hint wraps, never cuts */
+
+/* On a phone (html.ms-phone, door-sidebar.js) the composer is the phone chat's own (phone.css .phone .composer;
+   ruled 2026-12-01: "on mobile I still see model and context outside of the plus button"): a round +, a pill draft that
+   grows, a blue round Send, on one row. The model is a row of the + sheet and the context ring sits in the top bar
+   (.ms-ring, below), never in this row. */
+:root.ms-phone .composer.ms-comp { margin: 0; border: 0; border-top: .5px solid var(--line); border-radius: 0; box-shadow: none;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: end; column-gap: 6px; padding: 2px 8px calc(8px + env(safe-area-inset-bottom)); }
+:root.ms-phone .ms-comp > .thumbs { grid-row: 1; grid-column: 1 / -1; min-width: 0; padding: 8px 8px 2px 2px; }
+:root.ms-phone .ms-comp > .comp-msg { grid-row: 2; grid-column: 1 / -1; min-width: 0; padding: 6px 2px 0; font-size: 13px; line-height: 17px; }
+:root.ms-phone .ms-comp .comp-row { display: contents; }
+:root.ms-phone .ms-comp .ms-info { display: none; }
+:root.ms-phone .ms-comp #plus { grid-row: 3; grid-column: 1; margin-top: 6px; width: 44px; height: 44px; border-radius: 22px; color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, var(--panel)); }
+:root.ms-phone .ms-comp #plus svg { width: 20px; height: 20px; }
+:root.ms-phone .ms-comp textarea { grid-row: 3; grid-column: 2; margin-top: 6px; min-height: 44px; max-height: 35vh; padding: 10px 14px; border-radius: 22px;
+  border: .5px solid var(--line-strong); background: var(--panel); font-size: 16px; line-height: 21px; field-sizing: fixed; }
+:root.ms-phone .ms-comp:has(#plus[hidden]) textarea { grid-column: 1 / 3; }
+:root.ms-phone .ms-comp #send { grid-row: 3; grid-column: 3; width: 44px; height: 44px; margin: 0; background: var(--blue); color: var(--on-blue); }
+:root.ms-phone .ms-comp #send:disabled { background: var(--line-strong); color: var(--faint-text); }
+:root.ms-phone .ms-comp #send.is-stop:disabled { background: var(--blue); color: var(--on-blue); opacity: .5; }
+:root.ms-phone .ms-comp #send svg { width: 18px; height: 18px; }
+/* The + menu as the phone chat's bottom sheet (phone.css .psheet): full width along the bottom edge, 52px rows of an
+   icon and a name, a Cancel row. */
+:root.ms-phone .menu.psheet { left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; min-width: 0; max-width: none;
+  max-height: 80vh; overflow: hidden auto; border-radius: 14px; padding: 8px; }
+:root.ms-phone .menu.psheet button { min-height: 44px; align-items: center; padding: 0 12px; border-radius: 8px; font-size: 15px; }
+/* Its Screenshots level: three across, each a picture over its time (phone.css .pm-shots). */
+:root.ms-phone .menu.psheet .pm-shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; }
+:root.ms-phone .menu.psheet button.pm-shot { min-height: 0; padding: 4px; align-items: stretch; }
+:root.ms-phone .menu.psheet .pm-when { font-size: 12px; }
+:root.ms-phone .menu.psheet .psr { display: flex; justify-content: flex-start; align-items: center; gap: 14px; min-height: 52px; font-size: 16px; }
+:root.ms-phone .menu.psheet .psr-ro { box-sizing: border-box; padding: 0 12px; color: var(--muted); }
+.psr-i { flex: none; width: 28px; display: grid; place-items: center; color: var(--blue-ink); }
+.psr-i svg { width: 22px; height: 22px; }
+/* The context ring at the top bar's right end, the phone chat's header ring (phone.css .pring, .pring-btn): 26 px, a
+   thin stroke, no number, a 44 px tap target. Replied steps left of it. */
+.ms-ring { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; }
+.ms-ring[hidden] { display: none; }
+.ms-ring:active { background: var(--hover); }
+.ms-ring .pring { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+.ms-ring .pring .ring circle { stroke-width: 1.6; }
+.ms-ring .pring .ring .mark { stroke-width: 1.2; }
+.ms-top.has-ring .ms-rep { right: 46px; }
+.psr-ro .psr-i { color: var(--muted); }
+.psr-l { flex: 1; min-width: 0; text-align: left; }
+.psr-c { flex: none; display: grid; color: var(--muted); }
+:root.ms-phone .menu.psheet .psi { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; min-height: 52px; padding: 8px 12px; }
+.psi-n { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.psi-d { font-size: 13px; line-height: 18px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+:root.ms-phone .menu.psheet .pm-none { font-size: 13px; padding: 6px 12px; }
+:root.ms-phone .menu.psheet .menu-done { justify-content: center; font-weight: 600; color: var(--blue-ink); }
+@media (hover: none) { :root.ms-phone .menu.psheet button:hover { background: none; color: inherit; } }

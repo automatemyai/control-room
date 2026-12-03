@@ -1,0 +1,33 @@
+/* Updates (update.js, SPEC "Updates"): the calm full-screen "Updating Control Room…" veil on both doors. Aquarium: a
+   soft dim over the live tank (the scene keeps swimming behind it); other themes: a soft pulse. It fades out over the
+   new page once the view is back. */
+.upd-veil { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 16px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1); color: var(--fg); opacity: 0; transition: opacity .28s ease; }
+.upd-veil.on { opacity: 1; }
+.upd-card { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; max-width: 320px; }
+.upd-title { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+.upd-sub { font-size: 13px; line-height: 18px; color: var(--muted); text-wrap: balance; }
+.upd-act { margin-top: 14px; min-height: 44px; min-width: 120px; padding: 0 22px; border-radius: 22px; border: 0; cursor: pointer;
+  background: var(--blue); color: var(--on-blue); font: inherit; font-size: 15px; font-weight: 600; }
+.upd-act:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.upd-pulse { width: 40px; height: 40px; margin-bottom: 16px; border-radius: 50%; background: var(--blue);
+  animation: upd-pulse 1.6s ease-in-out infinite; }
+@keyframes upd-pulse { 0%, 100% { transform: scale(.65); opacity: .22; } 50% { transform: scale(1); opacity: .55; } }
+
+/* Aquarium: the veil IS the tank. Every surface of the app steps back (the scene layer stays and keeps swimming),
+   under a soft dim that carries the words. */
+html.upd-tank .app > :not(.theme-scene) { opacity: 0; transition: opacity .28s ease; pointer-events: none; }
+html.upd-tank-in .app > :not(.theme-scene) { transition: opacity .45s ease; }
+.upd-veil.upd-tankveil { background: color-mix(in srgb, var(--bg) 22%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.upd-tankveil .upd-title, .upd-tankveil .upd-sub { text-shadow: 0 0 14px var(--bg), 0 0 3px var(--bg); }
+
+/* A page loaded by an update opens under the veil (fully shown in its first frame) and fades it out once its data is in. */
+.upd-veil.on.out { opacity: 0; transition: opacity .45s ease; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .upd-veil { transition: none; }
+  .upd-pulse { animation: none; opacity: .4; transform: scale(.85); }
+  .upd-veil.on.out { transition: opacity .2s linear; }
+}

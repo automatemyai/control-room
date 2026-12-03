@@ -1,0 +1,144 @@
+/* Notes (SPEC "Notes"): the right sidebar on the Mac. A third column of .app while open; only its list scrolls.
+   Every class is nt-… (.note and .notice are chat classes). The slip's paper colors are its own three tokens, the
+   same in every theme; everything else is the theme's. */
+:root { --nt-note: #fff7d1; --nt-note-line: #eadc93; --nt-note-ink: #3a3413; }
+@media (prefers-color-scheme: dark) { :root { --nt-note: #2b2716; --nt-note-line: #4b4424; --nt-note-ink: #efe6b8; } }
+
+.app.nt-open { grid-template-columns: var(--rail-w, 272px) minmax(0,1fr) 320px; }
+.nt-panel { border-left: .5px solid var(--line); background: var(--bg); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.nt-panel[hidden] { display: none; }
+
+/* The opener: ONE button in the right sidebar's own head, carrying the due count (ruled 2026-12-01; two icons
+   before). Shut, the sidebar is a 36px strip holding only that button (.app.nt-shut, #notes[data-shut];
+   notes.js ntApply), so it never sits over a pane's header. The count is a small quiet badge: open notes are never
+   an alarm; how many are open is in the label. */
+.app.nt-shut { grid-template-columns: var(--rail-w, 272px) minmax(0,1fr) 36px; }
+#notes[data-shut] > :not(.nt-head) { display: none; }
+#notes[data-shut] > .nt-head { height: auto; flex-direction: column; align-items: flex-end; gap: 6px; padding: 9px 5px 9px 0; justify-content: flex-start; }
+#notes[data-shut] > .nt-head .nt-toggle { margin-left: 0; }
+.nt-toggle { position: relative; }
+.nt-toggle .nt-n { position: absolute; top: 0; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
+  font-size: 9.5px; line-height: 14px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums;
+  color: var(--fg); background: var(--menu); box-shadow: 0 0 0 .5px var(--line-strong); pointer-events: none; }
+.nt-toggle .nt-n[hidden] { display: none; }
+.nt-toggle[aria-pressed="true"] { color: var(--fg); }
+
+/* The button is 5px from the sidebar's right edge and 9px from its top, open AND shut, so it does not move on a click
+   (ruled 3:36 + 3:38 PM CST 2026-12-01). Shut it is pinned to the right too, never centred: the strip's half-pixel
+   left border made a centred button sit half a pixel off (measured in Electron: 4.5 against 5). */
+.nt-head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 14px; user-select: none; -webkit-app-region: drag; }
+.nt-head b { font-weight: 600; }
+.nt-head button { margin-left: auto; -webkit-app-region: no-drag; }
+
+.nt-cap { flex: none; margin: 0 12px 6px; display: flex; flex-direction: column; gap: 4px; }
+.nt-cap textarea { width: 100%; min-width: 0; height: 36px; max-height: 140px; font: inherit; resize: none; outline: none; border-radius: 8px; padding: 7px 10px;
+  color: var(--nt-note-ink); background: var(--nt-note); border: .5px solid var(--nt-note-line); }
+.nt-cap textarea::placeholder { color: var(--nt-note-ink); opacity: .55; }
+.nt-cap textarea:focus { box-shadow: 0 0 0 2px var(--nt-note-line); }
+.nt-err { font-size: 11.5px; line-height: 16px; color: var(--orange-ink); }
+
+.nt-list { flex: 1; overflow-y: auto; padding: 6px 12px 14px; display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+.nt-lab { font-size: 11px; line-height: 16px; font-weight: 600; color: var(--faint-text); letter-spacing: .03em; padding: 8px 2px 0; display: flex; align-items: center; gap: 6px; }
+.nt-lab button { font-size: 11px; font-weight: 600; letter-spacing: .03em; padding: 0; }
+.nt-lab button:hover { color: var(--fg); }
+.nt-lab .nt-keep { margin-left: auto; font-weight: 400; letter-spacing: 0; }
+.nt-fold { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: .5px solid var(--line-strong); background: var(--panel); font-weight: 600; }
+.nt-fold:hover { box-shadow: inset 0 0 0 100px var(--hover); }
+.nt-fold .nt-n { color: var(--faint-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.nt-lsub { font-size: 11.5px; line-height: 16px; color: var(--muted); padding: 4px 2px 0; }
+.nt-lsub span { font-family: var(--mono); font-size: 11px; margin-right: 6px; }
+.nt-empty { color: var(--faint-text); font-size: 12px; padding: 4px 2px; }
+
+.nt-slip { display: grid; grid-template-columns: 20px minmax(0,1fr); column-gap: 8px; padding: 8px 10px 8px 8px; border-radius: 8px;
+  background: var(--nt-note); border: .5px solid var(--nt-note-line); color: var(--nt-note-ink); }
+.nt-slip.nt-lane { background: var(--panel); border-color: var(--line-strong); color: var(--fg); }
+.nt-slip.nt-old { background: transparent; border-color: var(--line); color: var(--faint-text); }
+.nt-tick { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .55; display: grid; place-items: center; font-size: 10px; line-height: 1; padding: 0; }
+button.nt-tick:hover { opacity: 1; }
+.nt-slip.nt-old .nt-tick { opacity: .7; }
+.nt-txt { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.nt-txt.nt-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.nt-slip.nt-old .nt-txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.nt-facts { margin: 4px 0 0; display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 8px; font-size: 12px; line-height: 18px; user-select: text; }
+.nt-facts dt { opacity: .6; }
+.nt-facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.nt-meta { font-size: 11.5px; line-height: 16px; opacity: .72; margin-top: 3px; overflow-wrap: anywhere; }
+.nt-acts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; }
+.nt-acts button { font-size: 11.5px; line-height: 16px; font-weight: 600; padding: 0; opacity: .7; }
+.nt-acts button:hover { opacity: 1; text-decoration: underline; }
+.nt-pick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.nt-pick button { font-family: var(--mono); font-size: 11px; min-width: 26px; max-width: 100%; padding: 3px 7px; border-radius: 6px; background: var(--panel);
+  border: .5px solid var(--line-strong); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-pick button:hover:not(:disabled) { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.nt-pick button:disabled { opacity: .5; }
+.nt-slip .nt-err { margin-top: 5px; }
+/* A word back to the lane, sent with Done (a lane's slip only). */
+.nt-word { display: block; width: 100%; min-width: 0; margin-top: 6px; font: inherit; font-size: 12.5px; line-height: 18px; padding: 4px 8px; border-radius: 6px; outline: none;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); user-select: text; -webkit-user-select: text; }
+.nt-word:focus { border-color: var(--blue); }
+.nt-acts button:disabled { opacity: .4; }
+/* "When": a day on a note. Due = weight only (never a color: a due note is no alarm). The row of days reuses the
+   lane picker's buttons in the page's own font; the date box is the same plate. */
+.nt-facts dd.nt-due { font-weight: 700; }
+.nt-days button { font-family: inherit; font-size: 11.5px; }
+.nt-pick button[aria-pressed="true"] { border-color: var(--blue); }
+.nt-for .nt-none { font-family: inherit; font-size: 11.5px; }
+.nt-date { font: inherit; font-size: 11.5px; line-height: 16px; min-width: 0; max-width: 100%; padding: 2px 6px; border-radius: 6px; outline: none; background: var(--panel);
+  border: .5px solid var(--line-strong); color: var(--fg); color-scheme: light dark; }
+.nt-date:focus { border-color: var(--blue); }
+.nt-date:disabled { opacity: .5; }
+
+/* The card of one of his open notes (SPEC "Notes" › The card): the circle, the words, the due day, one ⋯. Due is the
+   one color a card may carry: an orange ring and orange words once the day has come. The ⋯ waits for the pointer on
+   the Mac (the phone shows it always, phone.css). */
+.nt-slip.nt-mine { grid-template-columns: 20px minmax(0,1fr) auto; }
+.nt-body { min-width: 0; }
+.nt-when { font-size: 11.5px; line-height: 16px; margin-top: 2px; opacity: .72; font-variant-numeric: tabular-nums; }
+.nt-when.nt-due, .nt-meta .nt-due { color: var(--orange-ink); font-weight: 600; opacity: 1; }
+.nt-tick.nt-due { border-color: var(--orange); opacity: 1; }
+.nt-more { align-self: center; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 6px; opacity: 0; }
+.nt-more svg, .nt-rows svg { width: 16px; height: 16px; flex: none; }
+.nt-slip:hover .nt-more, .nt-more:focus-visible, .nt-more[aria-expanded="true"] { opacity: .7; }
+.nt-slip .nt-more:hover { opacity: 1; }
+
+/* The sheet (notes.js ntSheetPut; a screenshot's is drawn into the same host by shots.js): rises from the bottom of
+   the Mac's panel, of the screen on the phone. A veil behind it; a tap there, the grabber or Escape closes it. */
+.app > .nt-panel { position: relative; }
+.nt-sheet { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: flex-end; }
+.nt-sheet[hidden] { display: none; }
+.nt-veil { position: absolute; inset: 0; background: rgba(8,20,26,.3); }
+.nt-sheet-in { position: relative; display: flex; flex-direction: column; gap: 8px; max-height: 85%; overflow-y: auto; padding: 2px 12px 12px;
+  border-radius: 12px 12px 0 0; background: var(--menu); color: var(--fg); box-shadow: var(--shadow); }
+.nt-sheet-in > * { flex-shrink: 0; }
+.nt-grab { align-self: center; position: relative; width: 36px; height: 14px; padding: 0; }
+.nt-grab::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.nt-sheet-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nt-sheet-head .nt-txt { font-weight: 600; max-height: 9em; overflow-y: auto; }
+.nt-sheet-lab { font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); }
+.nt-sheet .nt-pick { margin-top: 0; }
+.nt-send button[aria-pressed="true"] { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.nt-rows { display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: var(--panel); border: .5px solid var(--line-strong); }
+.nt-rows button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 0 10px; text-align: left; font-weight: 500; border-radius: 0; }
+.nt-rows button + button { border-top: .5px solid var(--line); }
+.nt-rows button:hover:not(:disabled) { box-shadow: inset 0 0 0 100px var(--hover); }
+.nt-rows button:disabled { opacity: .5; }
+.nt-rows .nt-red { color: var(--red-ink); }
+
+/* Type in place (SPEC "Notes" › Type in place): an open note's words are a box he types in. In it, the whole note
+   shows and the card carries a ring; emptied, it says what happens next. */
+.nt-txt[contenteditable] { cursor: text; outline: none; min-height: 18px; user-select: text; -webkit-user-select: text; }
+.nt-txt[contenteditable]:focus { display: block; overflow: visible; }
+.nt-slip:has(.nt-txt:focus) { box-shadow: 0 0 0 2px var(--nt-note-line); }
+.nt-slip:has(.nt-txt:focus) .nt-more { opacity: .7; }
+.nt-txt.nt-blank::before { content: "Empty. Click away or press Delete again to remove it."; opacity: .5; pointer-events: none; }
+
+/* The line a note leaves for 8 seconds where it was (deleted or ticked): its word and Undo. */
+.nt-gone { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; border: .5px dashed var(--line-strong); color: var(--muted); font-size: 12px; }
+.nt-gone button { margin-left: auto; font-weight: 600; color: var(--blue); padding: 0 2px; }
+.nt-gone button:hover { text-decoration: underline; }
+
+/* The Mac: the sheet is a small menu beside its card (notes.js ntPopPlace sets its top and left). No veil, no
+   grabber; the host lets every click through but the menu's own. */
+.nt-sheet.nt-pop { pointer-events: none; }
+.nt-pop .nt-veil, .nt-pop .nt-grab { display: none; }
+.nt-pop .nt-sheet-in { position: absolute; pointer-events: auto; width: 230px; max-height: calc(100% - 16px); padding: 8px; border-radius: 10px; }

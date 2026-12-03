@@ -1,0 +1,268 @@
+"use strict";
+// The phone's window.cr (src/phone/shim.js) offers exactly the methods preload.js gives the app window, calls the
+// phone API the way the server expects (POST /api/<method>, JSON args, X-CR: 1), refuses what is not on the phone,
+// keeps the Mac's window layout off the phone, opens the Face ID sheet in place on a 401 (never resending a write),
+// and pages chat history over the wire.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const { ROUTES } = require("../src/main/phone/routes");
+const { STEPS } = require("../src/addons/flush/lib");
+
+const SRC = path.join(__dirname, "..", "src");
+const read = (p) => fs.readFileSync(path.join(SRC, p), "utf8");
+const plain = (x) => JSON.parse(JSON.stringify(x)); // objects made inside the vm context have its prototypes
+
+function preloadMethods() {
+  let exposed = null;
+  const electron = { contextBridge: { exposeInMainWorld: (name, obj) => { assert.equal(name, "cr"); exposed = obj; } }, ipcRenderer: {}, webUtils: {} };
+  vm.runInNewContext(read("main/preload.js"), { require: (m) => (m === "electron" ? electron : assert.fail(m)) });
+  return Object.keys(exposed).sort();
+}
+
+// The shim in a bare context: fetch and EventSource are recorded, storage is a Map.
+function loadShim({ respond = () => ({ status: 200, body: {} }), prefs = {}, extra = {} } = {}) {
+  const fetches = [], sources = [], replaced = [];
+  const ctx = {
+    console, setTimeout, clearTimeout, Promise, JSON, String, Object, Array, Error, Set,
+    document: { addEventListener() {}, documentElement: { classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } }, visibilityState: "visible" },
+    addEventListener() {}, dispatchEvent() {}, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
+    Intl, URL, Math, Number, Date, isFinite,
+    localStorage: { getItem: (k) => (k in prefs ? prefs[k] : null), setItem: (k, v) => { prefs[k] = String(v); } },
+    location: { replace: (u) => replaced.push(u) },
+    navigator: { clipboard: { writeText: async () => {} } },
+    fetch: async (url, opts) => {
+      fetches.push({ url, opts, body: JSON.parse(opts.body) });
+      const r = respond(url, JSON.parse(opts.body));
+      return { status: r.status, ok: r.status >= 200 && r.status < 300, json: async () => r.body };
+    },
+    EventSource: class {
+      constructor(url) { this.url = url; this.readyState = 0; this.on = {}; sources.push(this); }
+      addEventListener(type, fn) { this.on[type] = fn; }
+      close() {}
+    },
+    ...extra,
+  };
+  ctx.EventSource.CLOSED = 2;
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(read("lib/conn.js"), ctx); // the page loads it just before the shim
+  vm.runInContext(read("phone/shim.js"), ctx);
+  return { cr: ctx.cr, ctx, fetches, sources, replaced, prefs };
+}
+
+test("the phone's window.cr has exactly preload.js's methods", () => {
+  const { cr, ctx } = loadShim();
+  assert.deepEqual(Object.keys(cr).sort(), preloadMethods());
+  assert.equal(ctx.CR_PHONE, true);
+});
+
+test("every phone API call the shim makes is a route the server serves", () => {
+  const src = read("phone/shim.js");
+  // call()/fire(), plus the update wait's own probe (a bare fetch: no sign-in sheet, a 2.5 s timeout).
+  const used = new Set([...src.matchAll(/\b(?:call|fire)\("(\w+)"|\bfetch\("\/api\/(\w+)"/g)].map((m) => m[1] || m[2]));
+  assert.ok(used.size >= 10);
+  for (const name of used) assert.ok(name in ROUTES, name);
+  // …and every route has a caller on the phone, except transcriptItems (the phone reads chats in pages: transcriptPage).
+  // The Mac's focused pane is not a route at all: the phone reports its own (phoneFocus).
+  assert.ok(!("focus" in ROUTES));
+  for (const name of Object.keys(ROUTES)) if (name !== "transcriptItems") assert.ok(used.has(name), name);
+});
+
+test("calls are POST /api/<method> with JSON args and X-CR: 1, and return main's answer as is", async () => {
+  const { cr, fetches } = loadShim({ respond: (url) => (url === "/api/send" ? { status: 200, body: { ok: true } } : { status: 200, body: { ok: false, error: "x" } }) });
+  assert.deepEqual(await cr.send("A", "hi"), { ok: true });
+  const f = fetches[0];
+  assert.equal(f.url, "/api/send");
+  assert.equal(f.opts.method, "POST");
+  assert.equal(f.opts.headers["X-CR"], "1");
+  assert.equal(f.opts.credentials, "same-origin");
+  assert.deepEqual(f.body, { args: ["A", "hi"] });
+  assert.deepEqual(await cr.answer("A", "fp", { option: 1 }), { ok: false, error: "x" });
+  assert.deepEqual(fetches[1].body, { args: ["A", "fp", { option: 1 }] });
+});
+
+test("Open in Terminal, the Mac's file picker and pairing answer 'Not on the phone' and send nothing", async () => {
+  const { cr, fetches } = loadShim();
+  for (const m of ["runOpen", "pickFiles", "pairPhone", "forgetPhones"]) {
+    assert.deepEqual(plain(await cr[m]("A", "x")), { ok: false, error: "Not on the phone" }, m);
+  }
+  assert.equal(fetches.length, 0);
+});
+
+test("Run on the phone: prepare keeps the Face ID options; the Run tap asks Face ID at once and sends only token + assertion", async () => {
+  const { cr, ctx, fetches } = loadShim({ respond: (url) => (url === "/api/phoneRunPrepare"
+    ? { status: 200, body: { ok: true, token: "t1", command: "ls", cwd: "/x", lane: "E", risks: [], webauthn: { challenge: "c1" } } }
+    : { status: 200, body: { ok: true, run: { id: "abcd1234ef" } } }) });
+  const asked = [];
+  ctx.SimpleWebAuthnBrowser = { startAuthentication: (o) => { asked.push(o.optionsJSON.challenge); return Promise.resolve({ id: "cred-1", challenge: "c1" }); } };
+  const p = await cr.runPrepare("E", "ls");
+  assert.deepEqual(plain(p), { ok: true, token: "t1", command: "ls", cwd: "/x", lane: "E", risks: [] });
+  const started = cr.runStart("t1");
+  assert.deepEqual(asked, ["c1"], "Face ID is asked inside the tap's own step, before any network wait");
+  assert.deepEqual(plain(await started), { ok: true, run: { id: "abcd1234ef" } });
+  assert.deepEqual(fetches.map((f) => [f.url, f.body.args]), [["/api/phoneRunPrepare", ["E", "ls"]], ["/api/phoneRunStart", ["t1", { id: "cred-1", challenge: "c1" }]]]);
+  // A second start of the same token has no options left: nothing is sent.
+  assert.match((await cr.runStart("t1")).error, /expired/);
+  assert.equal(fetches.length, 2);
+});
+
+test("Run on the phone: Face ID cancelled → nothing starts and the token is cancelled", async () => {
+  const { cr, ctx, fetches } = loadShim({ respond: (url) => (url === "/api/phoneRunPrepare"
+    ? { status: 200, body: { ok: true, token: "t2", webauthn: { challenge: "c2" } } } : { status: 200, body: { ok: true } }) });
+  ctx.SimpleWebAuthnBrowser = { startAuthentication: () => Promise.reject(Object.assign(new Error("no"), { name: "NotAllowedError" })) };
+  await cr.runPrepare("E", "ls");
+  assert.match((await cr.runStart("t2")).error, /cancelled/);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(fetches.map((f) => f.url), ["/api/phoneRunPrepare", "/api/runCancel"]);
+});
+
+test("the snapshot leaves out the Mac's window layout and carries the phone's own theme", async () => {
+  const { cr, fetches } = loadShim({ prefs: { "cr.phone.theme": "forest" },
+    respond: () => ({ status: 200, body: { roster: [], settings: { theme: "studio", layout: { panes: ["A"], focused: "A" }, railWidth: 300, alertStuck: true } } }) });
+  const s = await cr.snapshot();
+  assert.deepEqual(plain(s.settings), { theme: "forest", alertStuck: true });
+  // Theme and appearance stay on the phone; the Mac's window settings never leave it.
+  cr.setSetting("theme", "rose"); cr.setSetting("appearance", "dark"); cr.setSetting("layout", { panes: [] }); cr.setSetting("railWidth", 300);
+  cr.setSetting("alertStuck", false);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(fetches.slice(1).map((f) => [f.url, f.body.args]), [["/api/setSetting", ["alertStuck", false]]]);
+});
+
+test("a 401 opens the Face ID sheet in place: no page change, the write is not resent, a read throws", async () => {
+  let reauth = 0;
+  const { cr, ctx, fetches, replaced } = loadShim({ respond: () => ({ status: 401, body: { ok: false } }) });
+  ctx.crReauth = () => { reauth++; };
+  const r = await cr.send("A", "x");
+  assert.equal(r.ok, false);
+  assert.equal(r.signedOut, true);
+  assert.match(r.error, /signed out/i);
+  assert.match(r.error, /nothing was sent/);
+  assert.equal(reauth, 1);
+  assert.deepEqual(replaced, [], "the page stays: drafts and the open chat are kept");
+  await new Promise((res) => setTimeout(res, 30));
+  assert.equal(fetches.filter((f) => f.url === "/api/send").length, 1, "never retried by itself");
+  await assert.rejects(cr.transcriptItems("A"), /signed out/i);
+  assert.equal(reauth, 2);
+});
+
+test("after signing in again, crResync reads fresh state with automatic calls that don't count as his activity", async () => {
+  const { ctx, fetches } = loadShim({ respond: (url) => (url === "/api/snapshot" ? { status: 200, body: { roster: [], settings: {} } }
+    : { status: 200, body: { items: [{ seq: 9 }], more: false, before: null } }) });
+  await ctx.cr.transcriptItems("A");
+  assert.equal(fetches[0].opts.headers["X-CR-Auto"], undefined, "opening a chat is his");
+  await ctx.crResync();
+  const auto = fetches.slice(1);
+  assert.deepEqual(auto.map((f) => f.url), ["/api/snapshot", "/api/transcriptPage"]);
+  for (const f of auto) assert.equal(f.opts.headers["X-CR-Auto"], "1", f.url);
+});
+
+test("a chat opens with the newest 80 items; older pages come from the cursor until there are none", async () => {
+  const pages = { null: { items: [{ seq: 101 }, { seq: 102 }], more: true, before: 101 }, 101: { items: [{ seq: 50 }], more: false, before: null } };
+  const { ctx, fetches } = loadShim({ respond: (url, body) => ({ status: 200, body: pages[String(body.args[1])] }) });
+  assert.deepEqual(plain(await ctx.cr.transcriptItems("A")), [{ seq: 101 }, { seq: 102 }]);
+  assert.deepEqual(fetches[0].body.args, ["A", null, 80]);
+  assert.equal(ctx.crHasOlder("A"), true);
+  assert.deepEqual(plain(await ctx.crOlder("A")), { items: [{ seq: 50 }], more: false });
+  assert.deepEqual(fetches[1].body.args, ["A", 101, 80]);
+  assert.equal(ctx.crHasOlder("A"), false);
+  assert.equal(await ctx.crOlder("A"), null);
+  assert.equal(fetches.length, 2);
+});
+
+test("the phone's flush steps match lib/flush.js", () => {
+  const m = /const FLUSH_STEPS = (\[[^\]]+\]);/.exec(read("addons/flush/renderer.js"));
+  assert.ok(m);
+  assert.deepEqual(JSON.parse(m[1]), STEPS);
+});
+
+test("the phone page loads the shim first and every renderer script the desktop page loads, but keys.js", () => {
+  const phone = read("phone/index.html"), desk = read("renderer/index.html");
+  const srcs = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1].replace(/^\/|^\.\.\//, ""));
+  const p = srcs(phone), d = srcs(desk);
+  assert.equal(p[0], "lib/conn.js"); // the connection state the shim keeps (SPEC "When the Mac goes away")
+  assert.equal(p[1], "phone/shim.js");
+  assert.equal(p[p.length - 1], "phone/phone.js");
+  // The phone's own parts load after every desktop script, just before phone.js; the passkey library comes with
+  // them (the in-place Face ID sheet, phone/resign.js).
+  const VENDOR = "vendor/simplewebauthn-browser.umd.min.js";
+  const mid = p.slice(2, -1), firstOwn = mid.findIndex((s) => s.startsWith("phone/") || s === VENDOR);
+  const own = mid.slice(firstOwn).filter((s) => s !== VENDOR);
+  assert.ok(own.every((s) => s.startsWith("phone/")), own.join(" "));
+  for (const f of ["phone/viewport.js", "phone/swipeback.js", "phone/resign.js", "phone/drafts.js", "phone/paging.js",
+    "phone/away.js", "phone/swipe.js", "phone/alerts.js"]) assert.ok(own.includes(f), f);
+  assert.ok(mid.indexOf(VENDOR) >= firstOwn && mid.indexOf(VENDOR) < mid.indexOf("phone/resign.js"));
+  // The Mac also loads the phone's drafts.js (drafts survive a restart there too); the phone loads it with its own parts.
+  assert.deepEqual(mid.slice(0, firstOwn), d.filter((s) => !["keys.js", "phone/drafts.js"].includes(s)));
+});
+
+test("the shim offers pull to refresh as crResync: fresh snapshot, then the stream reopened (no page reload)", async () => {
+  const { ctx, fetches, sources, replaced } = loadShim({ respond: () => ({ status: 200, body: { roster: [], settings: {} } }) });
+  assert.equal(typeof ctx.crResync, "function");
+  const got = [];
+  ctx.cr.onState((s) => got.push(s));
+  const before = sources.length;
+  await ctx.crResync();
+  assert.equal(fetches[fetches.length - 1].url, "/api/snapshot");
+  assert.equal(sources.length, before + 1, "a new event stream");
+  assert.equal(got.length, 1, "the fresh state reached the page");
+  assert.deepEqual(replaced, []);
+});
+
+// His 8:17 PM CST 2026-11-10 screenshot: the open chat stopped getting transcript pushes while state pushes kept coming.
+test("an open chat behind the Mac's lastSeq for LAG_MS is refetched; one caught up by a push is not", async () => {
+  const timers = [];
+  const extra = { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} };
+  let page = [{ seq: 10 }, { seq: 11 }];
+  const { ctx, fetches, sources } = loadShim({ extra,
+    respond: () => ({ status: 200, body: { items: page, more: false, before: null } }) });
+  const got = [];
+  ctx.cr.onTranscript((t) => got.push(plain(t)));
+  ctx.cr.onState(() => {});
+  await ctx.cr.transcriptItems("A");
+  page = [{ seq: 10 }, { seq: 11 }, { seq: 12 }, { seq: 13 }];
+  const es = sources[sources.length - 1];
+  const state = (seq) => es.on.state({ data: JSON.stringify({ settings: {}, agents: { A: { lastSeq: seq } } }) });
+  const lag = () => timers.filter((t) => t.ms === 2000);
+
+  state(11); // caught up: no timer
+  assert.equal(lag().length, 0);
+
+  state(13); // behind: one timer; a second state while it waits adds none
+  state(13);
+  assert.equal(lag().length, 1);
+  await lag()[0].fn();
+  assert.deepEqual(fetches.map((f) => f.url), ["/api/transcriptPage", "/api/transcriptPage"]);
+  assert.equal(fetches[1].opts.headers["X-CR-Auto"], "1", "never his activity");
+  assert.deepEqual(got.pop(), { key: "A", items: [{ seq: 12 }, { seq: 13 }], reset: false }, "only what came after, as a push");
+
+  // Behind again, but the push arrives inside LAG_MS: nothing fetched.
+  state(14);
+  es.on.transcript({ data: JSON.stringify({ key: "A", items: [{ seq: 14 }], reset: false }) });
+  await lag()[1].fn();
+  assert.equal(fetches.length, 2);
+});
+
+// His 9:19 PM CST 2026-11-10 report: the phone chat scrolled up on its own. A refetch that still overlaps what the
+// phone holds appends (older pages and the cursor stay); one that does not (the app restarted, a gap) resets.
+test("a resync keeps older pages when the newest page overlaps the phone's newest item; resets when it does not", async () => {
+  let page = { items: [{ seq: 90, t: "a" }, { seq: 91, t: "b" }], more: true, before: 90 };
+  const { ctx, fetches } = loadShim({ respond: (url) => ({ status: 200, body: url === "/api/snapshot" ? { settings: {}, agents: {} } : page }) });
+  const got = [];
+  ctx.cr.onTranscript((t) => got.push(plain(t)));
+  ctx.cr.onState(() => {});
+  await ctx.cr.transcriptItems("A");
+  page = { items: [{ seq: 91, t: "b" }, { seq: 92, t: "c" }], more: true, before: 91 };
+  await ctx.crResync();
+  assert.deepEqual(got.pop(), { key: "A", items: [{ seq: 92, t: "c" }], reset: false });
+  page = { items: [{ seq: 10, t: "x" }], more: false, before: null };
+  const n = fetches.length;
+  await ctx.crOlder("A"); // the cursor is still the first page's (90), not the refetch's (91)
+  assert.equal(fetches[n].body.args[1], 90);
+
+  page = { items: [{ seq: 1, t: "new run" }, { seq: 2, t: "b" }], more: false, before: null };
+  await ctx.crResync();
+  assert.deepEqual(got.pop(), { key: "A", items: [{ seq: 1, t: "new run" }, { seq: 2, t: "b" }], reset: true });
+});

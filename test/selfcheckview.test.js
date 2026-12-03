@@ -1,0 +1,160 @@
+"use strict";
+// The Self-check panel's look (src/lib/selfcheckview.js): the summary sentence, problems first, the plain name and
+// meaning of every check the app can produce, the Central "Checked …" words, and that the raw detail is never shown
+// until he opens it. Made-up rows only.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const V = require("../src/lib/selfcheckview");
+const SC = require("../src/lib/selfcheck");
+const SG = require("../src/lib/signalcheck");
+
+const Z = (s) => Date.parse(s);
+const NOW = Z("2026-11-06T14:40:00Z"); // Fri Nov 6 8:40 AM CST
+const pass = (id, reason = `${id} detail 123`) => ({ id, name: id, result: "pass", reason });
+const fail = (id, reason = `${id} broke: field_x missing`) => ({ id, name: id, result: "fail", reason });
+const details = (checks, extra = {}) => ({ running: false, signalsRunning: false, due: 0,
+  result: { at: Z("2026-11-06T14:40:00Z"), version: "2.1.285", checks }, signals: null, ...extra });
+
+test("summary: all pass, one problem, several, running, never run", () => {
+  assert.deepEqual(V.summary([pass("a"), pass("b"), { id: "c", result: "unknown" }], false), { tone: "ok", title: "Everything's working" });
+  assert.deepEqual(V.summary([pass("a"), fail("b")], false), { tone: "look", title: "1 thing needs a look" });
+  assert.deepEqual(V.summary([fail("a"), fail("b"), fail("c"), pass("d")], false), { tone: "look", title: "3 things need a look" });
+  assert.deepEqual(V.summary([fail("a")], true), { tone: "running", title: "Checking…" });
+  assert.deepEqual(V.summary(null, false), { tone: "none", title: "Not checked yet" });
+  assert.equal(V.needsWords(0), "");
+  assert.equal(V.needsWords(1), "1 needs a look");
+  assert.equal(V.needsWords(2), "2 need a look");
+});
+
+test("order: problems first, each group keeping its own order", () => {
+  const got = V.order([pass("a"), fail("b"), { id: "c", result: "unknown" }, fail("d"), pass("e")]).map((c) => c.id);
+  assert.deepEqual(got, ["b", "d", "a", "c", "e"]);
+  const m = V.model(details([pass("version"), fail("hooks"), pass("events")], { signals: { ...fail("signals"), name: "Claude Code signals (version 2.1.285)" } }), NOW);
+  assert.deepEqual(m.problems.map((c) => c.id), ["signals", "hooks"]);
+  assert.deepEqual(m.rest.map((c) => c.id), ["version", "events"]);
+  assert.equal(m.problems[0].name, "Claude Code's warning signals", "the plain name, not the technical one");
+  assert.equal(m.problems[0].fixRobot, "control-room.signals");
+  assert.equal(m.title, "2 things need a look");
+});
+
+test("every check the app produces has a plain name and a meaning in the one table", () => {
+  const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
+    ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false)].map((c) => c.id);
+  assert.equal(ids.length, 14);
+  for (const id of ids) {
+    const p = V.PLAIN[id];
+    assert.ok(p && p.name && p.bad, `plain words for ${id}`);
+    assert.doesNotMatch(p.name + p.bad, /cr-hook|jsonl|agent_id|_|\(version/, `${id} reads as plain language`);
+  }
+  assert.deepEqual(Object.keys(V.PLAIN).sort(), [...ids].sort(), "no stale rows in the table");
+});
+
+test("checked words: Central, today / yesterday / weekday / date", () => {
+  assert.equal(V.checkedWords(Z("2026-11-06T14:40:00Z"), NOW), "Checked 8:40 AM");
+  assert.equal(V.checkedWords(Z("2026-11-06T06:10:00Z"), NOW), "Checked 12:10 AM", "just after midnight Central is today");
+  assert.equal(V.checkedWords(Z("2026-11-06T05:50:00Z"), NOW), "Checked yesterday 11:50 PM", "05:50Z is still Thursday in Chicago");
+  assert.equal(V.checkedWords(Z("2026-11-03T15:00:00Z"), NOW), "Checked Tue 9:00 AM");
+  assert.equal(V.checkedWords(Z("2026-10-28T15:00:00Z"), NOW), "Checked Oct 28");
+  assert.equal(V.checkedWords(NaN, NOW), "");
+});
+
+test("the panel: summary, version small, plain words; detail text is never the visible default", () => {
+  const checks = [pass("version"), fail("hooks", "cr-hook.mjs not wired on Stop"), pass("events", "6915 events OK; 1909 from sub-agents (agent_id)"),
+    { id: "compact", name: "Compact boundaries", result: "unknown", reason: "no compact in 7 days" }];
+  const m = V.model(details(checks), NOW, { one: "lane", many: "lanes" });
+  const html = V.bodyHtml(m);
+  assert.match(V.bodyHtml(V.model(details(checks), NOW)), /Agents report what they&#39;re doing/, "no words given: agents");
+  assert.match(html, /1 thing needs a look/);
+  assert.match(html, /Checked 8:40 AM/);
+  assert.match(html, /Claude Code 2\.1\.285/);
+  assert.match(html, /Lanes report what they&#39;re doing/);
+  assert.match(html, /Needs a look/);
+  assert.doesNotMatch(html, /Changed/);
+  assert.match(html, /2 checks passing · 1 with nothing to check yet/);
+  assert.match(html, />Check now</);
+  assert.match(html, />Run again</);
+  assert.match(html, new RegExp(V.SCHEDULE));
+  for (const c of checks) assert.ok(!html.includes(c.reason), `${c.id}'s detail hidden by default`);
+  assert.doesNotMatch(html, /Compacting shows in chats/, "the passing list is folded");
+
+  const unfolded = V.bodyHtml(m, { passOpen: true });
+  assert.match(unfolded, /Compacting shows in chats/);
+  assert.match(unfolded, /Nothing to check yet/);
+  for (const c of checks) assert.ok(!unfolded.includes(c.reason), `${c.id}'s detail still hidden when the list unfolds`);
+
+  const opened = V.bodyHtml(m, { passOpen: true, open: new Set(["hooks", "events"]) });
+  assert.ok(opened.includes("cr-hook.mjs not wired on Stop"));
+  assert.ok(opened.includes("6915 events OK; 1909 from sub-agents (agent_id)"));
+  assert.ok(!opened.includes("no compact in 7 days"), "only the rows he opened");
+});
+
+test("the panel while checking: Checking… at the top and both run buttons disabled", () => {
+  const html = V.bodyHtml(V.model(details([fail("hooks")], { signalsRunning: true }), NOW));
+  assert.match(html, /sk-running/);
+  assert.match(html, /<button class="btn primary" data-sc-run disabled>Checking…<\/button>/);
+  assert.match(html, /data-sc-run disabled>Checking…<\/button><\/div>/);
+  assert.doesNotMatch(html, /Check now|Run again/);
+  assert.doesNotMatch(html, /Needs a look/, "last run's problem is not shown as current while a fresh run goes");
+});
+
+test("the fix button shows only when Robots offers one, and its busy words replace it", () => {
+  const m = V.model(details([], { signals: fail("signals") }), NOW);
+  assert.doesNotMatch(V.bodyHtml(m), /data-sk-fix/);
+  assert.match(V.bodyHtml(m, { fixes: { "control-room.signals": { busy: false, text: "Have Researcher fix it" } } }),
+    /data-sk-fix="control-room.signals">Have Researcher fix it</);
+  assert.match(V.bodyHtml(m, { fixes: { "control-room.signals": { busy: true, text: "Researcher is fixing…" } } }), /disabled>Researcher is fixing…</);
+  // Every other check's card uses the self-check's own row (ruled 2026-11-12 11:27 AM CST), and a send's note shows on it.
+  const e = V.model(details([fail("events")]), NOW);
+  const html = V.bodyHtml(e, { fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } }, note: { "control-room.selfcheck": "Not sent: x" } });
+  assert.match(html, /data-sk-fix="control-room.selfcheck">Have H fix it</);
+  assert.match(html, /Not sent: x/);
+});
+
+test("never run: Not checked yet, no time line", () => {
+  const m = V.model({ running: false, result: null, signals: SG.checkRow(null, false), signalsRunning: false }, NOW);
+  assert.equal(m.title, "Not checked yet");
+  assert.equal(m.checked, "");
+  assert.deepEqual([m.rest.length, m.problems.length, m.passing, m.unchecked], [0, 0, 0, 0], "no rows before the first run");
+  assert.doesNotMatch(V.bodyHtml(m, {}), /No checks passing|nothing to check yet/);
+  assert.equal(V.model({ running: false, result: null, signals: SG.checkRow({ at: NOW - 60000, ok: true, version: "2.1.285", scenarios: [], failures: [], notSeen: [] }), signalsAt: NOW - 60000 }, NOW).title,
+    "Everything's working", "a signals run alone counts as a run");
+});
+
+test("the table's words for an agent come from config groupNames one / many, with the right article", () => {
+  const lane = { one: "lane", many: "lanes" };
+  assert.equal(V.worded("{A} may miss {a}; {S} and {s}; one {one}; {One}-idle", lane), "A lane may miss a lane; Lanes and lanes; one lane; Lane-idle");
+  assert.equal(V.worded("{A} may miss {a}; {S} and {s}; one {one}; {One}-idle"), "An agent may miss an agent; Agents and agents; one agent; Agent-idle");
+  for (const p of Object.values(V.PLAIN)) {
+    assert.doesNotMatch(p.name + p.bad, /\blanes?\b/i, "the table itself names no team's word");
+    assert.doesNotMatch(V.worded(p.name + p.bad, lane), /[{}]/, "every token is filled");
+  }
+  const his = Object.fromEntries(Object.entries(V.PLAIN).map(([id, p]) => [id, V.worded(p.name, lane) + " | " + V.worded(p.bad, lane)]));
+  assert.equal(his.hooks, "Lanes report what they're doing | Lanes aren't reporting to the app, so their status may lag or be wrong.");
+  assert.equal(his["idle-notice"], "Lane-idle notices | Notices that a lane went quiet may not say which lane.");
+  assert.equal(his["hook-activity"], "Every busy lane is reporting | A lane that has been working isn't reporting, so its status may be out of date.");
+});
+
+test("a signals row held for sign-in says so on its row, not 'Nothing to check yet'", () => {
+  const V = require("../src/lib/selfcheckview");
+  const SG = require("../src/lib/signalcheck");
+  const m = V.model({ running: false, result: null, signals: SG.checkRow(null, false, true), signalsRunning: false, signalsAt: null }, 0);
+  assert.equal(m.problems.length, 0);
+  const html = V.bodyHtml(m, { passOpen: true });
+  assert.match(html, /Sign in to Claude Code first/);
+  assert.doesNotMatch(html, /Nothing to check yet/);
+});
+
+test("a never-set-up Mac: the title, the chip and the row say setup, with what to do", () => {
+  const hooks = SC.hookWiringCheck({});
+  assert.deepEqual(V.summary([hooks, SC.listenWiringCheck({})], false), { tone: "look", title: "Setup isn't finished" });
+  assert.deepEqual(V.summary([hooks, { id: "x", result: "fail" }], false), { tone: "look", title: "2 things need a look" });
+  const m = V.model({ result: { at: 1, checks: [hooks, SC.listenWiringCheck({})] } }, 2, { one: "lane", many: "lanes" });
+  assert.equal(m.title, "Setup isn't finished");
+  assert.equal(m.problems.length, 1);
+  assert.match(m.problems[0].bad, /^Setup isn't finished\. Until this app's hooks are added to Claude Code, lanes can't report to it/);
+  assert.match(m.problems[0].bad, /Ask the agent setting up this app to add them\.$/);
+  assert.equal(m.rest.find((c) => c.id === "hooks-listen").note, "Waits on setup");
+  const html = V.bodyHtml(m, {});
+  assert.match(html, /sk-chip sk-fail">Not set up</);
+  assert.doesNotMatch(html, /Needs a look/);
+});

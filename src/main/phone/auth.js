@@ -1,0 +1,297 @@
+"use strict";
+// Who may use the phone door (SPEC "Phone"): a passkey (WebAuthn, Face ID) made on the user's phone during a pairing
+// window that only the user's click in the desktop window opens. Sign-in replaces "only the user's window" for this door.
+// - Pairing: a one-time 8-character code, 5 minutes, memory only (never logged, never written). A wrong code
+//   counts; the 5th wrong one closes the window until the user clicks "Pair phone" again. Compared in constant time.
+// - Credentials: public key + counter in the store (`phoneCredentials`); "Forget phones" removes them all.
+// - Sessions: a random 256-bit id handed to the phone in its cookie (set by server.js: HttpOnly, Secure,
+//   SameSite=Strict). Ends at the next 3:00 AM on the Mac's clock after sign-in (lib/central.js TZ, DST-correct; never
+//   refreshed; ruled 2026-11-04), or after 2 hours with no request the user made
+//   (touch(); the event stream and automatic reads never touch). The table survives an app restart: the file
+//   (sessionsFile, 0600 in the app's data dir) holds only a SHA-256 of each id, its expiry, its last activity and
+//   the passkey's id, never the id itself. Sign-out (signOutAll) and Forget phones empty it.
+// - A run from the phone (SPEC "Run and Copy"): a fresh Face ID assertion bound to that run's one-time token
+//   (runOptions / runVerify): user verification required, single use, 2 minutes. A sign-in challenge never
+//   confirms a run, a run challenge never signs in, and one token's challenge never confirms another's.
+// Nothing here logs a code, a cookie, a session id or a request body.
+
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const IDLE_MS = 2 * 60 * 60 * 1000;
+const TOUCH_SAVE_MS = 60 * 1000; // last activity is written at most once a minute per session
+const PAIR_MS = 5 * 60 * 1000;
+const CHALLENGE_MS = 2 * 60 * 1000;
+const MAX_BAD_CODES = 5;
+const CODE_LEN = 8;
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
+const STORE_KEY = "phoneCredentials";
+
+class AuthError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+const b64u = (buf) => Buffer.from(buf).toString("base64url");
+const normCode = (s) => String(s ?? "").toUpperCase().replace(/[\s-]/g, "");
+// The next 3:00 AM on the Mac's clock strictly after t (ms). In a US zone 3:00 always exists and is never doubled (the
+// spring jump is 2:00 → 3:00, the fall-back repeats 1:00–2:00). The wall time is guessed as UTC, then corrected by the
+// zone's offset there; a day whose 3:00 does not exist is skipped.
+const CUTOFF_HOUR = 3, TZ = require("../../lib/central.js").TZ; // the Mac's zone
+const chicagoParts = (t) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "numeric",
+    day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
+  return p;
+};
+function nextCutoff(t) {
+  const d = chicagoParts(t);
+  for (let add = 0; add < 3; add++) {
+    const want = Date.UTC(d.year, d.month - 1, d.day + add, CUTOFF_HOUR);
+    let at = want;
+    for (let i = 0; i < 3; i++) { const q = chicagoParts(at); at += want - Date.UTC(q.year, q.month - 1, q.day, q.hour, q.minute); }
+    const q = chicagoParts(at);
+    if (q.hour === CUTOFF_HOUR && q.minute === 0 && at > t) return at;
+  }
+  return t + 24 * 3600000; // never reached
+}
+
+const hashOf = (id) => crypto.createHash("sha256").update(String(id)).digest("hex");
+
+// The session table on disk: [{ h (sha256 of the id), exp, seenAt, cred }], file 0600, temp file + rename.
+function readSessions(file, now) {
+  const out = new Map();
+  if (!file) return out;
+  try {
+    const list = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const s of Array.isArray(list) ? list : []) {
+      if (!s || !/^[0-9a-f]{64}$/.test(String(s.h)) || !Number.isFinite(s.exp) || !Number.isFinite(s.seenAt)) continue;
+      if (now >= s.exp || now - s.seenAt >= IDLE_MS) continue; // expired while the app was closed
+      out.set(s.h, { exp: s.exp, seenAt: s.seenAt, savedAt: s.seenAt, cred: typeof s.cred === "string" ? s.cred : null });
+    }
+  } catch { /* none yet, or unreadable: every phone signs in again */ }
+  return out;
+}
+function writeSessions(file, map) {
+  if (!file) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify([...map].map(([h, s]) => ({ h, exp: s.exp, seenAt: s.seenAt, cred: s.cred }))), { mode: 0o600 });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, file);
+  } catch (e) { console.error("phone: could not save sessions:", e.code || e.name); }
+}
+
+// deps: { store, rpID (the phone door's host, config phoneHost; required), origin? (default https://<rpID>), now?, webauthn? (the @simplewebauthn/server module; tests pass a stub), log?,
+//         sessionsFile? (where the hashed session table lives; none = memory only) }
+function createAuth(deps) {
+  const rpID = deps.rpID;
+  const who = deps.userName || "Control Room"; // the passkey's account name (config userName)
+  if (!rpID) throw new Error("no phone host (config phoneHost)");
+  const origin = deps.origin || "https://" + rpID;
+  const now = deps.now || Date.now;
+  const wa = deps.webauthn || require("@simplewebauthn/server");
+  const log = deps.log || ((msg) => console.log("phone: " + msg));
+  const file = deps.sessionsFile || null;
+  const sessions = readSessions(file, now()); // sha256(id) -> { exp, seenAt, savedAt, cred }
+  const save = () => writeSessions(file, sessions);
+  const challenges = new Map(); // challenge -> { kind, exp }
+  const signOutListeners = new Set();
+  const MAX_CHALLENGES = 64;
+  let pairing = null;           // { code, until, bad }
+
+  const creds = () => (Array.isArray(deps.store.get(STORE_KEY)) ? deps.store.get(STORE_KEY) : []);
+  const saveCreds = (list) => deps.store.set(STORE_KEY, list);
+
+  // ---------- pairing ----------
+
+  function openPairing() {
+    let code = "";
+    for (let i = 0; i < CODE_LEN; i++) code += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
+    pairing = { code, until: now() + PAIR_MS, bad: 0 };
+    for (const [c, v] of challenges) if (v.kind === "register") challenges.delete(c); // a new click starts over
+    return { code, url: origin + "/", expiresAt: pairing.until };
+  }
+  const pairingOpen = () => !!pairing && now() < pairing.until;
+
+  // Constant time over equal lengths; a wrong length still does one compare. The 5th miss closes the window.
+  function codeMatches(input) {
+    if (!pairingOpen()) { pairing = null; return false; }
+    const want = Buffer.from(pairing.code), got = Buffer.from(normCode(input));
+    const same = got.length === want.length ? crypto.timingSafeEqual(got, want) : (crypto.timingSafeEqual(want, want), false);
+    if (same) return true;
+    pairing.bad++;
+    if (pairing.bad >= MAX_BAD_CODES) { pairing = null; log("pairing closed after 5 wrong codes; click Pair phone to try again"); }
+    return false;
+  }
+
+  // ---------- challenges ----------
+
+  function remember(challenge, kind, exp, token = null) {
+    for (const [c, v] of challenges) if (v.exp <= now()) challenges.delete(c);
+    // Sign-in options need no session: cap the table so a looping caller cannot grow it (oldest go first).
+    while (challenges.size >= MAX_CHALLENGES) challenges.delete(challenges.keys().next().value);
+    challenges.set(challenge, { kind, exp, token });
+  }
+  // Single use: a known, unexpired challenge of this kind, spent on the first look.
+  const spend = (kind) => (challenge) => {
+    const v = challenges.get(challenge);
+    challenges.delete(challenge);
+    return !!v && v.kind === kind && v.exp > now();
+  };
+
+  // ---------- registration (pairing only) ----------
+
+  async function registerOptions(body) {
+    if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
+    if (!codeMatches(body && body.code)) throw new AuthError(403, pairing ? "That code is wrong." : "Pairing is closed. Click Pair phone on the Mac first.");
+    const opened = pairing; // the await below may see it closed (5 wrong codes, Forget, a paired phone) or replaced (a new click)
+    let user = deps.store.get("phoneUserId");
+    if (typeof user !== "string" || !user) { user = b64u(crypto.randomBytes(16)); deps.store.set("phoneUserId", user); }
+    const opts = await wa.generateRegistrationOptions({
+      rpName: "Control Room", rpID, userName: who, userDisplayName: who,
+      userID: Buffer.from(user, "base64url"), attestationType: "none",
+      excludeCredentials: creds().map((c) => ({ id: c.id, transports: c.transports })),
+      authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+    });
+    if (pairing !== opened || !pairingOpen()) throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first.");
+    remember(opts.challenge, "register", Math.min(opened.until, now() + CHALLENGE_MS));
+    return opts;
+  }
+
+  async function registerVerify(body) {
+    if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
+    let v;
+    try {
+      v = await wa.verifyRegistrationResponse({ response: body && body.response, expectedChallenge: spend("register"),
+        expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
+    } catch { v = null; }
+    if (!v || !v.verified || !v.registrationInfo) throw new AuthError(403, "The passkey could not be checked. Try again.");
+    const c = v.registrationInfo.credential;
+    saveCreds([...creds().filter((x) => x.id !== c.id),
+      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now() }]);
+    pairing = null; // one phone per click
+    log("a phone was paired");
+    return newSession(c.id);
+  }
+
+  // ---------- sign-in ----------
+
+  async function loginOptions() {
+    const list = creds();
+    if (!list.length) return { none: true };
+    const opts = await wa.generateAuthenticationOptions({ rpID, userVerification: "required",
+      allowCredentials: list.map((c) => ({ id: c.id, transports: c.transports })) });
+    remember(opts.challenge, "login", now() + CHALLENGE_MS);
+    return opts;
+  }
+
+  async function loginVerify(body) {
+    const response = body && body.response;
+    const cred = creds().find((c) => response && c.id === response.id);
+    if (!cred) throw new AuthError(403, "This phone's passkey is not known here. Pair it from the Mac.");
+    let v;
+    try {
+      v = await wa.verifyAuthenticationResponse({ response, expectedChallenge: spend("login"), expectedOrigin: origin,
+        expectedRPID: rpID, requireUserVerification: true,
+        credential: { id: cred.id, publicKey: Buffer.from(cred.publicKey, "base64url"), counter: cred.counter, transports: cred.transports } });
+    } catch { v = null; }
+    if (!v || !v.verified) throw new AuthError(403, "Sign-in failed. Try again.");
+    saveCreds(creds().map((c) => (c.id === cred.id ? { ...c, counter: v.authenticationInfo.newCounter, usedAt: now() } : c)));
+    return newSession(cred.id);
+  }
+
+  // ---------- a run from the phone ----------
+
+  // The options for one run's Face ID check, its challenge bound to that run's token.
+  async function runOptions(token) {
+    if (typeof token !== "string" || !token) throw new AuthError(400, "No run to confirm.");
+    const list = creds();
+    if (!list.length) throw new AuthError(403, "This phone is no longer paired. Pair it again from the Mac's Settings.");
+    const opts = await wa.generateAuthenticationOptions({ rpID, userVerification: "required",
+      allowCredentials: list.map((c) => ({ id: c.id, transports: c.transports })) });
+    remember(opts.challenge, "run", now() + CHALLENGE_MS, token);
+    return opts;
+  }
+
+  // True only for a known passkey's assertion, user verified (Face ID), over an unexpired challenge made for this
+  // very token. Every challenge of the token is spent whatever the answer: one try per Run.
+  async function runVerify(token, response) {
+    const cred = creds().find((c) => response && typeof response === "object" && c.id === response.id);
+    let v = null;
+    try {
+      if (cred && typeof token === "string" && token) {
+        v = await wa.verifyAuthenticationResponse({ response, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+          expectedChallenge: (challenge) => {
+            const c = challenges.get(challenge);
+            challenges.delete(challenge);
+            return !!c && c.kind === "run" && c.token === token && c.exp > now();
+          },
+          credential: { id: cred.id, publicKey: Buffer.from(cred.publicKey, "base64url"), counter: cred.counter, transports: cred.transports } });
+      }
+    } catch { v = null; }
+    for (const [c, x] of challenges) if (x.kind === "run" && x.token === token) challenges.delete(c);
+    if (!v || !v.verified || !v.authenticationInfo || v.authenticationInfo.userVerified !== true) return false;
+    saveCreds(creds().map((c) => (c.id === cred.id ? { ...c, counter: v.authenticationInfo.newCounter, usedAt: now() } : c)));
+    return true;
+  }
+
+  // ---------- sessions ----------
+
+  function newSession(cred) {
+    const id = crypto.randomBytes(32).toString("hex"), t = now();
+    for (const [h, s] of sessions) if (t >= s.exp || t - s.seenAt >= IDLE_MS) sessions.delete(h);
+    const exp = nextCutoff(t);
+    sessions.set(hashOf(id), { exp, seenAt: t, savedAt: t, cred: typeof cred === "string" ? cred : null });
+    save();
+    return { id, maxAge: Math.max(1, Math.floor((exp - t) / 1000)), exp };
+  }
+
+  function live(id) {
+    if (typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id)) return null;
+    const h = hashOf(id), s = sessions.get(h);
+    if (!s) return null;
+    const t = now();
+    if (t >= s.exp || t - s.seenAt >= IDLE_MS) { sessions.delete(h); save(); return null; }
+    return s;
+  }
+
+  // The session for this id, or null (unknown, past its 3 AM, or 2 hours without the user's activity). Reading it
+  // never extends it: the event stream and automatic reads call only this.
+  function session(id) {
+    const s = live(id);
+    return s ? { exp: s.exp, idleExp: Math.min(s.exp, s.seenAt + IDLE_MS) } : null;
+  }
+
+  // A request the user made (a tap, opening a view, a send): the user's 2-hour idle clock starts over. The 3 AM end never moves.
+  function touch(id) {
+    const s = live(id);
+    if (!s) return null;
+    s.seenAt = now();
+    if (s.seenAt - s.savedAt >= TOUCH_SAVE_MS) { s.savedAt = s.seenAt; save(); }
+    return { exp: s.exp, idleExp: Math.min(s.exp, s.seenAt + IDLE_MS) };
+  }
+
+  function signOutAll() {
+    sessions.clear();
+    save();
+    for (const fn of signOutListeners) { try { fn(); } catch { /* a listener never breaks sign-out */ } }
+  }
+
+  function forgetAll() {
+    const n = creds().length;
+    saveCreds([]);
+    pairing = null;
+    challenges.clear();
+    signOutAll();
+    if (n) log(`forgot ${n} phone${n > 1 ? "s" : ""}`);
+    return n;
+  }
+
+  return {
+    rpID, origin, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
+    signOutAll, forgetAll, onSignOut: (fn) => { signOutListeners.add(fn); return () => signOutListeners.delete(fn); }, count: () => creds().length,
+  };
+}
+
+module.exports = { createAuth, IDLE_MS, nextCutoff, PAIR_MS, hashOf };

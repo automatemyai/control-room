@@ -1,0 +1,173 @@
+/* Broadcast (bcast.js, bcast-replies.js): the sheet over the whole window, the undo toast, the sidebar pill
+   with its replies popover, and the recipients' row marks. Selected = border + soft tint; no edge strips, no
+   colored glows, no gradients. Blue = the send; red = Hold; amber = flush lock; mint = clear; orange = needs you. */
+
+/* --bc-veil and --bc-shadow are theme tokens (themes/<id>/tokens.css). */
+
+/* ---------- sheet ---------- */
+.bc-wrap { position: fixed; inset: 0; z-index: 25; display: flex; justify-content: center; align-items: flex-start;
+  padding: max(56px, 9vh) 16px 16px; -webkit-app-region: no-drag; }
+.bc-veil { position: absolute; inset: 0; background: var(--bc-veil); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.bc-sheet { position: relative; width: min(720px, 100%); max-height: 100%; overflow-y: auto; border-radius: 16px; background: var(--panel);
+  box-shadow: var(--bc-shadow); display: flex; flex-direction: column; user-select: text; }
+.bc-sheet kbd, .bc-foot kbd { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--faint-text); }
+.bc-head { display: flex; align-items: center; gap: 12px; padding: 18px 16px 14px 20px; }
+.bc-badge { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--blue-ink);
+  background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.bc-sheet.hold .bc-badge { color: var(--red-ink); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.bc-titles { display: flex; flex-direction: column; min-width: 0; }
+.bc-titles b { font-size: 15px; font-weight: 600; line-height: 20px; }
+.bc-titles span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.bc-head kbd { margin-left: auto; border: .5px solid var(--line-strong); border-radius: 5px; padding: 0 6px; }
+
+.bc-cards { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; padding: 0 20px; }
+.bc-card { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 96px; padding: 10px 12px;
+  border-radius: 12px; border: .5px solid var(--line-strong); background: color-mix(in srgb, var(--fg) 2.5%, transparent);
+  transition: background-color .2s, border-color .2s, transform .2s; }
+.bc-card:hover { transform: translateY(-1px); border-color: var(--muted); }
+.bc-card.on { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 10%, transparent); }
+.bc-card.hold.on { border-color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.bc-card-top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.bc-card kbd { font-size: 10.5px; }
+.bc-ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--muted);
+  background: color-mix(in srgb, var(--fg) 5%, transparent); transition: color .2s, background-color .2s; }
+.bc-card.on .bc-ico { color: var(--blue-ink); background: color-mix(in srgb, var(--blue) 16%, transparent); }
+.bc-card.hold .bc-ico { color: var(--red-ink); background: color-mix(in srgb, var(--red) 12%, transparent); }
+.bc-card b { font-weight: 600; font-size: 12.5px; line-height: 17px; margin-top: 8px; }
+.bc-hint { font-size: 11.5px; line-height: 15px; color: var(--muted); }
+
+.bc-box { margin: 14px 20px 0; border-radius: 12px; border: .5px solid var(--line-strong);
+  background: color-mix(in srgb, var(--fg) 3%, var(--panel)); transition: border-color .15s; }
+.bc-box:focus-within { border-color: var(--muted); }
+.bc-box textarea { display: block; width: 100%; min-height: 96px; resize: vertical; border: 0; outline: none; background: transparent; color: var(--fg);
+  font: inherit; font-size: 13.5px; line-height: 21px; padding: 12px 14px; }
+.bc-box textarea::placeholder { color: var(--faint-text); }
+
+.bc-to { display: flex; align-items: center; gap: 10px; padding: 16px 20px 6px; min-width: 0; }
+.bc-to-l { font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--muted); }
+.bc-note { font-size: 12px; color: var(--faint-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-quick { margin-left: auto; display: flex; gap: 4px; flex: none; }
+.bc-quick button { height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.bc-quick button:hover { color: var(--fg); }
+
+.bc-toks { display: grid; grid-template-columns: repeat(var(--n, 11), minmax(0,1fr)); gap: 4px; padding: 6px 16px 0; }
+.tok { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 0; border-radius: 10px; color: var(--faint-text); transition: color .2s; }
+.tok:hover { background: var(--hover); }
+.tok.on { color: var(--fg); }
+.tok-disc { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-family: var(--mono); font-size: 12px; font-weight: 600;
+  background: color-mix(in srgb, var(--fg) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background-color .2s, box-shadow .2s; }
+.tok.on .tok-disc { background: color-mix(in srgb, var(--blue) 18%, transparent); box-shadow: inset 0 0 0 1.5px var(--blue); }
+.bc-sheet.hold .tok.on .tok-disc { background: color-mix(in srgb, var(--red) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--red); }
+.tok.on.locked .tok-disc { box-shadow: inset 0 0 0 1.5px var(--amber); }
+.tok.muted .tok-disc { outline: 1px dashed var(--faint); outline-offset: 2px; }
+.tok-badge { position: absolute; right: -2px; bottom: -2px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--blue); color: var(--on-blue); box-shadow: 0 0 0 2px var(--panel); transform: scale(0); opacity: 0;
+  transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s, background-color .2s; }
+.tok-badge svg { width: 9px; height: 9px; }
+.tok.on .tok-badge { transform: none; opacity: 1; }
+.bc-sheet.hold .tok-badge { background: var(--red); color: var(--on-red); }
+.tok.locked .tok-badge { background: var(--amber); color: var(--panel); }
+.tok-spin { position: absolute; left: -2px; top: -2px; display: none; color: var(--mint); animation: spin 1s linear infinite; }
+.tok.busy .tok-spin { display: block; }
+.tok-name { font-size: 11px; line-height: 14px; margin-top: 6px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Freshness (lib/broadcast.js freshness): "Cleared 9m" in mint, else the context fill, amber from 60%. Empty → no height. */
+.tok-fresh { font-size: 10px; line-height: 13px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--faint-text); font-variant-numeric: tabular-nums; }
+.tok-fresh:empty { display: none; }
+.tok-fresh[data-tone="fresh"] { color: var(--mint); }
+.tok-fresh[data-tone="high"] { color: var(--amber); }
+.bc-quick button[hidden] { display: none; }
+
+.bc-lock:empty { display: none; }
+.bc-lock { margin: 14px 20px 0; }
+.bc-lock .lockbar { border-radius: 8px; }
+
+.bc-foot { display: flex; align-items: center; gap: 10px; padding: 16px 20px; margin-top: 14px; border-top: .5px solid var(--line); }
+.bc-foot-note { font-size: 12px; color: var(--faint-text); margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-send { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 10px; flex: none;
+  background: var(--blue); color: var(--on-blue); font-size: 13px; font-weight: 600; transition: background-color .25s; }
+.bc-send:hover:not(:disabled) { filter: brightness(1.06); }
+.bc-send.hold { background: var(--red); color: var(--on-red); }
+.bc-send:disabled { background: var(--line-strong); color: var(--faint-text); }
+.bc-send.done, .bc-send.done:disabled { background: var(--mint); color: var(--on-mint); }
+.bc-draw { stroke-dasharray: 20; animation: bc-draw .35s ease-out .05s both; }
+@keyframes bc-draw { from { stroke-dashoffset: 20 } to { stroke-dashoffset: 0 } }
+.bc-btn2 { height: 38px; padding: 0 14px; border-radius: 10px; border: .5px solid var(--line-strong); color: var(--muted); flex: none; }
+.bc-btn2:hover:not(:disabled) { color: var(--fg); border-color: var(--muted); }
+.bc-btn2:disabled { opacity: .45; }
+
+/* ---------- undo toast ---------- */
+.bc-toast { position: fixed; bottom: 28px; z-index: 26; width: min(380px, calc(100vw - 32px)); transform: translateX(-50%);
+  border-radius: 12px; background: var(--menu); box-shadow: var(--shadow); overflow: hidden; }
+.bc-toast-row { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; min-height: 50px; }
+.bc-toast-row > svg { flex: none; color: var(--blue-ink); }
+.bc-toast-row > span { flex: 1; min-width: 0; }
+.bc-toast-row button { height: 30px; padding: 0 12px; border-radius: 8px; flex: none; font-size: 12.5px; font-weight: 600;
+  background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.bc-toast-row button:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); }
+.bc-toast-track { height: 2px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.bc-toast-bar { height: 2px; background: var(--blue-ink); transform-origin: left; animation: bc-drain linear forwards; }
+@keyframes bc-drain { from { transform: scaleX(1) } to { transform: scaleX(0) } }
+
+/* ---------- sidebar pill (stacks above the flush tracker) ---------- */
+.bcpill { flex: none; margin: 0 8px; max-height: 0; opacity: 0; overflow: hidden;
+  transition: max-height .45s cubic-bezier(.2,.8,.2,1), opacity .3s, margin .45s cubic-bezier(.2,.8,.2,1); }
+.bcpill.show { max-height: 64px; opacity: 1; margin-bottom: 10px; }
+.bcp { position: relative; display: flex; align-items: stretch; border-radius: 10px; border: .5px solid var(--line-strong);
+  background: color-mix(in srgb, var(--fg) 4%, transparent); transition: border-color .2s; }
+.bcpill.open .bcp { border-color: var(--blue); }
+.bcp-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; text-align: left; border-radius: 10px; }
+.bcp-main > .chev { flex: none; opacity: .5; }
+.bcp-ring { flex: none; transform: rotate(-90deg); }
+.bcp-ring circle { fill: none; stroke-width: 2.5; }
+.bcp-ring .track { stroke: color-mix(in srgb, var(--fg) 10%, transparent); }
+.bcp-ring .bar { stroke: var(--mint); stroke-linecap: round; transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1), stroke .3s; }
+.bcp.need .bcp-ring .bar { stroke: var(--orange); }
+.bcp-txt { display: flex; flex-direction: column; min-width: 0; }
+.bcp-txt > b { font-weight: 600; font-size: 12.5px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bcp-txt > span { font-size: 11.5px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bcp-need { color: var(--orange-ink); }
+.bcp-x { flex: none; width: 26px; display: grid; place-items: center; color: var(--faint-text); border-radius: 0 10px 10px 0; opacity: .6; }
+.bcp-x svg { width: 10px; height: 10px; }
+.bcp:hover .bcp-x { opacity: 1; }
+.bcp-x:hover { color: var(--fg); background: var(--hover); }
+
+/* ---------- replies popover ---------- */
+.bcpop { position: fixed; z-index: 24; width: min(400px, calc(100vw - 20px)); overflow-y: auto; border-radius: 14px;
+  background: var(--menu); box-shadow: var(--bc-shadow); transform-origin: top left; user-select: text; -webkit-app-region: no-drag; }
+.bcpop-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 10px 10px 16px; border-bottom: .5px solid var(--line); }
+.bcpop-head b { font-weight: 600; }
+.bcpop-head > span { font-size: 11.5px; color: var(--faint-text); font-variant-numeric: tabular-nums; }
+.bcpop-head .ghost { margin-left: auto; align-self: center; }
+.bcpop-body { padding: 10px 8px 12px; display: flex; flex-direction: column; gap: 2px; }
+.bcpop-sec { font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--orange-ink); padding: 2px 8px 4px; }
+.bcpop-sec.faint { color: var(--faint-text); padding: 10px 16px 4px; }
+.bcpop-line { display: grid; grid-template-columns: 22px minmax(0,1fr) 12px; gap: 8px; align-items: start; text-align: left; padding: 8px; margin-bottom: 4px;
+  border-radius: 8px; background: color-mix(in srgb, var(--orange) 7%, transparent); }
+.bcpop-line:hover { background: color-mix(in srgb, var(--orange) 12%, transparent); }
+.bcpop-line .mono { font-family: var(--mono); font-size: 11px; line-height: 20px; color: var(--orange-ink); overflow: hidden; text-overflow: ellipsis; }
+.bcpop-line .chev { margin-top: 5px; opacity: .5; }
+.bcpop-lt { display: flex; flex-direction: column; min-width: 0; }
+.bcpop-lt .rest { font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bcpop-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; font-size: 12.5px; }
+.bcpop-row b { font-weight: 600; }
+.bcpop-row .faint, .bcpop-row.wait { color: var(--faint-text); }
+.bcpop-row.ok > svg { flex: none; color: var(--mint-ink); }
+.bcpop-row .spin { width: 12px; height: 12px; }
+.bcpop-row.fail { color: var(--orange-ink); }
+.bcpop-earlier { border-top: .5px solid var(--line); padding-bottom: 8px; }
+.bcpop-fold { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 6px 16px; min-width: 0; }
+.bcpop-fold:hover { background: var(--hover); }
+.bcpop-fold .chev { flex: none; opacity: .5; transition: transform .2s; align-self: center; }
+.bcpop-fold.open .chev { transform: rotate(90deg); }
+.bcpop-fold b { font-weight: 600; flex: none; }
+.bcpop-fold span { font-size: 11.5px; color: var(--faint-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bcpop-fold em { font-style: normal; color: var(--orange-ink); }
+.bcpop-earlier .bcpop-body { padding: 2px 8px 8px 22px; }
+
+/* ---------- sidebar row marks ---------- */
+.bc-mark { flex: none; display: grid; place-items: center; margin-right: 4px; }
+.bc-mark.ok { color: var(--mint-ink); }
+.bc-mark.need { font-size: 10.5px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 999px; color: var(--orange-ink);
+  background: color-mix(in srgb, var(--orange) 12%, transparent); }
+.bc-mark.pop { animation: bc-pop .4s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes bc-pop { 0% { opacity: 0; transform: scale(.6) } 70% { transform: scale(1.15) } 100% { opacity: 1; transform: none } }

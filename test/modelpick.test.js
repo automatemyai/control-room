@@ -1,0 +1,86 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const M = require("../src/lib/modelpick");
+const U = require("../src/lib/ui");
+
+test("slug: the session name as a file name", () => {
+  assert.equal(M.slug("B: Platform & Invoicing"), "b-platform-invoicing");
+  assert.equal(M.slug("acme-maintenance-v2-c6"), "acme-maintenance-v2-c6");
+  assert.equal(M.slug(""), "lane");
+});
+
+test("only the three picks pass; no null, no default", () => {
+  assert.deepEqual(U.MODEL_PICKS.map((m) => m.alias), ["opus", "fable", "sonnet"]);
+  for (const m of ["opus", "fable", "sonnet"]) assert.ok(M.isPick(m));
+  for (const m of [null, "", "default", "haiku", "claude-fable-5-1"]) assert.ok(!M.isPick(m));
+});
+
+test("writeRequest: the watchdog's shape, atomically, under the slugged name", () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cr-model-")), "model-requests");
+  const r = M.writeRequest(dir, { name: "B: Platform & Invoicing", sessionId: "s1", model: "fable" }, Date.parse("2026-11-12T17:00:00Z"));
+  assert.equal(r.file, "b-platform-invoicing.json");
+  assert.deepEqual(fs.readdirSync(dir), ["b-platform-invoicing.json"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, r.file), "utf8")),
+    { name: "B: Platform & Invoicing", sessionId: "s1", model: "fable", requestedAt: "2026-11-12T17:00:00.000Z" });
+  M.writeRequest(dir, { name: "B: Platform & Invoicing", sessionId: "s1", model: "opus" }); // a new pick replaces it
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, r.file), "utf8")).model, "opus");
+  assert.equal(fs.readdirSync(dir).length, 1);
+});
+
+test("settle: pending until the result, then until the lane reports the model", () => {
+  const t0 = 1_000_000, pick = { want: "fable", file: "b.json", requestedAt: t0 };
+  assert.equal(M.settle(pick, null, "claude-opus-5-5", t0 + 1000), pick);
+  // an older result (before this pick) or one for another model is not ours
+  assert.equal(M.settle(pick, { model: "fable", ok: true, at: new Date(t0 - 5).toISOString() }, null, t0 + 1000), pick);
+  assert.equal(M.settle(pick, { model: "opus", ok: true, at: new Date(t0 + 5).toISOString() }, null, t0 + 1000), pick);
+  const ok = M.settle(pick, { model: "fable", ok: true, at: new Date(t0 + 5).toISOString() }, "claude-opus-5-5", t0 + 2000);
+  assert.deepEqual(ok.result, { ok: true, at: t0 + 2000 });
+  assert.equal(M.settle(ok, null, "claude-opus-5-5", t0 + 3000), ok, "still the old model: waits");
+  assert.equal(M.settle(ok, null, "claude-fable-5-1", t0 + 3000), null, "the lane reports it: over");
+  assert.equal(M.settle(ok, null, "claude-opus-5-5", t0 + 2000 + M.OK_WAIT_MS + 1), null, "never reported: gives up quietly");
+});
+
+test("settle: a failure keeps its words for a while; no answer at all fails", () => {
+  const t0 = 1_000_000, pick = { want: "sonnet", file: "b.json", requestedAt: t0 };
+  const bad = M.settle(pick, { model: "sonnet", ok: false, at: new Date(t0 + 5).toISOString(), error: "lane stayed busy" }, null, t0 + 10);
+  assert.deepEqual(bad.result, { ok: false, at: t0 + 10, error: "lane stayed busy" });
+  assert.equal(M.settle(bad, null, null, t0 + 10 + M.ERR_SHOW_MS + 1), null);
+  assert.match(M.settle(pick, null, null, t0 + M.GIVE_UP_MS + 1).result.error, /never answered/);
+});
+
+test("modelPickShown: what the label says", () => {
+  assert.equal(U.modelPickShown(null, "claude-opus-5-5").switching, false);
+  assert.deepEqual(U.modelPickShown({ want: "fable" }, "claude-opus-5-5"), { switching: true, want: "fable", label: "Fable", error: null });
+  assert.equal(U.modelPickShown({ want: "fable", result: { ok: true } }, "claude-opus-5-5").switching, true);
+  assert.equal(U.modelPickShown({ want: "fable", result: { ok: true } }, "claude-fable-5-1").switching, false);
+  assert.equal(U.modelPickShown({ want: "fable", result: { ok: false, error: "no lane named X" } }, "claude-opus-5-5").error, "no lane named X");
+  assert.equal(U.modelFamily("Sonnet 5.5"), "sonnet");
+  assert.equal(U.modelFamily(null), null);
+});
+
+test("wantsNudge: only a fresh, unanswered pick hurries the watchdog", () => {
+  const t = 1_000_000;
+  assert.equal(M.wantsNudge({}, t), false);
+  assert.equal(M.wantsNudge(null, t), false);
+  assert.equal(M.wantsNudge({ a: { want: "fable", file: "a.json", requestedAt: t - 5000 } }, t), true);
+  assert.equal(M.wantsNudge({ a: { want: "fable", file: "a.json", requestedAt: t - M.NUDGE_FOR_MS } }, t), false);
+  assert.equal(M.wantsNudge({ a: { want: "fable", file: "a.json", requestedAt: t - 5000, result: { ok: true, at: t } } }, t), false);
+  assert.equal(M.wantsNudge({ a: { want: "fable", file: "a.json", requestedAt: t - M.NUDGE_FOR_MS }, b: { want: "opus", file: "b.json", requestedAt: t - 1 } }, t), true);
+});
+
+test("no restarter (no watchdogDir): the snapshot says so and neither door offers the model menu", () => {
+  const src = (rel) => fs.readFileSync(path.join(__dirname, "../src", rel), "utf8");
+  assert.match(src("main/main.js"), /modelSwitch: !!MODEL_REQ_DIR,/);
+  assert.match(src("renderer/app.js"), /modelSwitch = s\.modelSwitch !== false;/);
+  const comp = src("renderer/compose.js");
+  assert.match(comp, /if \(!modelSwitch\) return; menuEl &&/);
+  assert.match(comp, /: `title="\$\{esc\(CRUi\.MODEL_FIXED\)\}" data-model-fixed`/);
+  assert.doesNotMatch(comp, /the lane restarts on it/);
+  assert.match(comp, /the \$\{esc\(CRUi\.agentWords\(groupNames\)\.one\)\} restarts on it when idle/);
+  assert.match(src("phone/phone.js"), /modelSwitch \? plusRow\(`data-pm-model data-ps-open="model"`/);
+  assert.match(U.MODEL_FIXED, /^The model this agent runs on\. Nothing on this Mac restarts an agent/);
+});

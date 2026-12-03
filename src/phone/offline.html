@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Control Room">
+<meta name="cr-zone" content="">
+<title>Control Room</title>
+<link rel="manifest" href="/phone/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/phone/icon-180.png">
+<link rel="stylesheet" href="/themes/themes.css">
+<link rel="stylesheet" href="/phone/offline.css">
+</head>
+<body>
+<div class="off-tank" aria-hidden="true">
+  <svg class="off-water" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="offw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="w0"/><stop offset="1" class="w1"/></linearGradient>
+    </defs>
+    <rect width="390" height="844" fill="url(#offw)"/>
+    <path class="sand" d="M0 760 Q 90 735 190 752 T 390 742 V 844 H 0 Z"/>
+    <path class="weed" d="M44 760 C 34 720 58 690 46 650 C 38 620 54 600 50 580"/>
+    <path class="weed" d="M58 762 C 70 730 52 700 66 672"/>
+    <path class="weed" d="M336 750 C 346 712 326 684 340 646 C 348 624 336 604 342 590"/>
+  </svg>
+  <svg class="off-fish f1" viewBox="0 0 80 44"><path class="fb" d="M14 22 C 22 8 50 6 62 22 C 50 38 22 36 14 22 Z"/><path class="ft" d="M14 22 L 2 12 L 5 22 L 2 32 Z"/><path class="fe" d="M50 19 q 3 2.4 6 0"/><text class="z" x="64" y="10">z</text></svg>
+  <svg class="off-fish f2" viewBox="0 0 80 44"><path class="fb" d="M14 22 C 22 8 50 6 62 22 C 50 38 22 36 14 22 Z"/><path class="ft" d="M14 22 L 2 12 L 5 22 L 2 32 Z"/><path class="fe" d="M50 19 q 3 2.4 6 0"/><text class="z" x="64" y="10">z</text></svg>
+  <svg class="off-fish f3" viewBox="0 0 80 44"><path class="fb" d="M14 22 C 22 8 50 6 62 22 C 50 38 22 36 14 22 Z"/><path class="ft" d="M14 22 L 2 12 L 5 22 L 2 32 Z"/><path class="fe" d="M50 19 q 3 2.4 6 0"/></svg>
+  <svg class="off-cable" viewBox="0 0 120 260"><path class="cord" d="M60 0 C 40 60 90 100 62 160 C 50 190 66 206 64 214"/><rect class="plug" x="50" y="212" width="28" height="22" rx="5"/><path class="pins" d="M58 234 v 12 M70 234 v 12"/></svg>
+</div>
+<main class="off" id="off">
+  <div class="off-art" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v4M15 2v4M7 6h10v4a5 5 0 0 1-10 0z"/><path d="M12 15v2c0 2.2-1.8 4-4 4H6"/><path d="M3 3l18 18"/></svg></div>
+  <h1 id="title">Can't reach your Mac</h1>
+  <p class="off-last" id="last" hidden></p>
+  <p class="off-try" id="try" role="status"><span class="off-spin" aria-hidden="true"></span><span id="trytext">Trying again…</span></p>
+  <button type="button" class="off-btn" id="now">Try now</button>
+  <p class="off-tip" id="tip">Is the Mac awake and Control Room open?</p>
+</main>
+<script src="/lib/central.js"></script>
+<script src="/lib/conn.js"></script>
+<script src="/phone/offline.js"></script>
+</body>
+</html>

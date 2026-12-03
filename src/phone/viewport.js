@@ -1,0 +1,94 @@
+"use strict";
+// The phone shell is exactly the visible area (SPEC "Phone"): Safari's toolbars and the keyboard are left out.
+// iOS (home-screen app included) does not shrink the layout viewport for the keyboard: only visualViewport does,
+// and to reveal the focused box iOS also scrolls the document and/or pans the visual viewport down (offsetTop).
+// So: the shell's top follows offsetTop and its height is visualViewport's; the document is scrolled back to 0
+// whenever it moved; and "keyboard open" is measured against the LARGE viewport (100lvh), never innerHeight,
+// which iOS shrinks along with the keyboard (that made the old check never fire, leaving the home-indicator
+// padding under the composer as an empty band above the keyboard's accessory bar). CSS 100dvh is the fallback.
+// The visible height is also the CSS variable --vvh on <html> (the phone's space budget: chat, draft, run panel and
+// ask card caps, src/phone/space.js); visualViewport's resize and scroll refit once per frame (rAF), never per event.
+// Coming back from the background it refits at once and as iOS settles, and with no text box focused the shell is
+// never shorter than the screen (space.js shellFit: a stale keyboard-sized visualViewport left the rail short).
+// fitDraft and onKeyboard are phone.js's (loaded after this file); each is called only once it exists.
+
+(function () {
+  const vv = window.visualViewport, app = document.getElementById("app");
+  // A 100lvh probe: the screen's full height, which no keyboard or toolbar changes.
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none";
+  document.body.appendChild(probe);
+  const fullHeight = () => Math.max(probe.offsetHeight || 0, document.documentElement.clientHeight || 0);
+  const typing = () => {
+    const a = document.activeElement;
+    return !!a && (a.isContentEditable || a.matches?.("textarea, input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=file])"));
+  };
+  const touch = window.matchMedia ? matchMedia("(pointer: coarse)").matches : false;
+
+  function fitViewport() {
+    if (!vv || !app || Math.abs((vv.scale || 1) - 1) > 0.01) return; // pinch-zoomed: leave it alone
+    // iOS scrolled the page to bring the box up: put it back, the shell does the moving.
+    if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+    // No text box focused: no keyboard, so a stale short visualViewport (a return from the background) cannot leave
+    // the shell short (space.js shellFit). The floor is the layout viewport (the page's own box, which the keyboard
+    // never shrinks), never the 100lvh probe: in the home-screen app (status bar style "default") 100lvh is the whole
+    // screen, status bar included, so a shell that tall ran ~60px past the bottom and cut off the composer, the list's
+    // end and the meters (ruled 2026-11-05 10:24 PM CST).
+    // Keyboard coming up: for about a second after a box takes focus, the last keyboard's height stands in until
+    // visualViewport reports it, so the box is above the keyboard before it rises and iOS never scrolls the page
+    // (space.js shellFit kbGuess). Each measured keyboard becomes the next guess.
+    const t = typing(), layoutHeight = document.documentElement.clientHeight || 0;
+    if (t && layoutHeight - vv.height > CRSpace.KB_GAP) kbH = Math.round(layoutHeight - vv.height);
+    const guessing = touch && t && Date.now() - focusAt < GUESS_MS;
+    const box = CRSpace.shellFit({ vvHeight: vv.height, vvTop: vv.offsetTop, typing: t, layoutHeight, kbGuess: guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0 });
+    app.style.top = box.top + "px";
+    app.style.height = box.height + "px";
+    document.documentElement.style?.setProperty?.("--vvh", box.height + "px");
+    document.documentElement.style?.setProperty?.("--vvt", box.top + "px"); // sheets on <body> (Broadcast) follow the shell
+    // Keyboard open: the composer loses its home-indicator padding (the keyboard is there instead).
+    const kb = box.height < fullHeight() - 120 || (touch && t);
+    document.body.classList.toggle("kb", kb);
+    if (kb !== wasKb && typeof onKeyboard === "function") onKeyboard(kb); // the run panel folds / unfolds
+    wasKb = kb;
+    if (typeof fitDraft === "function") document.querySelectorAll("textarea[data-ta]").forEach(fitDraft);
+  }
+  // The keyboard's height before any is measured: ~42% of the page (an iPhone's keyboard and its suggestion bar are
+  // 35-40%; too high only lifts the box a little more until the real one is measured, too low lets iOS scroll).
+  const GUESS_MS = 1000, KB_SHARE = 0.42;
+  let wasKb = false, frame = 0, kbH = 0, focusAt = -Infinity;
+  const fitSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; fitViewport(); }) || 0; };
+  window.fitViewport = fitViewport;
+  if (vv) { vv.addEventListener("resize", fitSoon); vv.addEventListener("scroll", fitSoon); }
+  // The document itself never scrolls; any scroll iOS makes is undone at once.
+  window.addEventListener("scroll", () => { if (window.scrollY || window.scrollX) fitViewport(); }, { passive: true });
+  // A box taking focus fits at once (before iOS works out whether to scroll it into view), again next frame, and once
+  // the guess has lapsed (no keyboard came: a hardware keyboard, so the shell goes back to visualViewport's height).
+  document.addEventListener("focusin", () => {
+    if (!typing()) return void requestAnimationFrame(fitViewport);
+    if (!wasKb) focusAt = Date.now();
+    fitViewport(); requestAnimationFrame(fitViewport); setTimeout(fitViewport, GUESS_MS + 50);
+  });
+  document.addEventListener("focusout", () => setTimeout(fitViewport, 50));
+  // Coming back (app switcher, lock screen, back-forward cache): iOS may report the old size first and settle without
+  // a resize event, and a frame queued while hidden measured the hidden page. Refit now and again as it settles.
+  const settle = () => {
+    if (frame) { (window.cancelAnimationFrame || (() => {}))(frame); frame = 0; }
+    fitViewport();
+    for (const ms of [100, 400, 1000]) setTimeout(fitViewport, ms);
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") settle(); });
+  window.addEventListener("pageshow", settle);
+  window.addEventListener("orientationchange", settle);
+  window.addEventListener("resize", fitSoon);
+
+  // A tap on Send (or +, or a dialog answer) while typing must not take focus from the box first. If it does, the
+  // keyboard starts closing on pointerdown, the shell refits (body.kb off, full height) and the button moves before
+  // the click lands, so the click sometimes misses it. Cancelling pointerdown/mousedown keeps focus and the
+  // keyboard; the click still fires and is the only thing that acts (compose.js, card.js). Enter is untouched.
+  const KEEP = "[data-send], [data-sp], [data-plus], .lock-slot .lockbar, [data-unattach], [data-ans-opt], [data-ans-q], [data-ans-send], [data-ans-dismiss]";
+  const keepFocus = (e) => { if (typing() && e.target.closest?.(KEEP)) e.preventDefault(); };
+  document.addEventListener("pointerdown", keepFocus, true);
+  document.addEventListener("mousedown", keepFocus, true);
+  fitViewport();
+})();

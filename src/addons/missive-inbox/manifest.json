@@ -1,0 +1,8 @@
+{
+  "name": "missive-inbox",
+  "needs": [],
+  "settings": ["missiveRules"],
+  "conflicts": ["desk"],
+  "mail": "missive",
+  "role": "inbox"
+}

@@ -1,0 +1,231 @@
+"use strict";
+// The app's only write paths toward the agents: composer sends, mode changes, broadcasts, attachments,
+// and answers to a permission or question dialog. Every one is a window.cr call the page makes on
+// The user's click or Enter (or the user's tap on the phone). Only answer() can answer a dialog (the composer refuses
+// whenever one is on screen); its IPC door accepts the app's own window only, its phone door a signed-in phone.
+// Each body is one named function in the returned api; the IPC handlers and the phone API both call it.
+
+const { replyFor, rollUp } = require("../lib/broadcast");
+const uploads = require("./uploads");
+const { askFromInput } = require("../lib/dialog");
+const { clearFlushBack } = require("../lib/state");
+const { unknownCommand } = require("../lib/commands");
+const Button = require("../lib/buttontag");
+const MCP_RE = /^\s*\/mcp\s*$/i; // SPEC § "/mcp in Control Room": the sheet, never Claude Code's menu
+
+const MAX_BROADCASTS = 20;
+const BROADCAST_KINDS = new Set(["wrap", "back", "tidy", "hold", "context", "free", "switch"]);
+// The account switch's note goes out through this path (account.js) but its answers live in the switch's own card, so
+// it never shows in the replies pill. "switch" since 2026-11-05; the first real switch's note was stored as "free".
+const isSwitchNote = (b) => !!b && (b.kind === "switch" || /^Account switch coming:/.test(String(b.text || "")));
+
+// deps: { composer, answerer, fromApp(event), validKey, records, isRunning, transcripts, store,
+//         setLiveMode(key, mode), requestModel(key, model), dialogChanged(key), clearNeeds(key), changed()?, ipc?, pickDialog?, clearLane?(key), reconnectTools?(key),
+//         commandsOf?(key) → the agent's slash-command list, cardAnswered?(key, "Send" | "Dismiss") }
+function registerActions(deps) {
+  const fileId = (p) => (deps.fileId && deps.fileId(p)) || null;
+  const attached = (p) => { const id = fileId(p); return id ? { path: p, id } : { path: p }; };
+  const { composer, validKey, records, isRunning, transcripts, store } = deps;
+  const ipc = deps.ipc || require("electron").ipcMain;
+
+  function check(key) {
+    if (!validKey(key)) throw new Error("Unknown agent.");
+    if (!isRunning(key)) throw new Error("That agent is not running.");
+    const r = records[key];
+    if (r && r.status === "needs") throw new Error("Waiting on your answer to a prompt. Nothing was sent.");
+  }
+  // The user's message reached the lane (composer or broadcast, phone or desktop): its "Back from flush" ends (lib/state.js).
+  function sentByHim(key) {
+    const next = clearFlushBack(records[key]);
+    if (next === records[key]) return;
+    records[key] = next; store.set("agents", records);
+    if (deps.changed) deps.changed();
+  }
+  const wrap = (fn) => async (...args) => {
+    try { return { ok: true, ...(await fn(...args)) }; } catch (e) {
+      // clearable (composer.js): the box holds only what Control Room typed there; the page offers "Clear the box".
+      return { ok: false, error: String(e && e.message || e), ...(e && e.clearable ? { clearable: true } : {}) };
+    }
+  };
+
+  function summarize(b) {
+    const entries = b.keys.map((key) => {
+      if (b.results[key] !== "sent") return { key, error: b.results[key] || "Not sent." };
+      const t = transcripts[key];
+      return { key, ...replyFor(t ? t.items : [], b, records[key]) };
+    });
+    return { id: b.id, kind: b.kind, text: b.text, at: b.at, keys: b.keys, rollup: rollUp(b.kind, entries),
+      dismissed: !!b.dismissed, seen: Array.isArray(b.seen) ? b.seen : [] };
+  }
+
+  const refusedTypo = new Map(); // key -> the text last refused as an unknown command
+
+  let broadcasting = 0; // broadcasts still typing (updates.js busy)
+  const api = {
+    // opts.button: a button's pre-written text (lib/buttontag.js); the composer adds its tag line.
+    send: wrap(async (key, text, opts) => {
+      const button = Button.clean(opts && opts.button);
+      check(key);
+      const t = String(text ?? "");
+      // At one model's own limit the lane can't answer: a send (his, a robot fix, a note) would only stop again. Only /model passes.
+      const stop = deps.modelStop ? deps.modelStop(key) : null;
+      if (stop && !/^\/model\b/.test(t.trim())) throw new Error(`It is stopped at its ${stop} limit, so nothing was sent. Move it to Opus first: + then Model then Opus (or the banner above the list).`);
+      if (MCP_RE.test(t)) throw new Error("/mcp opens Connectors in Control Room; it is never sent to the agent.");
+      // An unknown /word is refused once; the same text sent again right after goes (lib/commands.js unknownCommand).
+      const list = deps.commandsOf && refusedTypo.get(key) !== t ? deps.commandsOf(key) : null;
+      const typo = Array.isArray(list) ? unknownCommand(t, list) : null;
+      if (typo) { refusedTypo.set(key, t); throw new Error(typo); }
+      refusedTypo.delete(key);
+      await composer.sendText(key, t, button ? { button } : {}); sentByHim(key); return {};
+    }),
+    // "Clear the box" (the user's click on a refusal that offered it): Backspaces only what Control Room typed and left there.
+    clearBox: wrap(async (key) => { check(key); await composer.clearBox(key); return {}; }),
+    // The ring's Clear, after the lane said "Ready to clear." (compact.js): main's clearLane runs the project's self-clear
+    // script from outside the pane (clearlane.js) → { code, line, note }.
+    clearLane: wrap(async (key) => {
+      check(key);
+      if (!deps.clearLane) throw new Error("Clear is not available here.");
+      return await deps.clearLane(key);
+    }),
+    // Connectors' Reconnect (SPEC § Connectors), the user's click only: main drives Claude Code's /mcp menu by keys
+    // (mcpdrive.js) → { reconnected: [names], failed: [{ name, note }] }.
+    reconnectTools: wrap(async (key, only) => {
+      check(key);
+      if (!deps.reconnectTools) throw new Error("Reconnect is not available here.");
+      return await deps.reconnectTools(key, Array.isArray(only) ? only.map(String) : undefined);
+    }),
+    // Run in background (SPEC § Run in background): Ctrl+B, only while a turn runs; his click only.
+    background: wrap(async (key) => {
+      if (!validKey(key)) throw new Error("Unknown agent.");
+      if (!isRunning(key)) throw new Error("That agent is not running.");
+      if (!(await composer.background(key))) throw new Error("Nothing is running now.");
+      return {};
+    }),
+    // The Stop button: Esc, only while the screen shows a turn running.
+    stop: wrap(async (key) => {
+      if (!validKey(key)) throw new Error("Unknown agent.");
+      if (!isRunning(key)) throw new Error("That agent is not running.");
+      // Its own Esc ended the turn: "working" ends now, not at the idle record's settle (state.js applyStopped).
+      if ((await composer.stop(key)) === true && deps.stopped) deps.stopped(key);
+      return {};
+    }),
+
+    // A click on the dialog card. answer: { option: n } (permission) or { answers: [...] } (question; the
+    // questions themselves come from the hook log here in main, never from the page). The answerer re-reads
+    // the screen and requires the same dialog fingerprint before it sends a key.
+    async answer(key, fp, answer) {
+      try {
+        if (!validKey(key)) throw new Error("Unknown agent.");
+        if (!isRunning(key)) throw new Error("That agent is not running.");
+        const a = answer && typeof answer === "object" ? answer : {};
+        let r;
+        // A hook card (fp "hook:<id>"): the decision goes back on its own connection (permit.js), never as keys.
+        if (/^hook:/.test(String(fp ?? ""))) {
+          if (!deps.permit || !Number.isInteger(a.option)) throw new Error("The prompt changed. Look again.");
+          r = deps.permit.answer(key, String(fp), a.option);
+        } else if (Number.isInteger(a.option)) r = await deps.answerer.permission(key, String(fp ?? ""), a.option);
+        else if (Number.isInteger(a.menu)) r = await deps.answerer.menu(key, String(fp ?? ""), a.menu);
+        else if (a.dismiss === true) r = await deps.answerer.dismiss(key, String(fp ?? ""));
+        else {
+          const ask = askFromInput(records[key] && records[key].ask);
+          if (!ask) throw new Error("Answer this one in the terminal.");
+          r = await deps.answerer.question(key, String(fp ?? ""), ask, a.answers);
+        }
+        // "No" on a permission ends the turn with no PostToolUse or Stop, so needs-you is cleared here.
+        if (r.moved && r.declined) deps.clearNeeds(key);
+        // The feedback-draft card: the lane drafted it, so it hears what the user did with it (ruled 2026-11-11 10:23 AM CST).
+        if (r.moved && r.card && deps.cardAnswered) deps.cardAnswered(key, r.card);
+        return { ok: true, moved: r.moved };
+      } catch (err) {
+        return { ok: false, error: String(err && err.message || err) };
+      } finally {
+        deps.dialogChanged(key);
+      }
+    },
+
+    setMode: wrap(async (key, mode) => {
+      check(key);
+      const r = await composer.setMode(key, mode);
+      if (r.mode) deps.setLiveMode(key, r.mode);
+      if (!r.ok) throw new Error("Could not switch the mode; it is now " + (r.mode || "unknown") + ".");
+      return { mode: r.mode };
+    }),
+
+    // The user's model pick: a request the lanes watchdog runs when the lane is idle (main.js requestModel). Never a restart here.
+    setModel: wrap(async (key, model) => {
+      check(key);
+      return deps.requestModel(key, model);
+    }),
+
+    // ---------- attachments ----------
+    // Each answer carries the copy's file id too (chatfiles.js idFor), so his bubble can draw it before the transcript has it.
+    pickFiles: wrap(async () => {
+      const { dialog, BrowserWindow } = require("electron");
+      const r = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { properties: ["openFile", "multiSelections"] });
+      if (r.canceled) return { paths: [] };
+      const paths = r.filePaths.map(uploads.copyIn);
+      return { paths, ids: paths.map((p) => fileId(p)) };
+    }),
+    attachPath: wrap(async (p) => attached(uploads.copyIn(p))),
+    attachBlob: wrap(async (name, bytes) => attached(uploads.saveBlob(name, bytes))),
+
+    // ---------- broadcast ----------
+    // onEach(key, result) (the account switch only, account.js): told as each lane's send finishes, so a lane that
+    // already got the note stops showing "Sending…" while the rest are still being typed.
+    // Every broadcast is a button's send: opts.button names it (the card, or "Broadcast"); the stored text stays untagged.
+    // The doors pass (kind, text, keys, opts); the account switch passes onEach fourth.
+    broadcast: wrap(async (kind, text, keys, a, b2) => {
+      const onEach = typeof a === "function" ? a : null, opts = a && typeof a === "object" ? a : b2;
+      const button = Button.clean(opts && opts.button) || Button.of("broadcast");
+      const body = String(text ?? "").trim();
+      if (!body) throw new Error("Nothing to send.");
+      const list = [...new Set(Array.isArray(keys) ? keys : [])].filter(validKey);
+      if (!list.length) throw new Error("Tick at least one agent.");
+      const b = { id: Date.now().toString(36), kind: BROADCAST_KINDS.has(kind) ? kind : "free", text: body, at: Date.now(), keys: list, results: {} };
+      // One at a time: each send reads that pane's screen first, then types. An Update relaunch waits while any runs.
+      broadcasting++;
+      try { for (const key of list) {
+        try { check(key); await composer.sendText(key, body, { interrupt: b.kind === "hold", button }); b.results[key] = "sent"; sentByHim(key); } catch (e) { b.results[key] = String(e && e.message || e); }
+        if (typeof onEach === "function") { try { onEach(key, b.results[key]); } catch { /* the card's own bookkeeping */ } }
+      } } finally { broadcasting--; }
+      store.set("broadcasts", [b, ...(store.get("broadcasts") || [])].slice(0, MAX_BROADCASTS));
+      return { broadcast: summarize(b) };
+    }),
+    broadcasting: () => broadcasting > 0,
+    broadcasts: () => (store.get("broadcasts") || []).filter((b) => !isSwitchNote(b)).slice(0, 5).map(summarize),
+    // The user's dismiss of a broadcast's pill (key null) or the user's opening one recipient's thread, kept on the broadcast so
+    // the Mac and the phone agree (the user's 11:38 AM CST report, 2026-11-11: a Mac dismiss stayed on the phone).
+    broadcastSeen: (id, key) => {
+      const list = store.get("broadcasts") || [], b = list.find((x) => x.id === id);
+      if (!b) return;
+      if (key == null) b.dismissed = true;
+      else if (b.keys.includes(key) && !(b.seen || []).includes(key)) b.seen = [...(b.seen || []), key];
+      else return;
+      store.set("broadcasts", list);
+    },
+  };
+
+  // The app window's door. Handlers look the function up at call time, so both doors always run the same one.
+  ipc.handle("cr:send", (_e, ...a) => api.send(...a));
+  ipc.handle("cr:stop", (_e, ...a) => api.stop(...a));
+  ipc.handle("cr:background", (_e, ...a) => api.background(...a));
+  ipc.handle("cr:clear-box", (_e, ...a) => api.clearBox(...a));
+  ipc.handle("cr:clear-lane", (_e, ...a) => api.clearLane(...a));
+  ipc.handle("cr:reconnect-tools", (_e, ...a) => api.reconnectTools(...a));
+  ipc.handle("cr:answer", async (e, ...a) => {
+    if (!deps.fromApp(e)) return { ok: false, error: "Not from the app window." };
+    return api.answer(...a);
+  });
+  ipc.handle("cr:set-mode", (_e, ...a) => api.setMode(...a));
+  ipc.handle("cr:set-model", (_e, ...a) => api.setModel(...a));
+  ipc.handle("cr:pick-files", () => api.pickFiles());
+  ipc.handle("cr:attach-path", (_e, ...a) => api.attachPath(...a));
+  ipc.handle("cr:attach-blob", (_e, ...a) => api.attachBlob(...a));
+  ipc.handle("cr:broadcast", (_e, ...a) => api.broadcast(...a));
+  ipc.handle("cr:broadcasts", () => api.broadcasts());
+  ipc.handle("cr:broadcast-seen", (_e, ...a) => api.broadcastSeen(...a));
+
+  return api;
+}
+
+module.exports = { registerActions };

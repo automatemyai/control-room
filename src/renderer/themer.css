@@ -1,0 +1,77 @@
+/* Themes (themer.js): the Settings theme picker and the scene layer a non-color theme draws into.
+   Selected = border + soft tint, like the broadcast cards; no glows, edge strips or gradients. */
+
+/* ---------- Settings menu (settings-menu.js): a short grouped list (icon tile, name, value, chevron), each row opening
+   its page in the same popover with a Back control. Tiles paint with the theme's own color tokens, light and dark. */
+.settings-menu { width: 372px; padding: 4px 8px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.sm-head { position: relative; display: flex; align-items: center; justify-content: center; flex: none; min-height: 32px; padding: 0 70px; }
+.sm-head b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .sm-back { position: absolute; left: 0; top: 50%; transform: translateY(-50%); justify-content: flex-start; align-items: center; gap: 5px;
+  min-height: 26px; padding: 0 8px 0 6px; border-radius: 6px; font-size: 13px; color: var(--blue-ink); }
+.menu .sm-back:hover, .menu .sm-back:focus-visible { background: var(--hover); color: var(--blue-ink); }
+.sm-glabel { flex: none; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); padding: 10px 10px 3px; }
+.sm-grp { display: flex; flex-direction: column; flex: none; }
+.menu .sm-top { position: relative; justify-content: flex-start; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px 0 6px; border-radius: 7px; }
+.menu .sm-top:hover, .menu .sm-top:focus-visible { background: var(--hover); color: inherit; }
+.sm-tile { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; }
+.sm-tile svg { width: 15px; height: 15px; }
+.sm-tile[data-tone="blue"] { background: var(--blue); color: var(--on-blue); }
+.sm-tile[data-tone="red"] { background: var(--red); color: var(--on-red); }
+.sm-tile[data-tone="mint"] { background: var(--mint); color: var(--on-mint); }
+.sm-tile[data-tone="orange"] { background: var(--orange); color: var(--on-mint); }
+.sm-tile[data-tone="grey"] { background: var(--muted); color: var(--menu); }
+.sm-top .sm-l { flex: 1; }
+.sm-v { flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.sm-chev { flex: none; color: var(--faint-text); }
+.sm-sec { display: flex; flex-direction: column; flex: none; }
+.menu .sm-row { align-items: center; min-height: 30px; padding: 0 10px; gap: 12px; }
+.sm-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-s { flex: none; min-width: 16px; text-align: right; font-size: 12px; color: var(--muted); }
+.menu .sm-row:hover .sm-s, .menu .sm-row:focus-visible .sm-s { color: inherit; }
+.menu .sm-row:disabled { opacity: .45; }
+.menu .sm-row:disabled:hover { background: none; color: inherit; }
+.sm-note { font-size: 11px; line-height: 15px; color: var(--faint-text); padding: 3px 10px 1px; }
+.sm-foot { flex: none; }
+
+/* ---------- Settings picker ---------- */
+/* Four across keeps all ten themes in three rows, so the whole menu fits a normal window without scrolling. */
+.th-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; padding: 2px 4px 8px; }
+.menu .th-card { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 6px; padding: 6px 6px 5px; border-radius: 10px;
+  border: .5px solid var(--line-strong); transition: border-color .15s, background-color .15s; }
+.menu .th-card:hover { background: var(--hover); color: inherit; border-color: var(--muted); }
+.menu .th-card:focus-visible { background: var(--hover); color: inherit; outline: 2px solid var(--focus); outline-offset: 1px; }
+.menu .th-card.on { border-color: var(--blue); background: var(--blue-soft); }
+.th-name { font-size: 12px; line-height: 16px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th-card.on .th-name { font-weight: 600; }
+
+/* The mini preview paints with ITS theme's tokens (data-skin on .th-prev): sidebar with state dots, then a panel. */
+.th-prev { display: grid; grid-template-columns: 34% minmax(0,1fr); height: 44px; border-radius: 6px; overflow: hidden;
+  background: var(--bg); box-shadow: 0 0 0 .5px var(--line-strong); }
+.th-side { background: var(--side); display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 7px; }
+.th-side i { display: block; width: 6px; height: 6px; border-radius: 50%; }
+.th-side .m { background: var(--mint); }
+.th-side .o { background: var(--orange); }
+.th-side .b { background: var(--blue); }
+.th-side .a { box-shadow: inset 0 0 0 1.5px var(--amber); }
+.th-main { background: var(--panel); border-left: .5px solid var(--line); display: flex; flex-direction: column; gap: 6px; padding: 9px 8px; }
+.th-l { display: block; height: 3px; width: 82%; border-radius: 2px; background: var(--muted); opacity: .55; }
+.th-l.s { width: 56%; }
+.th-bub { display: block; align-self: flex-end; width: 52%; height: 10px; border-radius: 5px; background: var(--bubble); box-shadow: inset 0 0 0 .5px var(--line); }
+
+.th-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 4px 2px 10px; }
+.th-l2 { font-size: 12px; color: var(--muted); }
+.th-modes { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; border: .5px solid var(--line-strong); }
+.menu .th-modes button { padding: 1px 10px; border-radius: 5px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.menu .th-modes button:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.menu .th-modes button:focus-visible { background: var(--hover); color: var(--fg); outline: 2px solid var(--focus); outline-offset: 1px; }
+.menu .th-modes button.on { background: var(--sel); color: var(--fg); }
+.menu .th-modes button:disabled { opacity: .45; }
+.th-only { font-size: 11px; line-height: 16px; color: var(--faint-text); padding: 2px 10px 2px; text-align: right; }
+.th-only:empty { display: none; }
+
+/* ---------- Scene layer (themes/<id>/scene.js) ----------
+   Behind every row and header of the sidebar, above its glass tint: the rail becomes its own stacking context and
+   the layer sits at z-index -1 in it. The layer never takes clicks. */
+.rail.has-scene { isolation: isolate; }
+.app.has-scene { position: relative; isolation: isolate; }   /* a layer: "window" scene, behind the panes too */
+.theme-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }

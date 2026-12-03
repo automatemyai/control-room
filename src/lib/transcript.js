@@ -1,0 +1,392 @@
+"use strict";
+// Parses Claude Code session transcript lines (its internal JSONL format) into chat items.
+// The format is not a public contract: anything unknown or malformed yields [] and never throws.
+//
+// Item kinds:  { kind: "user", text, images }   the user's message (right bubble)
+//              { kind: "assistant", text }      Claude's prose
+//              { kind: "tool", name, summary }  one tool call (folded into quiet lines by fold.js); a background
+//                                               Bash call also has bg: true, a TaskStop/KillShell call stopId
+//              { kind: "thinking", ms, text }   a thinking block; text is usually "" (only a signature is
+//                                               stored); ms is filled in by parseLines from row timestamps
+//              { kind: "note", text, peer }     one quiet line (peer message, idle notice, slash command, interrupt);
+//                                               a peer message also has from (sender name), head (first line) and
+//                                               body (the whole message, capped; the note opens to show it);
+//                                               Claude Code's plan-limit notice also has limit: { scope, resetsAt }
+//                                               (lib/limits.js; its text says it in Central)
+//              { kind: "mode", mode }           permission-mode row (not rendered; feeds the composer)
+//              { kind: "model", model }         model of an assistant row (not rendered; feeds the composer)
+//              { kind: "ctx", tokens, usage, msg, ts } context size after an assistant row (not rendered; feeds the
+//                                               ring), its usage numbers and reply id (feed the daily recap)
+//              { kind: "todo", text }           in-progress todo item (not rendered; feeds the subtitle)
+//              { kind: "result", toolId, error } a tool call finished (not rendered; fold marks failures and
+//                                               knows which call is still running). An Agent call that went to
+//                                               the background also has async: true, agentId (its task id); a
+//                                               background shell's launch has bgTaskId
+//              { kind: "taskdone", taskId, toolUseId } a background task's <task-notification> (not rendered;
+//                                               ends that sub-agent)
+//              { kind: "stophook", blocked, ts } Stop hooks ran: the turn ended, unless one blocked it (not rendered)
+// A result the safety check or a permission rule refused also has denied: "<reason, one line>".
+// Rendered items also carry ts (ms epoch, from the row) and id (row uuid + block index) when the row has them.
+
+const { limitOfRow, noticeText } = require("./limits");
+const Button = require("./buttontag");
+
+const MAX_TEXT = 20000;
+const MAX_THINKING = 4000;
+const IDLE_NOTICE = "[Cross-session idle notice]";
+// User-role strings that Claude Code injects, not things the user typed.
+const INJECTED = /^<(local-command-stdout|local-command-stderr|local-command-caveat|task-notification|system-reminder|command-message|command-args|bash-input|bash-stdout|bash-stderr|user-memory-input)\b/;
+
+function clip(s, n) {
+  s = String(s ?? "");
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+function oneLine(s, n) {
+  return clip(String(s ?? "").replace(/\s+/g, " ").trim(), n);
+}
+
+function basename(p) {
+  const s = String(p ?? "");
+  const i = s.lastIndexOf("/");
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+
+// An MCP tool's name as a person reads it: mcp__claude_ai_Vercel__list_deployments → "Vercel: list deployments"
+// (2026-11-05: the raw name and a project id showed as a lane's live step).
+function toolName(name) {
+  const m = String(name || "").match(/^mcp__(?:claude_ai_)?(.+?)__(.+)$/);
+  return m ? m[1].replace(/_/g, " ") + ": " + m[2].replace(/_/g, " ") : name;
+}
+
+function toolSummary(name, input) {
+  if (String(name || "").startsWith("mcp__")) return ""; // its first argument is usually an id, not words
+  const i = input && typeof input === "object" ? input : {};
+  let arg = "";
+  switch (name) {
+    case "Bash": arg = i.description || i.command; break;
+    case "Read": case "Write": case "Edit": case "MultiEdit": case "NotebookEdit":
+      arg = basename(i.file_path || i.notebook_path); break;
+    case "Grep": case "Glob": arg = i.pattern; break;
+    case "WebFetch": arg = i.url; break;
+    case "WebSearch": arg = i.query; break;
+    case "Task": case "Agent": arg = i.description; break;
+    case "TodoWrite": arg = "update todos"; break;
+    case "SendMessage": arg = i.to || i.recipient; break;
+    case "AskUserQuestion": arg = Array.isArray(i.questions) && i.questions[0] ? i.questions[0].question : ""; break;
+    default: {
+      const first = Object.values(i).find((v) => typeof v === "string" && v.trim());
+      arg = first || "";
+    }
+  }
+  return oneLine(arg, 100);
+}
+
+function todoInProgress(input) {
+  const todos = input && Array.isArray(input.todos) ? input.todos : null;
+  if (!todos) return null;
+  const t = todos.find((x) => x && x.status === "in_progress");
+  return t ? oneLine(t.activeForm || t.content, 120) : "";
+}
+
+// The row's toolUseResult says whether an Agent call went to the background (2.1.285: status "async_launched",
+// isAsync true, agentId = the <task-id> its notification carries). The launch text says "agentId: x" too.
+function launchOf(tur, block) {
+  const t = tur && typeof tur === "object" ? tur : {};
+  const text = typeof block.content === "string" ? block.content
+    : Array.isArray(block.content) ? block.content.map((b) => (b && typeof b.text === "string" ? b.text : "")).join("\n") : "";
+  const async = t.status === "async_launched" || t.isAsync === true;
+  const id = typeof t.agentId === "string" && t.agentId ? t.agentId : ((text.match(/agentId:\s*([\w-]+)/) || [])[1] || null);
+  return async && id ? { async: true, agentId: id } : null;
+}
+
+// Background tasks (bgtasks.js): a Bash call with run_in_background (true, or the string "true") or a Monitor is bg: true; a
+// TaskStop { task_id } / KillShell { shell_id } call names the task it ends as stopId. Its launch result carries
+// toolUseResult.backgroundTaskId (2.1.285, measured 2026-11-05).
+function bgOf(name, input) {
+  const i = input && typeof input === "object" ? input : {};
+  // hold: the shell holds a browser login (assistant-browser.mts hold …): the row's browser stands for it (lib/activity.js).
+  // Only this boolean leaves; the command does not.
+  if (name === "Bash" && (i.run_in_background === true || i.run_in_background === "true")) {
+    return /assistant-browser\.mts\s+hold\b/.test(String(i.command || "")) ? { bg: true, hold: true } : { bg: true };
+  }
+  // A Monitor is a background task too (2026-11-14: the Integrator's monitor kept it "busy" through an account switch
+  // and its row showed no task). Its launch result carries toolUseResult.taskId (measured 2026-11-14).
+  if (name === "Monitor") return { bg: true };
+  const stop = name === "TaskStop" ? i.task_id : name === "KillShell" || name === "KillBash" ? i.shell_id : null;
+  return typeof stop === "string" && stop ? { stopId: stop } : {};
+}
+// Bash: backgroundTaskId; Monitor: taskId (read only for a call the tracker holds, bgtasks.js applyBgRow).
+const bgLaunchOf = (tur) => {
+  if (!tur || typeof tur !== "object") return null;
+  const id = typeof tur.backgroundTaskId === "string" && tur.backgroundTaskId ? tur.backgroundTaskId
+    : typeof tur.taskId === "string" && tur.taskId && Number.isFinite(tur.timeoutMs) ? tur.taskId : null;
+  return id ? { bgTaskId: id } : null;
+};
+
+// A refused tool call, or null. Measured on 2.1.285 (2026-11-04): the row's toolDenialKind is
+// "automode-blocked" (text "Permission for this action was denied by the Claude Code auto mode classifier.
+// Reason: [Self-Modification]. …"), "permission-rule" (text "Permission to use Bash [with command …] has been
+// denied[ because …]." , or a PreToolUse hook's "… hook error: …", which is not the safety check) or
+// "user-rejected" (the user's own No). Anything else: null.
+function denialOf(kind, b) {
+  const c = b.content;
+  const t = (typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x && typeof x.text === "string" ? x.text : "")).join(" ") : "")
+    .replace(/^<tool_use_error>/, "").trim();
+  const auto = /^Permission for this action was denied by the Claude Code auto mode classifier\b/.test(t);
+  if (auto || kind === "automode-blocked") {
+    const m = t.match(/\bReason:\s*\[([^\]\n]{1,80})\]/) || t.match(/\bReason:\s*([^.\n]{1,80})/);
+    return oneLine(m ? m[1] : "blocked by the auto mode classifier", 100);
+  }
+  if (kind && kind !== "permission-rule") return null;
+  const p = t.match(/^Permission to use ([\w.-]{1,40}) /);
+  if (!p) return null;
+  const why = t.match(/has been denied because ([^.\n]{1,80})/);
+  return oneLine(why ? `${p[1]} denied: ${why[1]}` : `a permission rule denied ${p[1]}`, 100);
+}
+
+function userItems(content, tur, denialKind) {
+  if (typeof content === "string") return userText(content, []);
+  if (!Array.isArray(content)) return [];
+  const texts = [], results = [];
+  let images = 0;
+  for (const b of content) {
+    if (!b || typeof b !== "object") continue;
+    if (b.type === "text" && typeof b.text === "string") texts.push(b.text);
+    else if (b.type === "image") images++;
+    else if (b.type === "tool_result" && typeof b.tool_use_id === "string") {
+      const r = { kind: "result", toolId: b.tool_use_id, error: b.is_error === true, block: b };
+      const denied = r.error ? denialOf(typeof denialKind === "string" ? denialKind : null, b) : null;
+      if (denied) r.denied = denied;
+      results.push(r);
+    }
+    // anything else: not part of the chat
+  }
+  // toolUseResult belongs to the row, so it is read only when the row holds one result (always, measured).
+  for (const r of results) {
+    const l = results.length === 1 && !r.error ? launchOf(tur, r.block) || bgLaunchOf(tur) : null;
+    delete r.block;
+    if (l) Object.assign(r, l);
+  }
+  if (!texts.length && !images) return results;
+  return [...results, ...userText(texts.join("\n\n"), images)];
+}
+
+function userText(text, images) {
+  const t = String(text).trim();
+  const imgCount = typeof images === "number" ? images : 0;
+  if (!t && !imgCount) return [];
+  if (t.startsWith("<task-notification>")) {
+    const tag = (n) => ((t.match(new RegExp(`<${n}>([^<]*)</${n}>`)) || [])[1] || "").trim() || null;
+    const taskId = tag("task-id"), toolUseId = tag("tool-use-id");
+    const out = taskId || toolUseId ? [{ kind: "taskdone", taskId, toolUseId }] : [];
+    const summary = t.match(/<summary>([\s\S]*?)<\/summary>/);
+    if (summary) out.push({ kind: "note", text: oneLine(summary[1], 100) });
+    return out;
+  }
+  if (INJECTED.test(t)) return [];
+  if (/^\/[a-z][\w:-]*(\s|$)/i.test(t) && t.length < 200) return [{ kind: "note", text: oneLine(t, 100) }]; // a typed slash command
+  const cmd = t.match(/^<command-name>([^<]*)<\/command-name>/);
+  // With its args, as typed ("/clear Go"): the app's pending echo of the send matches on the whole line, so a bare
+  // "/clear" left the typed one stuck above the live line for 10 minutes (the user, 2026-11-24 11:06 AM CST).
+  const args = (t.match(/<command-args>([^<]*)<\/command-args>/) || [])[1];
+  if (cmd) return [{ kind: "note", text: oneLine(cmd[1] + (args && args.trim() ? " " + args.trim() : ""), 100) }];
+  if (/^\[Request interrupted by user/.test(t)) return [{ kind: "note", text: "Interrupted" }];
+  // A button's send (lib/buttontag.js): the tag is taken off here, once, so everything that finds a message by its
+  // opening words (the compact gate, broadcast replies, the robots' fix, the pending echo) reads the text alone.
+  const bt = Button.parse(t);
+  if (bt) return [{ kind: "user", text: clip(bt.body, MAX_TEXT), images: imgCount, button: { name: bt.name, his: bt.his } }];
+  return [{ kind: "user", text: clip(t, MAX_TEXT), images: imgCount }];
+}
+
+function assistantItems(content) {
+  if (typeof content === "string") return content.trim() ? [{ kind: "assistant", text: clip(content.trim(), MAX_TEXT) }] : [];
+  if (!Array.isArray(content)) return [];
+  const out = [];
+  for (const b of content) {
+    if (!b || typeof b !== "object") continue;
+    if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
+      out.push({ kind: "assistant", text: clip(b.text.trim(), MAX_TEXT) });
+    } else if (b.type === "thinking" || b.type === "redacted_thinking") {
+      const text = typeof b.thinking === "string" ? b.thinking.trim() : "";
+      out.push({ kind: "thinking", ms: 0, text: clip(text, MAX_THINKING) });
+    } else if (b.type === "tool_use" && typeof b.name === "string") {
+      const tool = { kind: "tool", name: toolName(b.name), summary: toolSummary(b.name, b.input), toolId: typeof b.id === "string" ? b.id : null };
+      Object.assign(tool, bgOf(b.name, b.input));
+      // A send's address (main turns it into peerKey) and whether it asked to hear back (fold.js: "Waited on B").
+      if (b.name === "SendMessage" && b.input && typeof b.input === "object") {
+        tool.to = oneLine(b.input.to || b.input.recipient || "", 120);
+        tool.asks = b.input.notify_when_idle === true;
+      }
+      out.push(tool);
+      if (b.name === "TodoWrite") {
+        const todo = todoInProgress(b.input);
+        if (todo !== null) out.push({ kind: "todo", text: todo });
+      }
+    }
+    // server tool blocks, unknown: skipped
+  }
+  return out;
+}
+
+// A peer's message as a note. from: the sender's session name; head: the first line of what it sent (the
+// flush view reads the Integrator's "flush N: full" line from it). Body from origin.body, else the
+// <cross-session-message> (or <agent-message>) wrapper in the text.
+// body: the whole message (trimmed, at most PEER_BODY_MAX chars), which the chat's note line opens to show.
+// A sub agent's hand-back (origin.handback, a body opening "[Subagent hand-back]", or a sender that is a bare agent
+// id such as "ac5e12bedb17a7963" with no name; measured 2026-09-22) reads "Message from sub agent", never as a lane.
+const PEER_BODY_MAX = 20000;
+const HANDBACK_TAG = "[Subagent hand-back]";
+const AGENT_ID_RE = /^[0-9a-f]{12,40}$/i;
+function isHandback(org, body, text) {
+  if (org.handback === true || body.trimStart().startsWith(HANDBACK_TAG)) return true;
+  if (typeof org.name === "string" && org.name.trim()) return false;
+  const sender = String(org.from || org.senderTaskId || (String(text ?? "").match(/<agent-message\b[^>]*\bfrom="([^"]*)"/) || [])[1] || "");
+  return AGENT_ID_RE.test(sender);
+}
+// A message with no sender name (C's lane_asks relay, `lane-ask-lane.mts`, sends from a script: origin.from
+// "unknown"; measured 2026-11-13) is named from its own opening: "The thread session on mail thread …" → Thread
+// agent (the sidebar's name for it), "The user's desk session …" → Desk agent.
+function unnamedSender(body) {
+  const b = String(body ?? "").slice(0, 400);
+  if (/^\s*Request for Lane \w+\.\s*\n\s*The thread session\b/.test(b)) return "Thread agent";
+  if (/^\s*Request for Lane \w+\.\s*\n\s*His desk session\b/.test(b)) return "Desk agent";
+  return "";
+}
+function peerNote(org, text, bare) {
+  const wrapped = String(text ?? "").match(/<(cross-session-message|agent-message)\b[^>]*>\n?([\s\S]*?)(?:<\/\1>|$)/);
+  // bare: a mid-turn (queued) message's prompt is the body itself, with no wrapper.
+  const body = typeof org.body === "string" ? org.body : wrapped ? wrapped[2] : bare ? String(text ?? "") : "";
+  const head = oneLine(body.split("\n").find((l) => l.trim()) || "", 120);
+  const sub = isHandback(org, body, text);
+  return { kind: "note", peer: true, text: "Message from " + (sub ? "sub agent" : oneLine(org.name || unnamedSender(body) || "another agent", 40)),
+    from: !sub && typeof org.name === "string" ? oneLine(org.name, 40) : "", head, body: body.trim().slice(0, PEER_BODY_MAX) };
+}
+
+function metaUserItems(o, msg) {
+  // Meta rows are skipped, except what another agent sent: a peer message or an idle notice.
+  const org = o.origin, c = msg.content;
+  const text = typeof c === "string" ? c : Array.isArray(c) ? ((c.find((b) => b && b.type === "text") || {}).text || "") : "";
+  if (org && org.kind === "peer") return [peerNote(org, text)];
+  if (String(text).trimStart().startsWith(IDLE_NOTICE)) return [idleNote(text)];
+  return [];
+}
+
+// Claude Code's idle notice: '[Cross-session idle notice] "C: Mail", which you asked to be notified about, is idle now
+// — …' (measured 2026-11-05; the quoted name can be a uds: address). from: that name (it ends a wait on that peer).
+function idleNote(text) {
+  const m = String(text).match(/^\s*\[Cross-session idle notice\]\s*"([^"]*)"/);
+  return { kind: "note", peer: true, idle: true, text: (m ? oneLine(m[1], 40) : "Another agent") + " went idle", from: m ? oneLine(m[1], 120) : "" };
+}
+
+// Tokens in the context window after this reply: everything sent in plus what was written out.
+function contextTokens(u) {
+  if (!u || typeof u !== "object") return 0;
+  const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens) + n(u.output_tokens);
+}
+
+function rowItems(o) {
+  if (o.isSidechain) return [];
+  if (o.type === "permission-mode" && typeof o.permissionMode === "string") return [{ kind: "mode", mode: o.permissionMode }];
+  if (o.type === "system" && o.subtype === "compact_boundary") return [{ kind: "note", text: "Compacted" }];
+  if (o.type === "system" && o.subtype === "stop_hook_summary") {
+    // Written once the Stop hooks finish. A hook error (the project's canon-gates "Not ready yet…") blocks the stop:
+    // the turn goes on, and a later summary ends it.
+    const ts = Date.parse(o.timestamp);
+    return [{ kind: "stophook", blocked: Array.isArray(o.hookErrors) && o.hookErrors.length > 0, ...(Number.isFinite(ts) ? { ts } : {}) }];
+  }
+  if (o.type === "system" && o.subtype === "scheduled_task_fire") return [{ kind: "note", text: "Scheduled check-in" }];
+  const msg = o.message && typeof o.message === "object" ? o.message : null;
+  if (o.type === "user" && o.isCompactSummary) return []; // the summary a compact feeds back in; "Compacted" marks it
+  if (o.type === "user" && msg) {
+    const items = o.isMeta ? metaUserItems(o, msg) : userItems(msg.content, o.toolUseResult, o.toolDenialKind);
+    // A session that began with /clear writes no permission-mode row (measured 2026-11-14: 9 of 14 transcripts had
+    // none); its prompt rows carry the mode instead.
+    return typeof o.permissionMode === "string" && o.permissionMode ? [{ kind: "mode", mode: o.permissionMode }, ...items] : items;
+  }
+  if (o.type === "assistant" && msg && !o.isMeta) {
+    // The plan-limit notice ends the turn: a quiet note, never a reply (it would become the row's preview).
+    const limit = limitOfRow(o);
+    if (limit) { const ts = Date.parse(o.timestamp); return [{ kind: "note", text: noticeText(limit, Number.isFinite(ts) ? ts : Date.now()), limit }]; }
+    const out = assistantItems(msg.content);
+    if (typeof msg.model === "string" && msg.model && !msg.model.startsWith("<")) out.push({ kind: "model", model: msg.model });
+    const tokens = contextTokens(msg.usage);
+    if (tokens) {
+      // usage, msg (the reply's id) and ts feed the daily recap (lib/recap.js); numbers only.
+      const u = msg.usage, n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0), ts = Date.parse(o.timestamp);
+      out.push({ kind: "ctx", tokens, usage: { input: n(u.input_tokens), cacheWrite: n(u.cache_creation_input_tokens),
+        cacheRead: n(u.cache_read_input_tokens), output: n(u.output_tokens) },
+        ...(typeof msg.id === "string" ? { msg: msg.id } : {}), ...(Number.isFinite(ts) ? { ts } : {}) });
+    }
+    return out;
+  }
+  if (o.type === "attachment" && o.attachment && o.attachment.type === "queued_command") return queuedItems(o.attachment);
+  return []; // other attachments, system, summary, file-history-*, and every type not known yet
+}
+
+// A message sent while the agent was mid-turn is absorbed as a queued_command attachment, not a user row.
+function queuedItems(a) {
+  if (typeof a.prompt !== "string") return [];
+  if (a.prompt.trimStart().startsWith(IDLE_NOTICE)) return [idleNote(a.prompt)];
+  if (a.commandMode === "task-notification") return userText(a.prompt, 0);
+  if (a.commandMode !== "prompt") return [];
+  const kind = a.origin && a.origin.kind;
+  if (kind === "human") return userText(a.prompt, 0).map((it) => (it.kind === "user" ? { ...it, midTurn: true } : it));
+  if (kind === "peer") return [peerNote(a.origin, a.prompt, true)];
+  return [];
+}
+
+function parseRow(line) {
+  if (typeof line !== "string" || !line.trim()) return null;
+  let o;
+  try { o = JSON.parse(line); } catch { return null; }
+  return o && typeof o === "object" && !Array.isArray(o) ? o : null;
+}
+
+const RENDERED = new Set(["user", "assistant", "tool", "thinking", "note", "result"]);
+
+function stamp(items, o) {
+  const ts = Date.parse(o.timestamp);
+  items.forEach((it, n) => {
+    if (!RENDERED.has(it.kind)) return;
+    if (Number.isFinite(ts)) it.ts = ts;
+    if (typeof o.uuid === "string") it.id = o.uuid + ":" + n;
+  });
+  return items;
+}
+
+// One raw line in, zero or more items out.
+function parseLine(line) {
+  const o = parseRow(line);
+  if (!o) return [];
+  try { return stamp(rowItems(o), o); } catch { return []; }
+}
+
+// Several lines in order. ctx carries the previous main-chain row's time across calls, so a thinking
+// block gets ms = its row's time minus the row before it (Claude Code writes the row when the block ends).
+function parseLines(lines, ctx = {}) {
+  const out = [];
+  for (const line of lines || []) {
+    const o = parseRow(line);
+    if (!o) continue;
+    let items = [];
+    try { items = stamp(rowItems(o), o); } catch { items = []; }
+    const ts = Date.parse(o.timestamp);
+    for (const it of items) {
+      if (it.kind === "thinking" && Number.isFinite(ts) && ctx.prevTs) it.ms = Math.max(0, ts - ctx.prevTs);
+      out.push(it);
+    }
+    if (!o.isSidechain && Number.isFinite(ts)) ctx.prevTs = ts;
+  }
+  return out;
+}
+
+// Splits a chunk into complete lines and parses each. Used for the initial tail window.
+function parseChunk(text) {
+  const items = [];
+  for (const line of String(text ?? "").split("\n")) items.push(...parseLine(line));
+  return items;
+}
+
+module.exports = { parseLine, parseLines, parseChunk, toolSummary, toolName };

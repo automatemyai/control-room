@@ -1,0 +1,67 @@
+"use strict";
+// Dev snapshot of the Self-check panel (CR_SNAPSHOT_SELFCHECK=1 with CR_SNAPSHOT): MADE-UP checks only, drawn through
+// showSelfCheck(fake), which never asks main and never runs a check. Nothing is clicked but the panel's own folds and
+// Details. Shots, light and dark: all passing (folded, then unfolded), one problem (with its Details open), checking;
+// then the same at phone width with the phone's class on the page (an approximation: the phone has no Self-check page).
+
+const MIN = 60000;
+
+function fakeDetails(now, { problem = false, running = false } = {}) {
+  const c = (id, name, reason, result = "pass") => ({ id, name, result, reason });
+  const checks = [
+    c("version", "Claude Code version", "2.1.285"),
+    c("hooks", "Hook wiring", "cr-hook.mjs on all 5 events"),
+    c("hooks-listen", "Listening hook wiring", "cr-hook.mjs on all 9 listening events"),
+    c("hook-activity", "Hook events from each agent", "11 active agents logged events in 24 h"),
+    c("events", "Event shapes", "6915 events OK; 1909 from sub-agents (agent_id)"),
+    c("compact", "Compact boundaries", "19 compact_boundary rows parse"),
+    c("stophook", "Stop-hook summaries", "314 stop_hook_summary rows parse"),
+    c("mode", "Permission-mode rows", "706 rows, all known modes"),
+    c("agent-launch", "Sub-agent launches", "11 Agent results parse"),
+    c("task-notification", "Sub-agent task notifications", "33 task-notification rows parse"),
+    c("peer", "Peer messages", "379 cross-session messages parse (133 in transcripts, 246 at the hook)"),
+    c("idle-notice", "Idle notices", "76 idle notices parse"),
+    c("session-status", "Session status files", "no running agent has a session file", "unknown"),
+  ];
+  const signals = problem
+    ? c("signals", "Claude Code signals (version 2.1.285)", "Version 2.1.285: plan: no SessionStart; no StopFailure; no SessionEnd · r429: no SessionStart · not seen yet: StopFailure", "fail")
+    : c("signals", "Claude Code signals (version 2.1.285)", "4 of 4 mock scenarios, live fields, Integrator self-tests and PermissionDenied wiring OK · not seen yet: StopFailure");
+  return { running: false, signalsRunning: running, due: now + 3 * 24 * 60 * MIN, signalsAt: now - 6 * MIN,
+    result: { runId: now - 6 * MIN, at: now - 6 * MIN, version: "2.1.285", trigger: "launch", checks }, signals };
+}
+
+async function runSelfCheckSteps({ win, wait, shot: rawShot, errors }) {
+  const shot = async (name) => { win.webContents.invalidate(); await wait(300); await rawShot(name); }; // a hidden window repaints late
+  const { nativeTheme } = require("electron");
+  const js = (code) => win.webContents.executeJavaScript(code + "; true");
+  const open = (opts, ui = "") => js(`closeOverlay(); closeMenu(); showSelfCheck(${JSON.stringify(fakeDetails(Date.now(), opts))}); ${ui} scDraw()`);
+  const fixUi = `scUi.fixes = { "control-room.signals": { busy: false, text: "Have Researcher fix it" } };`;
+  const steps = async (suffix) => {
+    await open({}); await wait(700); await shot(`selfcheck-allpass${suffix}.png`);
+    await open({}, "scUi.passOpen = true;"); await wait(600); await shot(`selfcheck-allpass-open${suffix}.png`);
+    await open({ problem: true }, fixUi); await wait(600); await shot(`selfcheck-problem${suffix}.png`);
+    await open({ problem: true }, fixUi + ` scUi.open.add("signals");`); await wait(600); await shot(`selfcheck-problem-details${suffix}.png`);
+    await open({ problem: true, running: true }); await wait(600); await shot(`selfcheck-checking${suffix}.png`);
+  };
+  await js(`document.documentElement.style.background = "var(--side)"`); // capturePage can't see vibrancy
+  for (const mode of ["light", "dark"]) {
+    nativeTheme.themeSource = mode;
+    await wait(500);
+    try { await steps(`-${mode}`); } catch (e) { errors.push("selfcheck " + mode + ": " + e.message); }
+  }
+  try {
+    win.setMinimumSize(320, 400); win.setSize(390, 844); await wait(400);
+    await js(`document.documentElement.classList.add("phone")`);
+    for (const mode of ["light", "dark"]) {
+      nativeTheme.themeSource = mode;
+      await wait(500);
+      win.webContents.invalidate(); // a hidden window repaints late after a resize
+      await steps(`-phone-${mode}`);
+    }
+    const sideways = await win.webContents.executeJavaScript(`(() => { const d = document.querySelector(".sk-dlg"); return !!d && d.scrollWidth > d.clientWidth; })()`);
+    if (sideways) errors.push("selfcheck phone: the panel scrolls sideways");
+    await js(`closeOverlay()`);
+  } catch (e) { errors.push("selfcheck phone: " + e.message); }
+}
+
+module.exports = { runSelfCheckSteps };

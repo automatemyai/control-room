@@ -1,0 +1,29 @@
+
+❯ Run the redacted probe
+
+⏺ Running the probe
+  ⎿  $ npx tsx scripts/_example-probe.mts
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+
+   cat > scripts/_example-probe.mts <<'EOF'
+   console.log("example");
+   EOF
+   npx tsx scripts/_example-probe.mts
+   Run the redacted probe
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ Dangerous rm operation not ruled out — the shell may read this command
+ │ differently than it was parsed
+ ⚠ Claude Code will automatically block this request in 0:29, to avoid holding
+ up an unattended session
+
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ Esc to cancel · Tab to amend
+──────────────────────────────────────────────────────────────── E: Accounting ─
+
+

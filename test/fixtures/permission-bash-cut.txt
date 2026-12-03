@@ -1,0 +1,24 @@
+   │ $S/step-example.mjs <<'EOF'
+   │ import fs;const a=foo.args[2];const b=load(a).text()
+   │ x='const example = async (page, { opts }) => {\n'
+   │ y='const example = async (page, { opts: other }) => {\n  const cleared =
+   │ () => page.evaluate(() => document.querySelectorAll("#popup-root,
+   │ ._modal-backdrop, [id^=modal-overlay],
+   │ ._modal-root-container").forEach((e) => e.remove())).catch(() => {});\n
+   │ const step = async () => { await clear(); await settle(); };\n'
+   │ assert b.count(x)==1; b=b.replace(x,y,1)
+   │ save(a,'w').write(b)
+   │ EOF
+   │ node --env-file=.env.local --import tsx scripts/redacted-example.mts
+   │ run $S/step-example.mjs --mode test --check-twice 2>&1 | tail -n "@" |
+   │ head -40
+   Retry the example run with the pop-up cleared
+
+ This command requires approval
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ Esc to cancel · Tab to amend

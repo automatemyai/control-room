@@ -1,0 +1,24 @@
+
+────────────────────────────────────────────────────────────────────────────────
+←  ☒ Fruit  ☒ Size  ✔ Submit  →
+
+Review your answers
+
+ │ ● Which fruit should we use for the layout test, given that the card has to
+ │   show every option on a short pane?
+   → Apple
+ ● Which size for the test?
+   → Large
+
+Ready to submit your answers?
+
+❯ 1. Submit answers
+  2. Cancel
+
+
+
+
+
+
+
+

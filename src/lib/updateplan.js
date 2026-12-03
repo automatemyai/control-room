@@ -1,0 +1,104 @@
+"use strict";
+// Updates (SPEC "Updates"): what one "Update" tap does, and the phone's wait while the Mac app relaunches. Pure; Node
+// (tests) and both pages (a plain script: globalThis.CRUpdatePlan).
+
+{ // block scope: the renderer loads several lib files as plain scripts in one global scope
+// The Mac window's plan, from main's kind (lib/stamp.js updateKind): "relaunch" when any code main runs is newer
+// (a page change in the same install comes along), "reload" when only page code is, else "none".
+{
+function macPlan(update) {
+  if (!update || update.dismissed) return "none";
+  return update.kind === "relaunch" || update.kind === "reload" ? update.kind : "none";
+}
+
+// The phone's plan for the snapshot's `update` and the page id this page was served with (served; null on a dev run):
+//   "mac": the Mac's main code is newer than what runs: ask the Mac to relaunch, wait for it, then reload into the
+//     newest page (any page change comes along, so never a second step);
+//   "page": only the page code on disk differs from this page's: reload this page;
+//   "none": nothing newer.
+function phonePlan(update, served) {
+  if (!update) return "none";
+  if (update.kind === "relaunch") return "mac";
+  return served && update.page && update.page !== served ? "page" : "none";
+}
+
+// After the phone asked the Mac to relaunch: probe the server every intervalMs until the new build answers, then
+// onReady() (the page reloads into it); past limitMs, onLate() ("hasn't come back yet", with Retry → start()).
+// probe() → { run } (the running main's stamp id), { signedOut: true } (the server is up; the reload lands on
+// sign-in), or null / a throw (not answering, e.g. the Mac app is down). An answer with run === from is the old app
+// still on its way out: keep waiting. One probe at a time; a probe that comes back after stop() or a restart is
+// ignored. timers / now are injectable for tests.
+function createRelaunchWait({ from, probe, onReady = () => {}, onLate = () => {}, intervalMs = 1000, limitMs = 90000,
+  timers = globalThis, now = () => Date.now() }) {
+  let timer = null, startedAt = 0, gen = 0, state = "idle";
+  const arm = (g) => { timer = timers.setTimeout(() => tick(g), intervalMs); };
+  async function tick(g) {
+    timer = null;
+    let r = null;
+    try { r = await probe(); } catch { r = null; }
+    if (g !== gen || state !== "waiting") return;
+    if (r && (r.signedOut || (r.run && r.run !== from))) { state = "ready"; onReady(); return; }
+    if (now() - startedAt >= limitMs) { state = "late"; onLate(); return; }
+    arm(g);
+  }
+  function start() {
+    gen++;
+    if (timer) timers.clearTimeout(timer);
+    state = "waiting"; startedAt = now();
+    arm(gen);
+  }
+  function stop() { gen++; if (timer) timers.clearTimeout(timer); timer = null; state = "idle"; }
+  return { start, retry: start, stop, state: () => state };
+}
+
+// A main started before this code (ruled 2026-11-05 6:09 PM CST: a window reload had put new page code on a main
+// running since 4:07 PM, and its Update did nothing) cannot run the update; the user restarts it by hand once.
+// Mac, after the user's click: "restart" when the window's door lacks the update IPC (an old preload: no onUpdating) or the
+// call failed outright; "error" when main refused (its reason shows); "wait" when main took it: it must then
+// acknowledge within ACK_MS (createAckWatch), else "restart" too.
+const ACK_MS = 3000;
+function macOutcome(r, hasIpc) {
+  if (!hasIpc || !r) return "restart";
+  if (!r.ok) return "error";
+  return r.kind === "relaunch" ? "wait" : "restart"; // only a relaunch loads new main code
+}
+// Phone, after its tap: an old main has no phoneUpdateApply (the server's 404 "No such call."): "restart".
+function phoneOutcome(r) {
+  if (r && r.ok) return "wait";
+  return r && /no such call/i.test(String(r.error || "")) ? "restart" : "error";
+}
+// ack() within ms (main asked for the veil, or the page is unloading) or onMissing() once.
+function createAckWatch({ ms = ACK_MS, onMissing = () => {}, timers = globalThis }) {
+  let t = null, done = false;
+  return {
+    start() { done = false; t = timers.setTimeout(() => { if (!done) { done = true; onMissing(); } }, ms); },
+    ack() { done = true; if (t) timers.clearTimeout(t); t = null; },
+  };
+}
+
+// The update bar (ruled 2026-11-05 10:09 PM CST: its own slim style, pinned under the usage meters on both doors).
+// What it shows: { text, go, x, id? } or null. go: the build id the Update button is for, "fetch" for the shared
+// copy's "Update available" (pull and rebuild: main/source.js), null: no button; x: what × does ("build": hide until
+// the next build, "fetch": hide until a newer upstream commit, id; "restart": hide the restart line; null: no ×). A main
+// that cannot run the update asks for a restart by hand instead of offering the button. A built update ("New version
+// ready") always wins over the source's line.
+function updateBar({ update = null, plan = "none", phone = false, dismissedId = null, restart = false } = {}) {
+  if (restart) return { text: phone ? "Restart Control Room on the Mac once" : "Control Room needs a full restart once: quit (⌘Q) and open it again", go: null, x: "restart" };
+  if (update && plan !== "none") {
+    if (phone && dismissedId === update.id) return null;
+    return { text: "New version ready", go: update.id, x: "build" };
+  }
+  const s = update && update.source;
+  if (!s) return null;
+  if (s.state === "working") return { text: "Getting the update…", go: null, x: null };
+  if (s.state === "failed") return { text: "Couldn't update: " + (s.error || "unknown error"), go: "fetch", x: null };
+  if (s.state !== "available" || !s.id) return null;
+  if (phone ? dismissedId === s.id : s.dismissed) return null;
+  return { text: "Update available", go: "fetch", x: "fetch", id: s.id };
+}
+
+const api = { macPlan, phonePlan, createRelaunchWait, macOutcome, phoneOutcome, createAckWatch, updateBar, ACK_MS };
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+else globalThis.CRUpdatePlan = api;
+}
+}

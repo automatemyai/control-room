@@ -1,0 +1,5 @@
+{
+  "name": "flush",
+  "needs": ["project", "integrator"],
+  "settings": []
+}

@@ -1,0 +1,298 @@
+/* Find (search.js; the box itself is styles.css's .sw) and Today (today.js): a panel over the window on the Mac, a
+   full-height sheet on the phone. Theme tokens only. */
+
+.today-wrap { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; }
+.today-veil { position: absolute; inset: 0; background: var(--bc-veil); }
+.today-panel { position: relative; margin-top: 64px; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 128px);
+  display: flex; flex-direction: column; background: var(--menu); color: var(--fg); border-radius: 12px; box-shadow: var(--bc-shadow); overflow: hidden; }
+.today-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: .5px solid var(--line); }
+.today-x { padding: 6px 10px; border-radius: 6px; color: var(--blue-ink); font-weight: 500; }
+.today-x:hover { background: var(--hover); }
+.today-note { padding: 14px 16px; color: var(--muted); font-size: 12.5px; line-height: 18px; margin: 0; }
+/* Group heads and the two row kinds the lane rows (.sw-item) do not cover: an action (icon, label) and a message
+   (lane letter, then who · lane · time over the snippet, the match marked). */
+.fd-g { margin: 8px 10px 3px; font-size: 11px; letter-spacing: .03em; color: var(--muted); font-weight: 600; }
+.fd-g:first-child { margin-top: 2px; }
+.sw-item.fd-act { grid-template-columns: 14px minmax(0,1fr); color: var(--fg); }
+.sw-item.fd-act svg { color: var(--muted); }
+.sw-item.fd-msg { grid-template-columns: 12px minmax(0,1fr); align-items: start; }
+.fd-msg .mono { line-height: 17px; }
+.fd-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.fd-act mark { background: var(--amber-soft); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.srch-meta { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.srch-meta b { color: var(--fg); font-weight: 600; }
+.srch-snip { font-size: 13px; line-height: 19px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.srch-snip mark { background: var(--amber-soft); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+/* The message a search opened: one soft glow that fades. */
+.srch-flash { animation: srch-flash 2.2s ease-out; border-radius: 8px; }
+@keyframes srch-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--amber-soft); background: var(--amber-soft); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .srch-flash { animation: none; box-shadow: 0 0 0 3px var(--amber-soft); } }
+
+.today-panel { width: min(480px, calc(100vw - 32px)); }
+.today-head b { flex: 1; font-size: 15px; }
+[data-today-body] { overflow-y: auto; padding: 6px 0; }
+.today-row { display: grid; grid-template-columns: 1fr 96px 46px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 7px 16px; }
+.today-n { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-bar { height: 6px; border-radius: 3px; background: var(--faint); overflow: hidden; }
+.today-bar i { display: block; height: 100%; background: var(--blue); border-radius: 3px; }
+.today-pct { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.today-m { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+
+/* The phone: full-width sheets from the top of the safe area, 44px targets, 16px text boxes (no zoom). */
+.phone .today-wrap { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.phone .today-panel { margin: calc(env(safe-area-inset-top) + 8px) 8px 0; width: auto; min-width: 0;
+  max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px); }
+.phone .fd-wrap { padding: calc(env(safe-area-inset-top) + 8px) 8px 0; align-items: stretch; flex-direction: column; justify-content: flex-start;
+  background: var(--bc-veil); }
+.phone .fd-wrap .sw { width: auto; max-height: calc(100% - env(safe-area-inset-bottom) - 16px); }
+.phone .fd-wrap .sw-q { font-size: 16px; min-height: 48px; }
+.phone .fd-wrap .sw-list { max-height: none; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.phone .fd-wrap .sw-item { min-height: 44px; }
+.phone .today-x { min-height: 44px; font-size: 15px; }
+.phone .srch-snip { font-size: 15px; line-height: 21px; }
+
+/* Rail notices (both doors; ruled 2026-11-05: the update pill, "Switched to ab@…" and the usage suggestion stacked
+   looked mismatched; the update bar under the meters is not one, see Updates below). ONE style for every notice: the same box, padding and line height, tone by color only, and every
+   × (or the fold chevron, or a one-word action) in the same 28px slot on the same right edge. Markup:
+   .rn[.rn-blue|.rn-ok|.rn-bad] > .rn-row > .rn-text + .rn-x | .rn-act, then optional lines below the row. */
+.notice { display: flex; flex-direction: column; gap: 6px; }
+.rn { border-radius: 8px; border: .5px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, transparent); color: var(--muted);
+  font-size: 11.5px; line-height: 16px; min-width: 0; }
+.rn.rn-blue { color: var(--blue-ink); background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 40%, transparent); }
+.rn.rn-ok { color: var(--mint-ink); background: var(--mint-soft); border-color: color-mix(in srgb, var(--mint) 40%, transparent); }
+.rn.rn-bad { color: var(--orange-ink); background: var(--orange-soft); border-color: color-mix(in srgb, var(--orange) 40%, transparent); }
+.rn-row { display: flex; align-items: flex-start; min-height: 28px; }
+.rn-text { flex: 1; min-width: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 6px 4px 6px 10px; border-radius: 8px; }
+button.rn-text { cursor: pointer; }
+button.rn-text:hover { text-decoration: underline; }
+.rn-text b { font-weight: 600; }
+.rn-x, .rn-act { flex: none; align-self: flex-start; height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; font-size: 14px; line-height: 16px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; border-radius: 8px; }
+.rn-act { font-size: 11.5px; font-weight: 600; color: inherit; padding: 0 10px; }
+.rn-x:hover, .rn-act:hover { color: var(--fg); }
+.rn-sub { display: block; font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0 10px 7px; margin-top: -2px; cursor: pointer; text-align: left; }
+.rn-sub:hover { text-decoration: underline; }
+/* A banner's buttons side by side (the model-limit banner): pills in the banner's own tone, the first one stronger. */
+.rn-btns { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 10px 8px; }
+.rn-pill { font: inherit; font-weight: 600; color: inherit; background: color-mix(in srgb, currentColor 8%, transparent); border: .5px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.rn-pill:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.rn-pill:disabled { opacity: .6; cursor: default; }
+.rn-pill-main { background: color-mix(in srgb, currentColor 18%, transparent); border-color: color-mix(in srgb, currentColor 55%, transparent); }
+.phone .rn-btns { gap: 8px; padding: 2px 14px 12px; }
+.phone .rn-pill { min-height: 44px; padding: 0 16px; }
+/* The plan-limit banner (account.js): the fact, then the other account's last numbers on their own quiet line. */
+.rn-nums { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.phone .rn-nums { font-size: 13px; }
+.phone .notice { gap: 8px; }
+.phone .rn { font-size: 15px; line-height: 21px; border-radius: 12px; }
+.phone .rn-row { min-height: 44px; }
+.phone .rn-text { padding: 11px 4px 11px 14px; }
+.phone .rn-x, .phone .rn-act { height: 44px; min-width: 44px; font-size: 20px; }
+.phone .rn-act { font-size: 15px; padding: 0 14px; }
+.phone .rn-sub { min-height: 44px; padding: 0 14px 10px; }
+
+/* Self-check (selfcheck.js): the rail notice (an .rn) and the details dialog (Mac Settings). */
+.sc-text { font: inherit; color: inherit; background: none; border: 0; }
+/* The details dialog (lib/selfcheckview.js, ruled 2026-11-06 8:34 AM CST): a summary with a big status icon, problem
+   cards, the passing checks folded into one row, raw detail only behind "Details". Status colours as Robots: mint
+   working, red needs a look, blue checking, grey not checked. Buttons in a card reuse Robots' .rb-act. */
+.run-dlg.sk-dlg { width: min(520px, 100%); }
+.sk-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.sk-body > * { flex: none; }
+.sk-body > .sk-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; }
+.sk-scroll > * { flex: none; }
+.sk-scroll:empty { display: none; }
+.sk-sum { display: flex; align-items: center; gap: 12px; padding: 4px 0 2px; }
+.sk-icon { flex: none; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.sk-icon svg { width: 40px; height: 40px; }
+.sk-ok .sk-icon { color: var(--mint); }
+.sk-look .sk-icon { color: var(--red); }
+.sk-none .sk-icon { color: var(--line-strong); }
+.sk-spin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--blue-soft); border-top-color: var(--blue); animation: spin .9s linear infinite; }
+.sk-sum-t { min-width: 0; }
+.sk-title { font-size: 18px; line-height: 24px; font-weight: 600; color: var(--fg); }
+.sk-when { font-size: 12px; line-height: 17px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sk-ver { color: var(--faint-text); font-size: 11px; }
+.sk-card { border: .5px solid color-mix(in srgb, var(--red) 40%, var(--line)); background: color-mix(in srgb, var(--red-soft) 45%, var(--menu));
+  border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.sk-card.sk-card-running { border-color: var(--line); background: var(--hover); }
+.sk-card-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sk-name { font-size: 13.5px; line-height: 19px; font-weight: 600; min-width: 0; }
+.sk-chip { flex: none; font-size: 10.5px; line-height: 16px; padding: 0 7px; border-radius: 8px; border: .5px solid var(--line-strong); color: var(--muted); white-space: nowrap; }
+.sk-chip.sk-fail { color: var(--red-ink); border-color: color-mix(in srgb, var(--red) 45%, transparent); background: var(--red-soft); font-weight: 600; }
+.sk-chip.sk-running { color: var(--blue-ink); border-color: color-mix(in srgb, var(--blue) 45%, transparent); background: var(--blue-soft); }
+.sk-means { margin: 0; font-size: 12.5px; line-height: 18px; color: var(--fg); }
+.sk-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
+.sk-note { margin: 0; font-size: 12px; line-height: 17px; color: var(--red-ink); }
+.sk-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 11.5px; color: var(--muted);
+  background: none; border: 0; padding: 2px 0; cursor: pointer; }
+.sk-more:hover { color: var(--fg); }
+.sk-chev { flex: none; color: var(--faint-text); transition: transform .15s; }
+[aria-expanded="true"] > .sk-chev { transform: rotate(90deg); }
+.sk-detail { margin: 0; font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--muted); background: var(--hover);
+  border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.sk-grp { border: .5px solid var(--line); border-radius: 10px; overflow: hidden; }
+.sk-fold { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 0 12px; font: inherit; font-size: 13px;
+  color: var(--fg); background: none; border: 0; text-align: left; cursor: pointer; }
+.sk-fold:hover, .sk-row-b:hover { background: var(--hover); }
+.sk-fold-l { flex: 1; min-width: 0; }
+.sk-ok-dot { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--mint); color: var(--on-mint); display: inline-flex; align-items: center; justify-content: center; }
+.sk-ok-dot .sk-tick { width: 12px; height: 12px; }
+.sk-list { list-style: none; margin: 0; padding: 2px 0 4px; border-top: .5px solid var(--line); }
+.sk-row-b { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30px; padding: 0 12px 0 15px; font: inherit; font-size: 12.5px;
+  color: var(--fg); background: none; border: 0; text-align: left; cursor: pointer; }
+.sk-row .sk-tick { flex: none; width: 12px; height: 12px; color: var(--mint-ink); }
+.sk-row.sk-unknown .sk-tick { color: var(--faint-text); }
+.sk-row-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-row-w { flex: none; font-size: 11.5px; color: var(--faint-text); }
+.sk-row .sk-detail { margin: 2px 12px 6px 37px; }
+.sk-foot { font-size: 11.5px; line-height: 16px; color: var(--faint-text); display: flex; flex-direction: column; gap: 1px; }
+.sk-dlg .btn:disabled { opacity: .6; cursor: default; }
+.phone .sk-title { font-size: 20px; line-height: 26px; }
+.phone .sk-when, .phone .sk-means, .phone .sk-fold, .phone .sk-row-b { font-size: 15px; line-height: 21px; }
+.phone .sk-name { font-size: 15px; line-height: 21px; }
+.phone .sk-fold { min-height: 48px; }
+.phone .sk-row-b { min-height: 44px; }
+.phone .sk-more { font-size: 14px; min-height: 36px; }
+.phone .sk-foot { font-size: 13px; line-height: 18px; }
+
+/* Updates (update.js): the update bar, both doors (ruled 2026-11-05 10:09 PM CST: its own style, below the usage
+   meters). A slim full-width row pinned at the rail's very bottom, outside the list's scroll: the words left, the
+   accent-filled Update button right (--blue / --on-blue, every theme sets both, light and dark), then a quiet ×.
+   Not an .rn notice: no box, no tinted fill. Only the user's click reloads or relaunches. */
+.updbar { flex: none; border-top: .5px solid var(--line); padding: 8px 10px 8px 16px; }
+.updbar[hidden] { display: none; }
+.ub { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 12px; line-height: 16px; color: var(--fg); }
+.ub-text { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ub-go { flex: none; height: 24px; padding: 0 12px; border: 0; border-radius: 12px; font: inherit; font-weight: 600;
+  background: var(--blue); color: var(--on-blue); cursor: pointer; }
+.ub-go:hover:not(:disabled) { filter: brightness(1.08); }
+.ub-go:disabled { cursor: default; opacity: .6; }
+.ub-x { flex: none; height: 24px; min-width: 24px; padding: 0; border: 0; border-radius: 12px; font: inherit; font-size: 14px;
+  color: var(--muted); background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ub-x:hover { color: var(--fg); }
+.phone .ub { gap: 10px; min-height: 44px; font-size: 15px; line-height: 21px; }
+.phone .ub-go { height: 36px; padding: 0 18px; border-radius: 18px; font-size: 15px; }
+.phone .ub-x { height: 44px; min-width: 44px; font-size: 20px; }
+
+/* Robots (robots.js): the user's Mac automations, read only, in the Today panel's frame; the gear's dot (both doors). */
+.rb-panel { width: min(560px, calc(100vw - 32px)); }
+.rb-sum { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+[data-rb-body] { overflow-y: auto; padding: 4px 0 2px; overscroll-behavior: contain; }
+.rb-row { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; row-gap: 1px; align-items: center; padding: 7px 16px; }
+.rb-row + .rb-row { border-top: .5px solid var(--line); }
+.rb-n { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-m, .rb-why { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.rb-why { color: var(--fg); }
+.rb-chip { font-size: 10.5px; line-height: 16px; padding: 0 7px; border-radius: 8px; border: .5px solid var(--line-strong); color: var(--muted); white-space: nowrap; }
+.rb-chip.rb-ok { color: var(--mint-ink); }
+.rb-chip.rb-running { color: var(--blue-ink); border-color: color-mix(in srgb, var(--blue) 45%, transparent); background: var(--blue-soft); }
+.rb-chip.rb-stale { color: var(--amber-ink); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-soft); font-weight: 600; }
+.rb-chip.rb-failed, .rb-chip.rb-notloaded { color: var(--red-ink); border-color: color-mix(in srgb, var(--red) 45%, transparent); background: var(--red-soft); font-weight: 600; }
+.rb-badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 17px; text-align: center;
+  font-weight: 600; color: var(--amber-ink); background: var(--amber-soft); }
+.rb-badge.alert { color: var(--red-ink); background: var(--red-soft); }
+#settings.has-dot { position: relative; }
+#settings.has-dot::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red); box-shadow: 0 0 0 1.5px var(--side); pointer-events: none; }
+.phone #settings.has-dot::after { top: 9px; right: 9px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }
+.phone .rb-row { padding: 10px 16px; }
+.phone .rb-n { font-size: 15px; }
+.phone .rb-m, .phone .rb-why { font-size: 13px; line-height: 18px; }
+.phone .rb-chip { font-size: 12px; line-height: 20px; }
+.rb-fix { margin-left: 8px; font: inherit; font-size: 11px; line-height: 16px; padding: 0 8px; border-radius: 8px; cursor: pointer;
+  color: var(--fg); background: transparent; border: .5px solid var(--line-strong); vertical-align: baseline; }
+.rb-fix:hover { background: var(--line); }
+.phone .rb-fix { font-size: 13px; line-height: 24px; padding: 0 10px; border-radius: 12px; }
+.rb-chip.rb-tested, .rb-chip.rb-waiting { color: var(--blue-ink); }
+
+/* The grouped list (ruled 2026-11-05 10:10 PM CST), in the Settings menu's style (themer.css .sm-*): small caps group
+   labels, rows of dot · name · one muted line · chevron, healthy ones folded. Then one robot's page with a Back control. */
+.rb-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-back { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 4px 8px 4px 4px; border-radius: 6px; color: var(--blue-ink);
+  font: inherit; font-size: 13px; background: none; border: 0; cursor: pointer; }
+.rb-back[hidden] { display: none; }
+.rb-back:hover, .rb-back:focus-visible { background: var(--hover); }
+.rb-glabel { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); padding: 10px 16px 3px; }
+.rb-grp { display: flex; flex-direction: column; padding: 0 6px; }
+.rb-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 7px; width: 100%; text-align: left;
+  font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; }
+.rb-item:hover, .rb-item:focus-visible { background: var(--hover); }
+.rb-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.rb-dot.rb-ok { background: var(--mint); }
+.rb-dot.rb-running, .rb-dot.rb-tested, .rb-dot.rb-waiting { background: var(--blue); }
+.rb-dot.rb-stale { background: var(--amber); }
+.rb-dot.rb-failed, .rb-dot.rb-notloaded { background: var(--red); }
+.rb-name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-line { flex: 0 1 auto; max-width: 55%; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rb-line.rb-fixing { color: var(--blue-ink); }
+.rb-chev { flex: none; color: var(--faint-text); }
+.rb-purpose { margin: 0; padding: 14px 18px 4px; font-size: 14px; line-height: 20px; color: var(--fg); text-wrap: pretty; }
+.rb-state { display: flex; align-items: center; gap: 10px; margin: 10px 16px 0; padding: 10px 12px; border-radius: 10px;
+  border: .5px solid var(--line-strong); background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.rb-state .rb-dot { width: 10px; height: 10px; }
+.rb-state.rb-st-running .rb-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
+.rb-state-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rb-state-t b { font-size: 13.5px; line-height: 18px; }
+.rb-state-t span { font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-st-running { background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 35%, transparent); }
+.rb-st-running b, .rb-st-tested b, .rb-st-waiting b { color: var(--blue-ink); }
+.rb-st-ok b { color: var(--mint-ink); }
+.rb-st-stale { background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 35%, transparent); }
+.rb-st-stale b { color: var(--amber-ink); }
+.rb-st-failed, .rb-st-notloaded { background: var(--red-soft); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+.rb-st-failed b, .rb-st-notloaded b { color: var(--red-ink); }
+.rb-facts { margin: 10px 16px 0; padding: 2px 12px; border-radius: 10px; border: .5px solid var(--line-strong); }
+.rb-fact { display: grid; grid-template-columns: 90px 1fr; gap: 10px; padding: 8px 0; font-size: 12.5px; line-height: 17px; border-top: .5px solid var(--line); }
+.rb-fact:first-child { border-top: 0; }
+.rb-fact span:first-child { color: var(--muted); }
+.rb-fact span:last-child { overflow-wrap: anywhere; }
+.rb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px 6px; }
+.rb-acts .rb-fix { margin-left: 0; }
+.rb-act { height: 26px; padding: 0 12px; border-radius: 13px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  color: var(--fg); background: transparent; border: .5px solid var(--line-strong); }
+.rb-act.rb-primary { background: var(--blue); color: var(--on-blue); border-color: transparent; }
+.rb-act.rb-primary:hover { filter: brightness(1.08); }
+.rb-act:disabled { cursor: default; color: var(--blue-ink); background: var(--blue-soft); border-color: transparent; }
+.rb-link { font: inherit; font-size: 12px; color: var(--blue-ink); background: none; border: 0; padding: 4px 2px; cursor: pointer; }
+.rb-link:hover { text-decoration: underline; }
+.rb-server { display: inline-block; margin: -6px 14px 14px; text-decoration: none; }
+.phone .rb-server { display: inline-flex; align-items: center; }
+.rb-said { margin: 4px 16px 8px; font-size: 12.5px; line-height: 17px; color: var(--fg); }
+.rb-said.rb-tone-ok { color: var(--mint-ink); }
+.rb-said.rb-tone-bad { color: var(--red-ink); }
+.phone .rb-glabel { font-size: 12px; padding: 12px 16px 4px; }
+.phone .rb-item { min-height: 48px; gap: 12px; }
+.phone .rb-name { font-size: 15px; }
+.phone .rb-line { font-size: 13px; max-width: 50%; }
+.phone .rb-back { font-size: 15px; min-height: 44px; }
+.phone .rb-fact { font-size: 15px; line-height: 21px; grid-template-columns: 100px 1fr; padding: 8px 0; }
+.phone .rb-act { height: 40px; padding: 0 18px; border-radius: 20px; font-size: 15px; }
+.phone .rb-link { font-size: 15px; min-height: 44px; padding: 0 6px; }
+.phone .rb-said { font-size: 14px; line-height: 20px; }
+.phone .rb-purpose { font-size: 16px; line-height: 22px; padding: 16px 18px 4px; }
+.phone .rb-state-t b { font-size: 16px; line-height: 21px; }
+.phone .rb-state-t span { font-size: 14px; line-height: 19px; }
+
+/* The sidebar's Robots group (robots.js robotsRailHtml): running or needing a look, one small quiet line each (the user
+   2026-11-06 2:23 PM CST: "smaller quieter rows"): the panel's dot, shrunk, then the name, muted, and its state at the right. */
+.srobot { display: grid; grid-template-columns: 12px minmax(0,1fr) auto; column-gap: 7px; align-items: center; width: 100%;
+  padding: 2px 8px; border-radius: 5px; text-align: left; color: var(--muted); }
+.srobot:hover { background: var(--hover); color: var(--fg); }
+.srobot .rb-dot { width: 6px; height: 6px; justify-self: center; }
+.srobot .sr-name { font-size: 12px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srobot .sr-bv { flex: none; margin-right: 4px; vertical-align: -1px; color: var(--blue-ink); }
+.srobot .sr-line { max-width: 110px; font-size: 11px; line-height: 20px; color: var(--faint-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Its header folds the group (ruled 2026-11-09: collapsed by default); folded, the count and the worst state's dot. */
+.rb-fold { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; cursor: pointer; background: none; border: 0; }
+.rb-fold:hover { color: var(--fg); }
+.rb-fold .rb-chev { width: 6px; height: 10px; flex: none; transition: transform .15s; }
+.rb-fold.open .rb-chev { transform: rotate(90deg); }
+.rb-fold .rb-dot { width: 6px; height: 6px; flex: none; }
+
+/* A Settings dialog's secret or address box and its saved, hidden value (core: Settings › mail sidebar, the Inbox key,
+   the laptop name; was desk's desk.css, so the box went unstyled with that add-on off). */
+.desk-input { -webkit-text-security: disc; width: 100%; box-sizing: border-box; margin: 10px 0 6px; padding: 6px 8px; border-radius: 6px; border: .5px solid var(--line-strong); background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+.desk-masked { margin: 10px 0 6px; font-family: var(--mono); font-size: 13px; color: var(--fg); }
+.phone .desk-input { font-size: 16px; padding: 10px; } /* 16px: iOS never zooms the page into it */

@@ -1,0 +1,506 @@
+"use strict";
+// Control Room renderer: the sidebar of agents and 1–4 chat panes. The chat log is chat.js, the composer
+// compose.js, the permission/question card card.js, the broadcast sheet bcast.js and its replies bcast-replies.js; shared helpers are util.js. Markup and interactions follow the
+// approved mockup (lane-deck.html). Everything shown from a transcript is untrusted text and goes through esc().
+
+const S = globalThis.CRState;
+const MAX_SPLITS = 4;
+
+let roster = [];
+let byKey = {};
+let agents = {};          // key -> record + { running, subtitle }
+let muted = {};
+let leadKey = null;        // the lead agent's key (the integrator add-on), else null
+let holdSends = "";       // config holdSends: the live sends Hold names ("" = the default list)
+let promptOver = {};      // config prompts: a team's own saved-message texts and card hints, by id ({} = the built-in wording)
+let groupNames = { agents: "Agents", desk: "Desk" }; let phoneSet = true; let modelSwitch = true; // modelSwitch: config watchdogDir is set, so a model pick can be carried out (snapshot); config groupNames: the sidebar's two headings; phoneSet: config phoneHost is set (snapshot)
+let tmuxOk = true;
+let usage = null;          // plan usage (5-hour, 7-day), null when the plan reports none
+let settings = { theme: "studio", railWidth: 272 };
+const items = {};         // key -> chat items
+let panes = [];           // keys shown, left to right
+let focusedId = null;
+let dragId = null;
+let lastWorking = {};      // key -> working flag last drawn in its pane
+let lastSubs = {};         // key -> running sub-agent ids (and peers waited on) last drawn in its pane
+
+const rec = (k) => agents[k] || S.initialRecord();
+const lookOf = (k) => S.look(rec(k), !!muted[k]);
+
+// ---------- Sidebar ----------
+
+// During a flush the rows regroup (flushview.js): headers, order and each row's stage come from there.
+// One row on every surface (ruled 2026-11-05 8:01 AM CST; S.rowModel): line 1 the name and ONE time on the right;
+// line 2 the status label in its color, the newest message, and the chips at its right.
+// While the user's button is down on the rail, a rebuild waits for the release: a row replaced between press and release
+// never gets the click (2026-11-09, "some clicks on sidebar lanes don't work"). Capped so a lost release cannot freeze it.
+const railHold = { down: false, pending: false, timer: null };
+function railRelease() {
+  if (!railHold.down) return;
+  railHold.down = false; clearTimeout(railHold.timer);
+  if (railHold.pending) { railHold.pending = false; setTimeout(() => renderRail(), 0); } // after the click has fired
+}
+document.getElementById("rows").addEventListener("pointerdown", () => {
+  railHold.down = true; clearTimeout(railHold.timer); railHold.timer = setTimeout(railRelease, 1500);
+});
+window.addEventListener("pointerup", railRelease);
+window.addEventListener("pointercancel", railRelease);
+window.addEventListener("blur", railRelease);
+
+function renderRail() {
+  if (railHold.down) { railHold.pending = true; return; }
+  const order = CRUi.sidebarOrder(roster).map((a) => a.key), before = Motion.railColors(), places = flipMeasure();
+  renderTracker();
+  // The Inbox entry (desk.js) is pinned above the groups while a desk link is saved.
+  const rowsEl = document.getElementById("rows");
+  CRHold.keepFocus(rowsEl, () => { rowsEl.innerHTML = inboxEntryHtml() + railGroups().map(({ label, list, gid }) =>
+    `<div class="group"${gid ? ` data-gid="${gid}"` : ""}>${esc(label)}${gid ? `<span class="gcount">${list.length}</span>` : ""}</div>` + list.map((a) => {
+      const r = rec(a.key), m = !!muted[a.key], model = modelOf(a.key);
+      const cls = ["row", lookOf(a.key), a.letter ? "has-letter" : "", focusedId === a.key ? "focused" : "",
+        panes.includes(a.key) ? "split" : "", m ? "muted" : "", r.running ? "" : "offline"].filter(Boolean).join(" ") + stageClass(a.key);
+      const n = order.indexOf(a.key) + 1;
+      return `<button class="${cls}" data-id="${esc(a.key)}" aria-label="${esc(a.name)}"${n <= 9 ? ` title="${esc(a.name)} · ⌘${n}"` : ""}>
+        <span class="lead">${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<span class="dot"${phase(2600)}></span></span>
+        <span class="l1"><span class="name">${esc(a.name)}</span>${timeHtml(model.time)}</span>
+        <span class="side">${bcMarkHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" title="${m ? "Unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span></span>
+        <span class="l2${fitCls(lineFit(a.key, r, model))}">${line2Html(a.key, model)}${waitPillHtml(model.chip)}${activityChipHtml(a.key, r, !!(model.chip || mailChipHtml(a.key) || connChipHtml(a.key)))}${mailChipHtml(a.key)}${connChipHtml(a.key)}</span>
+      </button>`;
+    }).join("")).join("") + (typeof robotsRailHtml === "function" ? robotsRailHtml() : ""); }); // robots running or needing a look (robots.js); focus kept (CRHold)
+  flipPlay(places);
+  Motion.railSettle(before, lookOf);
+  bcAfterRail();
+  renderNotice(); // tmux not answering, and the self-check banner (selfcheck.js)
+  renderUsage();
+}
+
+const TANK_DOOR = '<button type="button" class="u-tank" data-aq-tank-door aria-label="Just the tank" title="Just the tank"><svg width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6c2.2-3.3 5-4.5 7.8-4.5 3 0 5.6 1.8 6.9 4.5-1.3 2.7-3.9 4.5-6.9 4.5-2.8 0-5.6-1.2-7.8-4.5z"/><path d="M5.2 3.6 3 1.5v9l2.2-2.1"/><circle cx="12.6" cy="5.4" r=".7" fill="currentColor" stroke="none"/></svg></button>';
+// Plan usage as one small chip (tidy-up 3+4, his yes 11:39 PM CST 2026-11-26): the account's mark, then Session % and
+// Week % each over a thin bar. Mac: one line at the sidebar's foot; the phone: the header's left, where the big title was.
+// Its box (.upop) holds what the old foot meters said: whose plan (a click opens the account screen), each meter with its
+// reset time, "as of" when old. Mac: hover shows it, a click pins it; the phone: a tap opens it, a tap outside shuts it.
+// Hidden entirely when the status line reports no limits and no account is known.
+function renderUsage() {
+  const el = document.getElementById("usage"), list = CRUsage.meters(usage);
+  // Whose plan heads the box ("Claude · margaret@"; account.js), clickable: it opens the account screen. The meters
+  // are only ever the live account's (main, account.js usageFor): none yet after a switch says so.
+  const head = typeof accountUsageHtml === "function" ? accountUsageHtml() : "";
+  el.hidden = !list.length && !head;
+  if (el.hidden) el.classList.remove("pin");
+  const age = CRUsage.asOf(usage); // the newest status file is old: say when it was read
+  const none = !list.length && head ? `<div class="u-none">No reading yet for ${esc(acctView.liveShort)}</div>` : "";
+  // With the Aquarium on, a faint fish under the last meter opens Just the tank (ruled 7:33 PM CST 2026-11-14: press
+  // and hold on the iPhone fought its text selection; "a small nondescript sort of transparent fish icon under the weekly
+  // usage bar"). Both doors; the mail views have no tank. It now sits in the chip's box, under the week meter.
+  const aq = settings.theme === "aquarium" && !!globalThis.AquaTank;
+  const ageTxt = `<span${age ? "" : ' aria-hidden="true"'}>${age ? esc(age) : "&nbsp;"}</span>`;
+  const box = head + none + list.map((m) => `<div class="u${m.pct >= CRUsage.CTX_RED ? " red" : ""}"><span>${esc(m.label)}</span><b>${Math.round(m.pct)}%</b>` +
+    `<i style="--p:${m.pct}%"></i><em>${esc(m.reset)}</em></div>`).join("") + (list.length && (age || aq) ? `<div class="u-age">${ageTxt}${aq ? TANK_DOOR : ""}</div>` : "");
+  const mark = acctView && acctView.live ? CRUsage.initials(acctView.live) : "";
+  const short = list.map((m) => ({ k: m.label.startsWith("Week") ? "W" : "S", m }));
+  const say = list.map((m) => `${m.label.replace(" · 5 hr", "")} ${Math.round(m.pct)}%`).join(", ");
+  const pin = el.classList.contains("pin");
+  const chip = `<button type="button" class="uchip" data-u-chip aria-expanded="${pin}" aria-label="Plan usage${say ? ": " + esc(say) : ""}">` +
+    (mark ? `<span class="u-mark" aria-hidden="true">${esc(mark)}</span>` : "") +
+    (short.length ? short.map(({ k, m }) => `<span class="u-g${m.pct >= CRUsage.CTX_RED ? " red" : ""}" aria-hidden="true"><span>${k} ${Math.round(m.pct)}%</span><i style="--p:${m.pct}%"></i></span>`).join("")
+      : '<span class="u-g" aria-hidden="true"><span>No reading</span></span>') + "</button>";
+  const html = chip + `<div class="upop" role="group" aria-label="Plan usage">${box}</div>`;
+  if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; } // a rebuild under the user's pointer would eat the click
+}
+// Pin or shut the chip's box; a click anywhere else shuts it (the click listener below).
+function usagePin(on) {
+  const el = document.getElementById("usage");
+  if (!el || el.classList.contains("pin") === on) return;
+  el.classList.toggle("pin", on);
+  renderUsage();
+}
+
+// The row's ONE activity pill (CRActivity, ruled 2026-11-05 3:26 PM CST), both doors: helper agents, background tasks
+// and the lane's browsers. One kind reads in words ("2 agents", "1 task", "Home Depot"); two or more, or a crowded line
+// (a wait or mail chip beside it), as icons with counts. One spinner while an agent or task runs. The title (and a
+// long-press on the phone) lists each item in words. The browser part opens the lane's chat with the live view
+// enlarged when it is viewable (browserview.js); the rest is the row's own click.
+const ACT_ICON = {
+  agents: '<svg class="act-i" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>',
+  tasks: '<svg class="act-i" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5-5 5"/><path d="M13 17h6"/></svg>',
+  browsers: '<svg class="act-i" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+};
+const WAIT_CLOCK = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+// Line 2 must always fit (ruled 3:26 PM CST): with two or more of the wait chip, the activity pill and the mail chip,
+// the line is "packed": the wait chip shows a clock and the letter, the pill icons with counts, the mail chip its icon
+// and count. Their words stay in each title.
+// wshort: the wait pill alone in its short form (CRActivity.waitShort: a long label beside it).
+function lineFit(k, r, m) {
+  const others = (CRActivity.activityOf(r, bvForChat(k)) ? 1 : 0) + (mailChipHtml(k) ? 1 : 0) + (connChipHtml(k) ? 1 : 0), n = (m.chip ? 1 : 0) + others;
+  return { crowd: !!(m.chip || CRActivity.activityOf(r, bvForChat(k))), pack: n >= 2,
+    wshort: !!m.chip && CRActivity.waitShort({ label: m.label || "", wait: m.chip.text, others }) };
+}
+const fitCls = (f) => (f.crowd ? " crowd" : "") + (f.pack ? " pack" : "") + (f.wshort ? " wshort" : "");
+function activityChipHtml(k, r, crowded) {
+  const a = CRActivity.activityOf(r, typeof bvForChat === "function" ? bvForChat(k) : []);
+  if (!a) return "";
+  const spin = a.spinning ? `<span class="spin" aria-hidden="true"${phase(900)}></span>` : "";
+  const bAttrs = `data-bv-lane="${esc(k)}" role="button" tabindex="0"`;
+  if (a.kinds.length === 1 && !crowded) {
+    const solo = a.kinds[0] === "browsers";
+    return `<span class="subchip act${solo ? " act-b" : ""}" title="${esc(a.title)}" data-act-title="${esc(a.title)}"${solo ? " " + bAttrs : ""}>` +
+      `${spin}${solo ? ACT_ICON.browsers : ""}<span class="act-w">${esc(a.words)}</span></span>`;
+  }
+  const part = (kind, n) => `<span class="act-k">${ACT_ICON[kind]}${n > 1 || kind !== "browsers" ? `<b>${n}</b>` : ""}</span>`;
+  const parts = [a.agents ? part("agents", a.agents) : "", a.tasks ? part("tasks", a.tasks) : "",
+    a.browsers.length ? `<span class="act-k act-b" ${bAttrs}>${ACT_ICON.browsers}${a.browsers.length > 1 ? `<b>${a.browsers.length}</b>` : ""}</span>` : ""].filter(Boolean);
+  return `<span class="subchip act act-icons" title="${esc(a.title)}" data-act-title="${esc(a.title)}">${spin}${parts.join("")}</span>`;
+}
+
+// The same pill in the open chat's header, beside the status words (ruled 2026-11-05 8:14 PM CST: "1 task going in
+// list but not on chat"), both doors: the row's words form, and its icons-with-counts form shown instead in a pane
+// 300px or narrower (browserview.css). Redrawn with the header line on every state push (refreshPanes), so it
+// follows the row; same title, long-press and globe click as the row's.
+// The wait pill comes first here too (the row's order), its short form in a narrow pane (browserview.css).
+function headActHtml(k) {
+  const r = rec(k), a = CRActivity.activityOf(r, typeof bvForChat === "function" ? bvForChat(k) : []), wait = waitPillHtml(modelOf(k).chip);
+  if (!a) return wait;
+  if (a.kinds.length > 1) return wait + activityChipHtml(k, r, true);
+  return wait + `<span class="hd-long">${activityChipHtml(k, r, false)}</span><span class="hd-short">${activityChipHtml(k, r, true)}</span>`;
+}
+const actKey = (html) => html.replace(/ style="animation-delay:-\d+ms"/g, ""); // the spinner's phase is not a change
+
+// This lane's row model (S.rowModel): its flush stage words while the view is grouped (flushview.js), the open
+// dialog's words from r.dialog. The rows and the chat headers on both surfaces read only this.
+function modelOf(k) {
+  const l = flushLane(k);
+  return S.rowModel(rec(k), { running: rec(k).running, labelOf: shortName, stage: l && l.stage ? stageText(l) : null, peerOf: (p) => agents[p] || null });
+}
+
+// The row's one time (tabular): a working step's or a wait's ticks every second (chat.js), a wait turns amber at its
+// data-amber-at; anything else is when its newest event happened ("7:44", "Yesterday", "Tue", "Nov 2").
+function timeHtml(t, cls = "rt") {
+  if (!t) return "";
+  const tick = t.since && t.fmt ? ` data-since="${t.since}" data-fmt="${t.fmt}"` : "", amber = t.amberAt && t.tone !== "amber" ? ` data-amber-at="${t.amberAt}"` : "";
+  return `<span class="${cls} t-${t.tone}${t.stalled ? " amber" : ""}${tick ? " tick" : ""}"${tick}${amber}>${esc(t.text)}</span>`;
+}
+
+// Line two: the label in its tone (the flush stage keeps its lock or spinner, flushview.js stageHtml), then the newest
+// message (bold while unread, like Messages). The label never ellipsizes before the preview does; alone it takes the
+// whole line. The pills follow it, the wait pill first (waitPillHtml).
+function line2Html(k, m) {
+  const pv = m.preview ? `<span class="pv${m.strong ? " strong" : ""}${m.empty ? " pv-none" : ""}">${esc(m.preview)}</span>` : "";
+  const label = m.kind === "stage" ? stageHtml(k)
+    : m.label ? `<span class="lbl t-${m.tone}${stallCls(m)}${pv ? "" : " solo"}"${stallAt(m)}${m.title ? ` title="${esc(m.title)}"` : ""}>${esc(m.label)}${pv ? ":" : ""}</span>` : "";
+  return label + pv;
+}
+
+// A working lane on one step for 10 min (S.STALL_MS): its label, time and header turn amber; amberAt turns them on
+// the minute without a redraw (chat.js tick).
+const stallCls = (m) => (m.stalled ? " amber" : "");
+const stallAt = (m) => (m.amberAt ? ` data-amber-at="${m.amberAt}"` : "");
+
+// The wait pill (S.waitPill; ruled 2026-11-05 10:16 PM CST): "Waiting on E +1" at line 2's right, first of the
+// pills, on every state; the chat header shows the same pill. A packed line or a narrow row (container queries,
+// browserview.css) shows the short form first ("⏱ E +1"). It turns amber from 15 min; a muted warning tint when a target is
+// offline, paused or compacting (warn), the why in the title. Its title shows on hover, and on a long-press on the phone
+// (data-act-title, browserview.js). A tap opens the lane it waits on (both doors); the rest of the row opens this one.
+function waitPillHtml(c) {
+  if (!c) return "";
+  const open = byKey[c.target] ? ` role="button" tabindex="0" data-wait-lane="${esc(c.target)}"` : "";
+  const amberAt = c.amber ? "" : ` data-amber-at="${c.amberAt}"`; // turns amber at 15 min without a redraw (chat.js tick)
+  return `<span class="waitchip${c.amber ? " amber" : ""}${c.warn ? " warn" : ""}" title="${esc(c.title)}" data-act-title="${esc(c.title)}"${open}${amberAt}>` +
+    `<span class="wc-long">${esc(c.text)}</span><span class="wc-short" aria-hidden="true">${WAIT_CLOCK}${esc(c.who + (c.more ? " +" + c.more : ""))}</span></span>`;
+}
+
+// The chat header's line under the name (desktop pane title and phone header alike): the row's label words and its
+// time, never the preview ("Working · 2m", "Idle · 7:44", "Waiting on E · 12m", "Offline").
+function headHtml(k) {
+  const m = modelOf(k);
+  return `<span class="hd t-${m.headTone}${stallCls(m)}"${stallAt(m)}${m.title ? ` title="${esc(m.title)}"` : ""}>${esc(m.head)}</span>${m.headTime && m.time ? " · " + timeHtml(m.time) : ""}`;
+}
+
+// ---------- Panes ----------
+
+function paneHtml(k) {
+  if (isInbox(k)) return inboxPaneHtml(); // the desk page, no chat (desk.js)
+  const a = byKey[k];
+  return `<section class="pane ${lookOf(k)}${focusedId === k ? " focused" : ""}" data-pane="${esc(k)}">
+    <div class="pane-head window-drag">
+      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` draggable="true" data-drag="${esc(k)}" title="Drag to reorder"` : ""}>${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<b>${esc(a.name)}</b><span class="pane-st" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></div>
+      ${panes.length > 1 ? `<button class="ghost" data-close="${esc(k)}" title="Close split (⌘W)">${ICON.close}</button>` : ""}
+    </div>
+    <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
+      <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
+      <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
+    <div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
+    <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
+    <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
+    ${composerHtml(k)}
+  </section>`;
+}
+
+// Full rebuild: only when the set or order of panes changes.
+function renderStage() {
+  const stage = document.getElementById("stage");
+  stage.querySelectorAll("[data-log]").forEach((el) => rememberPlace(el.dataset.log)); // chat.js: put back after
+  if (!panes.length) { deskSetStage(stage, `<div class="empty">${esc(CRUi.emptyStage(roster.length, groupNames))}</div>`); return; }
+  const chats = panes.filter((k) => !isInbox(k)); // the Inbox pane is the native Inbox view, no chat
+  chats.forEach(resetLogWindow); // a chat opens on its newest page (chat.js)
+  deskSetStage(stage, panes.map(paneHtml).join(""));
+  chats.forEach((k) => {
+    askDrawn[k] = JSON.stringify(rec(k).dialog || null); lastWorking[k] = rec(k).status === "working"; lastSubs[k] = subIds(k);
+    const el = logEl(k); if (el) { writeTop(el, k, el.scrollHeight, "open-end"); Motion.baseline(k, el); }
+  });
+  watchLogs();
+  panes.forEach(restorePlace); // scrolled up when the user left: the user's place, and the jump button counts what is new
+  chats.forEach(loadRuns);
+  panes.forEach(deskMount); // the native Inbox view in the Inbox pane (desk.js)
+}
+
+// Light update after a state push: classes, header line, composer labels, dialog card; the log only when working flips.
+function refreshPanes() {
+  for (const k of panes) {
+    const p = document.querySelector(`[data-pane="${CSS.escape(k)}"]`);
+    if (!p) continue;
+    if (isInbox(k)) { p.classList.toggle("focused", focusedId === k); inboxRefreshHead(); continue; }
+    p.className = `pane ${lookOf(k)}${focusedId === k ? " focused" : ""}`;
+    const st = p.querySelector("[data-pstatus]"), head = headHtml(k); if (st && st.dataset.key !== head) { st.dataset.key = head; st.innerHTML = head; }
+    const pa = p.querySelector("[data-pact]"), act = headActHtml(k); if (pa && pa.dataset.key !== actKey(act)) { pa.dataset.key = actKey(act); pa.innerHTML = act; }
+    refreshComposerLabels(k);
+    drawAsk(k);
+    drawConn(k); // Connectors card (connectors.js)
+    const working = rec(k).status === "working", subs = subIds(k);
+    if (lastWorking[k] !== working || lastSubs[k] !== subs) { lastWorking[k] = working; lastSubs[k] = subs; renderLog(k); }
+  }
+}
+
+function render() { renderRail(); renderStage(); saveLayout(); }
+const subIds = (k) => (rec(k).subagents || []).map((a) => a.id).join(",") + "|" + Object.keys(rec(k).waitingOn || {}).join(",") +
+  "|" + ((acctView && acctView.switches) || []).length; // a new account switch adds its note line to every chat
+
+// Which chats were open, in what order, and which had focus: restored on the next launch.
+let savedLayout = "";
+function saveLayout() {
+  const v = JSON.stringify({ panes, focused: focusedId });
+  if (v === savedLayout) return;
+  savedLayout = v;
+  window.cr.setSetting("layout", { panes: panes.slice(), focused: focusedId });
+}
+
+// ---------- Focus, open, split ----------
+
+function focus(k) {
+  focusedId = k;
+  saveLayout();
+  // The Inbox is no agent: main takes it as no chat in view and marks nothing read (validKey).
+  window.cr.focus(k);
+  window.cr.markRead(k);
+  bcSawThread(k);
+}
+
+async function loadItems(k) {
+  if (items[k] || isInbox(k)) return;
+  items[k] = await window.cr.transcriptItems(k);
+  renderLog(k, { forceBottom: true, quiet: true });
+}
+
+function openHere(k) {               // click: show it in the focused pane
+  if (!panes.includes(k)) { const i = panes.indexOf(focusedId); if (i >= 0) panes[i] = k; else panes.push(k); }
+  focus(k); render(); loadItems(k);
+}
+
+function openSplit(k) {              // right-click menu or ⌘-click: add beside the focused pane
+  let added = false;
+  if (!panes.includes(k)) {
+    if (panes.length >= MAX_SPLITS) { openHere(k); return; }
+    const i = panes.indexOf(focusedId); panes.splice(i >= 0 ? i + 1 : panes.length, 0, k); added = panes.length > 1;
+  }
+  focus(k); render(); loadItems(k);
+  if (added) Motion.paneIn(document.querySelector(`[data-pane="${CSS.escape(k)}"]`));
+}
+
+// The pane fades and narrows out first; the layout changes when that ends.
+const closing = new Set();
+function closeSplit(k, then) {
+  if (closing.has(k) || !panes.includes(k)) return;
+  closing.add(k);
+  const el = document.querySelector(`[data-pane="${CSS.escape(k)}"]`);
+  if (el) el.style.pointerEvents = "none";
+  const done = () => {
+    closing.delete(k);
+    if (!panes.includes(k)) return;
+    const i = panes.indexOf(k);
+    panes = panes.filter((p) => p !== k);
+    if (focusedId === k) { focusedId = panes[Math.min(i, panes.length - 1)] || null; window.cr.focus(focusedId); }
+    render();
+    if (then) then();
+  };
+  if (el && panes.length > 1) Motion.paneOut(el, done); else done();
+}
+
+function toggleMute(k) { muted[k] = !muted[k]; window.cr.setMuted(k, muted[k]); renderRail(); refreshPanes(); }
+
+// ---------- Menus ----------
+
+let menuEl = null;
+function closeMenu() { menuEl?.remove(); menuEl = null; }
+function placeMenu(x, y) {
+  document.body.appendChild(menuEl);
+  menuEl.style.maxHeight = (innerHeight - 16) + "px"; // never taller than the window: a long menu scrolls inside
+  const r = menuEl.getBoundingClientRect();
+  menuEl.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+  menuEl.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
+}
+
+function showRowMenu(x, y, k) {
+  closeMenu();
+  menuEl = document.createElement("div"); menuEl.className = "menu"; menuEl.setAttribute("role", "menu");
+  menuEl.innerHTML = `<button data-m="open">Open<kbd>Click</kbd></button>
+    <button data-m="split">Open in split<kbd>⌘ Click</kbd></button>
+    ${panes.includes(k) && panes.length > 1 ? `<button data-m="close">Close split</button>` : ""}<hr>
+    ${S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : ""}
+    ${S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : ""}
+    <button data-m="mute">${muted[k] ? "Unmute" : "Mute"}</button>`;
+  placeMenu(x, y);
+  menuEl.onclick = (e) => {
+    const m = e.target.closest("[data-m]")?.dataset.m; closeMenu();
+    if (m === "open") openHere(k); if (m === "split") openSplit(k);
+    if (m === "close") closeSplit(k); if (m === "mute") toggleMute(k);
+    if (m === "unread") window.cr.markUnread(k); // stays until the user next opens it (lib/state.js markUnread)
+    if (m === "snooze") window.cr.snooze(k); // read now, unread again in an hour (lib/state.js snooze)
+  };
+}
+
+// The Settings menu: settings-menu.js (one ordered list of sections, both doors).
+
+function applyTheme() { Themer.apply(settings.theme); renderUsage(); }   // the tank door shows only with the Aquarium
+
+// ---------- Events ----------
+
+document.addEventListener("contextmenu", (e) => {
+  const row = e.target.closest(".row");
+  if (row) { e.preventDefault(); showRowMenu(e.clientX, e.clientY, row.dataset.id); }
+});
+
+document.addEventListener("click", (e) => {
+  if (menuEl && !e.target.closest(".menu")) closeMenu();
+  const settingsBtn = e.target.closest("#settings");
+  if (settingsBtn) { e.stopPropagation(); showSettingsMenu(settingsBtn); return; }
+  if (e.target.closest("[data-aq-tank-door]")) { e.stopPropagation(); usagePin(false); setTimeout(() => globalThis.AquaTank?.on?.(), 0); return; }
+  if (e.target.closest("[data-u-chip]")) { e.stopPropagation(); usagePin(!document.getElementById("usage").classList.contains("pin")); return; }
+  if (!e.target.closest(".upop") || e.target.closest("[data-acct-screen]")) usagePin(false);
+  const mute = e.target.closest("[data-mute]");
+  if (mute) { e.stopPropagation(); toggleMute(mute.dataset.mute); return; }
+  // The Inbox entry opens the desk page in a pane, as a row opens a chat (⌘-click beside).
+  // A part of its status line opens the pane on that part's tab (desk.js inboxPick: drafts → Drafts, agents → the desk).
+  if (e.target.closest("[data-inbox]")) { const go = e.target.closest("[data-inbox-go]"); inboxPick(go && go.dataset.inboxGo); (e.metaKey || e.ctrlKey) ? openSplit(INBOX) : openHere(INBOX); return; }
+  // The wait pill opens the lane it waits on (row or chat header), both doors (the phone's openHere is phone.js's, and
+  // this listener runs before its row handler); the rest of the row opens this one.
+  const waitOn = e.target.closest("[data-wait-lane]");
+  if (waitOn) { e.stopImmediatePropagation(); (e.metaKey || e.ctrlKey) ? openSplit(waitOn.dataset.waitLane) : openHere(waitOn.dataset.waitLane); return; }
+  const row = e.target.closest(".row");
+  if (row) { (e.metaKey || e.ctrlKey) ? openSplit(row.dataset.id) : openHere(row.dataset.id); return; }
+  const close = e.target.closest("[data-close]");
+  if (close) { closeSplit(close.dataset.close); return; }
+  const pane = e.target.closest("[data-pane]");
+  if (pane) {
+    const k = pane.dataset.pane, changed = focusedId !== k;
+    focus(k);
+    if (changed) { renderRail(); refreshPanes(); }
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && menuEl) { closeMenu(); e.stopImmediatePropagation(); return; }
+  if (e.target.matches?.("[data-mute], [data-wait-lane]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+});
+
+// Drag a pane header to reorder splits.
+document.addEventListener("dragstart", (e) => {
+  const h = e.target.closest?.("[data-drag]"); if (!h) return;
+  dragId = h.dataset.drag; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId);
+  h.closest(".pane").classList.add("dragging");
+});
+document.addEventListener("dragend", () => { dragId = null; document.querySelectorAll(".pane").forEach((p) => p.classList.remove("dragging", "drag-over")); });
+document.addEventListener("dragover", (e) => {
+  const pane = e.target.closest?.(".pane");
+  if (dragId && pane) { e.preventDefault(); document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("drag-over", p === pane && p.dataset.pane !== dragId)); }
+});
+document.addEventListener("drop", (e) => {
+  const pane = e.target.closest?.(".pane");
+  e.preventDefault(); // files dropped on the window must never navigate it
+  if (!dragId || !pane) return;
+  const to = pane.dataset.pane;
+  if (to !== dragId) { panes.splice(panes.indexOf(dragId), 1); panes.splice(panes.indexOf(to), 0, dragId); }
+  dragId = null; renderStage(); saveLayout();
+});
+
+// Sidebar resize, 220–420px, remembered.
+(function () {
+  const grip = document.getElementById("grip"), appEl = document.getElementById("app");
+  const set = (w) => { w = Math.round(Math.max(220, Math.min(420, w))); appEl.style.setProperty("--rail-w", w + "px"); return w; };
+  const save = (w) => { settings.railWidth = w; window.cr.setSetting("railWidth", w); };
+  grip.addEventListener("pointerdown", (e) => { grip.setPointerCapture(e.pointerId); grip.classList.add("drag"); });
+  grip.addEventListener("pointermove", (e) => { if (grip.classList.contains("drag")) set(e.clientX - appEl.getBoundingClientRect().left); });
+  grip.addEventListener("pointerup", (e) => { grip.classList.remove("drag"); save(set(e.clientX - appEl.getBoundingClientRect().left)); });
+  grip.addEventListener("dblclick", () => save(set(272)));
+  window.__setRail = set;
+})();
+
+// ---------- Data from main ----------
+
+function takeState(s) {
+  roster = s.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a]));
+  agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
+  selfCheck = s.selfcheck || null; update = s.update || null;
+  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s);
+  if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only
+  if (typeof shTake === "function") shTake(s); // shots.js: the sidebar's Screenshots tab, after ntTake (it reads nt.open)
+}
+
+window.cr.onState((s) => {
+  const deskChanged = deskTake(s);
+  takeState(s); renderRail(); refreshPanes(); afterFlushState(); if (bc.open) syncBcLocks();
+  if (deskChanged && panes.includes(INBOX)) renderStage(); // a link saved or removed: the Inbox pane's page comes or goes
+});
+
+window.cr.onTranscript(({ key, items: list, reset }) => {
+  // A reset (a resync after the phone slept, a new transcript): at the bottom stays at the bottom, scrolled up keeps
+  // The user's place (renderLog's anchor).
+  clearedReplied(key, list); // a cleared lane's first answer ends "It is reading its handoff note"
+  // Scrolled up, a reset never drops what the user is reading (CRUi.keepOnReset).
+  if (reset) scrollTrace(key, `reset pinned=${pinned[key] !== false ? "yes" : "no"} items=${list.length}`);
+  if (reset) { items[key] = pinned[key] === false ? CRUi.keepOnReset(items[key], list) : list.slice(); renderLog(key, { forceBottom: pinned[key] !== false, quiet: true }); return; }
+  if (!items[key]) return; // not loaded yet; loadItems fetches the full buffer
+  items[key].push(...list);
+  if (items[key].length > 1000 && pinned[key] !== false) items[key].splice(0, items[key].length - 1000); // never under the user while the user reads above
+  if (panes.includes(key)) renderLog(key);
+  flushHeld(key); // a held compact waits for the Stop-hook summary in the transcript
+});
+
+// Clock-only text (a row's "7:44", "Yesterday") needs no event to stay right, but redraw each minute anyway. Called by name, so
+// the phone's renderRail (phone.js replaces it) runs, never this one into the phone's list.
+setInterval(() => renderRail(), 60000);
+
+let crStartLayout = null; // start()'s saved layout and the panes it opened, for an add-on's pane that loads later
+
+(async function start() {
+  const s = await window.cr.snapshot();
+  deskTake(s);
+  takeState(s);
+  settings = { ...settings, ...(s.settings || {}) };
+  applyTheme();
+  window.__setRail(settings.railWidth || 272);
+  const L = settings.layout;
+  if (L && Array.isArray(L.panes)) {
+    // A saved Inbox pane: the desk add-on loads after this, so it puts the pane back itself (crStartLayout).
+    panes = L.panes.filter((k) => byKey[k] || (isInbox(k) && inboxRestorable())).slice(0, MAX_SPLITS);
+    crStartLayout = { saved: L, panes: panes.slice() };
+    focusedId = panes.includes(L.focused) ? L.focused : panes[0] || null;
+    if (focusedId) window.cr.focus(focusedId);
+  }
+  render();
+  panes.forEach(loadItems);
+})();
+
+// The window itself never scrolls: only logs and lists do. A focus or scrollIntoView that nudges a
+// container with overflow hidden (the whole app sliding up under its headers) is undone at once.
+document.addEventListener("scroll", (e) => {
+  const t = e.target === document ? document.scrollingElement : e.target;
+  if (t && t.matches?.("html, body, .app, .stage, .pane, .rail") && t.scrollTop) t.scrollTop = 0;
+}, true);

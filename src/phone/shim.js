@@ -1,0 +1,607 @@
+"use strict";
+// window.cr on the phone (SPEC "Phone"): the same method names and return shapes as src/main/preload.js, over
+// the signed-in phone API instead of IPC. Calls are POST /api/<method> (JSON { args }, with X-CR: 1); state and
+// transcript pushes arrive as Server-Sent Events from /api/events. Main runs the same functions for both doors.
+// Not on the phone: Open in Terminal, the Mac's file picker, pairing, the self-check's details and run. Those answer
+// { ok: false } here. Run is (SPEC "Run and Copy"): runPrepare also brings a Face ID challenge for that run's token,
+// and runStart, called straight from the confirm's Run tap, asks Face ID (iOS needs the tap) and sends the assertion.
+// A 401 means the session ended (3 AM, 2 hours idle, sign-out or Forget phones): the page stays where it is and the
+// Face ID sheet (phone/resign.js) opens over it. A write refused that way is never sent again by itself: it answers
+// { ok: false } with "signed out" and the user taps Send again once signed in.
+// Chats come in pages (transcriptPage): the newest PAGE items first, older pages on scroll-up (crOlder).
+// The connection to the Mac (lib/conn.js; SPEC "When the Mac goes away"): a dropped stream or a call the Mac did not
+// answer starts a probe loop (2 s → 30 s). A probe IS a full resync (snapshot, stream, open chats), so "online" always
+// means fresh state is on screen; held "Send when back" messages go only after that (reconnect.js). window.crConn tells
+// the page whether it is offline. Kept on the phone for the offline screen: the last theme and when the Mac last
+// answered (cr.phone.look, cr.phone.lastSeen), never anything the Mac said.
+
+(() => {
+  const NOT_HERE = Object.freeze({ ok: false, error: "Not on the phone" });
+  const notHere = () => Promise.resolve({ ...NOT_HERE });
+  const PREF = "cr.phone.";      // the phone's own theme and appearance (the Mac keeps its own)
+  const LOCAL_SETTINGS = ["theme", "appearance"];
+  const MAC_ONLY = ["layout", "railWidth", "phoneServer", "sideSplit", "sideFold", "sideOrder"];
+  const stateCbs = [], transcriptCbs = [];
+  const loaded = new Set();      // transcripts this page fetched: re-read after a dropped stream
+  const PAGE = 80;
+  const older = {};              // key -> cursor (seq) of the next older page, or null when the start is loaded
+  const SIGNED_OUT = "You were signed out. Sign in with Face ID, then try again; nothing was sent.";
+  let es = null;
+  const C = window.CRConn;
+  const GONE = "Can't reach the Mac. Nothing was sent.";
+
+  const pref = (k) => { try { return localStorage.getItem(PREF + k); } catch { return null; } };
+  const setPref = (k, v) => { try { localStorage.setItem(PREF + k, String(v)); } catch { /* private mode: not kept */ } };
+
+  // The connection trace (SPEC "When the Mac goes away" › The trace): what this page's connection did and when, kept
+  // here while the Mac can't be told and sent with the next call that can (phoneScrollNote, lines "conn …" in
+  // phone-chat.log). Machine words and numbers only, never content.
+  const connLines = [];
+  let connTimer = 0, probeStep = "", probeAt = 0;
+  const hhmmss = () => new Date().toLocaleTimeString("en-US", { timeZone: (globalThis.CRCentral || {}).TZ, hour12: false });
+  function connNote(line) {
+    if (connLines.length >= 120) connLines.splice(0, 1);
+    connLines.push(("conn " + hhmmss() + " " + line).replace(/[^\w .:=+\-,|>()]/g, "").slice(0, 200));
+    connFlush();
+  }
+  function connFlush() {
+    if (connTimer || !connLines.length) return;
+    connTimer = setTimeout(async () => {
+      connTimer = 0;
+      if (conn.state().mode !== "online" || !connLines.length) return; // the next change to online sends them
+      const batch = connLines.splice(0, 40);
+      let r;
+      try { r = await fetch("/api/phoneScrollNote", { method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: JSON.stringify({ args: [batch] }) }); } catch { r = null; }
+      if (!r || r.status !== 204) connLines.unshift(...batch); // kept for the next change; never starts a probe itself
+      else connFlush();
+    }, 1500);
+  }
+  window.crConnNote = connNote;
+  document.addEventListener("visibilitychange", () => connNote("page " + document.visibilityState));
+
+  function unreachable(fail) {
+    if (conn.state().mode === "online") { connNote("call unanswered"); kick(); }
+    if (fail === "throw") throw Object.assign(new Error(GONE), { offline: true });
+    return { ok: false, error: GONE, offline: true };
+  }
+
+  // The session ended: the sign-in sheet opens over this screen (drafts and place kept); the call is not retried.
+  // The connection state's change opens the sheet (crReauth, below), so a dropped probe and a refused call agree.
+  function signedOut(fail) {
+    conn.note({ type: "signedout" });
+    if (fail === "throw") throw new Error(SIGNED_OUT);
+    return { ok: false, error: SIGNED_OUT, signedOut: true };
+  }
+
+  // When the Mac last answered, kept for the offline screen (at most every 30 s; a time, never content).
+  let seenSaved = 0, heard = null;
+  function seen() {
+    const now = Date.now();
+    heard = now;
+    if (now - seenSaved > 30000) { seenSaved = now; setPref("lastSeen", now); }
+  }
+  // The look the phone app has, kept for the offline screen (it can't ask the Mac): the theme and the appearance.
+  let lookSaved = "";
+  function keepLook(st) {
+    const v = JSON.stringify({ theme: String(st && st.theme || ""), appearance: String(st && st.appearance || "") });
+    if (v !== lookSaved) { lookSaved = v; setPref("look", v); }
+  }
+
+  // fail: "throw" for reads the page awaits as data, else a { ok: false, error } result like main's.
+  // auto: the page reads this by itself (a resync), so it never counts as the user's activity (X-CR-Auto).
+  // A call the Mac never got (no network, or Tailscale's 502/503/504) answers { ok: false, offline: true } and starts
+  // the probe loop; compose.js holds a Send that met it ("Send when back").
+  async function call(method, args, fail = "result", auto = false) {
+    let r;
+    const headers = { "Content-Type": "application/json", "X-CR": "1" };
+    if (auto) headers["X-CR-Auto"] = "1";
+    try {
+      r = await fetch("/api/" + method, { method: "POST", credentials: "same-origin", cache: "no-store",
+        headers, body: JSON.stringify({ args }) });
+    } catch {
+      return unreachable(fail);
+    }
+    if (C.GATEWAY_STATUS.includes(r.status)) return unreachable(fail);
+    seen();
+    if (conn.state().mode === "offline") kick(); // it answers again: resync now rather than at the next try
+    if (r.status === 401) return signedOut(fail);
+    if (r.status === 204) return undefined;
+    let body = null;
+    try { body = await r.json(); } catch { /* empty or not JSON */ }
+    if (!r.ok) {
+      const error = (body && body.error) || `The Mac answered ${r.status}.`;
+      if (fail === "throw") throw new Error(error);
+      return { ok: false, error };
+    }
+    return body;
+  }
+  const fire = (method, args) => { call(method, args).catch(() => {}); };
+
+  // The Mac's window layout is not the phone's; the theme is the phone's own once picked here.
+  function phoneSettings(s) {
+    const out = { ...(s && s.settings) };
+    for (const k of MAC_ONLY) delete out[k];
+    for (const k of LOCAL_SETTINGS) { const v = pref(k); if (v) out[k] = v; }
+    keepLook(out);
+    return { ...s, settings: out };
+  }
+
+  // The first snapshot waits for the Mac: a page with no state has nothing to show.
+  async function snapshot() {
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
+      try { return phoneSettings(await call("snapshot", [], "throw")); } catch { await new Promise((r) => setTimeout(r, wait)); }
+    }
+  }
+
+  // ---------- events ----------
+
+  let openedAt = null, quickDrops = 0, dropTimer = null;
+  function connect() {
+    if (es) es.close();
+    if (dropTimer) { clearTimeout(dropTimer); dropTimer = null; }
+    openedAt = Date.now();
+    es = new EventSource("/api/events");
+    es.addEventListener("state", (e) => { seen(); const s = phoneSettings(JSON.parse(e.data)); stateCbs.forEach((cb) => cb(s)); catchUp(s); });
+    es.addEventListener("transcript", (e) => { seen(); const t = JSON.parse(e.data); hold(t.key, t.items, t.reset); transcriptCbs.forEach((cb) => cb(t)); });
+    es.addEventListener("open", () => { seen(); connNote("stream open mode=" + conn.state().mode); if (conn.state().mode === "offline") kick(); });
+    // Dropped (the Mac went away, the phone slept): the probe decides offline, signed out or a fresh resync.
+    // A stream that keeps dying right after it opens waits longer each time (lib/conn.js streamRetry); closed meanwhile
+    // so the browser's own retries do not loop underneath.
+    es.onerror = () => {
+      if (conn.state().mode !== "online" || dropTimer) return;
+      const r = C.streamRetry(quickDrops, openedAt, Date.now());
+      quickDrops = r.quickDrops;
+      connNote("stream dropped lived=" + (Date.now() - openedAt) + " quick=" + r.quickDrops + " wait=" + r.wait);
+      if (!r.wait) { kick(); return; }
+      es.close();
+      dropTimer = setTimeout(() => { dropTimer = null; if (conn.state().mode === "online") kick(); }, r.wait);
+    };
+  }
+
+  // Catch-up: an open chat that stops getting its transcript pushes while state pushes keep coming (the user's 8:17 PM CST
+  // 2026-11-10 screenshot: only the start of each turn showed) heals itself. Each state carries the newest item's seq
+  // per lane (lastSeq); an open chat still behind it LAG_MS later is refetched like a resync does.
+  const LAG_MS = 2000;
+  const heldSeq = {}, heldLast = {}, macSeq = {}, lagTimers = {};
+  function hold(key, items, reset) {
+    const list = items || [], top = list.reduce((m, it) => Math.max(m, (it && it.seq) || 0), 0);
+    heldSeq[key] = reset ? top : Math.max(heldSeq[key] || 0, top);
+    if (list.length) heldLast[key] = JSON.stringify(list[list.length - 1]); else if (reset) delete heldLast[key];
+  }
+  // A refetch of the newest page (catch-up, resync) that still holds the phone's newest item sends only what came after
+  // it, as a push would: a reset would drop the older pages the user scrolled into and lose the user's place (ruled 9:19 PM CST
+  // 2026-11-10: the phone chat scrolled up on its own). No overlap (a gap over a page, the app restarted): a reset.
+  async function refetch(key) {
+    const last = heldLast[key], cursor = older[key];
+    const page = await newest(key, true);
+    const at = last ? page.findIndex((it) => JSON.stringify(it) === last) : -1;
+    if (at < 0) return { key, items: page, reset: true };
+    older[key] = cursor;
+    return { key, items: page.slice(at + 1), reset: false };
+  }
+  const emit = (t) => { if (t.reset || t.items.length) transcriptCbs.forEach((cb) => cb(t)); };
+  function catchUp(s) {
+    const agents = (s && s.agents) || {};
+    for (const key of loaded) {
+      macSeq[key] = (agents[key] && agents[key].lastSeq) || 0;
+      if (macSeq[key] <= (heldSeq[key] || 0) || lagTimers[key]) continue;
+      lagTimers[key] = setTimeout(async () => {
+        lagTimers[key] = null;
+        if (macSeq[key] <= (heldSeq[key] || 0)) return;
+        try { emit(await refetch(key)); } catch { /* the next state */ }
+      }, LAG_MS);
+    }
+  }
+
+  // The probe IS the resync: fresh reads redraw the page and the stream reopens. → a lib/conn.js outcome.
+  async function probe() {
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), 6000) : null;
+    const t0 = Date.now(), ms = () => Date.now() - t0;
+    const end = (out, why) => { connNote("probe " + out + " " + why + " ms=" + ms()); probeStep = ""; return out; };
+    probeStep = "snapshot"; probeAt = t0;
+    let r;
+    try {
+      r = await fetch("/api/snapshot", { method: "POST", credentials: "same-origin", cache: "no-store", signal: ac ? ac.signal : undefined,
+        headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: "{\"args\":[]}" });
+    } catch (e) { return end(C.classify({ threw: true, phoneOnline: navigator.onLine }), "snapshot " + (e && e.name === "AbortError" ? "timed-out" : "threw") + " phoneOnline=" + navigator.onLine); } finally { if (t) clearTimeout(t); }
+    const out = C.classify({ status: r.status });
+    if (out !== "ok") return end(out, "snapshot status=" + r.status);
+    if (!r.ok) return end("app", "snapshot status=" + r.status);
+    probeStep = "body";
+    const tBody = ms();
+    let s;
+    try { s = phoneSettings(await r.json()); } catch { return end("net", "body unreadable headers=" + tBody); }
+    const tRead = ms();
+    seen();
+    document.documentElement.classList.remove("cr-signedout");
+    connect();
+    stateCbs.forEach((cb) => cb(s));
+    for (const key of loaded) {
+      probeStep = "chat " + key;
+      try { emit(await refetch(key)); } catch { /* the next resync */ }
+    }
+    return end("ok", "headers=" + tBody + " body=" + tRead + " chats=" + loaded.size);
+  }
+
+  // The connection's state, shown by reconnect.js (a "cr-conn" event on every change).
+  // Offline: the stream is closed so the browser stops its own retries (the loop's backoff paces them).
+  let lastMode = "online";
+  const conn = C.createLoop({ probe, onChange: (st) => {
+    // A miss while the probe is still running is the loop's 20 s cap: say which step it was waiting on.
+    if (st.mode !== lastMode || st.mode === "offline") connNote("state " + st.mode + (st.reason ? " reason=" + st.reason + " try=" + st.attempt : "") + (st.mode === "offline" && probeStep ? " probe-still-at=" + probeStep + " for=" + (Date.now() - probeAt) : ""));
+    lastMode = st.mode;
+    if (st.mode === "online") connFlush();
+    document.documentElement.classList.toggle("cr-restarting", st.mode === "restarting");
+    if (st.mode === "offline" && es) es.close();
+    if (st.mode === "signedout") { document.documentElement.classList.add("cr-signedout"); if (typeof window.crReauth === "function") window.crReauth(); }
+    window.dispatchEvent(new CustomEvent("cr-conn", { detail: withHeard(st) }));
+  } });
+  // "as of": the last time anything came from the Mac (a pushed state counts, not only a probe).
+  const withHeard = (st) => ({ ...st, lastSeen: Math.max(st.lastSeen || 0, heard || 0) || null });
+  // An update relaunch has its own wait (update.js): no probing on top of it.
+  const kick = () => (conn.state().mode === "restarting" ? Promise.resolve() : conn.kick());
+  const resync = () => kick();
+
+  // The newest page of a chat; older pages come with crOlder as the user scrolls up.
+  async function newest(key, auto = false) {
+    const p = await call("transcriptPage", [key, null, PAGE], "throw", auto);
+    older[key] = p && p.more ? p.before : null;
+    hold(key, (p && p.items) || [], true);
+    return (p && p.items) || [];
+  }
+  // The page before the oldest item this phone holds for key: { items, more }, or null when there is none.
+  async function olderPage(key) {
+    if (older[key] === null || older[key] === undefined) return null;
+    const p = await call("transcriptPage", [key, older[key], PAGE], "throw");
+    older[key] = p && p.more ? p.before : null;
+    return { items: (p && p.items) || [], more: older[key] !== null };
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && es) resync(); });
+  if (typeof window.addEventListener === "function") window.addEventListener("online", () => { if (es) kick(); });
+
+  // ---------- the chat the user is looking at ----------
+  // The open chat counts as looked at only while the page is visible (SPEC "When statuses appear and clear"): reported
+  // on open, on leaving (null), on hiding (null) and coming back, and every 45 s while it stays (main forgets it after
+  // 2 min without one). Its own route (phoneFocus), so the Mac's focused pane is never touched.
+  const BEAT_MS = 45000;
+  let openKey = null, beat = null;
+  function reportFocus() {
+    clearTimeout(beat); beat = null;
+    const visible = document.visibilityState === "visible";
+    fire("phoneFocus", [openKey && visible ? openKey : null]);
+    if (openKey && visible) beat = setTimeout(reportFocus, BEAT_MS);
+  }
+  document.addEventListener("visibilitychange", () => { if (openKey) reportFocus(); });
+
+  // ---------- Run ----------
+  // token -> the WebAuthn options its prepare returned (2 minutes, like the token). Face ID starts inside runStart's
+  // first synchronous step, so the tap that called it still counts as the user's gesture.
+  const runChecks = new Map(), RUN_CHECK_MS = 2 * 60 * 1000;
+  async function runPrepare(key, text) {
+    const r = await call("phoneRunPrepare", [key, text]);
+    for (const [t, c] of runChecks) if (Date.now() - c.at > RUN_CHECK_MS) runChecks.delete(t);
+    if (r && r.ok && r.webauthn) runChecks.set(r.token, { opts: r.webauthn, at: Date.now() });
+    if (r && r.ok) delete r.webauthn;
+    return r;
+  }
+  async function runStart(token) {
+    const c = runChecks.get(token), opts = c && Date.now() - c.at <= RUN_CHECK_MS ? c.opts : null;
+    runChecks.delete(token);
+    if (!opts || !window.SimpleWebAuthnBrowser) return { ok: false, error: "That confirm expired. Press Run on the block again." };
+    let assertion;
+    try { assertion = await window.SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: opts }); } catch (e) {
+      fire("runCancel", [token]);
+      const error = e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out." : String(e && e.message || e);
+      return { ok: false, error };
+    }
+    return call("phoneRunStart", [token, assertion]);
+  }
+
+  // ---------- the account switch ----------
+  // Like Run: the Face ID options for this switch's token are fetched before the user's tap (accountArm, re-armed by the flow
+  // while Switch now shows), so Face ID starts inside accountSwitch's first synchronous step, from that tap.
+  const acctChecks = new Map(), ACCT_CHECK_MS = 2 * 60 * 1000;
+  async function accountArm(token) {
+    const r = await call("phoneAccountCheck", [token]);
+    if (r && r.ok && r.webauthn) { acctChecks.set(token, { opts: r.webauthn, at: Date.now() }); return { ok: true }; }
+    return r || { ok: false, error: "The Mac did not answer." };
+  }
+  async function accountSwitch(token) {
+    const c = acctChecks.get(token), opts = c && Date.now() - c.at <= ACCT_CHECK_MS ? c.opts : null;
+    acctChecks.delete(token);
+    if (!opts || !window.SimpleWebAuthnBrowser) return { ok: false, error: "Face ID wasn't ready. Wait a second and tap Switch now again." };
+    let assertion;
+    try { assertion = await window.SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: opts }); } catch (e) {
+      const error = e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out." : String(e && e.message || e);
+      return { ok: false, error };
+    }
+    return call("phoneAccountSwitch", [token, assertion]);
+  }
+
+  // Switch when the flush ends: the arm's Face ID check (an arm token's options) is fetched ahead of the user's tap
+  // (accountArmFlushReady, re-fetched by the page while the button shows), so Face ID starts from that tap.
+  let armChk = null;
+  async function accountArmFlushReady(email) {
+    const r = await call("phoneAccountArmCheck", [email]);
+    if (r && r.ok && r.webauthn && r.token) { armChk = { email, token: r.token, opts: r.webauthn, at: Date.now() }; return { ok: true }; }
+    return r || { ok: false, error: "The Mac did not answer." };
+  }
+  async function accountArmFlush(email) {
+    const c = armChk && armChk.email === email && Date.now() - armChk.at <= ACCT_CHECK_MS ? armChk : null;
+    armChk = null;
+    if (!c || !window.SimpleWebAuthnBrowser) return { ok: false, error: "Face ID wasn't ready. Wait a second and tap again." };
+    let assertion;
+    try { assertion = await window.SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: c.opts }); } catch (e) {
+      const error = e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out." : String(e && e.message || e);
+      return { ok: false, error };
+    }
+    return call("phoneAccountArm", [c.token, assertion]);
+  }
+
+  // ---------- a thread agent's proposals ----------
+  // Like the account switch: the card arms itself while it shows (proposalArm, re-armed by the page), so Face ID starts
+  // inside proposalConfirm's first synchronous step, from the user's tap.
+  const propChecks = new Map(), PROP_CHECK_MS = 2 * 60 * 1000;
+  async function proposalArm(id, hash) {
+    const r = await call("phoneProposalPrepare", [id, hash], "result", true);
+    for (const [t, c] of propChecks) if (Date.now() - c.at > PROP_CHECK_MS) propChecks.delete(t);
+    if (r && r.ok && r.webauthn && r.token) { propChecks.set(r.token, { opts: r.webauthn, at: Date.now() }); return { ok: true, token: r.token }; }
+    // A kind of command the user approved before: no Face ID, the user's tap runs it (main re-checks the approval).
+    if (r && r.ok && r.quick && r.token) { propChecks.set(r.token, { quick: true, at: Date.now() }); return { ok: true, token: r.token }; }
+    return r || { ok: false, error: "The Mac did not answer." };
+  }
+  async function proposalConfirm(token) {
+    const c = propChecks.get(token), opts = c && Date.now() - c.at <= PROP_CHECK_MS ? c.opts : null;
+    propChecks.delete(token);
+    if (c && c.quick && Date.now() - c.at <= PROP_CHECK_MS) return call("phoneProposalConfirm", [token, null]);
+    if (!opts || !window.SimpleWebAuthnBrowser) return { ok: false, error: "Face ID wasn't ready. Wait a second and tap Confirm again." };
+    let assertion;
+    try { assertion = await window.SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: opts }); } catch (e) {
+      fire("proposalCancel", [token]);
+      const error = e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out." : String(e && e.message || e);
+      return { ok: false, error };
+    }
+    return call("phoneProposalConfirm", [token, assertion]);
+  }
+
+  // ---------- attachments ----------
+
+  function base64Of(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).replace(/^data:[^,]*,/, ""));
+      fr.onerror = () => reject(fr.error || new Error("Could not read the file."));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  window.CR_PHONE = true;
+  // Pull to refresh (phone.js): the same fresh reads as coming back to the page, the stream reopened; no page
+  // reload, so the session stays. Resolves once the fresh state has been handed to the page.
+  window.crResync = () => resync();
+  window.crOlder = (key) => olderPage(key);
+  // The wait for the relaunched Mac app (update.js, lib/updateplan.js): one probe, never the user's activity, never the
+  // sign-in sheet. { run } once the server answers, { signedOut: true } on a 401 (it is up), null while it is down.
+  window.crUpdateStatus = async () => {
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), 2500) : null;
+    try {
+      const r = await fetch("/api/phoneUpdateStatus", { method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: "{\"args\":[]}", signal: ac ? ac.signal : undefined });
+      if (r.status === 401) return { signedOut: true };
+      if (!r.ok) return null; // tailscale's 502 while the Mac app is down
+      const b = await r.json();
+      return b && typeof b.run === "string" ? { run: b.run } : null;
+    } catch { return null; } finally { clearTimeout(t); }
+  };
+  // The connection (lib/conn.js state): compose.js holds a Send while offline, reconnect.js draws the banner, update.js
+  // marks a relaunch it asked for. tryNow: the user's "Try now".
+  window.crConn = {
+    offline: () => { const m = conn.state().mode; return m === "offline" || m === "restarting"; },
+    state: () => withHeard(conn.state()),
+    nextAt: () => conn.nextAt(),
+    tryNow: () => conn.kick(),
+    restarting: (on) => { conn.stop(); conn.note({ type: "restart", on: !!on }); if (!on) conn.kick(); },
+  };
+  // Presence (lib/presence.js; phone/away.js beats it): the page's own report, never the user's activity. → { notes }
+  window.crPresence = (visible, ago) => call("phonePresence", [visible === true, ago ?? null], "result", true);
+  // The scroll trace (chat.js scrollTrace): lines batched, sent at most every 3 s, never the user's activity.
+  const scrollLines = [];
+  let scrollTimer = 0;
+  window.crScrollNote = (line) => {
+    if (scrollLines.length < 40) scrollLines.push(line);
+    if (!scrollTimer) scrollTimer = setTimeout(() => { scrollTimer = 0; call("phoneScrollNote", [scrollLines.splice(0)], "result", true).catch(() => {}); }, 3000);
+  };
+  window.crHasOlder = (key) => older[key] !== null && older[key] !== undefined;
+  // Lock-screen alerts (phone/alerts.js): the Mac's VAPID key and this phone's subscription. Phone only.
+  window.crPush = {
+    key: (endpoint) => call("pushKey", endpoint ? [endpoint] : []),
+    subscribe: (sub) => call("pushSubscribe", [sub]),
+    unsubscribe: (endpoint) => call("pushUnsubscribe", [endpoint]),
+  };
+  window.cr = {
+    snapshot,
+    transcriptItems: (key) => { loaded.add(key); return newest(key); },
+    transcriptPage: (key, before, count) => call("transcriptPage", [key, before, count], "throw"),
+    searchChats: (query) => call("searchChats", [query], "throw"),
+    awayRecap: () => call("awayRecap", [], "throw"),
+    dailyRecap: () => call("dailyRecap", [], "throw"),
+    robots: () => call("robots", [], "throw"),
+    robotFix: (id) => call("robotFix", [id]),
+    // The feeding leaderboard: the page's own reads and counts (a fish eating is never the user's activity).
+    aquariumFed: () => call("aquariumFed", [], "result", true),
+    aquariumEat: (counts) => call("aquariumEat", [counts], "result", true),
+    aquariumFedImport: notHere,
+    // Notes (SPEC "Notes"): the phone's Notes screen, the same list as the Mac's sidebar. The read is the screen's own.
+    notes: () => call("notes", [], "result", true),
+    noteAdd: (text) => call("noteAdd", [text]),
+    noteEdit: (id, text) => call("noteEdit", [id, text]),
+    noteTick: (id) => call("noteTick", [id]),
+    noteDelete: (id) => call("noteDelete", [id]),
+    notePutBack: (id) => call("notePutBack", [id]),
+    noteRemove: (id) => call("noteRemove", [id]),
+    noteWhen: (id, day) => call("noteWhen", [id, day || ""]),
+    noteFor: (id, key) => call("noteFor", [id, key || ""]),
+    noteSend: (id, key) => call("noteSend", [id, key]),
+    noteDone: (id, word) => call("noteDone", [id, word || ""]),
+    robotLogs: notHere, // Show log is the Mac's Finder
+    // Email draft cards: read while a card shows (automatic); Open in the mail app is a plain link here.
+    emailDraft: (id, force) => call("emailDraft", [id, force === true], "result", true),
+    emailDraftStatus: (id, focus) => call("emailDraftStatus", [id, focus === true], "result", true),
+    emailDraftOpen: notHere,
+    // Files in chat (SPEC "Files in chat"): info and text by id; the bytes are GET /api/file/<id> (the page's own <img>,
+    // fetch and links). Open, Show in Finder and Save a copy are the Mac's; the phone shares or downloads instead.
+    fileInfo: (id) => call("fileInfo", [id], "result", true),
+    fileText: (id) => call("fileText", [id]),
+    fileOpen: notHere,
+    fileReveal: notHere,
+    fileSave: notHere,
+    fileDownload: notHere,
+    mailThreadOpen: notHere, // a plain link on the phone
+    // Screenshots (SPEC "Screenshots" › Phone): the list carries no thumbnail bytes (GET /api/shot serves them); the
+    // phone's taps are Keep, Unkeep, Delete and Send to. Open, Copy and Finder are the Mac's; no drag on the phone.
+    shots: () => call("phoneShots", []),
+    shotAct: (action, name, kept) => call("phoneShotAct", [action, name, kept === true]),
+    shotDrag: () => {},
+    // The user's tap: Send / Save as a draft and Discard (the signed-in session is the door).
+    emailSend: (id, opts) => call("emailSend", [id, opts]),
+    emailDiscard: (id, why) => call("emailDiscard", [id, why ?? ""]),
+    // Browser live view: the page's own poll while it shows a browser (automatic, never the user's activity).
+    browserFrame: (id, viewer, size, target, since) => call("browserFrame", [id, viewer, size, target ?? null, since], "result", true),
+    browserUnwatch: (id, viewer) => { call("browserUnwatch", [id, viewer], "result", true).catch(() => {}); },
+    browserInput: (id, viewer, target, ev) => call("browserInput", [id, viewer, target, ev], "result"),
+    browserControl: (id, viewer, target, on) => call("browserControl", [id, viewer, target, on], "result"),
+    browserDone: (id, viewer, target) => call("browserDone", [id, viewer, target], "result"),
+    // The account switch: Prepare and the Face ID'd swap are the phone's own routes.
+    accountPrepare: (email) => call("phoneAccountPrepare", [email]),
+    accountSwitch, accountArm,
+    accountCancel: () => call("accountCancel", []),
+    accountDismiss: (what) => call("accountDismiss", [what]),
+    accountAskAgain: (key) => call("accountAskAgain", [key]),
+    accountSkip: (key, on) => call("accountSkip", [key, on !== false]),
+    accountArmFlush, accountArmFlushReady,
+    accountDisarm: () => call("accountDisarm", []),
+    // A thread agent's proposals: the list is the pane's poll; Confirm is Face ID'd from the user's tap; Decline is the user's tap.
+    proposals: () => call("proposals", [], "result", true),
+    proposalArm, proposalConfirm,
+    proposalCancel: (token) => call("proposalCancel", [token]),
+    proposalDecline: (id, hash) => call("phoneProposalDecline", [id, hash]),
+    proposalForget: (entryId) => call("proposalForget", [entryId]),
+    commands: (key) => call("commands", [key], "throw"),
+    // The phone's open chat (null: back to the list); never the Mac's focused pane.
+    focus: (key) => { const k = typeof key === "string" ? key : null; if (k === openKey && (k ? beat : true)) return; openKey = k; reportFocus(); },
+    markRead: (key) => fire("markRead", [key]),
+    markUnread: (key) => fire("markUnread", [key]),
+    snooze: (key) => fire("snooze", [key]),
+    activity: () => fire("activity", []),
+    setMuted: (key, muted) => fire("setMuted", [key, muted]),
+    setSetting: (name, value) => {
+      if (LOCAL_SETTINGS.includes(name)) { setPref(name, value); return; }
+      if (MAC_ONLY.includes(name)) return;
+      fire("setSetting", [name, value]);
+    },
+    onState: (cb) => { stateCbs.push(cb); if (!es) connect(); },
+    onTranscript: (cb) => { transcriptCbs.push(cb); if (!es) connect(); },
+    onShortcut: () => {}, // no ⌘W on a phone
+    send: (key, text, opts) => call("send", opts ? [key, text, opts] : [key, text]),
+    stop: (key) => call("stop", [key]),
+    background: (key) => call("background", [key]),
+    clearBox: (key) => call("clearBox", [key]),
+    clearLane: (key) => call("clearLane", [key]),
+    reconnectTools: (key, only) => call("reconnectTools", only ? [key, only] : [key]),
+    setMode: (key, mode) => call("setMode", [key, mode]),
+    setModel: (key, model) => call("setModel", [key, model]),
+    answer: (key, fp, answer) => call("answer", [key, fp, answer]),
+    // Run: the same confirm and panel as the Mac; Open in Terminal stays on the Mac.
+    runPrepare, runStart,
+    runCancel: (token) => call("runCancel", [token]),
+    runs: (key) => call("runs", [key]),
+    runOutput: (id) => call("runOutput", [id]),
+    runStop: (id) => call("runStop", [id]),
+    runReply: (id, text, secret) => call("runReply", secret ? [id, text, true] : [id, text]),
+    runSentFull: (id) => call("runSentFull", [id]),
+    runOpen: notHere,
+    copy: async (text) => {
+      const s = String(text ?? "");
+      try { await navigator.clipboard.writeText(s); return { ok: true }; } catch { /* no async clipboard: the old way below */ }
+      try { // a hidden, read-only text box selected and copied in the same tap
+        const ta = document.createElement("textarea"); ta.value = s; ta.readOnly = true;
+        ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;font-size:16px";
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, s.length);
+        const ok = document.execCommand("copy"); ta.remove();
+        return ok ? { ok: true } : { ok: false, error: "Could not copy." };
+      } catch { return { ok: false, error: "Could not copy." }; }
+    },
+    broadcast: (kind, text, keys, opts) => call("broadcast", opts ? [kind, text, keys, opts] : [kind, text, keys]),
+    broadcasts: () => call("broadcasts", [], "throw"),
+    broadcastSeen: (id, key) => fire("broadcastSeen", [id, key]),
+    pickFiles: notHere,
+    attachFile: async (file) => {
+      let b64;
+      try { b64 = await base64Of(file); } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+      return call("attachBlob", [file.name || "photo", b64]);
+    },
+    pairPhone: notHere,
+    forgetPhones: notHere,
+    // The user's own mail sidebar's address carries its key: Settings on the Mac only.
+    mailSidebar: notHere,
+    mailSidebarRotate: notHere,
+    inboxRuleStatus: notHere, // mail rules: Settings on the Mac only (code words never reach the phone)
+    inboxRuleSet: notHere,
+    inboxRuleClear: notHere,
+    sideTankOpen: notHere,
+    sideTankSprites: notHere,
+    sideTankGone: notHere,
+    sideTankFollow: notHere,
+    // Open on laptop: a link's long-press opens it there (linkmenu.js); setting the laptop up is the Mac's Settings only.
+    laptopStatus: notHere,
+    laptopSetup: notHere,
+    laptopForget: notHere,
+    laptopOpen: (url) => call("laptopOpen", [url]),
+    linksStatus: notHere,
+    linksSet: notHere,
+    linksDefault: notHere,
+    // The sidebar link goes to the Mac once; only dots come back.
+    deskStatus: () => call("deskStatus", []),
+    deskSetLink: (text) => call("deskSetLink", [text]),
+    deskClear: () => call("deskClear", []),
+    // The Inbox pane's Sidebar chat section: the page's own poll while the pane is open (automatic, never the user's activity).
+    sidebarChat: (id) => call("sidebarChat", [id ?? null], "result", true),
+    // The native Inbox view: its reads are the page's own (automatic, never the user's activity); the writes are the user's taps.
+    inboxDesk: () => call("inboxDesk", [], "result", true),
+    inboxBatch: (id) => call("inboxBatch", [id], "result", true),
+    inboxPeek: (id) => call("inboxPeek", [id], "result", true),
+    inboxNext: () => call("inboxNext", [], "result", true),
+    inboxDrafts: () => call("inboxDrafts", [], "result", true),
+    inboxList: () => call("inboxList", [], "result", true),
+    inboxSay: (text, thread, files) => call("inboxSay", [text, thread ?? null, files ?? null]),
+    inboxSteps: (key) => call("inboxSteps", [key], "result", true),
+    inboxModel: (thread, model) => call("inboxModel", [thread ?? null, model]),
+    inboxClear: (thread) => call("inboxClear", [thread ?? null]),
+    inboxStop: (thread) => call("inboxStop", [thread ?? null]),
+    // bytes: an ArrayBuffer, sent as base64 in the JSON body (the route's own 15 MB cap).
+    inboxUpload: (thread, name, bytes) => {
+      const u = new Uint8Array(bytes); let bin = "";
+      for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+      return call("inboxUpload", [thread ?? null, name, btoa(bin)]);
+    },
+    inboxAnswer: (id, choice, skip) => call("inboxAnswer", [id, choice, skip || []]),
+    inboxAct: (id, action) => call("inboxAct", [id, action]),
+    onDeepLink: () => {}, // the phone reads its own #open= (links.js); controlroom:// is the Mac's
+    // The self-check: its banner's × only; the details and a run live in the Mac's Settings.
+    selfCheckDetails: notHere,
+    selfCheckRun: notHere,
+    selfCheckDismiss: (runId) => fire("selfCheckDismiss", [runId]),
+    // Updates (update.js): the user's tap on "Update" when the Mac's main is newer asks the Mac to relaunch (the same
+    // function as the Mac's button); a page-only update is this page's own reload. The × is kept on the phone.
+    updateApply: () => call("phoneUpdateApply", []),
+    updateFetch: () => call("phoneUpdateFetch", []), // "Update available": the Mac pulls and rebuilds
+    updateDismiss: () => {},
+    onUpdating: () => {}, // the Mac window's own signal; the phone shows its overlay from its own tap
+    updateShown: () => {}, // the Mac window's handshake with its own main
+    updateSettled: () => {},
+    updateHandoff: () => Promise.resolve(null), // the phone hands over through sessionStorage (it reloads itself)
+  };
+})();
