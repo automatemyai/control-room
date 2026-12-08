@@ -6,9 +6,12 @@ const TMUX_SESSION = "cc"; // the default; config tmuxSession names another (mai
 const KEY_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const LETTER_RE = /^[A-Za-z0-9]{1,3}$/;
 const RESERVED = new Set(["Inbox"]); // the desk's own pane key (lib/desk.js INBOX_KEY)
+// A row's folder: absolute or under home ("~/…"), one line. Its Start button runs claude there (main/agentstart.js).
+const DIR_RE = /^(\/|~\/)[^\0\r\n]{0,1023}$/;
 
-// Config rows → [{ key, letter, name, desk, muted }]. A row that is not an object, has a bad or repeated key, or a bad
-// letter is dropped (never guessed at). name defaults to the key; desk and muted are true only when set true.
+// Config rows → [{ key, letter, name, desk, muted, dir? }]. A row that is not an object, has a bad or repeated key, or a bad
+// letter is dropped (never guessed at). name defaults to the key; desk and muted are true only when set true; a bad
+// dir is left off (the row stays, with no Start button).
 function parseRoster(rows) {
   const out = [];
   const seen = new Set();
@@ -20,7 +23,8 @@ function parseRoster(rows) {
     if (letter === null) continue;
     const name = typeof r.name === "string" && r.name.trim() && r.name.length <= 60 ? r.name.trim() : key;
     seen.add(key);
-    out.push({ key, letter, name, desk: r.desk === true, muted: r.muted === true });
+    const dir = typeof r.dir === "string" && DIR_RE.test(r.dir) ? r.dir : null;
+    out.push({ key, letter, name, desk: r.desk === true, muted: r.muted === true, ...(dir ? { dir } : {}) });
   }
   return out;
 }
@@ -131,4 +135,11 @@ function createRoster(rows) {
   return { agents, defaultMuted: agents.filter((a) => a.muted).map((a) => a.key), parsePaneList, keyFromLabel, keyFromAddress, keyFromPeer };
 }
 
-module.exports = { TMUX_SESSION, PANE_FORMAT, parseRoster, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };
+// Whether a pane's current command is Claude Code. An npm install reports "claude" or "claude.exe"; the native
+// installer runs ~/.local/share/claude/versions/<version>, so tmux reports the bare version ("2.1.283").
+function looksLikeClaude(command) {
+  const c = String(command || "").trim();
+  return /claude/i.test(c) || /^\d+\.\d+\.\d+$/.test(c);
+}
+
+module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };

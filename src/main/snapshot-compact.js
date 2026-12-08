@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "awayRecap", "broadcasts",
+const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch", "setSetting"]);
 

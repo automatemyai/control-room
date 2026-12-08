@@ -164,10 +164,12 @@ paneHtml = function (k) {
     </header>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
+      ${youJumpHtml(k)}
       <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
     <div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
     <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
     <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
+    <div class="bgt-slot" data-bgt="${esc(k)}">${bgtHtml(k)}</div>
     ${composerHtml(k)}
   </section>`;
 };

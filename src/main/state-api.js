@@ -9,6 +9,9 @@ const { markRead: markReadRecord, markUnread: markUnreadRecord, snooze: snoozeRe
 const NO_DESK = Object.freeze({ ok: false, error: "The desk is not set up on the Mac." });
 const NOT_APP = Object.freeze({ ok: false, error: "Not from the app window." });
 const NO_ACCOUNT = Object.freeze({ ok: false, error: "Account switching is off." });
+const NO_ONBOARD = Object.freeze({ ok: false, error: "Already set up." });
+const NO_DEV = Object.freeze({ ok: false, line: "No dev servers are set up." });
+const NO_START = Object.freeze({ ok: false, error: "This agent can't be started from here." });
 const NO_INBOX = Object.freeze({ ok: false, error: "The Inbox is not set up on the Mac." });
 const NO_LAPTOP = Object.freeze({ ok: false, error: "Open on laptop is not on this Mac." });
 const NO_MAIL = Object.freeze({ ok: false, error: "The mail sidebar is not set up on the Mac." });
@@ -32,7 +35,7 @@ function noteChange(d, fn) {
 
 // deps: { snapshot(), validKey(k), commandReader, cwdOf(k), itemsOf(k), setFocus(k|null), setPhoneFocus(k|null), onActivity(), onPresence(visible, ago) → notes,
 //         records, store, schedulePush(), settings: { name: allowed[] | null }, afterSetting(name, value),
-//         chat (chattools.js: page, search, away, today), push (phone/push.js, or null when alerts are off),
+//         chat (chattools.js: page, search, today), push (phone/push.js, or null when alerts are off),
 //         desk (desk.js: the user's desk page, the Inbox pane, or null), selfCheck (selfcheck.js, or null), robots (robots.js, or null),
 //         account (account.js: the Claude account switch, or null), browsers (browsers.js: the live view, or null),
 //         emailDrafts (emaildrafts.js: email draft cards, or null), sideChat (sidechat.js: the Sidebar chat section, or null),
@@ -40,8 +43,14 @@ function noteChange(d, fn) {
 //         files (chatfiles.js: files in chat, by id, or null), openExternal(url) (the Mac's shell),
 //         laptop (laptop.js: Open on laptop, or null), inboxSteps (the desk add-on: the agents' steps, or null),
 //         notes (notes.js: the notes store, or null), sendToLane(key, text) → { ok, error? } (actions.js send),
-//         laneLabel(key) (the lane's letter, else its name), laneKey(label) → key | null (its reverse) }
+//         laneLabel(key) (the lane's letter, else its name), laneKey(label) → key | null (its reverse),
+//         devServers (lib/devservers.js, or null) }
 function createStateApi(d) {
+  const devCall = async (id, fn) => {
+    const ds = d.devServers;
+    if (!ds || typeof id !== "string" || !ds.ids().includes(id)) return NO_DEV;
+    try { return await fn(ds); } finally { if (d.schedulePush) d.schedulePush(); }
+  };
   return {
     snapshot: () => d.snapshot(),
     // Slash commands for one agent's composer: built-ins, personal, and its project's (cwd from its session file).
@@ -51,15 +60,25 @@ function createStateApi(d) {
     },
     transcriptItems: (key) => (d.validKey(key) ? d.itemsOf(key) : []),
     // A page of one chat's history: the `count` items before the cursor `before` (an item's seq; null = newest).
-    transcriptPage(key, before, count) {
+    // The oldest page held, with older sessions not read yet: the next one is read first (main.js loadOlderSession),
+    // so paging up runs back through every remembered session.
+    async transcriptPage(key, before, count) {
       if (!d.validKey(key)) return { items: [], more: false, before: null };
       const b = before === null || before === undefined || Number.isFinite(before) ? before ?? null : NaN;
-      return d.chat.page(key, b, Number.isInteger(count) ? count : undefined);
+      const n = Number.isInteger(count) ? count : undefined;
+      let page = d.chat.page(key, b, n);
+      for (let i = 0; i < 3 && b !== null && !page.more && page.items.length < (n || 1) && d.olderMore && d.olderMore(key); i++) {
+        await d.loadOlder(key);
+        page = d.chat.page(key, b, n);
+      }
+      // more: older sessions still wait; the cursor is this page's first item (or the asked one when it came back empty).
+      if (!page.more && d.olderMore && d.olderMore(key)) return { ...page, more: true, before: page.items.length ? page.items[0].seq : b };
+      return page;
     },
+    // The app window's chat at its top: read the next older session (the window gets the whole chat back). → { more }
+    olderHistory: (key) => (d.validKey(key) && d.loadOlder ? d.loadOlder(key) : { more: false }),
     // Search every lane's loaded chat; results grouped by lane, the match split out for highlighting.
     searchChats: (query) => d.chat.search(typeof query === "string" ? query.slice(0, 200) : ""),
-    // "While you were away": null unless the user was gone 15 minutes and a lane did something meanwhile.
-    awayRecap: () => d.chat.away(),
     // Today's turns, time working and tokens by lane (Central day).
     dailyRecap: () => d.chat.today(),
     // Lock-screen alerts, the phone's door only (routes.js phoneOnly): the VAPID public key, and its subscription.
@@ -335,6 +354,40 @@ function createStateApi(d) {
     phoneAccountSwitch: async (token, assertion) => (d.account ? d.account.switchNow(String(token ?? ""), assertion, true) : NO_ACCOUNT),
     accountCancel: async () => (d.account ? d.account.cancel() : NO_ACCOUNT),
     accountDismiss: async (what) => (d.account ? d.account.dismiss(["result", "armError"].includes(what) ? what : "suggest") : NO_ACCOUNT),
+    // Sign an account in from the card (SPEC "Sign in from the card"), both doors, on the user's tap: start, the code the
+    // sign-in page showed, cancel. The address it returns is in the snapshot; the code is typed in and never kept.
+    accountSignIn: async (email) => (d.account ? d.account.signInStart(typeof email === "string" ? email.slice(0, 320) : "") : NO_ACCOUNT),
+    accountSignInCode: async (code) => (d.account ? d.account.signInCode(typeof code === "string" ? code.slice(0, 1000) : "") : NO_ACCOUNT),
+    accountSignInCancel: async () => (d.account ? d.account.signInCancel() : NO_ACCOUNT),
+    // The first-open page (SPEC "First open"), the app window only: each step on the user's click. The sign-in code is
+    // typed in and never kept.
+    onboardInstall: async () => (d.onboard ? d.onboard.installClaude() : NO_ONBOARD),
+    onboardSignIn: async () => (d.onboard ? d.onboard.signIn() : NO_ONBOARD),
+    onboardSignInCode: async (code) => (d.onboard ? d.onboard.signInCode(typeof code === "string" ? code.slice(0, 1000) : "") : NO_ONBOARD),
+    onboardSignInCancel: async () => (d.onboard ? d.onboard.signInCancel() : NO_ONBOARD),
+    onboardHooks: async () => (d.onboard ? d.onboard.wireHooks() : NO_ONBOARD),
+    onboardStart: async () => (d.onboard ? d.onboard.startKeeper() : NO_ONBOARD),
+    onboardTrust: async () => (d.onboard ? d.onboard.trustYes() : NO_ONBOARD),
+    // The Start card (SPEC "Start button"), the app window only, each the user's click: start an offline agent in its
+    // folder; Yes to Claude Code's trust question for that folder.
+    agentStart: async (key) => (d.agentStart && d.validKey(key) ? d.agentStart.start(key) : NO_START),
+    agentTrust: async (key) => (d.agentStart && d.validKey(key) ? d.agentStart.trust(key) : NO_START),
+    // Shared dev servers (SPEC "Dev servers"), the app window only, each the user's click. Start/Stop push the rail's
+    // phases as they go. Open: the laptop when the link router finds it here (it opens this Mac's address, never its
+    // own localhost; refused → here), else this Mac's localhost.
+    devStart: async (id) => devCall(id, (ds) => { const p = ds.start(id); d.schedulePush && setTimeout(d.schedulePush, 50); return p; }),
+    devStop: async (id) => devCall(id, (ds) => { const p = ds.stop(id, { wait: true }); d.schedulePush && setTimeout(d.schedulePush, 50); return p; }),
+    devOpen: async (id) => devCall(id, async (ds) => {
+      const row = ds.view().find((r) => r.id === id);
+      if (!row || !row.running) return { ok: false, line: "It isn't running." };
+      const host = d.devLaptopHere && d.devLaptopHere() && d.devRemoteHost ? d.devRemoteHost() : "";
+      if (host && d.laptop) {
+        const r = await d.laptop.open(`http://${host}:${row.port}`).catch(() => null);
+        if (r && r.ok) return { ok: true };
+      }
+      await d.openExternal(`http://localhost:${row.port}`);
+      return { ok: true };
+    }),
     // Per lane while the lanes are asked (the user's click or tap): the note again to that lane only, or stop waiting for it.
     accountAskAgain: async (key) => (d.account ? (d.validKey(key) ? d.account.askAgain(key) : { ok: false, error: "Unknown lane." }) : NO_ACCOUNT),
     accountSkip: async (key, on) => (d.account ? (d.validKey(key) ? d.account.skip(key, on !== false) : { ok: false, error: "Unknown lane." }) : NO_ACCOUNT),
@@ -402,8 +455,8 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:commands", (_e, key) => api.commands(key));
   ipc.handle("cr:transcript-items", (_e, key) => api.transcriptItems(key));
   ipc.handle("cr:transcript-page", (_e, key, before, count) => api.transcriptPage(key, before, count));
+  ipc.handle("cr:older-history", (e, key) => (app(e) ? api.olderHistory(key) : NOT_APP));
   ipc.handle("cr:search-chats", (_e, query) => api.searchChats(query));
-  ipc.handle("cr:away-recap", () => api.awayRecap());
   ipc.handle("cr:daily-recap", () => api.dailyRecap());
   ipc.handle("cr:robots", () => api.robots());
   ipc.handle("cr:robot-fix", (_e, id) => api.robotFix(id));
@@ -456,6 +509,21 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:account-switch", (e, token) => (app(e) ? api.accountSwitch(token) : NOT_APP));
   ipc.handle("cr:account-cancel", () => api.accountCancel());
   ipc.handle("cr:account-dismiss", (_e, what) => api.accountDismiss(what));
+  ipc.handle("cr:account-signin", (_e, email) => api.accountSignIn(email));
+  ipc.handle("cr:account-signin-code", (_e, code) => api.accountSignInCode(code));
+  ipc.handle("cr:account-signin-cancel", () => api.accountSignInCancel());
+  ipc.handle("cr:onboard-install", (e) => (app(e) ? api.onboardInstall() : NOT_APP));
+  ipc.handle("cr:onboard-signin", (e) => (app(e) ? api.onboardSignIn() : NOT_APP));
+  ipc.handle("cr:onboard-signin-code", (e, code) => (app(e) ? api.onboardSignInCode(code) : NOT_APP));
+  ipc.handle("cr:onboard-signin-cancel", (e) => (app(e) ? api.onboardSignInCancel() : NOT_APP));
+  ipc.handle("cr:onboard-hooks", (e) => (app(e) ? api.onboardHooks() : NOT_APP));
+  ipc.handle("cr:onboard-start", (e) => (app(e) ? api.onboardStart() : NOT_APP));
+  ipc.handle("cr:onboard-trust", (e) => (app(e) ? api.onboardTrust() : NOT_APP));
+  ipc.handle("cr:agent-start", (e, key) => (app(e) ? api.agentStart(key) : NOT_APP));
+  ipc.handle("cr:agent-trust", (e, key) => (app(e) ? api.agentTrust(key) : NOT_APP));
+  ipc.handle("cr:dev-start", (e, id) => (app(e) ? api.devStart(id) : NOT_APP));
+  ipc.handle("cr:dev-stop", (e, id) => (app(e) ? api.devStop(id) : NOT_APP));
+  ipc.handle("cr:dev-open", (e, id) => (app(e) ? api.devOpen(id) : NOT_APP));
   ipc.handle("cr:account-ask", (e, key) => (app(e) ? api.accountAskAgain(key) : NOT_APP));
   ipc.handle("cr:account-skip", (e, key, on) => (app(e) ? api.accountSkip(key, on) : NOT_APP));
   ipc.handle("cr:account-arm", (e, email) => (app(e) ? api.accountArmFlush(email) : NOT_APP));

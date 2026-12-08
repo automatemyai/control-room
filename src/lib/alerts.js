@@ -7,6 +7,11 @@
 //   to confirm something", opens the Inbox pane's Drafts tab. Never its title or detail (they come from email).
 // - A flush is delayed: a lane IN it has waited on the user 15 minutes with no click (main's waitclock.js)
 //   → "Flush N is waiting on you" · "<lane> has waited 15 min", opens that lane's chat.
+// - The lanes watchdog newly confirms Claude Code signed out (its signed-out file's alertedAt, main's account-io.js
+//   signedOutFile) → "Signed out" · "Claude Code needs a sign-in; nothing can work until then", opens the app. One per
+//   outage: the same alertedAt never alerts twice. The Mac's own notification is the watchdog's, never this app's.
+// - An account's sign-in ends within 3 days or has ended (lib/acctview.js endsCard) → "Sign-in ending" · its card title
+//   ("me@'s sign-in ends Tue 3:15 AM"), opens the app. One per account and date; under the Signed out setting.
 // Each kind has its own on/off in Settings → Alerts (one setting on the Mac, both doors; default on), checked by
 // main before a send (allowed). Nothing goes out unless the user is away from the desktop at that moment; what happened
 // while the user was at the desk is never sent later. Alerts never carry message text (a reply can hold codes) and never
@@ -23,13 +28,14 @@ function stuckKeys(episodes, clickAt, now, waitMs = WAIT_MS) {
   }).sort();
 }
 
-// cur: { needs: [keys], flush: { n, phase } | null, stuck: [keys], proposals?: [live proposal ids] }; prev: the state this returned last time,
+// cur: { needs: [keys], flush: { n, phase } | null, stuck: [keys], proposals?: [live proposal ids], signedOut?: alertedAt | "" }; prev: the state this returned last time,
 // or null on the first call (an app start: nothing is "new" yet). away: the user is away from the desktop now.
 // names: key → "A Data Ingest". → { alerts: [{ tag, title, body, open }], state }
 function nextAlerts(prev, cur, away, names = {}) {
   const state = { needs: [...new Set(cur.needs || [])].sort(), stuck: [...new Set(cur.stuck || [])].sort(),
     proposals: [...new Set(cur.proposals || [])].sort(),
-    flush: cur.flush ? { n: cur.flush.n, phase: cur.flush.phase } : null };
+    flush: cur.flush ? { n: cur.flush.n, phase: cur.flush.phase } : null, signedOut: String(cur.signedOut || ""),
+    ending: cur.ending && cur.ending.tag ? { tag: String(cur.ending.tag), title: String(cur.ending.title || "") } : null };
   if (!prev) return { alerts: [], state };
   const alerts = [];
   const name = (k) => names[k] || k;
@@ -38,6 +44,12 @@ function nextAlerts(prev, cur, away, names = {}) {
   }
   for (const id of state.proposals) {
     if (!(prev.proposals || []).includes(id)) alerts.push({ tag: "proposal-" + id, title: "Thread agent", body: "A thread agent is asking you to confirm something", open: "inbox" });
+  }
+  if (state.signedOut && state.signedOut !== (prev.signedOut || "")) {
+    alerts.push({ tag: "signedout-" + state.signedOut, title: "Signed out", body: "Claude Code needs a sign-in; nothing can work until then", open: "" });
+  }
+  if (state.ending && state.ending.tag !== (prev.ending ? prev.ending.tag : "")) {
+    alerts.push({ tag: "signedout-ends-" + state.ending.tag, title: "Sign-in ending", body: state.ending.title, open: "" });
   }
   const f = state.flush, pf = prev.flush;
   if (f && pf && f.n === pf.n && pf.phase === "running" && f.phase === "done") {
@@ -58,6 +70,7 @@ const KINDS = [
   { kind: "done", setting: "alertDone", label: "Flush done", prefix: "flush-" },
   { kind: "needs", setting: "alertNeeds", label: "A lane needs you", prefix: "needs-" },
   { kind: "proposal", setting: "alertProposal", label: "A thread agent asks you", prefix: "proposal-" },
+  { kind: "signedout", setting: "alertSignedOut", label: "Signed out", prefix: "signedout-" },
 ];
 const kindOf = (a) => KINDS.find((x) => String(a && a.tag || "").startsWith(x.prefix)) || null;
 // settings: the Mac's store settings. An alert of an unknown kind never goes.

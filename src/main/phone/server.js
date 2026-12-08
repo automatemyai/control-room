@@ -7,7 +7,7 @@
 // passkey ceremonies needs a session (auth.js). Every POST also needs Origin = https://<phoneHost> and `X-CR: 1`.
 // X-Forwarded-* headers are never read: the proxy's word decides nothing here.
 // The user's idle clock (auth.touch, 2 hours) moves only on a request the user made: never on the event stream, a passive route
-// (routes.js: the snapshot, the polled broadcasts, the away card) or a call the page marks automatic (`X-CR-Auto: 1`).
+// (routes.js: the snapshot, the polled broadcasts) or a call the page marks automatic (`X-CR-Auto: 1`).
 // Never logs a request body, a cookie, a code or transcript text.
 
 const http = require("http");

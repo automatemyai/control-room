@@ -43,24 +43,74 @@ function typedChars(line) {
 const isFullRule = (p) => /^\s*─{8,}\s*$/.test(p);
 const isTopRule = (p) => /^\s*─{4,}/.test(p);
 
+const CARD_ROWS = 8, DIGIT_CARD = /\b\d\s+to\s+\S+.*·.*\b\d\s+to\s+\S+/;
+// The keys line of a framed card, read from its inner lines joined (the line wraps on an 80-column pane): two or more
+// "<digit or Esc> to <word>" joined by "·". 2.1.322's first state (H's pane 2026-12-04 10:03 PM CST):
+// "Send without reviewing (full draft + env, no transcript)? 2 to send · Esc to" / "back"; after Esc the older
+// "1 to review · 2 to send · 0 to dismiss".
+const CARD_KEYS = /\b(?:\d|Esc)\s+to\s+\S+(?:\s*·\s*(?:\d|Esc)\s+to\s+\S+)+/;
+const CARD_FRAME_MAX = 16;
+const stripEdge = (l) => l.replace(/^\s*[│╭╰]/, "").replace(/[│╮╯]\s*$/, "").trim();
+
+// The framed card (╭ … ╯) whose bottom edge is the last non-blank line before row `end` of plain lines p:
+// → { a, d } (its first and last inner rows) or null.
+function frameAbove(p, end) {
+  let b = end - 1;
+  while (b >= 0 && !p[b].trim()) b--;
+  if (b < 1 || !/^\s*╰─+╯\s*$/.test(p[b])) return null;
+  for (let k = b - 1; k >= Math.max(0, b - 1 - CARD_FRAME_MAX); k--) if (/^\s*╭─+╮\s*$/.test(p[k])) return k + 1 < b ? { a: k + 1, d: b - 1 } : null;
+  // The top edge scrolled off: the card runs from the screen's first row.
+  return null;
+}
+
+// The digit card at the bottom of plain lines p, wherever the box under it is: → { from, to, keys } or null.
+// Above an idle box (❯ under a top rule), or with the box pushed below the pane's last row by a tall card (the screen
+// then ends in the box's top rule, often named: "──── H: Control Room ─", 2.1.322 on a 24-row pane).
+// from/to: the card's text rows; keys: its keys text (one row, or the frame's inner rows joined).
+function cardAt(p) {
+  let i = -1;
+  for (let k = p.length - 1; k >= 0; k--) if (p[k].trimStart().startsWith("❯")) { i = k; break; }
+  let rule = -1;
+  if (i >= 1 && isTopRule(p[i - 1])) rule = i - 1;
+  else if (p.length && isTopRule(p[p.length - 1]) && !/[❯]/.test(p[p.length - 1])) rule = p.length - 1;
+  if (rule < 0) return null;
+  const f = frameAbove(p, rule);
+  if (f) {
+    const inner = p.slice(f.a, f.d + 1).map(stripEdge);
+    // The keys text starts on the last inner row that has a "N to" or "Esc to" and may run onto the rows below it.
+    for (let k = inner.length - 1; k >= 0; k--) {
+      if (!/\b(?:\d|Esc)\s+to\b/.test(inner[k])) continue;
+      const joined = inner.slice(k).join(" ").replace(/\s+/g, " ");
+      const m = joined.match(CARD_KEYS);
+      if (m) return { from: f.a, to: f.a + k, keys: m[0] };
+    }
+  }
+  const from = Math.max(0, rule - CARD_ROWS);
+  for (let k = rule - 1; k >= from; k--) if (DIGIT_CARD.test(p[k])) {
+    let a = k;
+    while (a > from && stripEdge(p[a - 1]) && !/^─+$/.test(stripEdge(p[a - 1]))) a--;
+    return { from: a, to: k, keys: p[k] };
+  }
+  return null;
+}
+
 // → { found, empty, text, typed, rows, clipped? } — found: the input box is on screen and is the last thing above the footer.
 // typed: the box's typed characters with all whitespace removed (dim placeholder text left out), which the
 // composer compares with what it has typed so far before every chunk. rows: the box's screen rows (❯ row to the
 // bottom rule): a box at its height cap (boxCap) may be scrolled, its first lines off the top. clipped (only when true):
 // no bottom rule on screen, so the box's last lines may be below the pane's last row and `typed` only its start.
-const CARD_ROWS = 8, DIGIT_CARD = /\b\d\s+to\s+\S+.*·.*\b\d\s+to\s+\S+/;
 function inputBox(screen) {
   const raw = String(screen ?? "").split("\n");
   while (raw.length && !plain(raw[raw.length - 1]).trim()) raw.pop();
   const p = raw.map(plain);
-  let i = -1;
-  for (let k = p.length - 1; k >= 0; k--) if (p[k].trimStart().startsWith("❯")) { i = k; break; }
   const none = { found: false, empty: false, text: "", typed: "", rows: 0 };
-  if (i < 1 || !isTopRule(p[i - 1])) return none;
   // A card above the box that answers single digits ("1 to review · 2 to send · 0 to dismiss", the feedback-draft card,
   // H's pane 2026-11-11 9:52 AM CST) takes the keys while the box stays empty, and a digit in the user's text would act on
-  // it: treated as a dialog, so nothing is typed.
-  if (p.slice(Math.max(0, i - 1 - CARD_ROWS), i - 1).some((l) => DIGIT_CARD.test(l))) return { ...none, card: true };
+  // it: treated as a dialog, so nothing is typed. Also when the card pushed the box below the pane (cardAt).
+  if (cardAt(p)) return { ...none, card: true };
+  let i = -1;
+  for (let k = p.length - 1; k >= 0; k--) if (p[k].trimStart().startsWith("❯")) { i = k; break; }
+  if (i < 1 || !isTopRule(p[i - 1])) return none;
   let j = -1;
   for (let k = i + 1; k < p.length; k++) if (isFullRule(p[k])) { j = k; break; }
   // Clipped: something tall above the box (Claude Code's "Bug report drafted" card, measured on H's 24-row pane
@@ -73,24 +123,18 @@ function inputBox(screen) {
   return { found: true, empty: typed === "", text: typed === "" ? "" : text, typed, rows: j - i, ...(j === p.length ? { clipped: true } : {}) };
 }
 
-// The digit card inputBox refuses (its `card`), read for the app's own card: → { lines[], options[{n, word}] } or null.
-// lines: the card's text above its digit line, box edges dropped; options: "2 to send" → { n: 2, word: "send" }.
+// The digit card inputBox refuses (its `card`), read for the app's own card: → { lines[], options[{n, word} | {esc, word}] }
+// or null. lines: the card's text above its keys, box edges dropped; options: "2 to send" → { n: 2, word: "send" },
+// "Esc to back" → { esc: true, word: "back" }.
 function digitCard(screen) {
   const p = String(screen ?? "").split("\n").map(plain);
   while (p.length && !p[p.length - 1].trim()) p.pop();
-  let i = -1;
-  for (let k = p.length - 1; k >= 0; k--) if (p[k].trimStart().startsWith("❯")) { i = k; break; }
-  if (i < 1 || !isTopRule(p[i - 1])) return null;
-  const from = Math.max(0, i - 1 - CARD_ROWS);
-  let d = -1;
-  for (let k = i - 2; k >= from && d < 0; k--) if (DIGIT_CARD.test(p[k])) d = k;
-  if (d < 0) return null;
-  const strip = (l) => l.replace(/^\s*[│╭╰]/, "").replace(/[│╮╯]\s*$/, "").trim();
-  const edge = (l) => !strip(l) || /^─+$/.test(strip(l));
-  let a = d;
-  while (a > from && !edge(p[a - 1])) a--;
-  const options = [...p[d].matchAll(/\b(\d)\s+to\s+([^·│]+)/g)].map((m) => ({ n: Number(m[1]), word: m[2].trim() }));
-  return { lines: p.slice(a, d).map(strip), options };
+  const c = cardAt(p);
+  if (!c) return null;
+  const options = [...c.keys.matchAll(/\b(\d|Esc)\s+to\s+([^·│]+)/g)].map((m) => (m[1] === "Esc" ? { esc: true, word: m[2].trim() } : { n: Number(m[1]), word: m[2].trim() }));
+  // The keys row's own text before its keys ("Send without reviewing (…)?") is part of the card's words.
+  const lead = stripEdge(p[c.to]).split(/\b(?:\d|Esc)\s+to\s/)[0].trim();
+  return { lines: [...p.slice(c.from, c.to).map(stripEdge), ...(lead ? [lead] : [])], options };
 }
 
 // Claude Code 2.1.x shows at most max(3, floor(pane rows / 2) - 5) rows of its input box and scrolls it to keep the

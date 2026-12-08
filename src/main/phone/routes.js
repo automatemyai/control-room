@@ -24,7 +24,7 @@ const thr = (v) => v === null || v === undefined || (str(v, 36) && UUID_RE.test(
 
 // Settings the phone may change: the alert kinds (Settings → Alerts, one switch on both doors). Theme and appearance
 // are the phone's own (kept on the phone); layout and the sidebar width belong to the Mac's window; phoneServer is the Mac's switch.
-const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal"];
+const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut"];
 
 const any = (list) => list;
 const ROUTES = {
@@ -32,7 +32,6 @@ const ROUTES = {
   transcriptItems: { channel: "cr:transcript-items", args: any },
   transcriptPage: { channel: "cr:transcript-page", args: any },
   searchChats: { channel: "cr:search-chats", args: any },
-  awayRecap: { channel: "cr:away-recap", passive: true, args: () => [] },
   dailyRecap: { channel: "cr:daily-recap", args: () => [] },
   robots: { channel: "cr:robots", args: () => [] }, // the Robots panel, read only (SPEC "Robots")
   // The feeding leaderboard (SPEC "Aquarium events"): the tank's own read and its fish's pellets ({ key: n }, checked
@@ -101,6 +100,10 @@ const ROUTES = {
   // The check is fetched by the open flow ahead of the user's tap (iOS needs the tap to reach Face ID), so it is passive.
   accountCancel: { channel: "cr:account-cancel", args: () => [] },
   accountDismiss: { channel: "cr:account-dismiss", args: (l) => (["suggest", "result", "armError"].includes(l[0]) ? [l[0]] : null) },
+  // Sign in from the card: the same three as the Mac (start, the page's code, cancel), each the user's tap.
+  accountSignIn: { channel: "cr:account-signin", args: (l) => (str(l[0], 320) ? [l[0]] : null) },
+  accountSignInCode: { channel: "cr:account-signin-code", args: (l) => (str(l[0], 1000) ? [l[0]] : null) },
+  accountSignInCancel: { channel: "cr:account-signin-cancel", args: () => [] },
   accountAskAgain: { channel: "cr:account-ask", args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   accountSkip: { channel: "cr:account-skip", args: (l) => (str(l[0], 40) && typeof l[1] === "boolean" ? [l[0], l[1]] : null) },
   accountDisarm: { channel: "cr:account-disarm", args: () => [] },

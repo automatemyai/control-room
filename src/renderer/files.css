@@ -188,7 +188,8 @@
 /* His own attachments: ABOVE his words and outside their bubble, right-aligned (files.js fcHisInner), as Messages,
    ChatGPT and Claude draw it. The outer bubble goes clear; his words keep the bubble look in .me-text. One picture is a
    240x160 card, several are 160px squares (wrapping); any other file a 56px row (a phone tap lands). */
-:root .turn.me:has(> .mf), :root[data-skin] .turn.me:has(> .mf), :root .turn.me.queued:has(> .mf), .sc-bubble:has(> .mf) {
+:root .turn.me:has(> .mf), :root[data-skin] .turn.me:has(> .mf), :root .turn.me.queued:has(> .mf), .sc-bubble:has(> .mf),
+:root .turn.me:has(> .me-text), :root[data-skin] .turn.me:has(> .me-text), :root .turn.me.queued:has(> .me-text) {
   background: none; padding: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .me-text { box-sizing: border-box; max-width: 100%; background: var(--bubble); padding: 7px 12px; border-radius: 16px; }
 .sc-bubble .me-text { padding: 6px 11px; border-radius: 14px; }

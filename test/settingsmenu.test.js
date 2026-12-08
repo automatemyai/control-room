@@ -8,13 +8,13 @@ const fs = require("fs");
 const path = require("path");
 const S = require("../src/lib/settingsmenu");
 
-const ALL = ["account", "usage", "alerts", "appearance", "mac", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
+const ALL = ["account", "usage", "alerts", "appearance", "mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
 
 test("layout: most-used first, in groups; what this door lacks is left out and an empty group dropped", () => {
   assert.deepEqual(S.layout(ALL), [
     { label: "Claude", ids: ["account", "usage"] },
     { label: "This app", ids: ["alerts", "appearance"] },
-    { label: "Your Mac", ids: ["mac", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop"] },
+    { label: "Your Mac", ids: ["mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop"] },
     { label: "Troubleshooting", ids: ["selfcheck"] },
   ]);
   // The phone: no Inbox, Phone or Self-check rows, so the last group goes and Your Mac holds only Robots.
@@ -146,9 +146,11 @@ test("alert rows: a kind whose add-on is off has no row; the words for an agent 
   assert.deepEqual(S.alertRows(null, null).map((r) => r[0]), ["alertNeeds"]);
   assert.deepEqual(S.alertRows(["flush"], lane).map((r) => r[0]), ["alertStuck", "alertDone", "alertNeeds"]);
   assert.deepEqual(S.alertRows(["desk"], lane).map((r) => r[0]), ["alertNeeds", "alertProposal"]);
+  // A Mac whose lanes watchdog reports a sign-out (config watchdogDir): one more row, last.
+  assert.deepEqual(S.alertRows(["desk"], lane, true).slice(-1), [["alertSignedOut", "Signed out", "Claude Code is signed out, or a sign-in ends within 3 days"]]);
   // Every row's setting is one main sends by (lib/alerts.js KINDS), and the page reads its rows from here alone.
   const kinds = require("../src/lib/alerts").KINDS.map((k) => k.setting);
-  for (const [k] of S.alertRows(["flush", "desk"], lane)) assert.ok(kinds.includes(k), k);
+  for (const [k] of S.alertRows(["flush", "desk"], lane, true)) assert.ok(kinds.includes(k), k);
   const page = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
   assert.equal((page.match(/smAlertRows\(\)\.map/g) || []).length, 2);
   assert.doesNotMatch(page, /Flush delayed|needs you/);

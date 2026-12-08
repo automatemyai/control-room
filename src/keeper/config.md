@@ -28,8 +28,10 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | Key | Part | Value |
 |---|---|---|
 | `screenshotsDir` | Screenshots (`screenshots.md`) | Their screenshots folder. |
+| `devServers` | The shared dev servers (Dev servers on the rail; the lane command `src/bin/devserver.js up`) | A list of `{ "id", "name", "dir", "port", "readyPath", "stopLock" }`: `id` letters, digits, `-`; `name` the project's own name; `dir` the absolute folder holding `node_modules/next`; `readyPath` default `/`; `stopLock` an absolute lock folder its builds take. Unset = no Dev servers area. |
 | `phoneHost` | The phone door, its lock-screen alerts, a mail add-on's sidebar address | A bare host name (`mac.example.ts.net`): no `https://`, port or path. |
 | `macName` | The line under "Control Room" on the phone's sign-in page | What they call this Mac (`Office Mac`): letters, digits, spaces, `.` `'` `-`; at most 40. Unset = no line. |
+| `updateFeed` | Updates for a copy installed from the disk image (`install.md` › Updates) | The https link of the release list it checks (`https://api.github.com/repos/<owner>/<repo>/releases/latest`). Unset = the one the disk image was built with. |
 | `linkBrowser` | The link router add-on (`linkrouter.md`): the browser links open in on this Mac | One bundle id (`com.google.Chrome`). Unset = Safari. |
 | `browsersDir` | Browser live view | The folder their project's browser launcher registers its browsers in. |
 | `parkedDirs` | Account switch | A list of folders, each signed in once with `CLAUDE_CONFIG_DIR=<folder> claude /login`. |
@@ -44,6 +46,9 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `loginWords`, `loginTrim` | How a browser's login is named on a row | A map of lower-case part → written name; a list of parts dropped from either end. |
 | `launchMarks` | Env names a Run carries over from its agent's launch | A list of names; unset = none. |
 | `project`, `selfTests` | The project the shared-repo parts watch; its scripts the self-check runs with `--self-test` | A folder; up to 8 `.js`/`.mjs` paths inside it. |
+| `watchdogDir`, `watchdogLogs`, `watchdogJob` | A program of their own that restarts agents (`accounts.md`): the model switch writes its requests to and reads its answers from `watchdogDir`, the account switch reads its `manifest.json` and the logs in `watchdogLogs`, and a model pick starts the launchd job `watchdogJob` | Two absolute folders and a launchd label. Almost no user has such a program: leave all three unset (the model switch is then off). |
+
+An add-on's own keys (`linkRules`, `linkApps`, `robots`, `runDir`, …) are in its guide, not here.
 
 ## Add-ons
 

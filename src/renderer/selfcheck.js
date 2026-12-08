@@ -20,7 +20,13 @@ function renderNotice() {
   const html = tmux + acct + (sc ? `<div class="rn rn-bad sc-banner" role="status"><div class="rn-row">${text}<button type="button" class="sc-x rn-x" data-sc-dismiss="${sc.runId}" aria-label="Dismiss this self-check notice">×</button></div></div>` : "");
   // Compared with what was last written, not the live DOM: spinners carry a phase the page adds (util.js), and a
   // rebuild while the user's pointer is down would swallow the click.
-  if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
+  if (el.dataset.key !== html) {
+    // The sign-in card's code box (account.js) keeps what he pasted and its focus across a redraw.
+    const box = el.querySelector("[data-acct-code]"), kept = box ? box.value : "", had = !!box && document.activeElement === box;
+    el.dataset.key = html; el.innerHTML = html;
+    const nb = kept || had ? el.querySelector("[data-acct-code]") : null;
+    if (nb) { nb.value = kept; if (had) nb.focus(); }
+  }
 }
 
 // The panel (ruled 2026-11-06 8:34 AM CST: "Still think this is hard to look at"): a summary sentence with a big

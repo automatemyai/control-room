@@ -52,6 +52,22 @@ function activityOf(r, browsers) {
     spinning: subs.length + tasks.length > 0, words, title, viewable: view ? view.id : null };
 }
 
+// The background-task row above the composer (his yes 6:34 PM CST 12-04, both doors) and the header's "Idle · task
+// running". tasksOf: the lane's tasks as the pill counts them (a browser hold is the browser while the lane has one).
+function tasksOf(r, browsers) {
+  const all = (r && Array.isArray(r.bgTasks)) ? r.bgTasks : [];
+  return Array.isArray(browsers) && browsers.length ? all.filter((t) => !t.browser) : all;
+}
+// tasks → null, or { n, words ("1 task running" / "3 tasks running"), description (the newest task's), since (its
+// start, null for a task only the Stop knows) }. Newest = the latest start; a task with no start is newer than none.
+function taskRow(tasks) {
+  const list = Array.isArray(tasks) ? tasks.filter(Boolean) : [];
+  if (!list.length) return null;
+  const newest = list.reduce((a, b) => (Number.isFinite(b.since) && (!Number.isFinite(a.since) || b.since >= a.since) ? b : a), list[list.length - 1]);
+  const since = Number.isFinite(newest.since) ? newest.since : null;
+  return { n: list.length, words: `${list.length} in background`, description: newest.description || "Background task", since };
+}
+
 // The wait pill's short form ("⏱ E +1", its words in the title) before anything else on line 2 gives way (the user
 // 2026-11-05 10:16 PM CST): when another pill shares the line (the packed line), or when the label and the pill's
 // words together would not fit beside each other (WAIT_ROOM characters, the sidebar's default width; the phone's and a
@@ -63,7 +79,7 @@ function waitShort({ label = "", wait = "", others = 0 } = {}) {
   return others > 0 || String(label || "").length + String(wait).length > WAIT_ROOM;
 }
 
-const api = { activityOf, shortLogin, nameOf, waitShort };
+const api = { activityOf, shortLogin, nameOf, waitShort, tasksOf, taskRow };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRActivity = api;
 }

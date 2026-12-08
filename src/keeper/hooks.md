@@ -21,7 +21,12 @@ steps: do not wire it.
 
 1. **Find the two values.** `{{crDir}}` = the source folder, absolute. `{{node}}` = the absolute path of node:
    Homebrew's stable link when that is the node in use (`/opt/homebrew/bin/node`, or `/usr/local/bin/node` on an Intel
-   Mac), so an upgrade does not break the hooks; else `which node`.
+   Mac), so an upgrade does not break the hooks; else `which node`. **No node, or the app came from the disk image**
+   (no source folder): the app is both. `{{crDir}}` = `/Applications/Control Room.app/Contents/Resources/app` and
+   `{{node}}` = `ELECTRON_RUN_AS_NODE=1 "/Applications/Control Room.app/Contents/MacOS/Electron"` (the app's own binary
+   running as node; without that variable it opens a second app). Updates swap the app in place, so the paths hold.
+   Step 4 is then `ELECTRON_RUN_AS_NODE=1 "/Applications/Control Room.app/Contents/MacOS/Electron"
+   "/Applications/Control Room.app/Contents/Resources/app/scripts/add-listen-hooks.mjs"`; it writes the same form.
 2. **Make sure `~/.claude/settings.json` exists** and holds a JSON object (`{}` if it is new). Back it up.
 3. **Merge `hooks/settings-snippet.json` into it**, with both placeholders filled in. Merge, never replace:
    - `hooks`: for each event in the snippet, ADD its group to that event's list. Keep every group already there.

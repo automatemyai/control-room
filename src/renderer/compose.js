@@ -6,10 +6,14 @@ const drafts = {}; // key -> { text, files: [{ name, path, src? }], sending, msg
 
 const draft = (k) => (drafts[k] ||= { text: "", files: [], sending: false, msg: "" });
 
+// A file still on its way to the Mac (f.uploading) shows at once, dimmed under a spinner, so a paste never looks ignored
+// (his 12-04, "no indication something is attempting to upload"); Send waits for it (sendDraft).
 function attItem(f, k, i) {
   const x = `<button class="att-x" data-unattach="${esc(k)}" data-i="${i}" title="Remove">${ICON.close}</button>`;
-  return f.src ? `<span class="att"><img src="${f.src}" alt="${esc(f.name)}" title="${esc(f.path)}">${x}</span>`
-    : `<span class="att file" title="${esc(f.path)}">${ICON.doc}<span class="att-name">${esc(f.name)}</span>${x}</span>`;
+  const up = f.uploading ? `<span class="att-up" role="status" aria-label="Adding ${esc(f.name)}"><span class="spin"></span></span>` : "";
+  const tip = f.uploading ? "Adding…" : f.path;
+  return f.src ? `<span class="att${f.uploading ? " uploading" : ""}"><img src="${f.src}" alt="${esc(f.name)}" title="${esc(tip)}">${up}${x}</span>`
+    : `<span class="att file${f.uploading ? " uploading" : ""}" title="${esc(tip)}">${f.uploading ? '<span class="spin"></span>' : ICON.doc}<span class="att-name">${esc(f.uploading ? `Adding ${f.name}…` : f.name)}</span>${x}</span>`;
 }
 
 // The mode switch per lane (CRUi.modeSwitch): "Switching…" until main reads the new mode off the footer, then that mode.
@@ -66,7 +70,7 @@ function suggestHtml(k) {
 // (sendpop.js).
 function lockbarHtml(k) {
   const why = lockWhy(k);
-  return why ? `<div class="lockbar" title="${esc(why.full)}">${ICON.lock}<span>${esc(why.line)}</span></div>` : "";
+  return why ? `<div class="lockbar" title="${esc(why.full)}">${why.wait ? '<span class="wait-dot" aria-hidden="true"></span>' : ICON.lock}<span>${esc(why.line)}</span></div>` : "";
 }
 
 function composerHtml(k) {
@@ -149,6 +153,7 @@ function refreshComposerLabels(k) {
   const mode = document.querySelector(`[data-mode="${CSS.escape(k)}"]`); if (mode) mode.innerHTML = modeButton(k);
   const model = document.querySelector(`[data-model="${CSS.escape(k)}"]`); if (model) model.textContent = modelText(k);
   sayPickError(k);
+  if (/^Held(:| until you answer)/.test(draft(k).msg || "") && draft(k).msg !== heldNote(k)) say(k, heldNote(k)); // its card came (or went)
   flushHeld(k);
   drawSuggest(k);
   drawLock(k);
@@ -198,6 +203,10 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
     return;
   }
   if (!canSend(k)) return;
+  // A file still on its way: the Send waits for it and goes by itself (his 10:26 AM CST 12-05: no "send again"). A failed
+  // file drops the wait (its error shows); removing the last waiting file sends at once (attachFiles, the × handler).
+  if (d.files.some((f) => f.uploading)) { d.sendWhenAdded = { afterTurn, anyway }; say(k, "Sending as soon as your file is added…"); return; }
+  delete d.sendWhenAdded;
   // A bare number while a prompt is open answers it (card.js composerAnswer), never goes out or waits as a message.
   const offline = connOffline();
   const asAnswer = d.files.length || offline ? null : composerAnswer(k, d.text);
@@ -254,7 +263,16 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
 // once its typed text was taken back (composer.js PROMPT_OPENED with no "Part of it may still be…"): the page holds instead.
 const PROMPT_REFUSAL = /^(Waiting on your answer to a prompt\.|A prompt or menu is open\.|Not sent: a prompt opened while typing\.$)/;
 const promptOpen = (k) => rec(k).status === "needs" || !!rec(k).dialog;
-const heldNote = (k) => `Held until you answer ${shortName(k)}.`;
+// No card for the prompt (no needs-you, no dialog: one the screen reader cannot read, 2026-12-04 10:03 PM CST, a feedback
+// card that pushed the box off H's pane): the note says where to answer it, and the hold is retried on a timer, since no
+// state push may ever come when it goes (unseenRetry).
+const heldNote = (k) => (promptOpen(k) ? `Held until you answer ${shortName(k)}.` : `Held: ${shortName(k)} shows a prompt Control Room can't read. Answer it in the terminal; this goes out after.`);
+const UNSEEN_RETRY_MS = 3000;
+function unseenRetry(k) {
+  const t = (unseenRetry.t ||= {});
+  if (t[k] || promptOpen(k) || !(held[k] || []).some((h) => h.afterPrompt)) return;
+  t[k] = setTimeout(() => { t[k] = null; flushHeld(k); }, UNSEEN_RETRY_MS);
+}
 
 // Puts the draft on the lane's held list (its bubble with ×, chat.js) and empties the box. kind: { whenFree } (a
 // flush lock), { afterPrompt } (a prompt open: goes out as soon as it is answered), or {} (⌘⏎, after the turn).
@@ -265,6 +283,7 @@ function holdDraft(k, text, kind, sent = null) {
   const back = { text: from.text.trim(), files: from.files.map(({ name, path, src }) => ({ name, path, ...(src ? { src } : {}) })) };
   (held[k] ||= []).push({ text, after: 0, ...kind, draft: back });
   d.msg = kind.afterPrompt ? heldNote(k) : "";
+  if (kind.afterPrompt) unseenRetry(k);
   if (sent) { renderLog(k, { forceBottom: true }); syncComposer(k); return; }
   d.text = ""; d.files = []; d.fill = null;
   const ta = document.querySelector(`[data-ta="${CSS.escape(k)}"]`); if (ta) ta.value = "";
@@ -306,11 +325,12 @@ async function flushHeld(k) {
     const at = Date.now();
     held[k] = (held[k] || []).filter((h) => !going.has(h.id)).map((h) => ({ ...h, after: Math.max(h.after || 0, at) }));
     addPending(k, text, sentAt, button); renderLog(k, { forceBottom: true });
-    if (draft(k).msg === heldNote(k)) say(k, "");
+    if (/^Held(:| until you answer)/.test(draft(k).msg || "")) say(k, "");
   } else if (r.offline) { // gone again before it went: back to "when back", in the same place
     held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, whenBack: true } : h));
     renderLog(k);
-  } else if (!PROMPT_REFUSAL.test(r.error || "")) say(k, CRUi.heldRefusal(r.error, shortName(k)), r.clearable); // a prompt again: stays held
+  } else if (!PROMPT_REFUSAL.test(r.error || "")) say(k, CRUi.heldRefusal(r.error, shortName(k)), r.clearable);
+  else { if (!promptOpen(k)) say(k, heldNote(k)); unseenRetry(k); } // a prompt again: stays held
 }
 
 // Pull back a waiting message (ruled 2026-11-05; the user's click or tap on the bubble's ×, either door): cancels the
@@ -377,18 +397,34 @@ async function toggleMode(btn) {
   refreshComposerLabels(k);
 }
 
+// Each file shows in the tray the moment it is pasted or dropped (its picture read locally), marked uploading until the
+// Mac has saved it; a failure takes it back out and says why. Removed while uploading: the saved copy is simply unused.
 async function attachFiles(k, files) {
-  for (const f of [...files]) {
-    const r = await window.cr.attachFile(f);
-    if (!r.ok) { say(k, r.error); continue; }
-    const entry = { name: f.name, path: r.path };
-    fcHisNote(r.path, r.id);
+  const list = [...files].map((f) => {
+    const entry = { name: f.name || "photo", path: "", uploading: true };
     draft(k).files.push(entry);
     if (f.type && f.type.startsWith("image/") && f.size < 8 << 20) {
       const fr = new FileReader(); fr.onload = () => { entry.src = fr.result; syncComposer(k); }; fr.readAsDataURL(f);
     }
+    return { f, entry };
+  });
+  syncComposer(k);
+  for (const { f, entry } of list) {
+    const r = await window.cr.attachFile(f).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+    const d = draft(k), at = d.files.indexOf(entry);
+    if (!r || !r.ok) { if (at >= 0) d.files.splice(at, 1); delete d.sendWhenAdded; say(k, (r && r.error) || `Couldn't add ${entry.name}.`); syncComposer(k); continue; }
+    entry.path = r.path; delete entry.uploading;
+    fcHisNote(r.path, r.id);
     syncComposer(k);
+    sendIfAdded(k);
   }
+}
+// A Send pressed while a file was still on its way goes once none is (sendDraft's sendWhenAdded).
+function sendIfAdded(k) {
+  const d = draft(k), w = d.sendWhenAdded;
+  if (!w || d.files.some((f) => f.uploading)) return;
+  delete d.sendWhenAdded; d.msg = "";
+  sendDraft(k, w.afterTurn, w.anyway);
 }
 
 async function pickFiles(k) {
@@ -438,7 +474,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   const un = e.target.closest?.("[data-unattach]");
-  if (un) { const k = un.dataset.unattach; draft(k).files.splice(Number(un.dataset.i), 1); syncComposer(k); return; }
+  if (un) { const k = un.dataset.unattach; draft(k).files.splice(Number(un.dataset.i), 1); syncComposer(k); sendIfAdded(k); return; }
   // In a menu (the phone's + sheet) the click goes no further: redrawing the row detaches the tapped node, which the
   // outside-click check would read as a tap outside and close the sheet. Outside taps and Esc still close it.
   const mdl = e.target.closest?.("button[data-model]");

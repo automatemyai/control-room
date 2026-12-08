@@ -26,7 +26,7 @@ const PARK_TEXT = JSON.stringify({ firstStartTime: "2026-11-05", oauthAccount: o
 
 function world({ now = Date.parse("2026-11-05T17:00:00Z"), incomingExpires, lanes, answers = {}, auth = null } = {}) {
   const w = { now, logs: [], views: [], returns: [], writes: [], items: {}, sessions: [], alivePids: new Set(), sent: [], bg: {}, flush: null,
-    idle: {}, schedLines: {}, schedReads: [] };
+    idle: {}, schedLines: {}, schedReads: [], loginCalls: [] };
   const exp = incomingExpires ?? now + 8 * 3600 * 1000;
   w.kc = new Map([[`${L.LIVE_SERVICE}|${ACCT}`, blob("me", now + 8 * 3600 * 1000)], [`${L.serviceFor(PARK)}|${ACCT}`, blob("jg", exp)]]);
   w.files = new Map([[LIVE_FILE, LIVE_TEXT], [PARK_FILE, PARK_TEXT]]);
@@ -51,6 +51,15 @@ function world({ now = Date.parse("2026-11-05T17:00:00Z"), incomingExpires, lane
   w.sw = createAccountSwitch({
     home: HOME, parkedDirs: [PARK], keychain, files,
     authStatus: async (dir) => w.authWrong ? "someone@example.org" : L.emailOf(w.files.get(dir ? path.join(dir, ".claude.json") : LIVE_FILE)),
+    // The real request (account-io.js loginWorks): works unless a test sets w.login(dir) → { ok, why }.
+    loginWorks: async (dir) => { w.loginCalls.push(dir); return w.login ? w.login(dir) : { ok: true }; },
+    // Sign in from the card (account-io.js startLogin): a fake run the test drives (w.run.page / w.run.exit).
+    startLogin: (dir, email) => {
+      let page, exit; const run = { dir, email, sent: [], killed: false };
+      run.url = new Promise((r) => { page = r; }); run.done = new Promise((r) => { exit = r; });
+      run.page = page; run.exit = exit; run.send = (c) => run.sent.push(c); run.kill = () => { run.killed = true; exit({ ok: false, why: "killed" }); };
+      w.run = run; return run;
+    },
     lanes: () => w.lanes,
     // One pane at a time, as actions.js types it: onEach after each lane's send.
     broadcast: async (keys, text, onEach) => {
@@ -871,4 +880,150 @@ test("the switch's sentences use config groupNames one / many for an agent; unse
   const src = (f) => require("fs").readFileSync(path.join(__dirname, "..", "src", "main", f), "utf8");
   assert.equal((src("account.js").match(/w: d\.words \? d\.words\(\) : null/g) || []).length, 3, "all three calls pass the words");
   assert.match(src("main.js"), /words: CONFIG\.groupNames,/);
+});
+
+// ---------- never strand the user on a dead sign-in (2026-12-04 7:34 AM CST: an expired login was swapped live) ----------
+
+const { card } = require("../src/lib/acctview");
+const DEAD = { ok: false, why: "Not logged in · Please run /login" };
+
+test("dead login: a parked account whose login fails a real request is refused at Confirm; no lane is told, nothing written", async () => {
+  const w = world();
+  const before = new Map(w.kc), files = new Map(w.files);
+  w.login = (dir) => (dir === PARK ? DEAD : { ok: true });
+  const r = await w.call(w.sw.prepare(JG, "mac"));
+  assert.equal(r.ok, false);
+  assert.match(r.error, /^me@ needs a sign-in first: its saved login doesn't work \(Not logged in · Please run \/login\)\./);
+  assert.ok(r.error.includes(`CLAUDE_CONFIG_DIR="${PARK}" claude /login`), "the one command to fix it");
+  assert.deepEqual(w.loginCalls, [PARK]);
+  assert.deepEqual(w.sent, [], "no lane hears of a switch");
+  assert.equal(w.sw.view().switch, null);
+  assert.deepEqual(w.kc, before); assert.deepEqual(w.files, files);
+});
+
+test("dead login: one that dies between Prepare and the swap stops the swap before any write", async () => {
+  const w = world();
+  const before = new Map(w.kc), files = new Map(w.files);
+  await preparedAndReady(w);
+  w.login = (dir) => (dir === PARK ? DEAD : { ok: true });
+  await w.tick(2000);
+  const v = w.sw.view().switch;
+  assert.equal(v.phase, "failed");
+  assert.match(v.error, /^me@ needs a sign-in first.*Nothing changed\.$/);
+  assert.deepEqual(w.kc, before, "no keychain item written, not even a rollback copy");
+  assert.deepEqual(w.files, files);
+  assert.equal(w.kicks, undefined, "the watchdog is not started");
+});
+
+test("dead login: a swap whose live sign-in fails the real request afterward is rolled back, both items and both files", async () => {
+  const w = world();
+  const meBlob = kcGet(w, L.LIVE_SERVICE), jgBlob = kcGet(w, L.serviceFor(PARK));
+  await preparedAndReady(w);
+  w.login = (dir) => (dir === null ? DEAD : { ok: true });
+  await w.tick(2000);
+  const v = w.sw.view().switch;
+  assert.equal(v.phase, "failed");
+  assert.match(v.error, /^After the swap me@'s sign-in failed a real request \(Not logged in · Please run \/login\)\. Both sign-ins were put back as they were\.$/);
+  assert.equal(kcGet(w, L.LIVE_SERVICE), meBlob); assert.equal(kcGet(w, L.serviceFor(PARK)), jgBlob);
+  assert.equal(L.emailOf(w.files.get(LIVE_FILE)), ME); assert.equal(L.emailOf(w.files.get(PARK_FILE)), JG);
+  assert.equal(w.sw.view().live, ME);
+  assert.equal(w.kicks, undefined);
+  assert.equal(w.store.get("accountSwitches"), undefined, "no switch logged");
+});
+
+test("the check's own refresh of the swapped-in sign-in is guarded as the new one: no clobber, no warning", async () => {
+  const w = world();
+  await preparedAndReady(w);
+  const fresh = blob("jg-refreshed", w.now + 8 * 3600 * 1000);
+  w.login = (dir) => { if (dir === null) w.kc.set(`${L.LIVE_SERVICE}|${ACCT}`, fresh); return { ok: true }; };
+  await w.tick(2000);
+  assert.equal(w.sw.view().switch.phase, "watching");
+  w.login = null;
+  await w.tick(15000);
+  const v = w.sw.view().switch;
+  assert.equal(kcGet(w, L.LIVE_SERVICE), fresh);
+  assert.equal(kcGet(w, L.copyService(JG)), fresh, "the rollback copy is the refreshed one");
+  assert.equal(v.restores, 0); assert.deepEqual(v.warnings, []);
+});
+
+test("card honesty: a live sign-in that stops working while the lanes come back turns the card to 'Signed out', and back", async () => {
+  const w = world();
+  await preparedAndReady(w); await w.tick(2000);
+  assert.equal(card(w.sw.view().switch).title, "Now on me@");
+  w.login = (dir) => (dir === null ? DEAD : { ok: true });
+  await w.tick(30000);
+  assert.equal(card(w.sw.view().switch).title, "Now on me@", "checked once a minute, not every tick");
+  await w.tick(30000);
+  let v = w.sw.view().switch, c = card(v, () => null, w.now, { one: "lane", many: "lanes" });
+  assert.equal(c.title, "Signed out — lanes can't work");
+  assert.match(c.signedOut, /^Claude Code is signed out \(Not logged in · Please run \/login\): no agent can work\. Type \/login/);
+  w.login = null;
+  await w.tick(60000);
+  v = w.sw.view().switch;
+  assert.equal(card(v).title, "Now on me@");
+  assert.equal(card(v).signedOut, "");
+});
+
+test("sign-in ends: each account's refresh-token date read off its item, the number only, into the view", async () => {
+  const w = world();
+  const ends = (who, at) => JSON.stringify({ claudeAiOauth: { accessToken: `${MARK}-a-${who}`, refreshToken: `${MARK}-r-${who}`, expiresAt: w.now + 3600000, refreshTokenExpiresAt: at } });
+  w.kc.set(`${L.LIVE_SERVICE}|${ACCT}`, ends("me", w.now + 20 * 86400000));
+  w.kc.set(`${L.serviceFor(PARK)}|${ACCT}`, ends("jg", w.now - 60000));
+  assert.equal(await w.sw.readEnds(), true);
+  const v = w.sw.view();
+  assert.deepEqual(v.ends.map((e) => [e.email, e.live, e.at - w.now]), [[ME, true, 20 * 86400000], [JG, false, -60000]]);
+  assert.equal(v.ends[0].login, "");
+  assert.equal(v.ends[1].login, `CLAUDE_CONFIG_DIR="${PARK}" claude /login`);
+  assert.doesNotMatch(JSON.stringify(v), new RegExp(MARK), "no secret in the view");
+  assert.equal(await w.sw.readEnds(), false, "unchanged: no redraw");
+  w.kc.set(`${L.LIVE_SERVICE}|${ACCT}`, blob("me", w.now));
+  await w.sw.readEnds();
+  assert.deepEqual(w.sw.view().ends.map((e) => e.email), [JG], "no date in an item: no entry");
+  assert.equal(L.blobSignInEnds("not json"), 0);
+  assert.equal(L.blobSignInEnds(JSON.stringify({ claudeAiOauth: { refreshTokenExpiresAt: 1800000000 } })), 1800000000000, "seconds read as ms");
+});
+
+test("sign in from the card: start → the page's address → the code typed in → checked, re-read; never the code in a view", async () => {
+  const w = world();
+  const flush = () => new Promise((r) => setImmediate(r));
+  assert.equal(w.sw.signInStart("stranger@example.org").ok, false, "only an account it knows");
+  assert.equal(w.sw.signInStart(JG).ok, true);
+  assert.equal(w.run.dir, PARK, "the parked account signs in its own folder");
+  assert.equal(w.run.email, JG);
+  assert.equal(w.sw.view().signin.phase, "starting");
+  assert.equal(w.sw.signInStart(JG).ok, false, "one at a time");
+  assert.equal(w.sw.signInCode("abc").ok, false, "no code before the page is open");
+  w.run.page("https://claude.example/authorize?x=1"); await flush();
+  assert.deepEqual({ ...w.sw.view().signin }, { email: JG, short: "me@", phase: "open", url: "https://claude.example/authorize?x=1", error: "" });
+  assert.equal(w.sw.signInCode("   ").ok, false, "an empty code is refused");
+  assert.equal(w.sw.signInCode("has space").ok, false, "a code with a space is not the whole code");
+  assert.equal(w.sw.signInCode(" SECRETCODE#state ").ok, true);
+  assert.deepEqual(w.run.sent, ["SECRETCODE#state"]);
+  assert.equal(w.sw.view().signin.phase, "checking");
+  w.loginCalls.length = 0;
+  w.run.exit({ ok: true }); await flush(); await flush(); await flush();
+  assert.equal(w.sw.view().signin.phase, "done");
+  assert.deepEqual(w.loginCalls, [PARK], "the new sign-in answered a real request");
+  assert.ok(!w.views.some((v) => v.includes("SECRETCODE")) && !w.logs.some((l) => l.includes("SECRETCODE")), "the code is never kept");
+  w.sw.signInCancel();
+  assert.equal(w.sw.view().signin, null, "Close clears the card");
+});
+
+test("sign in from the card: a refused code, the wrong account, Cancel kills the run; the live account signs in the default folder", async () => {
+  const flush = () => new Promise((r) => setImmediate(r));
+  const w = world();
+  w.sw.signInStart(JG); w.run.page("https://claude.example/a"); await flush();
+  w.sw.signInCode("bad#x"); w.run.exit({ ok: false, why: "Login failed: That code wasn't accepted." }); await flush();
+  assert.equal(w.sw.view().signin.phase, "failed");
+  assert.match(w.sw.view().signin.error, /wasn't accepted/);
+  assert.equal(w.sw.signInStart(JG).ok, true, "Try again starts a fresh run");
+  w.authWrong = true; w.run.page("https://claude.example/b"); await flush();
+  w.sw.signInCode("ok#x"); w.run.exit({ ok: true }); await flush(); await flush(); await flush();
+  assert.equal(w.sw.view().signin.phase, "failed");
+  assert.match(w.sw.view().signin.error, /^That signed in as someone@example\.org, not /);
+  w.authWrong = false;
+  w.sw.signInStart(ME);
+  assert.equal(w.run.dir, null, "live: the lanes' own folder");
+  const run = w.run; w.sw.signInCancel();
+  assert.equal(run.killed, true); assert.equal(w.sw.view().signin, null);
 });

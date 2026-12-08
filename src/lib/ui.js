@@ -202,7 +202,7 @@ const emptyChat = (o, g) => {
   if (!o || o.running) return "This chat appears after the agent's next turn.";
   const w = agentWords(g);
   return o.restarts ? `This ${w.one} isn't running. Its chat appears once it starts.`
-    : `This ${w.one} isn't running. Start claude in Control Room's source folder and say “start my ${w.many}”: it starts them.`;
+    : `This ${w.one} isn't running. Ask your keeper to start it.`;
 };
 
 // A send main refused because the agent is not running (actions.js check): the composer names the agent and says the

@@ -23,9 +23,9 @@ test("a new process started within 30 minutes after an account switch reads 'Swi
 
 test("the stored list keeps one entry per transcript, newest last, at most MAX_PAST", () => {
   let past = [];
-  for (let i = 1; i <= P.MAX_PAST + 2; i++) past = P.remember(past, `/p/${i}.jsonl`, "Cleared", i);
+  for (let i = 1; i <= 6; i++) past = P.remember(past, `/p/${i}.jsonl`, "Cleared", i, 4);
   assert.deepEqual(past.map((p) => p.at), [3, 4, 5, 6]);
-  past = P.remember(past, "/p/4.jsonl", "New session", 9);
+  past = P.remember(past, "/p/4.jsonl", "New session", 9, 4);
   assert.deepEqual(past.map((p) => p.path), ["/p/3.jsonl", "/p/5.jsonl", "/p/6.jsonl", "/p/4.jsonl"]);
   assert.deepEqual(P.remember(undefined, "/a.jsonl", "Cleared", 1), [{ path: "/a.jsonl", label: "Cleared", at: 1 }]);
 });
@@ -49,4 +49,78 @@ test("the chat folds the earlier session, a divider, then the new one; the wake 
   assert.equal(blocks[2].text, "Cleared");
   assert.equal(blocks[3].divider, undefined);
   assert.ok(P.isWake(WAKE) && !P.isWake("Cleared."));
+});
+
+test("a lane remembers far more sessions than the app reads at start (older ones load on scroll-up)", () => {
+  assert.ok(P.MAX_PAST >= 100);
+  let past = [];
+  for (let i = 1; i <= P.MAX_PAST + 3; i++) past = P.remember(past, `/p/${i}.jsonl`, "Cleared", i);
+  assert.equal(past.length, P.MAX_PAST);
+  assert.equal(past[0].at, 4);
+  const { load, older } = P.splitLoad(past.slice(-7));
+  assert.equal(load.length, P.LOAD_AT_START);
+  assert.deepEqual(older.map((p) => p.at), past.slice(-7, -4).map((p) => p.at), "older: the rest, oldest first");
+  assert.deepEqual(P.splitLoad([{ at: 1 }]), { load: [{ at: 1 }], older: [] });
+  assert.deepEqual(P.splitLoad(undefined), { load: [], older: [] });
+});
+
+test("an older session numbers below everything held, rising within itself, never 0", () => {
+  const a = P.seqsBelow(0, 3);
+  assert.deepEqual(a, { seqs: [-3, -2, -1], floor: -3 });
+  const b = P.seqsBelow(a.floor, 2);
+  assert.deepEqual(b, { seqs: [-5, -4], floor: -5 });
+  assert.deepEqual(P.seqsBelow(7, 1), { seqs: [-1], floor: -1 }, "a positive floor still starts below 0");
+});
+
+test("paging runs through negative seqs in order", () => {
+  const { pageItems } = require("../src/lib/paging");
+  const list = [-5, -4, -3, -2, -1, 1, 2, 3].map((seq) => ({ seq }));
+  const p1 = pageItems(list, null, 3);
+  assert.deepEqual(p1.items.map((i) => i.seq), [1, 2, 3]);
+  const p2 = pageItems(list, p1.before, 3);
+  assert.deepEqual(p2.items.map((i) => i.seq), [-3, -2, -1]);
+  const p3 = pageItems(list, p2.before, 3);
+  assert.deepEqual(p3.items.map((i) => i.seq), [-5, -4]);
+  assert.equal(p3.more, false);
+});
+
+test("the earlier sessions are cut only between whole sessions; the newest is kept whole; cut ones come back", () => {
+  const div = (n) => ({ divider: true, n });
+  const s = (n, len) => [...Array.from({ length: len }, (_, i) => ({ n, i })), div(n)];
+  const list = [...s(1, 3), ...s(2, 3), ...s(3, 3)]; // 12 items, sessions of 4
+  const pastOf = (d) => ({ path: `/p/${d.n}.jsonl` });
+  assert.deepEqual(P.capSessions(list, 12, pastOf), { prior: list, back: [] });
+  const r = P.capSessions(list, 10, pastOf); // 10 would cut into session 1: the whole of it goes
+  assert.deepEqual(r.prior, [...s(2, 3), ...s(3, 3)].map((x, i) => list[4 + i]));
+  assert.deepEqual(r.back, [{ path: "/p/1.jsonl" }]);
+  const r2 = P.capSessions(list, 7, pastOf); // cuts into session 2: sessions 1 and 2 go, oldest first
+  assert.equal(r2.prior.length, 4);
+  assert.deepEqual(r2.back.map((p) => p.path), ["/p/1.jsonl", "/p/2.jsonl"]);
+  const r3 = P.capSessions(list, 2, pastOf); // the newest alone is over the cap: kept whole
+  assert.deepEqual(r3.prior, list.slice(8));
+  assert.deepEqual(r3.back.map((p) => p.path), ["/p/1.jsonl", "/p/2.jsonl"]);
+  const one = s(9, 5);
+  assert.deepEqual(P.capSessions(one, 2, pastOf), { prior: one, back: [] });
+});
+
+test("backfill adds only sessions older than the oldest remembered, each ending when the next began", () => {
+  const seen = [{ path: "/a", at: 10 }, { path: "/b", at: 20 }, { path: "/c", at: 30 }, { path: "/d", at: 40 }, { path: "/e", at: 50 }];
+  const past = [{ path: "/c", label: "Cleared", at: 40 }, { path: "/d", label: "Cleared", at: 50 }];
+  assert.deepEqual(P.backfill(past, seen, "/e"), [
+    { path: "/a", label: "New session", at: 20 }, { path: "/b", label: "New session", at: 30 }, ...past]);
+  assert.equal(P.backfill(past, seen.slice(2), "/e"), past); // nothing to add: the same list back
+  // Nothing remembered: every session before the current one; sessions after the current one (another lane later) never.
+  assert.deepEqual(P.backfill([], seen, "/c").map((p) => p.path), ["/a", "/b"]);
+  assert.equal(P.backfill(past, seen, "/e", 3).length, 3); // capped, newest kept
+});
+
+test("panePaths: first sighting per pane and transcript, sub-agent and bad lines skipped", () => {
+  const ev = (pane, tp, ts, extra = {}) => JSON.stringify({ pane, transcript_path: tp, ts, agent_id: null, ...extra });
+  const m = P.panePaths([
+    ev("%1", "/x", "2026-11-21T00:00:00Z"), "nope", ev("%1", "/x", "2026-11-21T00:01:00Z"),
+    ev("%1", "/y", "2026-11-21T00:02:00Z", { agent_id: "s1" }), ev("%1", "/y", "2026-11-21T00:03:00Z"),
+    ev("%2", "/x", "2026-11-21T00:04:00Z"), ev("%2", "/bad", "2026-11-21T00:05:00Z"),
+  ], (p) => p !== "/bad");
+  assert.deepEqual(m.get("%1"), [{ path: "/x", at: Date.parse("2026-11-21T00:00:00Z") }, { path: "/y", at: Date.parse("2026-11-21T00:03:00Z") }]);
+  assert.deepEqual(m.get("%2").map((s) => s.path), ["/x"]);
 });

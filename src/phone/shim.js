@@ -23,6 +23,11 @@
   const MAC_ONLY = ["layout", "railWidth", "phoneServer", "sideSplit", "sideFold", "sideOrder"];
   const stateCbs = [], transcriptCbs = [];
   const loaded = new Set();      // transcripts this page fetched: re-read after a dropped stream
+  // A chat the page holds only from a reset push (the Mac re-sent it whole, e.g. after a clear) is not in `loaded`, so a
+  // resync skipped it and opening it reused the copy with a hole where the stream was closed (his 8:04 AM Central
+  // 2026-12-05 screenshot: his bubble in B stayed dim, B's rows from 7:58 to 7:59 never reached the phone). After a resync
+  // such a chat is stale: the open one is re-read with the others, any other on the user's next open of it.
+  const pushed = new Set(), stale = new Set();
   const PAGE = 80;
   const older = {};              // key -> cursor (seq) of the next older page, or null when the start is loaded
   const SIGNED_OUT = "You were signed out. Sign in with Face ID, then try again; nothing was sent.";
@@ -143,7 +148,7 @@
     openedAt = Date.now();
     es = new EventSource("/api/events");
     es.addEventListener("state", (e) => { seen(); const s = phoneSettings(JSON.parse(e.data)); stateCbs.forEach((cb) => cb(s)); catchUp(s); });
-    es.addEventListener("transcript", (e) => { seen(); const t = JSON.parse(e.data); hold(t.key, t.items, t.reset); transcriptCbs.forEach((cb) => cb(t)); });
+    es.addEventListener("transcript", (e) => { seen(); const t = JSON.parse(e.data); if (t.reset && !loaded.has(t.key)) pushed.add(t.key); hold(t.key, t.items, t.reset); transcriptCbs.forEach((cb) => cb(t)); });
     es.addEventListener("open", () => { seen(); connNote("stream open mode=" + conn.state().mode); if (conn.state().mode === "offline") kick(); });
     // Dropped (the Mac went away, the phone slept): the probe decides offline, signed out or a fresh resync.
     // A stream that keeps dying right after it opens waits longer each time (lib/conn.js streamRetry); closed meanwhile
@@ -218,6 +223,10 @@
     document.documentElement.classList.remove("cr-signedout");
     connect();
     stateCbs.forEach((cb) => cb(s));
+    for (const key of pushed) {
+      if (loaded.has(key)) continue;
+      if (key === openKey) loaded.add(key); else stale.add(key);
+    }
     for (const key of loaded) {
       probeStep = "chat " + key;
       try { emit(await refetch(key)); } catch { /* the next resync */ }
@@ -405,7 +414,7 @@
     tryNow: () => conn.kick(),
     restarting: (on) => { conn.stop(); conn.note({ type: "restart", on: !!on }); if (!on) conn.kick(); },
   };
-  // Presence (lib/presence.js; phone/away.js beats it): the page's own report, never the user's activity. → { notes }
+  // Presence (lib/presence.js; phone/presence.js beats it): the page's own report, never the user's activity. → { notes }
   window.crPresence = (visible, ago) => call("phonePresence", [visible === true, ago ?? null], "result", true);
   // The scroll trace (chat.js scrollTrace): lines batched, sent at most every 3 s, never the user's activity.
   const scrollLines = [];
@@ -425,8 +434,8 @@
     snapshot,
     transcriptItems: (key) => { loaded.add(key); return newest(key); },
     transcriptPage: (key, before, count) => call("transcriptPage", [key, before, count], "throw"),
+    olderHistory: async () => ({ more: false }), // the phone pages older sessions through transcriptPage (paging.js)
     searchChats: (query) => call("searchChats", [query], "throw"),
-    awayRecap: () => call("awayRecap", [], "throw"),
     dailyRecap: () => call("dailyRecap", [], "throw"),
     robots: () => call("robots", [], "throw"),
     robotFix: (id) => call("robotFix", [id]),
@@ -479,6 +488,14 @@
     accountSwitch, accountArm,
     accountCancel: () => call("accountCancel", []),
     accountDismiss: (what) => call("accountDismiss", [what]),
+    accountSignIn: (email) => call("accountSignIn", [email]),
+    accountSignInCode: (code) => call("accountSignInCode", [code]),
+    accountSignInCancel: () => call("accountSignInCancel", []),
+    // The first-open page is the Mac's own (a first open has no paired phone).
+    onboardInstall: notHere, onboardSignIn: notHere, onboardSignInCode: notHere, onboardSignInCancel: notHere,
+    onboardHooks: notHere, onboardStart: notHere, onboardTrust: notHere,
+    // Starting an agent is the Mac's own (its card says so on the phone).
+    agentStart: notHere, agentTrust: notHere,
     accountAskAgain: (key) => call("accountAskAgain", [key]),
     accountSkip: (key, on) => call("accountSkip", [key, on !== false]),
     accountArmFlush, accountArmFlushReady,
@@ -491,7 +508,10 @@
     proposalForget: (entryId) => call("proposalForget", [entryId]),
     commands: (key) => call("commands", [key], "throw"),
     // The phone's open chat (null: back to the list); never the Mac's focused pane.
-    focus: (key) => { const k = typeof key === "string" ? key : null; if (k === openKey && (k ? beat : true)) return; openKey = k; reportFocus(); },
+    focus: (key) => {
+      const k = typeof key === "string" ? key : null;
+      if (k && stale.delete(k)) { loaded.add(k); refetch(k).then(emit).catch(() => { /* the next resync */ }); }
+      if (k === openKey && (k ? beat : true)) return; openKey = k; reportFocus(); },
     markRead: (key) => fire("markRead", [key]),
     markUnread: (key) => fire("markUnread", [key]),
     snooze: (key) => fire("snooze", [key]),
@@ -565,6 +585,8 @@
     linksDefault: notHere,
     // The sidebar link goes to the Mac once; only dots come back.
     deskStatus: () => call("deskStatus", []),
+    // Dev servers: the phone's page opens by link (devsrv.js, http://<its host>:<port>); Start and Stop are the Mac's.
+    devStart: notHere, devStop: notHere, devOpen: notHere,
     deskSetLink: (text) => call("deskSetLink", [text]),
     deskClear: () => call("deskClear", []),
     // The Inbox pane's Sidebar chat section: the page's own poll while the pane is open (automatic, never the user's activity).

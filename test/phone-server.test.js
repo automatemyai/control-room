@@ -396,7 +396,7 @@ function bothDoors() {
   const stateApi = createStateApi({ snapshot: () => ({ roster: [] }), validKey, commandReader: { list: () => [] }, cwdOf: () => null,
     itemsOf: () => [], setFocus: () => {}, onActivity: () => {}, records, store, schedulePush: () => {},
     settings: { alertStuck: [true, false], theme: ["studio"] }, afterSetting: () => {},
-    chat: { page: () => ({ items: [], more: false, before: null }), search: (q) => ({ query: q, lanes: [] }), away: () => null, today: () => ({ lanes: [] }) },
+    chat: { page: () => ({ items: [], more: false, before: null }), search: (q) => ({ query: q, lanes: [] }), today: () => ({ lanes: [] }) },
     push: null });
   registerStateIpc(ipc, stateApi, { fromApp: (e) => !!(e && e.fromApp) });
   const started = [];
@@ -424,7 +424,7 @@ const SAMPLE = {
   snapshot: [], transcriptItems: ["A"], commands: ["A"], phoneFocus: ["A"], markRead: ["A"], markUnread: ["A"], snooze: ["A"], activity: [], phonePresence: [true, 1000], phoneScrollNote: [["A open top=0"]], setMuted: ["A", true],
   setSetting: ["alertStuck", false], send: ["A", "hello"], stop: ["A"], background: ["A"], clearBox: ["A"], clearLane: ["A"], reconnectTools: ["A"], setMode: ["A", "acceptEdits"], setModel: ["A", "fable"],
   answer: ["A", "fp1", { option: 2 }], broadcast: ["wrap", "Wrap-up", ["A"]], broadcasts: [], broadcastSeen: ["b1", "A"], attachBlob: ["p.png", "AQID"],
-  transcriptPage: ["A", 5, 80], searchChats: ["hello"], awayRecap: [], dailyRecap: [], robots: [], robotFix: ["com.example.hvac-nightly"], emailDraft: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
+  transcriptPage: ["A", 5, 80], searchChats: ["hello"], dailyRecap: [], robots: [], robotFix: ["com.example.hvac-nightly"], emailDraft: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
   emailDraftStatus: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
   emailSend: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", { hash: "abc123def4567890", bodyHtml: "<p>Hi</p>", save: true }],
   emailDiscard: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", "shorter"],
@@ -439,7 +439,7 @@ const SAMPLE = {
   inboxDesk: [], inboxNext: [], inboxDrafts: [], inboxList: [], inboxBatch: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxPeek: ["0a1b2c3d-1111-4222-8333-444455556666"],
   inboxSay: ["hi", null, null], inboxSteps: ["desk"], inboxModel: [null, "fable"], inboxClear: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxStop: [null],
   inboxUpload: [null, "a.png", "AQID"], inboxAnswer: ["m1", "[clear] Clear", ["0a1b2c3d-1111-4222-8333-444455556666"]], inboxAct: ["0a1b2c3d-1111-4222-8333-444455556666", "archive"],
-  accountCancel: [], accountDismiss: ["suggest"], phoneAccountPrepare: ["me@example.com"], phoneAccountCheck: ["0123abcd"],
+  accountCancel: [], accountDismiss: ["suggest"], accountSignIn: ["me@example.com"], accountSignInCode: ["abc123#def456"], accountSignInCancel: [], phoneAccountPrepare: ["me@example.com"], phoneAccountCheck: ["0123abcd"],
   phoneAccountSwitch: ["0123abcd", { id: "cred-1", challenge: "x" }],
   accountAskAgain: ["A"], accountSkip: ["A", true], accountDisarm: [], phoneAccountArmCheck: ["me@example.com"],
   phoneAccountArm: ["0123abcd", { id: "cred-1", challenge: "x" }],
@@ -592,7 +592,7 @@ test("desk calls on the phone: signed-in session, the ts.net Origin and X-CR, el
   const d = bothDoors();
   const stateApi = createStateApi({ snapshot: () => ({ desk: desk.view() }), validKey: () => true, commandReader: { list: () => [] }, cwdOf: () => null,
     itemsOf: () => [], setFocus() {}, onActivity() {}, records: {}, store: d.store, schedulePush() { pushed++; }, settings: {}, afterSetting() {},
-    chat: { page() {}, search() {}, away() {}, today() {} }, push: null, desk });
+    chat: { page() {}, search() {}, today() {} }, push: null, desk });
   const ctx = await setup(t, { api: stateApi });
   const NAMES = ["deskStatus", "deskSetLink", "deskClear"];
   for (const n of NAMES) assert.ok(ROUTES[n] && !ROUTES[n].passive && !ROUTES[n].phoneOnly, n);

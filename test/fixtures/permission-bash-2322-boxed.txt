@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.322
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /private/tmp/claude-501/crtest-scratch
+
+
+❯ Run this exact bash command with the Bash tool, with the description "Write a greeting to a test file", and nothing
+  else: echo crtest-hello > crtest-out.txt
+
+  Ran 1 shell command
+  ⎿  Interrupted · What should Claude do instead?
+
+✻ Crunched for 1s · done 3:45 PM
+
+❯ Now run exactly this as ONE Bash call with description "Make two files and list them": printf "a\n" > crtest-a.txt &&
+  printf "b\n" > crtest-b.txt && ls -la crtest-a.txt crtest-b.txt | awk "{print \$5, \$9}" | sort | head -20 && echo
+  done-with-the-long-crtest-command-for-wrapping-checks
+
+⏺ Making two files and listing them
+  ⎿  $ printf "a\n" > crtest-a.txt && printf "b\n" > crtest-b.txt && ls -la crtest-a.txt crtest-b.txt | awk "{print \$5,
+     \$9}" | sort | head -20 && echo done-with-the-long-crtest-command-for-wrapping-checks
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Make two files and list them
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ printf "a\n" > crtest-a.txt && printf "b\n" > crtest-b.txt && ls -la crtest-a.txt crtest-b.txt | awk "{print \$5,
+ │ \$9}" | sort | head -20 && echo done-with-the-long-crtest-command-for-wrapping-checks
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ This command requires approval
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: awk "{print \$5, \$9}"
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend
+
+
+
+
+
+

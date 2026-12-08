@@ -27,6 +27,7 @@ const SM_TILE = {
   alerts: ["red", '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'],
   appearance: ["mint", '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>'],
   mac: ["grey", '<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>'],
+  devservers: ["mint", '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'],
   browsers: ["blue", '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6.5 6.8h.01M9.5 6.8h.01"/>'],
   desk: ["blue", '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"/>'],
   mailsidebar: ["orange", '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/>'],
@@ -174,11 +175,11 @@ for (const type of ["selectstart", "contextmenu"]) document.addEventListener(typ
 // One switch per kind, stored on the Mac (absent = on), so the phone and the Mac flip the same one; main drops an
 // off kind before sending (lib/alerts.js allowed). The phone puts its own "Lock-screen alerts" row (this phone's
 // subscription, the master switch) first: window.crPushRow, from phone/alerts.js.
-const ALERT_KEYS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal"];
+const ALERT_KEYS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut"];
 // The rows this Mac shows (lib/settingsmenu.js alertRows): a kind whose add-on is off has no row, and the words for
 // an agent are the settings file's (groupNames one / many).
 const smAlertRows = () => CRSettings.alertRows(typeof crAddonSnap === "undefined" || !crAddonSnap ? null : crAddonSnap.addons,
-  CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames));
+  CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames), typeof modelSwitch === "undefined" || !!modelSwitch); // modelSwitch: config watchdogDir is set
 // The state pushes carry the Mac's settings: a switch flipped on the other door shows here at the next open.
 function takeAlertSettings(s) { if (s && s.settings) for (const k of ALERT_KEYS) settings[k] = s.settings[k]; }
 

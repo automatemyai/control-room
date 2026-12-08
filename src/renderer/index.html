@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="updating.css">
 <link rel="stylesheet" href="notes.css">
 <link rel="stylesheet" href="shots.css">
+<link rel="stylesheet" href="onboard.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -27,6 +28,7 @@
     <div class="flush" id="flush" aria-live="polite" aria-hidden="true"></div>
     <div class="rows" id="rows"></div>
     <div class="notice" id="notice"></div>
+    <div class="devsrv" id="devsrv" hidden></div>
     <div class="railfoot">
       <div class="usage" id="usage" hidden></div>
       <button type="button" class="ghost" id="settings" title="Settings" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -49,6 +51,7 @@
 <script src="../lib/state.js"></script>
 <script src="../lib/buttontag.js"></script>
 <script src="../lib/fold.js"></script>
+<script src="../lib/lastask.js"></script>
 <script src="../lib/broadcast.js"></script>
 <script src="../lib/turns.js"></script>
 <script src="../lib/held.js"></script>
@@ -91,6 +94,8 @@
 <script src="runpanel.js"></script>
 <script src="card.js"></script>
 <script src="connectors.js"></script>
+<script src="agentstart.js"></script>
+<script src="bgtrow.js"></script>
 <script src="bcast.js"></script>
 <script src="bcast-replies.js"></script>
 <script src="pairing.js"></script>
@@ -107,6 +112,7 @@
 <script src="browserview.js"></script>
 <script src="addons.js"></script>
 <script src="account.js"></script>
+<script src="devsrv.js"></script>
 <script src="../lib/deeplink.js"></script>
 <script src="files.js"></script>
 <script src="../phone/drafts.js"></script>
@@ -114,8 +120,10 @@
 <script src="notes.js"></script>
 <script src="../lib/shots.js"></script>
 <script src="shots.js"></script>
+<script src="onboard.js"></script>
 <script src="app.js"></script>
 <script src="links.js"></script>
 <script src="keys.js"></script>
+<script src="lanedrop.js"></script>
 </body>
 </html>

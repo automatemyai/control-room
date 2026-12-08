@@ -55,7 +55,7 @@ test("hook: an Artifact publish's auto-armed watch is the harness's, never the l
 
 test("hook: Stop writes bg_tasks and crons as counts (never contents) and hook_active; absent or not arrays → omitted", () => {
   const input = { hook_event_name: "Stop", session_id: "s1", last_assistant_message: "Ready to switch.", stop_hook_active: true,
-    background_tasks: [{ id: "b1", command: "secret-cmd-4417" }, { id: "b2" }], session_crons: [{ id: "c1", prompt: "secret-prompt-9921" }] };
+    background_tasks: [{ id: "b1", command: "secret-cmd-4417", description: "  Run the   suite " }, { id: "b2" }], session_crons: [{ id: "c1", prompt: "secret-prompt-9921" }] };
   const { r, lines } = runHook(JSON.stringify(input));
   assert.equal(r.status, 0);
   const e = JSON.parse(lines[0]);
@@ -65,6 +65,8 @@ test("hook: Stop writes bg_tasks and crons as counts (never contents) and hook_a
   assert.equal(e.signoff, "switch");
   assert.ok(!/secret-cmd-4417|secret-prompt-9921|"c1"/.test(lines[0]), "no task command or cron content is stored");
   assert.deepEqual(e.bg_list.map((t) => t.id), ["b1", "b2"], "task ids only (ghost tasks, 2026-11-19)");
+  assert.equal(e.bg_list[0].description, "Run the suite", "its description, tidied (12-07), never its command");
+  assert.equal("description" in e.bg_list[1], false);
   const bare = JSON.parse(runHook(JSON.stringify({ hook_event_name: "Stop", background_tasks: "x", session_crons: null })).lines[0]);
   for (const k of ["bg_tasks", "crons", "hook_active"]) assert.equal(k in bare, false, k);
   const other = JSON.parse(runHook(JSON.stringify({ hook_event_name: "PostToolUse", background_tasks: [1], session_crons: [1], stop_hook_active: true })).lines[0]);
@@ -77,6 +79,9 @@ test("state: lastStop keeps the newest own-session Stop's keys, even out of orde
   const r = run([mine(0), stopEv(10, { signoff: "compact", hook_active: false, bg_tasks: 1, crons: 0 })]);
   assert.deepEqual(r.lastStop, { at: sec(10), sessionId: "s-lane", signoff: "compact", hookActive: false, bgTasks: 1, crons: 0 });
   assert.deepEqual(run([mine(0), stopEv(10, { bg_tasks: 1, bg_list: [{ id: "bw9", keys: ["id"] }, { keys: [] }] })]).lastStop.bgIds, ["bw9"]);
+  const named = run([mine(0), stopEv(10, { bg_tasks: 2, bg_list: [{ id: "bw9", description: "Watch the deploy" }, { id: "bx1" }, { description: "no id" }] })]).lastStop;
+  assert.deepEqual(named.bgNames, { bw9: "Watch the deploy" }, "names by id only");
+  assert.equal("bgNames" in run([mine(0), stopEv(10, { bg_tasks: 1, bg_list: [{ id: "bw9" }] })]).lastStop, false);
   const late = run([stopEv(5, { signoff: null })], r);
   assert.equal(late.lastStop.at, sec(10), "an older Stop landing late does not replace it");
   const old = run([mine(0), stopEv(10)]);

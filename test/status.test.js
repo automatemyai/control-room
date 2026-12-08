@@ -182,6 +182,7 @@ test("usage chip, both doors: the chip and its box, hover or pin on the Mac, tap
   assert.match(app, /class="uchip" data-u-chip aria-expanded=/);
   assert.match(app, /<div class="upop"/);
   assert.match(app, /function usagePin\(/);
+  assert.match(app, /if \(!window\.CR_PHONE && typeof acctOpen === "function" && acctView\) \{ usagePin\(false\); acctOpen\(""\); return; \}/, "the Mac's click opens the account screen");
   const css = read("renderer/styles.css");
   assert.match(css, /\.usage\.pin \.upop \{ display: flex; \}/);
   assert.match(css, /@media \(hover: hover\) \{ \.usage:hover \.upop \{ display: flex; \} \}/);

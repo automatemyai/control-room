@@ -168,7 +168,8 @@ const actKey = (html) => html.replace(/ style="animation-delay:-\d+ms"/g, ""); /
 // dialog's words from r.dialog. The rows and the chat headers on both surfaces read only this.
 function modelOf(k) {
   const l = flushLane(k);
-  return S.rowModel(rec(k), { running: rec(k).running, labelOf: shortName, stage: l && l.stage ? stageText(l) : null, peerOf: (p) => agents[p] || null });
+  return S.rowModel(rec(k), { running: rec(k).running, labelOf: shortName, stage: l && l.stage ? stageText(l) : null, peerOf: (p) => agents[p] || null,
+    tasks: CRActivity.tasksOf(rec(k), typeof bvForChat === "function" ? bvForChat(k) : []).length });
 }
 
 // The row's one time (tabular): a working step's or a wait's ticks every second (chat.js), a wait turns amber at its
@@ -226,10 +227,13 @@ function paneHtml(k) {
     </div>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
+      ${youJumpHtml(k)}
       <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
     <div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
     <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
     <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
+    <div class="start-slot" data-start="${esc(k)}">${startCardHtml(k)}</div>
+    <div class="bgt-slot" data-bgt="${esc(k)}">${bgtHtml(k)}</div>
     ${composerHtml(k)}
   </section>`;
 }
@@ -238,6 +242,7 @@ function paneHtml(k) {
 function renderStage() {
   const stage = document.getElementById("stage");
   stage.querySelectorAll("[data-log]").forEach((el) => rememberPlace(el.dataset.log)); // chat.js: put back after
+  if (!panes.length && typeof obShown === "function" && obShown()) { deskSetStage(stage, obStageHtml()); obAfterDraw(); return; } // onboard.js: the first-open page
   if (!panes.length) { deskSetStage(stage, `<div class="empty">${esc(CRUi.emptyStage(roster.length, groupNames))}</div>`); return; }
   const chats = panes.filter((k) => !isInbox(k)); // the Inbox pane is the native Inbox view, no chat
   chats.forEach(resetLogWindow); // a chat opens on its newest page (chat.js)
@@ -264,6 +269,8 @@ function refreshPanes() {
     refreshComposerLabels(k);
     drawAsk(k);
     drawConn(k); // Connectors card (connectors.js)
+    drawStart(k); // Start card of an agent that is not running (agentstart.js)
+    drawBgt(k); // background-task row (bgtrow.js)
     const working = rec(k).status === "working", subs = subIds(k);
     if (lastWorking[k] !== working || lastSubs[k] !== subs) { lastWorking[k] = working; lastSubs[k] = subs; renderLog(k); }
   }
@@ -271,7 +278,8 @@ function refreshPanes() {
 
 function render() { renderRail(); renderStage(); saveLayout(); }
 const subIds = (k) => (rec(k).subagents || []).map((a) => a.id).join(",") + "|" + Object.keys(rec(k).waitingOn || {}).join(",") +
-  "|" + ((acctView && acctView.switches) || []).length; // a new account switch adds its note line to every chat
+  "|" + ((acctView && acctView.switches) || []).length + // a new account switch adds its note line to every chat
+  "|" + (rec(k).modelSwitches || []).length; // a model switch adds one to its lane's
 
 // Which chats were open, in what order, and which had focus: restored on the next launch.
 let savedLayout = "";
@@ -382,7 +390,14 @@ document.addEventListener("click", (e) => {
   const settingsBtn = e.target.closest("#settings");
   if (settingsBtn) { e.stopPropagation(); showSettingsMenu(settingsBtn); return; }
   if (e.target.closest("[data-aq-tank-door]")) { e.stopPropagation(); usagePin(false); setTimeout(() => globalThis.AquaTank?.on?.(), 0); return; }
-  if (e.target.closest("[data-u-chip]")) { e.stopPropagation(); usagePin(!document.getElementById("usage").classList.contains("pin")); return; }
+  // The chip: the Mac's click opens the full account screen (hover is the quick peek; his 12-07); the phone has no
+  // hover, so its tap opens the box (whose account line opens the screen).
+  if (e.target.closest("[data-u-chip]")) {
+    e.stopPropagation();
+    if (!window.CR_PHONE && typeof acctOpen === "function" && acctView) { usagePin(false); acctOpen(""); return; }
+    usagePin(!document.getElementById("usage").classList.contains("pin"));
+    return;
+  }
   if (!e.target.closest(".upop") || e.target.closest("[data-acct-screen]")) usagePin(false);
   const mute = e.target.closest("[data-mute]");
   if (mute) { e.stopPropagation(); toggleMute(mute.dataset.mute); return; }
@@ -448,8 +463,9 @@ function takeState(s) {
   roster = s.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a]));
   agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
   selfCheck = s.selfcheck || null; update = s.update || null;
-  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s);
+  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s);
   if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only
+  if (typeof obTake === "function") obTake(s); // onboard.js: the Mac window only
   if (typeof shTake === "function") shTake(s); // shots.js: the sidebar's Screenshots tab, after ntTake (it reads nt.open)
 }
 
@@ -468,7 +484,7 @@ window.cr.onTranscript(({ key, items: list, reset }) => {
   if (reset) { items[key] = pinned[key] === false ? CRUi.keepOnReset(items[key], list) : list.slice(); renderLog(key, { forceBottom: pinned[key] !== false, quiet: true }); return; }
   if (!items[key]) return; // not loaded yet; loadItems fetches the full buffer
   items[key].push(...list);
-  if (items[key].length > 1000 && pinned[key] !== false) items[key].splice(0, items[key].length - 1000); // never under the user while the user reads above
+  if (items[key].length > 1000 && pinned[key] !== false) { items[key].splice(0, items[key].length - 1000); olderTrimmed[key] = true; } // never under the user while the user reads above; the Mac still holds them (chat.js fetchOlder)
   if (panes.includes(key)) renderLog(key);
   flushHeld(key); // a held compact waits for the Stop-hook summary in the transcript
 });

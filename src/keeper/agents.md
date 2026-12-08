@@ -18,7 +18,9 @@ tmux window whose NAME is the row's `key`.
 - **Started inside tmux, after the hooks are wired** (`hooks.md`): the hooks tell Control Room which pane an event
   came from.
 - tmux is looked for at `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`, `/usr/bin/tmux`, then in the folders on
-  the PATH Control Room was started with. Homebrew is not required; node and claude are found the same way
+  the PATH Control Room was started with, and last the copy inside the app (`Contents/Helpers/tmux`, Apple silicon
+  only), so a Mac with no tmux of its own still runs agents. In a terminal, type that copy's full path in quotes
+  (`"/Applications/Control Room.app/Contents/Helpers/tmux"`) wherever this guide writes `tmux`. Homebrew is not required; node and claude are found the same way
   (`install.md` step 6 has the short-PATH catch).
 - **Clear needs a script in the agent's project.** The ring by the message box offers Clear only for an agent whose
   project folder holds `web/scripts/lane-compact.mjs`, the script Control Room runs to clear it and wake it again.
@@ -26,15 +28,16 @@ tmux window whose NAME is the row's `key`.
 
 ## A roster row
 
-`{ "key", "name"?, "letter"?, "desk"?, "muted"? }`. A row that breaks a rule is dropped silently; the rest still load.
+`{ "key", "name"?, "letter"?, "desk"?, "muted"?, "dir"? }`. A row that breaks a rule is dropped silently; the rest still load.
 
 | Part | Rule | Left out |
 |---|---|---|
 | `key` | 1–32 of letters, digits, `_`, `-`. Not `Inbox`. Not a key an earlier row used. | The row is dropped. |
 | `name` | What the sidebar shows; at most 60 characters. | The key. |
 | `letter` | 1–3 letters or digits, drawn as the row's badge. Give each row its own: a label like "B: Billing" finds the first row with that letter. A letter that breaks the rule drops the whole row. | No badge. |
-| `desk` | `true` lists the row under the sidebar's second heading, "Desk". | Under the first, "Lanes". |
+| `desk` | `true` lists the row under the sidebar's second heading, "Desk". | Under the first, "Agents" (config `groupNames` renames both). |
 | `muted` | `true` starts the row muted: it draws attention only while working or needing the user. | Not muted. |
+| `dir` | The agent's project folder, starting `/` or `~/`. While the agent is not running its chat shows a Start button that starts claude there (`--continue` when the folder has a past chat). Write it on every row. | No Start button; the chat says "Ask your keeper to start it." |
 
 The sidebar has those two headings and no others. A heading per project is not built: do not promise it.
 
@@ -43,13 +46,21 @@ changing `muted` in the roster does nothing. To change it later, ask them to cli
 
 ## Steps
 
+Your shell's PATH may not have tmux or claude on it (`install.md` step 6), and each command runs in a fresh shell, so
+a variable set in one is gone in the next. Find each full path once: `command -v tmux` (nothing printed: the app's
+copy, `"/Applications/Control Room.app/Contents/Helpers/tmux"`) and `command -v claude` (nothing: `~/.local/bin/claude`),
+check them with `-V` and `--version`, then type those paths, quoted, wherever this guide writes `tmux` or `claude`.
+
 1. **Choose the agents with the user**: one per project, or several on one project. Agree each one's key (short, no
-   spaces), name and folder. Add yourself as a row, and set `keeper` to your key (`config.md`).
-2. **Write the rows** into `roster` in `~/.control-room/config.json` (back up, write, read back, parse).
-3. **Make the windows.** First one: `tmux new-session -d -s cc -n <key> -c <folder>`. Each one after:
-   `tmux new-window -d -t cc: -n <key> -c <folder>`. Naming a window with `-n` stops tmux renaming it by itself.
-4. **Start claude in each window** (`tmux send-keys -t '=cc:=<key>' claude Enter`). The user accepts "Do you trust
-   this folder?" the first time in each folder.
+   spaces), name and folder. You are already a row (`keeper`) and the config's `keeper` already names you: the
+   first-open page wrote both. Leave them as they are.
+2. **Write the rows** into `roster`, each with its `dir`, in `~/.control-room/config.json` (back up, write, read back, parse).
+3. **Make the windows.** The `cc` session already exists (you run in it), so every agent is a new window in it:
+   `tmux new-window -d -t cc: -n <key> -c <folder>`. Naming a window with `-n` stops tmux renaming it by
+   itself. (`new-session -s cc` would fail: "duplicate session".)
+4. **Start claude in each window** (`tmux send-keys -t '=cc:=<key>' <claude's full path> Enter`). The user accepts
+   "Do you trust this folder?" the first time in each folder. Or skip steps 3 and 4: after step 5 each offline row's
+   chat has a Start button that does both.
 5. **Restart Control Room** (the roster is read at start). Ask first.
 
 ## Check
@@ -69,6 +80,7 @@ changing `muted` in the roster does nothing. To change it later, ask them to cli
 
 ## After the Mac restarts
 
-tmux does not survive a restart: every window is gone and every row is offline. Redo steps 3 and 4. Each agent starts
+tmux does not survive a restart: every window is gone and every row is offline. Each row's Start button starts it again
+(the user clicks the keeper's first; it makes the `cc` session). From a shell, the first window back needs `tmux new-session -d -s cc -n <key> -c <folder>`, the rest steps 3 and 4. Each agent starts
 a new conversation unless you start it with `claude --continue`. The app sends the user here: an offline agent's
 empty chat tells them to say “start my agents”.

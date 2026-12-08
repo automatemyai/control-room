@@ -75,6 +75,10 @@
 //                    Unset or malformed → "local".
 //   tmuxSession      the tmux session holding the agents' windows (letters, digits, _ and -; at most 40).
 //                    Unset or anything else → "cc" (lib/agents.js TMUX_SESSION).
+//   devServers       shared dev servers Control Room runs outside every agent (SPEC "Dev servers"): [{ id (letters,
+//                    digits, -), name (the project's own name), dir (absolute: the folder holding node_modules/next), port,
+//                    readyPath ("/" when unset), stopLock (absolute: the build lock a stop takes first) }]. lib/devservers.js
+//                    parseDevServers checks the rows. Unset → no Dev servers area and no lane command.
 //   macName          what the user calls this Mac, shown under "Control Room" on the phone's sign-in page ("Office
 //                    Mac"): letters, digits, spaces, . ' -; at most 40. Unset or anything else → no line there.
 
@@ -260,4 +264,9 @@ const dbWriteWordsFrom = (cfg) => (Array.isArray(cfg && cfg.dbWriteWords) ? [...
 const dbWriteWords = () => dbWriteWordsFrom(config());
 const fish = () => require("../lib/aquarium").assignFrom(config().fish);
 
-module.exports = { FILE, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName };
+const devServers = () => require("../lib/devservers").parseDevServers(config().devServers);
+
+// The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
+function updateFeed() { return httpsUrl(config(), "updateFeed"); }
+
+module.exports = { FILE, updateFeed, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };

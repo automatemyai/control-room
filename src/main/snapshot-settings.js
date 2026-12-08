@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "awayRecap", "broadcasts",
+const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
 const PAGES = ["appearance", "alerts"];
@@ -53,7 +53,7 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
   try {
     const done = new Promise((r) => { pw.webContents.once("did-finish-load", r); setTimeout(r, 8000); });
     pw.loadURL(origin + "/").catch(() => {}); await done; await wait(3500);
-    await js(pw, `goAgents(); document.querySelector("[data-aw-x]")?.click()`); // the away card would cover the list
+    await js(pw, `goAgents()`);
     for (const mode of ["light", "dark"]) {
       nativeTheme.themeSource = mode;
       await wait(500);

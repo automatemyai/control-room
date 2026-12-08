@@ -38,7 +38,7 @@ function spawnRun(version) {
       try { child.kill("SIGTERM"); } catch { /* gone */ }
       setTimeout(() => {
         try { child.kill("SIGKILL"); } catch { /* gone */ }
-        for (const t of new Set([...TMUX_BINS, SG.findBin([], "tmux", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } })].filter(Boolean))) execFile(t, ["-L", "cr-selfcheck", "kill-server"], () => {});
+        for (const t of new Set([...TMUX_BINS, SG.findBin([], "tmux", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }), require("../lib/bundled").bundledTmux(process.execPath)].filter((p) => p && fs.existsSync(p)))) execFile(t, ["-L", "cr-selfcheck", "kill-server"], () => {});
       }, 5000).unref();
       finish({ version, error: "took longer than 3 minutes" });
     }, CAP_MS);

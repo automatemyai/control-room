@@ -75,7 +75,7 @@ function record(input) {
     // An Artifact publish's auto-armed watch is the harness's, never the lane's (lib/bgtasks.js harnessOwned): left out.
     ...(input.hook_event_name === "Stop" && Array.isArray(input.background_tasks) ? { bg_tasks: laneTasks(input.background_tasks).length } : {}),
     // Which tasks, never their command text (ruled 11-19, ghost tasks a lane can't close): each entry's
-    // id / type / status words and its key names, so a task Claude Code still lists can be named.
+    // id / type / status words, its description (12-07) and its key names, so a task Claude Code still lists can be named.
     ...(input.hook_event_name === "Stop" && Array.isArray(input.background_tasks) && laneTasks(input.background_tasks).length
       ? { bg_list: laneTasks(input.background_tasks).slice(0, 10).map(bgShape) } : {}),
     ...(input.hook_event_name === "Stop" && Array.isArray(input.session_crons) ? { crons: input.session_crons.length } : {}),
@@ -99,6 +99,8 @@ function bgShape(t) {
   const word = (v) => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v).slice(0, 40) : undefined);
   const out = { keys: Object.keys(t).slice(0, 20) };
   for (const k of ["id", "task_id", "taskId", "shell_id", "type", "kind", "status", "state", "started_at", "startedAt"]) if (word(t[k]) !== undefined) out[k] = word(t[k]);
+  // The task's one-line description (the agent's own summary, the name the bar shows), never its command (12-07).
+  if (typeof t.description === "string" && t.description.trim()) out.description = t.description.trim().replace(/\s+/g, " ").slice(0, 80);
   return out;
 }
 

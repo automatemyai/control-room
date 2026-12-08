@@ -68,7 +68,7 @@ changes their repo, since nothing here writes.
   the rows go back.
 - **The lead's own row** reads "Running the flush". If its tmux window is gone it reads "Integrator not running";
   if it has had no turn for 5 minutes mid-flush, "Integrator idle N min".
-- **The composer of a held agent** shows one line: "Waiting on the push · a message now can change what ships", or
+- **The composer of a held agent** shows one line: "Waiting on the push" beside a softly pulsing amber dot, or
   "Signed off · …". Send then asks "Send now" or "Send when free"; the second holds the message until that agent's
   part is over, then sends it by itself.
 - **After its part**, an agent's first turn reads "Back from flush" and does not mark the row unread, until the

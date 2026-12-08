@@ -10,7 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "awayRecap", "broadcasts",
+const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch", "setSetting"]);
 
@@ -61,7 +61,7 @@ async function runOfflineSteps({ wait, errors, dir }) {
         await js(`localStorage.setItem("cr.phone.theme", ${JSON.stringify(look)}); Themer.apply(${JSON.stringify(look)}); goAgents(); window.crConn.tryNow()`);
         await wait(1500);
         down();
-        await js(`window.crConn.tryNow(); document.getElementById("paway").hidden = true`); await wait(900 + 15000); // past the grace (lib/conn.js GRACE_MS)
+        await js(`window.crConn.tryNow()`); await wait(900 + 15000); // past the grace (lib/conn.js GRACE_MS)
         await shot(`offline-agents-${tag}.png`);
         check["agents-" + tag] = await js(`({ state: window.crConn.state(), cls: document.documentElement.className, bar: !document.getElementById("poffline").hidden })`);
         if (tag === "aquarium-light") check.rowAsOf = await js(`(() => { const n = document.querySelector("#rows [data-ag] .ag-n"); return n ? getComputedStyle(n, "::after").content : null; })()`);

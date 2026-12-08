@@ -85,7 +85,7 @@ const HEAD = `(() => [...document.querySelectorAll(".pane[data-pane]")].map((p) 
 }))()`;
 
 // The phone page, served the way the phone door serves it, with a stand-in sign-in and read-only calls only.
-const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "awayRecap", "broadcasts",
+const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
 async function phoneHarness() {

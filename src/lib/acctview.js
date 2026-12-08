@@ -149,7 +149,9 @@ function card(sw, agentOf = () => null, now = Date.now(), w = null) {
   const allBack = sw.phase === "done" && !!(sw.result && sw.result.ok);
   const n = rows.filter((x) => x.group === "done").length;
   return {
-    title: back ? `Now on ${sw.toShort}` : `Switching to ${sw.toShort}`, count: summary(sw, agentOf), bar, todo, done,
+    // A live sign-in that fails a real request after the swap (main/account.js checkLive): never a normal switch state.
+    title: back && sw.signedOut ? `Signed out — ${(w && w.many) || "agents"} can't work` : back ? `Now on ${sw.toShort}` : `Switching to ${sw.toShort}`,
+    signedOut: back ? sw.signedOut || "" : "", count: summary(sw, agentOf), bar, todo, done,
     todoLabel: back ? `Restarting ${todo.length}` : `Waiting on ${todo.length}`, doneLabel: back ? "Back" : "Ready",
     active: ["preparing", "swapping", "watching"].includes(sw.phase), allBack,
     gaveUp: sw.phase === "failed" && !!sw.timedOut && !sw.error, line: allBack ? `all ${n} ${n === 1 ? (w && w.one) || "agent" : (w && w.many) || "agents"} back` : "",
@@ -166,7 +168,7 @@ function mergeNotes(items, switches) {
   const out = list.slice();
   for (const e of [...evs].sort((x, y) => x.at - y.at)) {
     if (!first || e.at < first.ts) continue;
-    const note = { kind: "note", text: `Claude account switched to ${e.toShort || e.to || "another account"}`, ts: e.at, id: `acct-switch:${e.at}` };
+    const note = { kind: "note", text: e.text || `Claude account switched to ${e.toShort || e.to || "another account"}`, ts: e.at, id: e.id || `acct-switch:${e.at}` };
     let i = out.length;
     while (i > 0 && !(out[i - 1] && typeof out[i - 1].ts === "number" && out[i - 1].ts > 0 && out[i - 1].ts <= e.at)) i--;
     // Items with no time after the anchor stay with it (they belong to the same row).
@@ -289,7 +291,35 @@ function modelBanner(ml, accounts, words, now = Date.now()) {
 const armOffered = (flush, view) => !!flush && flush.phase === "running" && !!view && !view.armed &&
   !(view.switch && ["preparing", "swapping", "watching"].includes(view.switch.phase));
 
-const api = { taskChip, laneLine, laneState, card, summary, bgWarning, mergeNotes, readingText, asOfText, resetShort, accountMeters, armOffered, central, roomOf, limitBanner, modelLimitOf, modelBanner };
+// The rail card while the lanes watchdog reports Claude Code signed out (main view().outage), at any time, not only in a
+// switch. The words are the switch card's (card title, main/account.js checkLive). → { title, line } or null.
+function outageCard(o, live, w = null, now = Date.now()) {
+  if (!o || !o.alertedAt) return null;
+  const one = (w && w.one) || "agent", many = (w && w.many) || "agents";
+  const since = Number.isFinite(o.since) ? (CTZ.sameDay(o.since, now) ? central(o.since) : `${CTZ.weekday(o.since)} ${central(o.since)}`) : "";
+  // The card's Sign in button does the sign-in (renderer acctSignInHtml); with no live email, the hand way.
+  return { title: `Signed out — ${many} can't work`, email: live || "",
+    line: `${since ? `Since ${since}. ` : ""}${live ? `Sign in as ${live} and the ${many} restart on it.` : `Type /login in any ${one}'s window and sign in; the rest restart on it.`}` };
+}
+
+// The rail card when an account's sign-in ends within ENDS_WARN_MS or already has (main view().ends): the soonest one.
+// Live → /login in a lane's window as that account; parked → the one Terminal line that signs its saved dir in.
+// → { title, line, tag } or null. tag names the account and that date (the phone's one alert per date).
+const ENDS_WARN_MS = 3 * 24 * 60 * 60 * 1000;
+function endsCard(ends, w = null, now = Date.now()) {
+  const soon = (ends || []).filter((e) => e && Number.isFinite(e.at) && e.at - now <= ENDS_WARN_MS).sort((a, b) => a.at - b.at)[0];
+  if (!soon) return null;
+  const one = (w && w.one) || "agent";
+  const when = CTZ.sameDay(soon.at, now) ? `today ${central(soon.at)}` : `${CTZ.weekday(soon.at)} ${central(soon.at)}`;
+  const gone = soon.at <= now;
+  const title = gone ? `${soon.short} is signed out` : `${soon.short}'s sign-in ends ${when}`;
+  // The card's "Sign in as <short>" button does the sign-in (renderer acctSignInHtml): no command to type.
+  const line = gone ? (soon.live ? `No ${one} can work until you sign in again.` : "Switching to it won't work until you sign in again.")
+    : "Sign in again before then so nothing stops.";
+  return { title, line, email: soon.email, short: soon.short, tag: `${soon.short}${soon.at}` };
+}
+
+const api = { endsCard, ENDS_WARN_MS, outageCard, taskChip, laneLine, laneState, card, summary, bgWarning, mergeNotes, readingText, asOfText, resetShort, accountMeters, armOffered, central, roomOf, limitBanner, modelLimitOf, modelBanner };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRAcct = api;
 }

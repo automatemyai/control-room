@@ -189,9 +189,13 @@ function parseOne(screen) {
   // H's pane 2026-11-11): a permission whose digits are Send and Dismiss. Review opens a screen read nowhere here.
   if (box.card) {
     const c = digitCard(screen);
-    const options = c ? c.options.filter((o) => !/^review$/i.test(o.word)).map((o) => ({ n: o.n, label: o.word.charAt(0).toUpperCase() + o.word.slice(1) })) : [];
+    // 2.1.322 opens it as "2 to send · Esc to back" (H's pane 2026-12-04 10:03 PM CST): Esc brings back the card above,
+    // whose 0 dismisses, so its Dismiss is Esc then 0 (via, answerer.js permission).
+    const options = c ? c.options.filter((o) => !/^review$/i.test(o.word)).map((o) => (o.esc ? (/^back$/i.test(o.word) ? { n: 0, label: "Dismiss", via: "Escape" } : null)
+      : { n: o.n, label: o.word.charAt(0).toUpperCase() + o.word.slice(1) })).filter(Boolean) : [];
     if (!options.length) return { kind: "unknown" };
-    return { kind: "permission", card: true, title: "Feedback draft", body: c.lines.map((l) => l.replace(/^✻\s*/, "")).filter(Boolean), prompt: "Send it?", options };
+    const body = c.lines.map((l) => l.replace(/^✻\s*/, "").replace(/^│\s?/, "")).filter(Boolean).filter((l) => !/^Send without reviewing\b/.test(l));
+    return { kind: "permission", card: true, title: "Feedback draft", body, prompt: "Send it?", options };
   }
   const lines = screenLines(screen);
   if (!lines.length) return null;
@@ -492,10 +496,17 @@ function permissionView(d) {
   const title = d.title || "";
   const lines = (d.body || []).map((l) => l.replace(/\s+$/, ""));
   const keep = [];
+  // 2.1.322 (H's scratch pane 2026-12-07): the description sits ABOVE the command, which is fenced by two ╌ rules
+  // ("Tip" line, description, ╌, command, ╌). Older screens put the description under the command.
+  const rules = lines.map((l, i) => (/^\s*╌+\s*$/.test(l) ? i : -1)).filter((i) => i >= 0);
+  let fence = null;
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();
-    if (/^Tip:/.test(t)) { while (i + 1 < lines.length && lines[i + 1].trim()) i++; continue; } // the tip and its wrap
-    if (/^This command requires approval$/.test(t) || /^╌+$/.test(t)) continue;
+    // The tip and its wrap: it ends with "below". On a wide pane it is ONE line and the description follows at once,
+    // so the wrap is read only until "below", never to the next blank line (that swallowed the whole body).
+    if (/^Tip:/.test(t)) { let s = t; while (!/\bbelow\.?$/.test(s) && i + 1 < lines.length && lines[i + 1].trim() && !/^\s*╌/.test(lines[i + 1]) && s.length < 200) s += " " + lines[++i].trim(); continue; }
+    if (/^This command requires approval$/.test(t)) continue;
+    if (/^╌+$/.test(t)) { if (rules.length >= 2 && i === rules[0] && keep.some((l) => l.trim())) fence = { at: keep.length }; else if (fence && i === rules[1]) fence.end = keep.length; continue; }
     keep.push(lines[i]);
   }
   const boxed = keep.filter((l) => /^\s*│/.test(l)).map((l) => l.replace(/^\s*│ ?/, ""));
@@ -505,7 +516,13 @@ function permissionView(d) {
   if (d.card) return { verb: "send a bug report it drafted", desc: "", code: plainLines, cut: false,
     choices: (d.options || []).map((o) => ({ n: o.n, role: /^send$/i.test(o.label) ? "allow" : /^dismiss$/i.test(o.label) ? "deny" : "other", text: o.label, full: o.label, scope: "" })) };
   if (d.cut) { verb = "run a command"; desc = title; code = boxed.length ? boxed : plainLines; }
-  else if (/^Bash command$/i.test(title)) {
+  else if (/^Bash command$/i.test(title) && fence && fence.end !== undefined) {
+    verb = "run a command";
+    desc = keep.slice(0, fence.at).map((l) => l.trim()).filter(Boolean).join(" ");
+    code = keep.slice(fence.at, fence.end).filter((l) => l.trim()).map((l) => l.replace(/^\s*│ ?/, "").replace(/^ /, ""));
+    // Anything under the lower rule but chrome (a warning box) stays visible with the command.
+    code = code.concat(keep.slice(fence.end).filter((l) => l.trim()).map((l) => l.trim()));
+  } else if (/^Bash command$/i.test(title)) {
     verb = "run a command";
     if (boxed.length) { code = boxed; desc = plainLines[plainLines.length - 1] || ""; }
     else { desc = plainLines.length > 1 ? plainLines[plainLines.length - 1] : ""; code = plainLines.slice(0, desc ? -1 : undefined); }

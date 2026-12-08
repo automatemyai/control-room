@@ -44,6 +44,10 @@
     const box = CRSpace.shellFit({ vvHeight: vv.height, vvTop: vv.offsetTop, typing: t, layoutHeight, kbGuess: guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0 });
     app.style.top = box.top + "px";
     app.style.height = box.height + "px";
+    // His 12:18 PM CST 12-07 report ("the keyboard is now hiding the entry box"): every change of the shell's box goes to
+    // the phone log (phone-chat.log, "fit" lines) with what iOS reported, so a box under the keyboard shows which read lied.
+    const fitLine = `fit t=${t ? 1 : 0} vv=${Math.round(vv.height)},${Math.round(vv.offsetTop)} lh=${layoutHeight} guess=${guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0} box=${box.height},${box.top}`;
+    if (fitLine !== lastFit && typeof window.crScrollNote === "function") { lastFit = fitLine; try { window.crScrollNote(fitLine); } catch { /* best effort */ } }
     document.documentElement.style?.setProperty?.("--vvh", box.height + "px");
     document.documentElement.style?.setProperty?.("--vvt", box.top + "px"); // sheets on <body> (Broadcast) follow the shell
     // Keyboard open: the composer loses its home-indicator padding (the keyboard is there instead).
@@ -56,7 +60,7 @@
   // The keyboard's height before any is measured: ~42% of the page (an iPhone's keyboard and its suggestion bar are
   // 35-40%; too high only lifts the box a little more until the real one is measured, too low lets iOS scroll).
   const GUESS_MS = 1000, KB_SHARE = 0.42;
-  let wasKb = false, frame = 0, kbH = 0, focusAt = -Infinity;
+  let wasKb = false, frame = 0, kbH = 0, focusAt = -Infinity, lastFit = "";
   const fitSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; fitViewport(); }) || 0; };
   window.fitViewport = fitViewport;
   if (vv) { vv.addEventListener("resize", fitSoon); vv.addEventListener("scroll", fitSoon); }

@@ -28,7 +28,8 @@ const BUTTONS = {
   feedbackDismissed: { name: "Dismiss feedback", line: "Feedback dismissed" },
   tookBrowser: { name: "Take control", line: "Browser taken" },
   doneBrowser: { name: "Done with browser", line: "Browser handed back" },
-  boards: { name: "Work board posts", line: "Board ask sent" },
+  boards: { name: "Work board posts", line: "Read and answer unread board posts",
+    lineFrom: (body) => { const m = /^Work your (\d+) unread/.exec(body); return m ? `Read and answer ${m[1]} unread board post${m[1] === "1" ? "" : "s"}` : null; } },
 };
 const BY_NAME = Object.fromEntries(Object.values(BUTTONS).map((b) => [b.name, b]));
 const TAG = /^\[button: ([^\[\],\n]{1,40}?)(, his words)?\]\r?\n([\s\S]*)$/;
@@ -54,7 +55,12 @@ function btnParse(text) {
   return { name: m[1], his: !!m[2], body: m[3].trim() };
 }
 // The quiet line for a tag's name; a name this version does not know (an older or newer app sent it) still reads.
-const lineOf = (name) => (BY_NAME[name] ? BY_NAME[name].line : `${name} sent`);
+// body (the text under the tag), when given, lets a button word its line from what it sent (boards: the count).
+const lineOf = (name, body) => {
+  const b = BY_NAME[name];
+  if (!b) return `${name} sent`;
+  return (b.lineFrom && b.lineFrom(String(body ?? "").trim())) || b.line;
+};
 
 // A button that FILLS the composer (a saved prompt, a mail chip) and leaves Send to the user: fill is { id, text } as the
 // button put it in an empty box. Sent exactly as filled, with nothing attached → that button (never the user's words);

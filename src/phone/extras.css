@@ -1,18 +1,6 @@
-/* The phone's while-you-were-away card (away.js), row swipe actions (swipe.js) and the re-sign-in sheet
+/* The phone's row swipe actions (swipe.js) and the re-sign-in sheet
    (resign.js). Theme tokens only; touch targets 44px. */
 
-/* ---------- While you were away ---------- */
-#paway { margin: 0 12px 10px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
-.aw-head { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px 14px; }
-.aw-head b { font-size: 15px; }
-.aw-since { flex: 1; color: var(--muted); font-size: 12.5px; }
-.aw-x { width: 44px; height: 44px; display: grid; place-items: center; font-size: 22px; color: var(--muted); border-radius: 22px; }
-.aw-l { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px 14px; min-height: 44px; border-top: .5px solid var(--line); color: var(--fg); }
-.aw-l:active { background: var(--hover); }
-.aw-n { display: flex; align-items: baseline; gap: 8px; }
-.aw-s { font-size: 12px; color: var(--mint-ink); }
-.aw-l.needs .aw-s { color: var(--orange-ink); font-weight: 600; }
-.aw-t { color: var(--muted); font-size: 13.5px; line-height: 19px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 /* ---------- Swipe actions ---------- */
 .rail .pscroll { position: relative; }

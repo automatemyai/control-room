@@ -6,7 +6,19 @@
 
 { // block scope: the renderer loads several lib files as plain scripts in one global scope
 const Btn = typeof module !== "undefined" && module.exports ? require("./buttontag") : globalThis.CRButton;
+// "continue — …" / "continue D — …" / "continue Integrator — …": how agent-watchdog and the Integrator wake a lane.
+const AGENT_WAKE = /^continue(?: [A-Z][A-Za-z]*)? — \S/;
 const WAKE = "Cleared. Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
+// A script's message typed into the pane (his 1:38 PM CST 12-07: "not actually typed by me"): "[Tag] text", or a known
+// script line with no tag yet (the self-clear script's "Clear refused: …", its compact wake). Its label, or null.
+const AUTO_TAG = /^\[([A-Z][A-Za-z0-9 '·-]{0,38}[A-Za-z0-9])\]\s+\S/;
+const AUTO_LINES = [[/^Clear refused:\s*\S/, "Clear refused"], [/^Compacted\. Resume from your notes\.$/, "Compacted"]];
+function autoLabel(text) {
+  const t = String(text || "").trim(), m = t.match(AUTO_TAG);
+  if (m) return m[1];
+  const hit = AUTO_LINES.find(([re]) => re.test(t));
+  return hit ? hit[1] : null;
+}
 const ONE = {
   read: (s) => "Read " + (s || "a file"),
   edit: (s) => "Edited " + (s || "a file"),
@@ -232,9 +244,14 @@ function fold(items, opts = {}) {
     if (ran) blocks.push({ type: "ran", id: it.id, ts: it.ts || 0, text: it.text, ...ran });
     // A button's pre-written text is not the user's message: one quiet line on the user's side that opens to the text. Where the
     // words are the user's own (", his words") it stays the user's bubble.
-    else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name) });
+    else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name, it.text) });
     // The self-clear script's wake line is not the user's message: a quiet line under the "Cleared" divider (lib/pastchats.js).
     else if (it.kind === "user" && String(it.text || "").trim() === WAKE) blocks.push({ type: "note", text: it.text, id: it.id, ts: it.ts || 0 });
+    // An agent's wake-up typed into the pane ("continue D — the Mac rebooted…", the Integrator or agent-watchdog) is not
+    // the user's message (his 7:28 AM CST 12-05): a quiet line that opens to the text, never his bubble or "↑ You".
+    else if (it.kind === "user" && AGENT_WAKE.test(String(it.text || "").trim())) blocks.push({ type: "note", text: "Wake-up from an agent", body: it.text, id: it.id, ts: it.ts || 0 });
+    // A script's message ("[Clear refused] …", "Clear refused: …"): the same quiet line, its label, opening to the text.
+    else if (it.kind === "user" && autoLabel(it.text)) blocks.push({ type: "note", text: autoLabel(it.text), body: it.text, id: it.id, ts: it.ts || 0 });
     else if (it.kind === "user") blocks.push({ type: "user", text: it.text, images: it.images || 0, id: it.id, midTurn: !!it.midTurn, ts: it.ts || 0 });
     else if (it.kind === "assistant") blocks.push({ type: "text", text: it.text, id: it.id, ...(it.ts ? { ts: it.ts } : {}) });
     else if (it.kind === "note") {
@@ -267,7 +284,7 @@ function fold(items, opts = {}) {
   if (compacting) blocks.push({ type: "live", label: "Compacting…", since: lastNote.ts || lastTs, compacting: true });
   else if (opts.working) {
     // A command running in the foreground (bash: true) offers Run in background (chat.js, SPEC § Run in background).
-    blocks.push(running ? { type: "live", label: nowLabel(running), since: running.ts || lastTs, ...(categoryOf(running.name) === "bash" ? { bash: true } : {}) }
+    blocks.push(running ? { type: "live", label: nowLabel(running), since: running.ts || lastTs, ...(categoryOf(running.name) === "bash" ? { bash: true, cmd: running.command || "" } : {}) }
       : { type: "live", label: "Thinking…", since: lastTs || opts.since || 0 });
   }
   // opts.subagents: [{ id, toolId, description, since }] running now (lib/subagents.js), each a quiet line under
@@ -306,7 +323,7 @@ function fold(items, opts = {}) {
     const slash = !p.held && /^\/[a-z][\w:-]*(\s|$)/i.test(String(p.text).trim()) && String(p.text).length < 200;
     // hid: a message still held in this app (never one already typed into the pane) can be pulled back (its ×).
     // A button's send shows as the quiet line it will become, never first as the user's bubble.
-    const line = !p.held && p.button && !p.button.his ? { type: "sent", id: "sent:" + p.at, ts: 0, text: p.text, label: Btn.lineOf(p.button.name), queued: true } : null;
+    const line = !p.held && p.button && !p.button.his ? { type: "sent", id: "sent:" + p.at, ts: 0, text: p.text, label: Btn.lineOf(p.button.name, p.text), queued: true } : null;
     if (!arrived && line) early.push(line);
     else if (!arrived && slash) early.push({ type: "note", text: String(p.text).trim().replace(/\s+/g, " ") });
     else if (!arrived && p.at !== Infinity && duringCompact) early.push({ type: "user", text: p.text, images: 0, queued: true, after: "Sends after compact" });
@@ -318,7 +335,7 @@ function fold(items, opts = {}) {
   return clearAfterCommand(blocks);
 }
 
-const api = { fold, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE };
+const api = { fold, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE, autoLabel };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFold = api;
 }

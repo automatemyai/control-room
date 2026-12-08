@@ -93,6 +93,12 @@ html, body { background: transparent !important; }
    panel ~67% see-through and the chat drew through it (his 10:49 AM CST 11-13 "super busted"). */
 .ms-rel { flex: none; position: sticky; top: -12px; z-index: 2; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px; background: linear-gradient(var(--hover), var(--hover)), var(--panel); font-size: 12px; }
 .ms-rel-l { max-height: 150px; overflow-y: auto; }
+/* The thread's house (his Go 2026-12-07): division dot + address. The dot's light/dark pair rides on the element
+   (lib-sidechat.js DIVISIONS); light or dark follows the device, as the theme tokens do. */
+.ms-house { flex: none; display: flex; align-items: center; gap: 7px; padding: 2px 2px 6px; font-size: 12px; font-weight: 500; color: var(--fg); min-width: 0; }
+.ms-house-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dl); }
+@media (prefers-color-scheme: dark) { .ms-house-dot { background: var(--dd); } }
+.ms-house-a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ms-rel-s > span:first-child::after { content: " ↗"; color: var(--faint-text); font-weight: 400; }
 .ms-rel-h { display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 6px 10px; color: var(--muted); font-size: 11px; font-weight: 500; text-align: left; cursor: pointer; }
 .ms-rel-h:hover { color: var(--fg); }

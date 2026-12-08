@@ -9,6 +9,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { runtimeDeps } from "./runtime-deps.mjs";
 import { swapInstall } from "./swap-install.mjs";
+import { bundleTmux } from "./bundle-tmux.mjs";
 import Stamp from "../src/lib/stamp.js";
 import Addons from "../src/main/addons.js";
 import AppId from "../src/lib/appid.js";
@@ -18,8 +19,9 @@ const out = path.join(root, "dist", "Control Room.app");
 const dest = "/Applications/Control Room.app";
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 // The user's config, read once: the app ids' prefix (lib/appid.js) and, after install, the add-ons list. Unreadable = {}.
+// A release build (scripts/release.mjs passes --release) reads no config: the download carries the neutral ids.
 let cfg = {}, cfgRead = false;
-try { cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".control-room", "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
+if (!process.argv.includes("--release")) try { cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".control-room", "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
 const idPrefix = AppId.appIdPrefix(cfg);
 const URL_TYPES = [{ CFBundleURLName: `${idPrefix}.controlroom.link`, CFBundleURLSchemes: ["controlroom"] }];
 
@@ -37,22 +39,39 @@ fs.copyFileSync(path.join(root, "package.json"), path.join(res, "app/package.jso
 fs.cpSync(path.join(root, "src"), path.join(res, "app/src"), { recursive: true });
 // Main's run-time packages (the phone's passkey checks: @simplewebauthn/server and what it needs).
 for (const rel of runtimeDeps(root)) fs.cpSync(path.join(root, rel), path.join(res, "app", rel), { recursive: true });
+// The hooks Claude Code runs (src/keeper/hooks.md), run by this app's own binary as node, plus the script that adds the
+// listening ones: a copy installed from the disk image has no source folder and may have no node.
+fs.cpSync(path.join(root, "hooks"), path.join(res, "app/hooks"), { recursive: true });
+fs.mkdirSync(path.join(res, "app/scripts"));
+fs.copyFileSync(path.join(root, "scripts/add-listen-hooks.mjs"), path.join(res, "app/scripts/add-listen-hooks.mjs"));
+// tmux inside the app (scripts/bundle-tmux.mjs). A release must carry it; a Mac building for itself without Homebrew's
+// tmux just goes without (it found tmux somewhere else to run agents at all).
+if (!bundleTmux(out, { run }) && process.argv.includes("--release")) throw new Error("A release needs Homebrew's tmux on this Mac to bundle.");
 fs.copyFileSync(path.join(root, "build/icon.icns"), path.join(res, "electron.icns"));
 // The version stamp (SPEC "Updates"): the running app watches it and offers Reload or Relaunch; it never restarts itself.
 // A copy built from the shared repo (no shared.private.json: it never ships) also records where it came from, so it can
 // offer "Update available" (src/main/source.js). His own app never gets a source: he is updated by H's installs.
+// A release (the disk image) instead records its version and the feed it reads for the next one (src/main/release.js):
+// it has no source folder, so it updates by download, never by git.
 const stamp = Stamp.makeStamp(Stamp.readTree(root));
-if (!fs.existsSync(path.join(root, "shared.private.json"))) {
-  try { stamp.source = { dir: root, commit: execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }).trim() }; } catch { /* not a git checkout: no source */ }
+if (process.argv.includes("--release")) {
+  stamp.release = { version: JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, feed: process.env.CR_RELEASE_FEED || "" };
+} else if (!fs.existsSync(path.join(root, "shared.private.json"))) {
+  try { stamp.source = { dir: root, commit: execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() }; } catch { /* not a git checkout: no source */ }
 }
 fs.writeFileSync(path.join(res, "app/build.json"), JSON.stringify(stamp));
 
 const plist = path.join(out, "Contents/Info.plist");
+// The version Finder's Get Info shows is Control Room's own (package.json), not the Electron runtime's.
+const appVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
 for (const [key, val] of [["CFBundleName", "Control Room"], ["CFBundleDisplayName", "Control Room"],
-  ["CFBundleIdentifier", `${idPrefix}.controlroom`]]) {
+  ["CFBundleIdentifier", `${idPrefix}.controlroom`], ["CFBundleShortVersionString", appVersion], ["CFBundleVersion", appVersion]]) {
   run("plutil", ["-replace", key, "-string", val, plist]);
 }
 // Local Network (SPEC "Links"): reaching the laptop (its SSH port, then ssh) needs his Allow in Privacy › Local Network.
+// The tmux and its three libraries inside the app are built for macOS 27 (`vtool -show-build`: minos 27.0), so Finder
+// refuses an older Mac up front instead of the app opening with agents that can never start.
+run("plutil", ["-replace", "LSMinimumSystemVersion", "-string", "27.0", plist]);
 run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Control Room checks whether your laptop is here and opens links on it.", plist]);
 // Deep links (SPEC "Deep links"): macOS opens controlroom://… in this app. Navigation only; main checks every link.
 run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);

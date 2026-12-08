@@ -12,7 +12,11 @@ import { fileURLToPath } from "node:url";
 const EVENTS = ["PermissionRequest", "StopFailure", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop", "PermissionDenied", "PostToolUseFailure"];
 const HOOK = join(dirname(dirname(fileURLToPath(import.meta.url))), "hooks", "cr-hook.mjs");
 const sameFile = (a, b) => { try { return realpathSync(a) === realpathSync(b); } catch { return false; } };
-const NODE = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].find((p) => sameFile(p, process.execPath)) || process.execPath;
+// Run by the app's own binary (a copy from the disk image: `ELECTRON_RUN_AS_NODE=1 "<app>/Contents/MacOS/Electron"`), the
+// hook command must say so too, or Claude Code would open a second app instead of running the script.
+const q = (p) => (/[\s"'$`\\]/.test(p) ? JSON.stringify(p) : p);
+const NODE = process.versions.electron ? `ELECTRON_RUN_AS_NODE=1 ${q(process.execPath)}`
+  : q(["/opt/homebrew/bin/node", "/usr/local/bin/node"].find((p) => sameFile(p, process.execPath)) || process.execPath);
 const CMD = `${NODE} ${JSON.stringify(HOOK)}`;
 const file = join(homedir(), ".claude", "settings.json");
 const text = readFileSync(file, "utf8");

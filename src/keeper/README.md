@@ -18,7 +18,12 @@ say what they want, you do each step, and you ask them only for what only they c
 
 ## Order on a new Mac
 
-1. `install.md`: get the source, build the app, put it in Applications.
+**If Control Room started you itself** (your window is `keeper`, your folder `~/.control-room/keeper`), its
+first-open page already installed Claude Code, signed in, wired the hooks and saved you in the config: skip steps 1
+and 2 and start at `config.md`. Run `hooks.md`'s Check step anyway before telling them the agents are wired.
+
+1. `install.md`: get the source, build the app, put it in Applications (built from source only; a disk-image copy
+   is already there).
 2. `hooks.md`: wire Claude Code's hooks so Control Room sees what each agent is doing.
 3. `config.md`: the settings file, and how a part is turned on.
 4. `agents.md`: the tmux session, its windows, and the roster that lists them.

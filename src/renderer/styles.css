@@ -31,6 +31,8 @@ button { font: inherit; color: inherit; cursor: default; background: none; borde
   padding: 7px 8px 8px; border-radius: 6px; text-align: left; width: 100%; }
 .row:hover { background: var(--hover); }
 .row.focused { background: var(--sel); }
+/* Drop on a lane (lanedrop.js): the row a screenshot or note is over. */
+.row.drop-on { box-shadow: inset 0 0 0 2px var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
 .row .lead { grid-row: 1 / span 4; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .mono { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); line-height: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -228,6 +230,22 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .bcbtn:hover { filter: brightness(1.08); }
 /* The rail's foot: the usage chip, and Settings beside it (account and settings together, bottom left). The chip's box
    opens above the whole foot. */
+/* Dev servers (renderer/devsrv.js, SPEC "Dev servers"): the rail's shared area above the footer; the phone's Settings page. */
+.devsrv { flex: none; border-top: .5px solid var(--line); padding: 8px 10px 8px 16px; font-size: 12px; line-height: 16px; }
+.devsrv[hidden] { display: none; }
+.dsv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; }
+.dsv-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint-text); opacity: .6; display: inline-block; }
+.dsv-dot[data-tone="green"] { background: var(--mint); opacity: 1; }
+.dsv-dot[data-tone="amber"] { background: var(--amber); opacity: 1; }
+.dsv-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dsv-t b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsv-w { color: var(--faint-text); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn.dsv-b { padding: 1px 8px; font-size: 11px; text-decoration: none; color: inherit; }
+.btn.dsv-b:disabled { opacity: .5; }
+.dsv-err { flex-basis: 100%; color: var(--red-ink); font-size: 11px; }
+.dsv-prow { display: flex; align-items: center; gap: 8px; }
+.dsv-prow .sm-l { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dsv-prow .dsv-w { flex-basis: 100%; padding-left: 15px; }
 .railfoot { flex: none; position: relative; display: flex; align-items: center; min-height: 44px; border-top: .5px solid var(--line); padding-right: 10px; }
 .railfoot > .usage { flex: 1; min-width: 0; position: static; border-top: 0; }
 .railfoot > .usage[hidden] { display: block; visibility: hidden; }
@@ -298,6 +316,11 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .att.file .att-x { top: 50%; right: 5px; margin-top: -10px; box-shadow: none; background: var(--menu); border: .5px solid var(--line); color: var(--fg); }
 .att.file .att-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .att-x svg { width: 9px; height: 9px; }
+/* Still on its way to the Mac (compose.js attachFiles): the picture dimmed under one spinner; a file chip leads with it. */
+.att.uploading img { opacity: .55; }
+.att-up { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.att-up .spin { width: 18px; height: 18px; border-width: 2px; border-color: rgba(255,255,255,.45); border-top-color: #fff; }
+.att.file.uploading .spin { width: 12px; height: 12px; }
 /* The composer's note: its own line above the draft, wrapping, never cut short; gone while empty. */
 .comp-msg { font-size: 12px; line-height: 16px; color: var(--muted); padding: 8px 12px 0; min-width: 0; overflow-wrap: anywhere; }
 .comp-msg:empty { display: none; }
@@ -325,7 +348,8 @@ body { margin: 0; overflow: hidden; user-select: none; }
 /* The broadcast sheet, toast, sidebar pill and replies popover: bcast.css. */
 
 /* ---------- Phase 3: permission / question card above the composer ---------- */
-.ask-slot:empty, .conn-slot:empty { display: none; }
+.ask-slot:empty, .conn-slot:empty, .start-slot:empty { display: none; }
+.start-card .start-err { margin-top: 4px; color: var(--red-ink); } /* main's refusal (agentstart.js), under the folder line */
 .ask { margin: 8px max(12px, calc((100% - 784px) / 2)) 0; border: .5px solid var(--line-strong); border-radius: 12px; background: var(--panel); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; user-select: text; }
 /* The permission sheet (card.js permissionHtml): calm, sentence case, one accent dot by the lane. */
 .ask-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); align-self: center; }
@@ -435,7 +459,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .md th { font-weight: 600; background: var(--hover); }
 .turn.me.md p { margin-bottom: 8px; }
 .log { gap: 18px; }
-.turn.me.md > :last-child { margin-bottom: 0; }
+.turn.me.md > :last-child, .turn.me .me-text > :last-child { margin-bottom: 0; } /* text under a file card sits in .me-text */
 .turn.me.queued { opacity: .6; border: .5px dashed var(--line-strong); }
 .turn.me .heldnote { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
 /* Pull back a waiting message: a small × always shown on a held bubble's top-right corner (compose.js unhold). The
@@ -471,7 +495,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 
 /* ---------- Polish (ruled 3:07 PM CST): jump to latest, step details, ⌘K switcher ---------- */
 .log-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.jump { position: absolute; left: 50%; bottom: 12px; z-index: 2; width: 32px; height: 32px; margin-left: -16px; border-radius: 50%;
+.jump { position: absolute; left: 50%; bottom: 12px; z-index: 2; width: 32px; height: 28px; margin-left: -16px; border-radius: 14px;
   display: grid; place-items: center; background: var(--menu); color: var(--fg); box-shadow: 0 2px 8px rgba(0,0,0,.14), 0 0 0 .5px var(--line-strong);
   opacity: 0; transform: translateY(6px) scale(.92); pointer-events: none; transition: opacity .16s ease-out, transform .16s ease-out; }
 .jump.show { opacity: 1; transform: none; pointer-events: auto; }
@@ -480,6 +504,24 @@ body { margin: 0; overflow: hidden; user-select: none; }
   border-radius: 9px; box-sizing: border-box; font-size: 11px; line-height: 18px; font-weight: 600; text-align: center;
   color: var(--on-blue); background: var(--blue); }
 .jump:hover { color: var(--fg); box-shadow: 0 3px 10px rgba(0,0,0,.18), 0 0 0 .5px var(--muted); }
+/* Centered over the log (his 10:41 AM CST 12-03). While the jump button shows, the two join into one capsule (his
+   11:17 AM CST 12-03: "better unified design"): the pill flush left of the button, a hairline between, outer ends round. */
+.you-jump { position: absolute; left: 50%; bottom: 12px; z-index: 2; height: 28px; padding: 0 10px; border-radius: 14px; translate: -50% 0;
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--menu); color: var(--fg); box-shadow: 0 2px 8px rgba(0,0,0,.14), 0 0 0 .5px var(--line-strong);
+  opacity: 0; transform: translateY(6px) scale(.92); pointer-events: none; transition: opacity .16s ease-out, transform .16s ease-out; }
+.you-jump.show { opacity: 1; transform: none; pointer-events: auto; }
+.you-jump.beside { translate: calc(-100% - 16px) 0; border-radius: 14px 0 0 14px; padding-right: 8px; }
+.jump.joined { border-radius: 0 14px 14px 0; border-left: .5px solid var(--line-strong); }
+.log.you-room { padding-bottom: 52px; } /* room under the last lines for the pill (chat.js syncYou) */
+.you-jump:hover { box-shadow: 0 3px 10px rgba(0,0,0,.18), 0 0 0 .5px var(--muted); }
+/* "↑ You" when the chat no longer holds his message: his words and the reply over the log until closed */
+.you-card { position: absolute; left: 12px; right: 12px; bottom: 52px; z-index: 3; max-height: 60%; overflow: auto; padding: 10px 36px 10px 12px;
+  border-radius: 10px; background: var(--menu); color: var(--fg); box-shadow: 0 4px 16px rgba(0,0,0,.18), 0 0 0 .5px var(--line-strong); font-size: 13px; }
+.you-card .you-x { position: absolute; top: 6px; right: 6px; }
+.you-h { margin-top: 8px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.you-h:first-of-type { margin-top: 0; }
+.you-t { white-space: pre-wrap; overflow-wrap: anywhere; }
 .step-more { overflow: hidden; display: flex; flex-direction: column; }
 .tick, .ctx, .sw-item kbd { font-variant-numeric: tabular-nums; }
 
@@ -515,9 +557,30 @@ body { margin: 0; overflow: hidden; user-select: none; }
 @keyframes spin { to { transform: rotate(360deg) } }
 .subchip { grid-column: 2; justify-self: start; margin-top: 4px; display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; line-height: 15px; letter-spacing: .01em; color: var(--muted); border: .5px solid var(--line-strong); border-radius: 5px; padding: 0 6px 0 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row.working .subchip .spin { border-top-color: var(--mint-ink); }
-.live-bg { align-self: center; font: inherit; font-size: 12px; line-height: 18px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line, rgba(127,127,127,.35)); background: transparent; color: var(--faint-text); cursor: pointer; white-space: nowrap; }
-.live-bg:hover:not(:disabled) { color: inherit; }
-.live-bg:disabled { cursor: default; opacity: .7; }
+/* A running command's row: the label on one line (cut with an ellipsis), the time never wrapping (his 4:45 PM CST 12-04). */
+.live-row:not(.sub) { max-width: 100%; align-items: center; }
+.live-row:not(.sub) > .live { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-row > .tick { flex: none; white-space: nowrap; }
+/* A command running in the foreground: a card (chat.js liveCardHtml; mockup v3, his yes 7:26 AM CST 12-05). */
+/* margin-inline: the log's content is 12px narrower each side than the composer and the background bar; the card spans their width. */
+.live-card { align-self: stretch; margin-inline: -12px; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px;
+  border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.live-card > .spin { width: 14px; height: 14px; border-width: 2px; border-color: var(--line-strong); border-top-color: var(--mint-ink); }
+.live-card .lc-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.live-card .lc-h { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-card .lc-time { font-weight: 400; color: var(--faint-text); }
+.live-card .lc-time .tick { font-family: inherit; font-size: inherit; }
+.live-card .lc-cmd { font-family: var(--mono); font-size: 12px; line-height: 17px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-card .lc-cmd.words { font-family: inherit; }
+.live-bg { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 0;
+  background: var(--hover); color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.live-bg:hover:not(:disabled) { box-shadow: 0 0 0 .5px var(--line-strong); }
+.live-bg:disabled { cursor: default; opacity: .6; }
+.log.you-lift > .live-card:last-child { margin-top: 44px; } /* room above the card for the ↑ You pill (chat.js syncYou) */
+/* The pill's sticky copy in that room: it scrolls with the card and stops at its usual place above the log's bottom.
+   It takes no room of its own (chat.js syncYou sets margin-bottom to minus its height and the log's gap), so the room is
+   the same whether it or the ↓ capsule shows. */
+.log > .you-jump.you-in { position: sticky; bottom: 4px; left: auto; translate: none; align-self: center; flex: none; } /* 4 + the log's 8px bottom padding = the pill's usual 12px */
 .live-row.sub { margin-top: -10px; gap: 6px; align-items: center; font-size: 12px; line-height: 18px; color: var(--faint-text); max-width: 100%; }
 .live-row.sub + .live-row.sub { margin-top: -14px; }
 :not(.live-row) + .live-row.sub { margin-top: 0; } /* turn ended: helpers and the waiting line stand alone */
@@ -714,7 +777,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .run-title.run-ask { font-size: 16px; line-height: 22px; font-weight: 600; }
 .run-does { display: grid; gap: 2px; font-size: 13px; line-height: 19px; color: var(--red-ink); }
 .run-cwd { font-family: var(--mono); font-size: 11.5px; line-height: 16px; color: var(--muted); word-break: break-all; }
-@container pane (max-width: 420px) { .log { padding-left: 16px; padding-right: 16px; } }
+@container pane (max-width: 420px) { .log { padding-left: 16px; padding-right: 16px; } .live-card { margin-inline: -4px; } }
 /* A permission card's long button (a "don't ask again for <path>") wraps inside the card instead of running past it. */
 .ask-acts > .btn { max-width: 100%; overflow-wrap: anywhere; }
 .cb-all { margin: 0 0 4px; }
@@ -732,30 +795,33 @@ body { margin: 0; overflow: hidden; user-select: none; }
   overflow: auto; padding: 8px 10px; border-radius: 8px; background: var(--panel, rgba(127,127,127,.08)); user-select: text; }
 
 /* Connectors sheet (connectors.js; SPEC § "/mcp in Control Room"), both doors. */
-#conn-sheet[hidden] { display: none; }
-#conn-sheet .cs-veil { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.28); }
-#conn-sheet .cs-sheet { position: fixed; z-index: 901; left: 50%; top: 12vh; transform: translateX(-50%); width: min(440px, calc(100vw - 32px)); max-height: 70vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,.25); color: var(--fg); }
-#conn-sheet .cs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-#conn-sheet .cs-title { font-weight: 600; }
-#conn-sheet .cs-list { overflow-y: auto; }
-#conn-sheet .cs-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: .5px solid var(--line); }
-#conn-sheet .cs-row:first-child { border-top: 0; }
-#conn-sheet .cs-mark { flex: none; width: 1.2em; text-align: center; }
-#conn-sheet .cs-row.down .cs-mark { color: var(--amber); }
-#conn-sheet .cs-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#conn-sheet .cs-detail { color: var(--muted); font-size: 12px; }
-#conn-sheet .cs-empty, #conn-sheet .cs-note { padding: 12px 14px; color: var(--muted); font-size: 13px; }
-#conn-sheet .cs-note { border-top: 1px solid var(--line); }
+:is(#conn-sheet, #bgt-sheet)[hidden] { display: none; }
+:is(#conn-sheet, #bgt-sheet) .cs-veil { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.28); }
+:is(#conn-sheet, #bgt-sheet) .cs-sheet { position: fixed; z-index: 901; left: 50%; top: 12vh; transform: translateX(-50%); width: min(440px, calc(100vw - 32px)); max-height: 70vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,.25); color: var(--fg); }
+:is(#conn-sheet, #bgt-sheet) .cs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+:is(#conn-sheet, #bgt-sheet) .cs-title { font-weight: 600; }
+:is(#conn-sheet, #bgt-sheet) .cs-list { overflow-y: auto; }
+:is(#conn-sheet, #bgt-sheet) .cs-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: .5px solid var(--line); }
+:is(#conn-sheet, #bgt-sheet) .cs-row:first-child { border-top: 0; }
+:is(#conn-sheet, #bgt-sheet) .cs-mark { flex: none; width: 1.2em; text-align: center; }
+:is(#conn-sheet, #bgt-sheet) .cs-row.down .cs-mark { color: var(--amber); }
+:is(#conn-sheet, #bgt-sheet) .cs-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+:is(#conn-sheet, #bgt-sheet) .cs-detail { color: var(--muted); font-size: 12px; }
+:is(#conn-sheet, #bgt-sheet) .cs-empty, #conn-sheet .cs-note { padding: 12px 14px; color: var(--muted); font-size: 13px; }
+:is(#conn-sheet, #bgt-sheet) .cs-note { border-top: 1px solid var(--line); }
 
 /* ---------- composer and broadcast friction: a lane held by the flush (lockOf, flushview.js; the flush add-on) ---------- */
 .lockbar { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: 12.5px; line-height: 18px;
   background: color-mix(in srgb, var(--amber) 9%, transparent); color: var(--fg); }
 .lockbar .lock { width: 14px; height: 14px; flex: none; color: var(--amber); }
-.lock-slot .lockbar { border-bottom: .5px solid var(--line); border-radius: 12px 12px 0 0; }
 .lock-slot:empty { display: none; }
 /* The composer's lock note (ruled 2026-11-06 6:43 AM CST: two lines looked clunky): one compact line, the icon inline,
-   12/16 type, cut with an ellipsis; a click or tap shows the whole sentence (.full), the Mac's tooltip too. */
-.lock-slot .lockbar { gap: 6px; padding: 5px 10px; font-size: 12px; line-height: 16px; cursor: pointer; }
+   12/16 type, cut with an ellipsis; a click or tap shows the whole sentence (.full), the Mac's tooltip too. Since
+   2026-12-07 a quiet status line, no tinted band: muted text on the composer's own surface, aligned with the draft's
+   text; the push wait shows a softly pulsing amber dot (.wait-dot) instead of the lock. */
+.lock-slot .lockbar { gap: 6px; padding: 9px 12px 0; font-size: 12px; line-height: 16px; cursor: pointer; background: none; color: var(--muted); }
+.lock-slot .wait-dot { width: 6px; height: 6px; margin-right: 2px; flex: none; border-radius: 50%; background: var(--amber); animation: soft 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .lock-slot .wait-dot { animation: none; } }
 .lock-slot .lockbar .lock { width: 12px; height: 12px; }
 .lock-slot .lockbar > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lock-slot.full .lockbar > span { white-space: normal; }
@@ -766,3 +832,15 @@ body { margin: 0; overflow: hidden; user-select: none; }
   text-align: left; white-space: nowrap; cursor: pointer; }
 .send-pop button:hover { background: var(--hover); }
 .send-pop .sp-free, .send-pop .sp-free:hover { background: var(--blue); color: var(--on-blue); font-weight: 600; }
+
+/* Background-task bar above the composer (bgtrow.js, both doors): a rounded box; the description ellipsizes first. */
+.bgt-slot:empty { display: none; }
+.bgt-row { display: flex; align-items: center; gap: 8px; width: min(784px, calc(100% - 24px)); min-width: 0; height: 36px; box-sizing: border-box; margin: 4px auto 0; padding: 0 12px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.bgt-row:hover { box-shadow: 0 0 0 .5px var(--line-strong); }
+.bgt-row .spin { flex: none; width: 12px; height: 12px; border-width: 2px; border-top-color: var(--mint-ink); }
+.bgt-row .bgt-n { flex: none; font-weight: 600; }
+.bgt-row .bgt-d { flex: 1 1 auto; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bgt-row .bgt-go { flex: none; color: var(--muted); }
+.bgt-row .tick { font-family: inherit; font-size: inherit; color: inherit; }
+#bgt-sheet .cs-mark .spin { display: inline-block; width: 10px; height: 10px; }

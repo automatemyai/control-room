@@ -289,7 +289,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .log { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .phone .phead, .phone .composer { flex: none; }
 .phone .runp-slot, .phone .ask-slot { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.phone .runp-slot:empty, .phone .ask-slot:empty, .phone .conn-slot:empty { display: none; }
+.phone .runp-slot:empty, .phone .ask-slot:empty, .phone .conn-slot:empty, .phone .start-slot:empty { display: none; }
 /* The ask card keeps a fifth of the visible height (it scrolls inside), so a question waiting on the user never vanishes
    behind the keyboard. */
 .phone .ask-slot:not(:empty) { min-height: calc(var(--vvh) * .2); }
@@ -327,6 +327,17 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .jump::before { content: ""; position: absolute; inset: -4px 0; } /* a 44px tap target */
 .phone .jump[data-n] .jump-l { display: inline; }
 .phone .jump[data-n]::after { display: none; }
+.phone .you-jump { bottom: 10px; height: 36px; padding: 0 12px; border-radius: 18px; font-size: 13px; }
+.phone .log > .you-jump.you-in { bottom: 2px; } /* parks where the floating pill sits: 2 + the log's 8px bottom padding */
+.phone .you-jump.beside { translate: -50% 0; bottom: 54px; border-radius: 18px; padding-right: 12px; } /* the phone's jump is a pill of varying width: stack above it, not joined */
+.phone .jump.joined { border-radius: 18px; border-left: 0; }
+.phone .log.you-room { padding-bottom: 56px; } /* room under the last lines for the pill */
+.phone .you-jump::before { content: ""; position: absolute; inset: -4px 0; } /* a 44px tap target */
+.phone .you-card { left: 10px; right: 10px; bottom: 56px; }
+.phone .live-bg { height: 44px; padding: 0 14px; font-size: 13px; } /* 44px tap targets (mockup v3) */
+.phone .bgt-row { height: 44px; font-size: 13px; }
+.phone .live-card { margin-inline: -4px; } /* the log's 16px padding vs the background bar's 12px gutter */
+.phone .you-card .you-x { width: 44px; height: 44px; top: 0; right: 0; }
 .phone .cb-acts { opacity: 1; }
 .phone .cb-btn { position: relative; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; font-size: 12px; }
 .phone .cb-btn::after { content: ""; position: absolute; inset: -6px -3px; } /* a 44px tap target */
@@ -375,7 +386,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .composer > .lock-slot { grid-row: 1; }
 .phone .composer > .suggests { grid-row: 3; }
 .phone .composer > .thumbs { grid-row: 4; }
-.phone .lock-slot .lockbar { border-radius: 10px; border-bottom: 0; margin-top: 6px; min-height: 28px; box-sizing: border-box; }
+.phone .lock-slot .lockbar { padding: 6px 2px 0; min-height: 22px; box-sizing: border-box; }
 .phone .suggests { padding: 8px 0 0; }
 .phone .suggest { min-height: 44px; font-size: 14px; padding: 0 14px; }
 /* Attachments: one row of small thumbnails right above the draft, scrolling sideways; each keeps its remove x

@@ -53,4 +53,19 @@ function wantsNudge(picks, now) {
   return Object.values(picks || {}).some((p) => p && !p.result && now - p.requestedAt >= 0 && now - p.requestedAt < NUDGE_FOR_MS);
 }
 
-module.exports = { wantsNudge, NUDGE_EVERY_MS, NUDGE_FOR_MS, slug, isPick, writeRequest, readResult, settle, OK_WAIT_MS, ERR_SHOW_MS, GIVE_UP_MS };
+// The lane's model-switch log (store modelSwitches[key], newest last, at most MAX_SWITCH_LOG): the watchdog's ok result
+// for the lane is added once (by its time). A switch keeps the conversation (--resume), so no new transcript and no
+// divider: the chat shows each as a note line at its time, "Switched to Fable" (ruled 2:05 PM CST 2026-12-07).
+const MAX_SWITCH_LOG = 20;
+const LABEL = { opus: "Opus", fable: "Fable", sonnet: "Sonnet", haiku: "Haiku" };
+function logSwitch(list, result) {
+  const log = Array.isArray(list) ? list : [];
+  const at = result ? Date.parse(result.at) : NaN;
+  if (!result || result.ok !== true || !LABEL[result.model] || !Number.isFinite(at) || log.some((e) => e && e.at === at)) return log;
+  return [...log, { at, to: result.model }].slice(-MAX_SWITCH_LOG);
+}
+// → mergeNotes' events: { at, text, id }.
+const switchNotes = (list) => (Array.isArray(list) ? list : []).filter((e) => e && LABEL[e.to] && Number.isFinite(e.at))
+  .map((e) => ({ at: e.at, text: `Switched to ${LABEL[e.to]}`, id: `model-switch:${e.at}` }));
+
+module.exports = { logSwitch, switchNotes, MAX_SWITCH_LOG, wantsNudge, NUDGE_EVERY_MS, NUDGE_FOR_MS, slug, isPick, writeRequest, readResult, settle, OK_WAIT_MS, ERR_SHOW_MS, GIVE_UP_MS };

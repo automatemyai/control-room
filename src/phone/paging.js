@@ -40,7 +40,7 @@
 
   // Loads pages until the item numbered seq is on the phone (search results open there). → true when it is.
   window.crLoadUntil = async function (k, seq) {
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 200; i++) { // older sessions load as these pages run out (state-api transcriptPage)
       const have = items[k] || [];
       if (!Number.isFinite(seq) || (have.length && have[0].seq <= seq)) return true;
       if (!window.crHasOlder(k)) return false;

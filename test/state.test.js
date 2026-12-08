@@ -361,6 +361,12 @@ test("row model: one time on line 1, the label in its tone and the preview on li
   assert.deepEqual([...pick(wait), headText(wait), wait.chip.text, wait.chip.amber], ["7:30", null, "muted", "Matched 212 rows.", "Idle · 7:30", "Waiting on E", false]);
   assert.equal(row({ ...base, waitingOn: { E: at(16) } }).chip.amber, true, "amber from 15 min");
 
+  // Idle with background tasks running (his yes 6:34 PM CST 12-04): the header says so, no time; the row is unchanged.
+  const busy = row(base, { tasks: 1 });
+  assert.deepEqual([...pick(busy), headText(busy)], ["7:30", null, "muted", "Matched 212 rows.", "Idle · task running"]);
+  assert.equal(headText(row(base, { tasks: 3 })), "Idle · tasks running");
+  assert.equal(headText(row(base, { tasks: 0 })), "Idle · 7:30");
+
   const helpers = row({ ...base, subagents: [{ id: "a" }] });
   assert.deepEqual(pick(helpers), ["7:30", "Waiting on helpers", "muted", "Matched 212 rows."]);
 

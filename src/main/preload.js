@@ -8,10 +8,10 @@ contextBridge.exposeInMainWorld("cr", {
   transcriptItems: (key) => ipcRenderer.invoke("cr:transcript-items", key),
   // { items, more, before }: the `count` items before cursor `before` (an item's seq; null = the newest).
   transcriptPage: (key, before, count) => ipcRenderer.invoke("cr:transcript-page", key, before, count),
+  olderHistory: (key) => ipcRenderer.invoke("cr:older-history", key),
   // Every loaded chat searched: { query, lanes: [{ key, hits: [{ id, seq, ts, kind, before, match, after }], more }] }.
   searchChats: (query) => ipcRenderer.invoke("cr:search-chats", query),
-  // The phone's "While you were away" card (null, or { since, lines }), and today's recap by lane.
-  awayRecap: () => ipcRenderer.invoke("cr:away-recap"),
+  // Today's recap by lane.
   dailyRecap: () => ipcRenderer.invoke("cr:daily-recap"),
   // Robots (SPEC "Robots"): { at, robots: [{ id, name, schedule, health, why, lastRun, exit, runs, app }] }, read only.
   robots: () => ipcRenderer.invoke("cr:robots"),
@@ -74,6 +74,25 @@ contextBridge.exposeInMainWorld("cr", {
   accountSwitch: (token) => ipcRenderer.invoke("cr:account-switch", token),
   accountCancel: () => ipcRenderer.invoke("cr:account-cancel"),
   accountDismiss: (what) => ipcRenderer.invoke("cr:account-dismiss", what),
+  // Sign in from the card: start (email), the code the sign-in page showed, cancel. The page opens as a link does.
+  accountSignIn: (email) => ipcRenderer.invoke("cr:account-signin", email),
+  accountSignInCode: (code) => ipcRenderer.invoke("cr:account-signin-code", code),
+  accountSignInCancel: () => ipcRenderer.invoke("cr:account-signin-cancel"),
+  // The first-open page (SPEC "First open"): the app window only, each the user's click.
+  onboardInstall: () => ipcRenderer.invoke("cr:onboard-install"),
+  onboardSignIn: () => ipcRenderer.invoke("cr:onboard-signin"),
+  onboardSignInCode: (code) => ipcRenderer.invoke("cr:onboard-signin-code", code),
+  onboardSignInCancel: () => ipcRenderer.invoke("cr:onboard-signin-cancel"),
+  onboardHooks: () => ipcRenderer.invoke("cr:onboard-hooks"),
+  onboardStart: () => ipcRenderer.invoke("cr:onboard-start"),
+  onboardTrust: () => ipcRenderer.invoke("cr:onboard-trust"),
+  // The Start card of an offline agent with a folder: the app window only, each the user's click.
+  agentStart: (key) => ipcRenderer.invoke("cr:agent-start", key),
+  agentTrust: (key) => ipcRenderer.invoke("cr:agent-trust", key),
+  // Shared dev servers (SPEC "Dev servers"): the rail's Start, Stop and Open, the user's click.
+  devStart: (id) => ipcRenderer.invoke("cr:dev-start", id),
+  devStop: (id) => ipcRenderer.invoke("cr:dev-stop", id),
+  devOpen: (id) => ipcRenderer.invoke("cr:dev-open", id),
   accountArm: () => Promise.resolve({ ok: true }),
   // Per lane while the lanes are asked: the note again to that lane only, or stop waiting for it (the user's click).
   accountAskAgain: (key) => ipcRenderer.invoke("cr:account-ask", key),

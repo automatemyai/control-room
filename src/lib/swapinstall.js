@@ -1,0 +1,24 @@
+"use strict";
+// Installs a built bundle at dest without a window where dest is missing: copy beside it first (copy(src, stage)),
+// then two renames on the same volume. A failed or killed copy leaves the installed app untouched; a failed second
+// rename puts the old one back. Leftovers from an earlier killed run are cleared first. Used by scripts/build-app.mjs
+// (through scripts/swap-install.mjs) and by a release copy's own update (main/release.js).
+const fs = require("fs");
+
+function swapInstall(src, dest, copy, log = (line) => console.log(line)) {
+  const stage = dest + ".installing", old = dest + ".old";
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.rmSync(old, { recursive: true, force: true });
+  copy(src, stage);
+  if (!fs.existsSync(stage)) throw new Error("copy left nothing at " + stage);
+  const had = fs.existsSync(dest);
+  if (had) fs.renameSync(dest, old);
+  try { fs.renameSync(stage, dest); }
+  catch (e) { if (had) fs.renameSync(old, dest); throw e; }
+  // The new app is in place. The running app still lives in the old bundle and may write into it while it is removed
+  // (ENOTEMPTY, measured 2026-12-03): retry, and if it still will not go, leave it for the next install's first step.
+  try { fs.rmSync(old, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  catch (e) { log(`Left ${old} behind (${e.code}); the next install removes it.`); }
+}
+
+module.exports = { swapInstall };

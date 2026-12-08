@@ -27,8 +27,9 @@ read back. Never widen an agent's permissions to make a Control Room button work
   offers two: auto and accept edits. It reads the footer's own words ("auto mode on", "accept edits on"), so a mode
   Claude Code does not offer that agent is never reached, and the switch reports the mode it ended on.
 - **Slash commands** typed in the composer go out as typed. The list offers the built-ins that run with no menu
-  (`/compact`, `/clear`, `/context`, `/cost`, `/usage`, `/recap`, `/list-agents`, `/reload-skills`), then the user's
-  and the project's skills and commands. Commands that open a menu (`/model`, `/config`, `/permissions`, `/login`…)
+  (`/compact`, `/clear`, `/context`, `/recap`, `/list-agents`, `/reload-skills`), then the user's
+  and the project's skills and commands. `/mcp` is listed too but never sent: it opens Control Room's own
+  Connectors sheet. Commands that open a menu (`/model`, `/config`, `/permissions`, `/login`…)
   are left out of the list on purpose.
 
 ## Compact (the ring beside the composer)
@@ -51,18 +52,13 @@ dropped.
 When the agent's latest reply already ends `Ready to compact.` and nothing happened since, Compact sends `/compact`
 at once, with no message first.
 
-## Clear (the same popup's other button)
+## Clear (not shown)
 
-**Not built for anyone but the app's first user. Do not offer it, and do not wire it.** Today the button:
-
-1. sends a fixed message asking the agent to write a handoff note at `tmp/handoff/<letter or name>.md` in a set shape
-   and reply `Ready to clear.`; then
-2. runs `<the agent's folder>/web/scripts/lane-compact.mjs`, a script Control Room does not ship. Where that file
-   does not exist it stops with "Clear works only for the project's lanes."
-
-So for this user the button costs the agent a turn and then fails. Tell them, in your own words, once: to start an
-agent fresh, type `/clear` in its composer (it goes out as typed and needs no menu), and use Compact to keep a
-summary. Do not write a `lane-compact.mjs` of your own to make the button work: its contract is not stable.
+**Not built for anyone but the app's first user. Do not offer it, and do not wire it.** The popup draws a Clear
+button only when the agent's folder holds `web/scripts/lane-compact.mjs`, a script Control Room does not ship; without
+it the popup shows Cancel and Compact only. To start an agent fresh, tell the user, once, to type `/clear` in its
+composer (it goes out as typed and needs no menu), and to use Compact to keep a summary. Do not write a
+`lane-compact.mjs` of your own to make a Clear button appear: its contract is not stable.
 
 ## Not live: prompts from the hook
 

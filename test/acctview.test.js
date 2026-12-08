@@ -298,4 +298,61 @@ test("bgtasks: a Monitor counts until its TaskStop; the list pads to the lane's 
   assert.equal(withCount([], 1, ["bw90rdlow"])[0].description, "Background task bw90rdlow", "a pad names the Stop's own id");
   assert.equal(withCount([{ id: "a" }], 2, ["a", "b"])[1].id, "b", "never the id a tracked task already has");
   assert.equal(withCount([], 2, ["x"])[1].description, "Background task", "more tasks than ids: plain pad");
+  assert.equal(withCount([], 1, ["bw9"], { bw9: "Watch the deploy" })[0].description, "Watch the deploy", "a pad shows the Stop's description (12-07)");
+  assert.equal(withCount([], 1, ["bw9"], { other: "x" })[0].description, "Background task bw9");
+});
+
+test("signed-out card: the watchdog's outage at any time, the switch card's words, the time in Central", () => {
+  const now = Date.parse("2026-12-04T15:00:00Z");
+  assert.equal(A.outageCard(null, "a@example.com"), null);
+  assert.equal(A.outageCard({ since: now }, "a@example.com"), null, "no alertedAt: not confirmed");
+  const c = A.outageCard({ since: Date.parse("2026-12-04T13:34:00Z"), alertedAt: "2026-12-04T13:35:00Z" }, "a@example.com", { one: "lane", many: "lanes" }, now);
+  assert.equal(c.title, "Signed out — lanes can't work");
+  assert.equal(c.line, "Since 7:34 AM. Sign in as a@example.com and the lanes restart on it.");
+  assert.equal(c.email, "a@example.com", "the card's Sign in button signs in the live account");
+  const bare = A.outageCard({ since: Date.parse("2026-12-03T13:34:00Z"), alertedAt: "x" }, "", null, now);
+  assert.match(bare.line, /^Since Thu 7:34 AM\. Type \/login in any agent's window and sign in; /, "no live email: the hand way");
+  assert.equal(bare.email, "");
+  const page = fs.readFileSync(path.join(__dirname, "../src/renderer/account.js"), "utf8");
+  assert.match(page, /CRAcct\.outageCard\(v\.outage, v\.live/);
+});
+
+test("signed-out file: confirmed only with alertedAt; gone, unreadable or unset reads as none", (t) => {
+  const os = require("os");
+  const { signedOutFile } = require("../src/main/account-io");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-so-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const f = path.join(dir, "signed-out.json");
+  assert.equal(signedOutFile(""), null);
+  assert.equal(signedOutFile(f), null, "no file");
+  fs.writeFileSync(f, JSON.stringify({ since: "2026-12-04T13:34:00Z", count: 1 }));
+  assert.equal(signedOutFile(f), null, "one tick: not confirmed");
+  fs.writeFileSync(f, JSON.stringify({ since: "2026-12-04T13:34:00Z", count: 2, alertedAt: "2026-12-04T13:35:00Z" }));
+  assert.deepEqual(signedOutFile(f), { since: Date.parse("2026-12-04T13:34:00Z"), alertedAt: "2026-12-04T13:35:00Z" });
+  fs.writeFileSync(f, "{half");
+  assert.equal(signedOutFile(f), null);
+});
+
+test("sign-in ends card: the soonest within 3 days, its email for the Sign in button, no command to type; ended says signed out", () => {
+  const now = Date.parse("2026-12-04T15:00:00Z"), day = 86400000, w = { one: "lane", many: "lanes" };
+  const live = { email: "a@example.com", short: "a@", live: true, login: "" };
+  const park = { email: "b@example.com", short: "b@", live: false, login: 'CLAUDE_CONFIG_DIR="/d" claude /login' };
+  assert.equal(A.endsCard([], w, now), null);
+  assert.equal(A.endsCard([{ ...live, at: now + 4 * day }], w, now), null, "more than 3 days out: nothing yet");
+  const c = A.endsCard([{ ...live, at: now + 4 * day }, { ...park, at: Date.parse("2026-12-06T09:15:00Z") }], w, now);
+  assert.equal(c.title, "b@'s sign-in ends Sun 3:15 AM");
+  assert.equal(c.line, "Sign in again before then so nothing stops.");
+  assert.equal(c.email, "b@example.com"); assert.equal(c.short, "b@");
+  assert.doesNotMatch(c.line, /CLAUDE_CONFIG_DIR|Terminal/);
+  assert.equal(c.tag, "b@" + Date.parse("2026-12-06T09:15:00Z"));
+  const today = A.endsCard([{ ...live, at: Date.parse("2026-12-04T22:00:00Z") }], w, now);
+  assert.equal(today.title, "a@'s sign-in ends today 4:00 PM");
+  assert.equal(today.line, "Sign in again before then so nothing stops.");
+  const gone = A.endsCard([{ ...park, at: now - 1000 }], w, now);
+  assert.equal(gone.title, "b@ is signed out");
+  assert.equal(gone.line, "Switching to it won't work until you sign in again.");
+  assert.equal(A.endsCard([{ ...live, at: now - 1000 }], w, now).line, "No lane can work until you sign in again.");
+  const page = fs.readFileSync(path.join(__dirname, "../src/renderer/account.js"), "utf8");
+  assert.match(page, /CRAcct\.endsCard\(v\.ends/);
+  assert.match(page, /acctSignInButton\(ec\.email/, "the ends card carries the Sign in button");
 });

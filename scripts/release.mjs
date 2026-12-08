@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+// Cuts the downloadable disk image a new user opens: dist/release/Control Room-<version>.dmg, holding the app and an
+// Applications shortcut to drag it onto (easy-install plan, step 1).
+//   node scripts/release.mjs          build it; prints its path, size and SHA-256
+//   node scripts/release.mjs --keep   also keep the temporary build folder (its path is printed)
+//   --feed <https url>                 where the app looks for the next release (GitHub's
+//                                      https://api.github.com/repos/<owner>/<repo>/releases/latest); or env
+//                                      CR_RELEASE_FEED. Required: an image without one could never update itself, unless
+//                                      --no-feed says so on purpose (each user's config updateFeed can still give one).
+//   --source <https url> --author "Name <email>"
+//                                      once the image is ready, refresh that public source repo with the same shared
+//                                      copy (scripts/publish-source.mjs), so its code matches the download. Run
+//                                      `gh release create` after: the new tag lands on that commit.
+// Bump package.json's version before each release: the app offers an update only for a higher version, and the
+// release's tag must be that version (v1.2.3 or 1.2.3), with this image its only .dmg asset.
+// The app is built from the SHARED copy only (scripts/shared-copy.mjs: word scan + gitleaks; any hit stops here),
+// with a clean `npm ci`, the neutral app ids (build-app --release ignores this Mac's config) and an ad hoc signature
+// (no Apple developer account: the user's first open goes through Privacy & Security › Open Anyway).
+// Nothing is installed on this Mac; the image is made with macOS's own hdiutil.
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { publishSource } from "./publish-source.mjs";
+
+const root = path.resolve(import.meta.dirname, "..");
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: "inherit", ...opts });
+const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+const argAt = process.argv.indexOf("--feed");
+const feed = argAt > 0 ? process.argv[argAt + 1] || "" : process.env.CR_RELEASE_FEED || "";
+if (feed && !/^https:\/\/[^/\s]+\/\S+$/.test(feed)) { console.error("--feed must be an https link"); process.exit(2); }
+if (!feed && !process.argv.includes("--no-feed")) { console.error("Name the release feed: --feed <https url> (or --no-feed on purpose)."); process.exit(2); }
+const opt = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1] || ""; };
+const source = opt("--source"), author = opt("--author");
+if (source != null && (!/^https:\/\/[^/\s]+\/\S+$/.test(source) || !/<[^<>\s]+@[^<>\s]+>\s*$/.test(author || ""))) {
+  console.error('--source needs an https link and --author "Name <email>"'); process.exit(2);
+}
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cr-release-"));
+const copy = path.join(tmp, "control-room"), stage = path.join(tmp, "dmg");
+const outDir = path.join(root, "dist", "release"), out = path.join(outDir, `Control Room-${version}.dmg`);
+
+try {
+  run(process.execPath, [path.join(root, "scripts/shared-copy.mjs"), "--out", copy]);
+  run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: copy });
+  run(process.execPath, [path.join(copy, "scripts/build-app.mjs"), "--no-install", "--release"], { cwd: copy, env: { ...process.env, CR_ADHOC: "1", CR_RELEASE_FEED: feed } });
+  const app = path.join(copy, "dist", "Control Room.app");
+  run("codesign", ["--verify", "--deep", "--strict", app]);
+
+  fs.mkdirSync(stage);
+  run("ditto", [app, path.join(stage, "Control Room.app")]);
+  fs.symlinkSync("/Applications", path.join(stage, "Applications"));
+  fs.mkdirSync(outDir, { recursive: true });
+  run("hdiutil", ["create", "-volname", "Control Room", "-srcfolder", stage, "-fs", "HFS+", "-format", "UDZO", "-ov", out]);
+  run("hdiutil", ["verify", out]);
+
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(out)).digest("hex");
+  console.log(`RELEASE READY: ${out}\n  ${(fs.statSync(out).size / 1e6).toFixed(1)} MB  sha256 ${sha}`);
+  if (source != null) publishSource({ repo: source, author });
+} finally {
+  if (process.argv.includes("--keep")) console.log("kept " + tmp);
+  else fs.rmSync(tmp, { recursive: true, force: true });
+}

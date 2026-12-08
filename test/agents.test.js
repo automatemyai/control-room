@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { resolveAgentKey, buildSockMap, peerFromPrompt, parseRoster, createRoster } = require("../src/lib/agents");
+const { resolveAgentKey, buildSockMap, peerFromPrompt, parseRoster, createRoster, looksLikeClaude } = require("../src/lib/agents");
 const { parsePaneList, keyFromLabel, keyFromAddress, keyFromPeer } = require("./fixtures/roster").roster;
 
 const OUT = [
@@ -71,12 +71,18 @@ test("parseRoster: config rows checked, bad rows dropped, never guessed", () => 
     { key: "Inbox", name: "the desk pane" },   // reserved
     { key: "L", letter: "toolong", name: "x" }, // a bad letter drops the row
     { key: "M", name: "Mail", muted: "yes" },   // only true mutes
+    { key: "P", dir: "~/Projects/site" },       // a folder: the Start button's
+    { key: "R", dir: "relative/path" },         // a bad folder is left off, the row kept
+    { key: "S", dir: "/a\nb" },
     null, "A", [1],
   ];
   assert.deepEqual(parseRoster(rows), [
     { key: "Q", letter: "Q", name: "Quarry", desk: false, muted: false },
     { key: "Desk1", letter: "", name: "Desk1", desk: true, muted: true },
     { key: "M", letter: "", name: "Mail", desk: false, muted: false },
+    { key: "P", letter: "", name: "P", desk: false, muted: false, dir: "~/Projects/site" },
+    { key: "R", letter: "", name: "R", desk: false, muted: false },
+    { key: "S", letter: "", name: "S", desk: false, muted: false },
   ]);
   for (const none of [undefined, null, {}, "x", 3]) assert.deepEqual(parseRoster(none), []);
 });
@@ -90,4 +96,9 @@ test("createRoster: an empty roster knows nobody; a lane letter must be on the r
   assert.equal(r.keyFromLabel("Z: Operations [ab12]"), "ops");
   assert.equal(r.keyFromLabel("E: Accounting"), null);
   assert.deepEqual(r.defaultMuted, ["ops"]);
+});
+
+test("a pane runs Claude Code: npm's claude or claude.exe, or the native installer's bare version", () => {
+  for (const c of ["claude", "claude.exe", "2.1.283", " 2.1.322 "]) assert.equal(looksLikeClaude(c), true, c);
+  for (const c of ["zsh", "-zsh", "node", "2.1", "v2.1.283", "", null]) assert.equal(looksLikeClaude(c), false, String(c));
 });

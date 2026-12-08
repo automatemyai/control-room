@@ -98,7 +98,9 @@ test("unrendered kinds and junk are ignored", () => {
 
 test("a running Bash marks the live line bash (Run in background); other calls and a finished Bash do not", () => {
   const run = [{ kind: "user", text: "go", ts: 1000 }, { kind: "tool", name: "Bash", summary: "Run tests", toolId: "a", ts: 2000 }];
-  assert.deepEqual(fold(run, { working: true }).at(-1), { type: "live", label: "Run tests", since: 2000, bash: true });
+  assert.deepEqual(fold(run, { working: true }).at(-1), { type: "live", label: "Run tests", since: 2000, bash: true, cmd: "" });
+  const withCmd = [run[0], { ...run[1], command: "git status" }];
+  assert.equal(fold(withCmd, { working: true }).at(-1).cmd, "git status", "the command rides on the live block for the card");
   const done = [...run, { kind: "result", toolId: "a", ts: 3000 }];
   assert.equal(fold(done, { working: true }).at(-1).bash, undefined);
   const read = [{ kind: "user", text: "go", ts: 1000 }, { kind: "tool", name: "Read", summary: "x.png", toolId: "r", ts: 2000 }];
@@ -301,4 +303,29 @@ test("his sent message with attachments: the echo holds paths, the row ids, and 
   assert.equal(fold([{ kind: "user", text: row, ts: 5000 }], { pending: [{ text: sent, at: 5000 }] }).filter((b) => b.type === "user").length, 1);
   const one = `two shots\n\n[cr-file:${id}]`;
   assert.equal(fold([{ kind: "user", text: one, ts: 5000 }], { pending: [{ text: sent, at: 5000 }] }).filter((b) => b.type === "user").length, 2, "another message: one file, not two");
+});
+
+test("an agent's wake-up typed into the pane is a quiet line that opens, not his bubble (his 12-05)", () => {
+  const { fold } = require("../src/lib/fold");
+  const text = "continue D — the Mac rebooted. Read your notes (tmp/handoff/d.md) and do your NEXT STEP.";
+  for (const t of [text, "continue — the Mac rebooted and agent-watchdog brought you back.", "continue Integrator — restarted by agent-watchdog (x)."]) {
+    const b = fold([{ kind: "user", text: t, ts: 1, id: "w" }]);
+    assert.deepEqual(b.map((x) => [x.type, x.text, x.body]), [["note", "Wake-up from an agent", t]]);
+  }
+  // His own words stay his.
+  for (const t of ["continue", "continue with the bank lines", "Continue — go on"]) assert.equal(fold([{ kind: "user", text: t, ts: 1, id: "u" }])[0].type, "user");
+});
+
+test("a script's message is a quiet labelled line that opens, not his bubble (his 12-07)", () => {
+  const { fold } = require("../src/lib/fold");
+  const cases = [["Clear refused: handoff note line 1 does not start CURRENT TASK:. Fix it and run the clear again.", "Clear refused"],
+    ["[Clear refused] handoff note line 1 does not start CURRENT TASK:.", "Clear refused"],
+    ["[Robot check] nightly-bills failed at 3:40 AM.", "Robot check"], ["Compacted. Resume from your notes.", "Compacted"]];
+  for (const [t, label] of cases) {
+    const b = fold([{ kind: "user", text: t, ts: 1, id: "a" }]);
+    assert.deepEqual(b.map((x) => [x.type, x.text, x.body]), [["note", label, t]]);
+  }
+  // His own words stay his: a bracket that is not a leading tag, a lower-case tag, a bare tag, a link.
+  for (const t of ["[x] done", "[Clear refused]", "see [Clear refused] above", "[link](https://x.y) look", "Clear refused? why", "clear refused: why"])
+    assert.equal(fold([{ kind: "user", text: t, ts: 1, id: "u" }])[0].type, "user", t);
 });

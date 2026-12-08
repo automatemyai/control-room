@@ -33,6 +33,7 @@ const S = require("../lib/schedules");
 const V = require("../lib/acctview");
 
 const TICK_MS = 2000;
+const ENDS_EVERY_MS = 10 * 60 * 1000; // re-read when each account's sign-in ends (the keychain items' own date)
 const IDLE_EVERY_MS = 30000;      // re-read which account is where (the user may /login by hand)
 const WATCH_EVERY_MS = 5000;
 const KEYCHAIN_EVERY_MS = 10000;
@@ -45,12 +46,14 @@ const PHONE_PREFIX = "acct:";     // the Face ID challenge is bound to this, so 
 const ARM_PREFIX = "acct:arm:";   // ...and an arm's to this, so a switch's check never fits an arm (or the reverse)
 const ARM_CHECK_MS = 2 * 60 * 1000;
 const SCHEDULE_SCAN_MS = 35 * 1000; // the schedule read never holds the swap longer than this
+const LOGIN_EVERY_MS = 60 * 1000; // while watching: does the live sign-in still answer a real request?
 const ACTIVE = new Set(["preparing", "swapping", "watching"]);
 
 const fail = (error) => ({ ok: false, error });
 
 // deps: { home, parkedDirs: [abs config dir], keychain { read, write, accountOf } (keychain.js), files { read(p), writeAtomic(p, text) },
-//   authStatus(configDir|null) → Promise<email|null>,
+//   authStatus(configDir|null) → Promise<email|null>, loginWorks(configDir|null) → Promise<{ ok, why }> (one real request;
+//   account-io.js: auth status only reads a file, so a dead login still names its email),
 //   lanes() → [{ key, name, short (letter or name), wdName, running, pid, sessionId, startedAt, transcriptPath }],
 //   idleOf(key) → Promise<{ status, box, needs, sig }> (the armed switch's idle minute; lib/armwait.js),
 //   scheduleLines(transcriptPath, sinceMs) → Promise<[raw row]> (lib/schedules.js),
@@ -80,6 +83,10 @@ function createAccountSwitch(d) {
   let armCheck = null; // phone: { token, email, at } while its Face ID check for an arm is out
   let armClock = null; // the armed switch's idle minute ({ since, sigs }), memory only: a restart starts it again
   let armWait = "";    // what it waits on, for the rail
+  let checking = false; // a Prepare is checking the target's sign-in (a real request, a few seconds)
+  let lastLogin = 0;   // the live sign-in's last real-request check while a switch is watched
+  let endsAt = {};     // email -> ms its sign-in ends (refresh token expiry; L.blobSignInEnds), the number only
+  let lastEnds = 0;
   const bgOf = (key) => { try { return Number(d.bgOf ? d.bgOf(key) : 0) || 0; } catch { return 0; } };
   const flushView = () => { try { return d.flushView ? d.flushView() : null; } catch { return null; } };
   const armed = () => d.store.get("accountArmed") || null;
@@ -106,6 +113,26 @@ function createAccountSwitch(d) {
     return accounts.filter((a) => a.slot.id !== "live" && (!live || a.email !== live.email));
   }
   const changed = () => { try { d.onChange(); } catch { /* the push is best effort */ } };
+
+  // A sign-in that can't answer a real request: never swap it in (2026-12-04 7:34 AM CST: an expired login was
+  // moved live and every lane read "Please run /login"). → null when it works (or no loginWorks dep), else what to tell him.
+  async function loginResult(dir) {
+    if (!d.loginWorks) return { ok: true };
+    try { return (await d.loginWorks(dir)) || { ok: false, why: "no answer" }; } catch (e) { return { ok: false, why: String(e && e.message || e) }; }
+  }
+  async function loginProblem(slot, email) {
+    const r = await loginResult(slot.dir);
+    if (r.ok) return null;
+    const cmd = slot.dir ? `CLAUDE_CONFIG_DIR="${slot.dir}" claude /login` : "claude /login";
+    return `${L.shortEmail(email)} needs a sign-in first: its saved login doesn't work (${r.why || "no answer"}). Run this in Terminal, sign in as ${email}, then switch again: ${cmd}`;
+  }
+  // While a switch is watched: the live sign-in answers a real request, or the card says the lanes are signed out.
+  async function checkLive(mine) {
+    const r = await loginResult(null);
+    const was = mine.signedOut || "";
+    mine.signedOut = r.ok ? "" : `Claude Code is signed out (${r.why || "no answer"}): no ${ww().one} can work. Type /login in any ${ww().one}'s window and sign in as ${mine.to}; the rest restart on it.`;
+    if (mine.signedOut !== was) { log(r.ok ? "live sign-in works again" : "live sign-in failed a real request"); changed(); }
+  }
 
   // ---------- the view (snapshot.account) ----------
 
@@ -137,6 +164,13 @@ function createAccountSwitch(d) {
       armError: st.get("accountArmError") || "",
       // When each switch happened: every chat shows "Claude account switched to ab@" at that time (never a transcript row).
       switches: (st.get("accountSwitches") || []).map((e) => ({ at: e.at, to: e.to, toShort: L.shortEmail(e.to) })),
+      // The lanes watchdog confirms Claude Code signed out (account-io.js signedOutFile): the rail card any time.
+      // When each account's sign-in ends (readEnds), for the rail's "sign in again before" card (acctview.js endsCard).
+      ends: accounts.filter((a) => endsAt[a.email]).map((a) => ({ email: a.email, short: L.shortEmail(a.email), live: a.slot.id === "live",
+        at: endsAt[a.email], login: a.slot.dir ? `CLAUDE_CONFIG_DIR="${a.slot.dir}" claude /login` : "" })),
+      outage: (() => { try { const o = d.signedOut && d.signedOut(); return o ? { since: o.since, alertedAt: o.alertedAt } : null; } catch { return null; } })(),
+      // A sign-in started from the card (signInStart): display words and the page's address only.
+      signin: signin ? { ...signin } : null,
     };
   }
 
@@ -198,6 +232,13 @@ function createAccountSwitch(d) {
     const live = liveAccount(), target = parkedFor(String(email || ""));
     if (!live) return fail("Can't tell which account is signed in (no oauthAccount in ~/.claude.json).");
     if (!target) return fail(`${email || "That account"} is not signed in on this Mac for Control Room to switch to.`);
+    // At Confirm: the account it moves to must answer a real request (asked before any lane hears of a switch).
+    if (checking) return fail("Already checking that sign-in.");
+    checking = true;
+    let bad;
+    try { bad = await loginProblem(target.slot, target.email); } finally { checking = false; }
+    if (bad) { log("prepare refused: the target's sign-in failed a real request"); return fail(bad); }
+    if (sw && ACTIVE.has(sw.phase)) return fail("A switch is already in progress.");
     const lanes = d.lanes() || [];
     const running = lanes.filter((l) => l.running && l.pid && l.sessionId);
     const lim = atLimit();
@@ -391,6 +432,10 @@ function createAccountSwitch(d) {
     let orig = null, accts = null;
     try {
       if (!park) throw new Error(`${mine.to} is no longer parked here.`);
+      // Again right before the swap (Prepare can be long ago; an armed switch has no Prepare). It also refreshes an
+      // expired access token, so the blob read next is the fresh one.
+      const bad = await loginProblem(park, mine.to);
+      if (bad) throw new Error(`${bad} Nothing changed.`);
       const liveAcct = await kc.accountOf(live.service), parkAcct = await kc.accountOf(park.service);
       if (!liveAcct || !parkAcct) throw new Error(`No keychain sign-in found for ${liveAcct ? mine.to : mine.from}. Nothing changed.`);
       accts = { liveAcct, parkAcct };
@@ -415,6 +460,9 @@ function createAccountSwitch(d) {
       const [nowLive, nowPark] = await Promise.all([d.authStatus(null), d.authStatus(park.dir)]);
       if (nowLive !== mine.to) throw new Error(`After the swap Claude Code reported ${nowLive || "no account"}, not ${mine.to}.`);
       if (nowPark !== mine.from) throw new Error(`After the swap the parked folder reported ${nowPark || "no account"}, not ${mine.from}.`);
+      // auth status reads a file: only a real request, from the default config the lanes use, proves they can work.
+      const works = await loginResult(null);
+      if (!works.ok) throw new Error(`After the swap ${mine.toShort}'s sign-in failed a real request (${works.why || "no answer"}).`);
     } catch (e) {
       const why = String(e && e.message || e);
       let back = "";
@@ -435,8 +483,15 @@ function createAccountSwitch(d) {
       readAccounts(); changed();
       return fail(mine.error);
     }
-    secret = { incoming: orig.parkBlob, incomingOauth: orig.parkOauth, ...accts, park };
-    guard = { expectedFp: L.fingerprint(orig.parkBlob), expiresAt: L.blobExpires(orig.parkBlob), restores: 0, lastKc: now(), warned: false };
+    // The check's request may have refreshed the sign-in it moved live: guard that one, not the blob as swapped.
+    let incoming = orig.parkBlob;
+    try {
+      const cur = await kc.read(live.service, accts.liveAcct);
+      if (cur && cur !== incoming && L.blobOk(cur)) { incoming = cur; await kc.write(L.copyService(mine.to), accts.parkAcct, cur); }
+    } catch { /* the guard's own look decides */ }
+    secret = { incoming, incomingOauth: orig.parkOauth, ...accts, park };
+    guard = { expectedFp: L.fingerprint(incoming), expiresAt: L.blobExpires(incoming), restores: 0, lastKc: now(), warned: false };
+    lastLogin = now(); mine.signedOut = "";
     mine.phase = "watching"; mine.swapAt = now();
     // Start the lanes watchdog's pass now rather than at its next minute (launchctl kickstart; main.js nudgeWatchdog).
     if (d.kickWatchdog) { try { d.kickWatchdog(); } catch { /* its own minute still comes */ } }
@@ -492,6 +547,7 @@ function createAccountSwitch(d) {
         }
       } catch (e) { log(`guard: keychain check failed: ${String(e && e.message || e)}`); }
     }
+    if (t - lastLogin >= LOGIN_EVERY_MS) { lastLogin = t; await checkLive(mine); }
     if (mine.restores > MAX_RESTORES) return finish(false, `Something keeps writing ${mine.fromShort}'s sign-in back (${mine.restores} times). Close any Claude session outside the ${ww().many}, then switch again.`);
     const email = await readLanes(mine, t);
     const asked = mine.lanes.filter((l) => inner.has(l.key));
@@ -532,6 +588,7 @@ function createAccountSwitch(d) {
   // lane is back. Lanes only: the sign-in guard ended with the switch.
   async function rewatch() {
     const mine = sw, t = now();
+    if (t - lastLogin >= LOGIN_EVERY_MS) { lastLogin = t; await checkLive(mine); }
     const email = await readLanes(mine, t);
     if (sw !== mine) return;
     const lanes = mine.lanes.filter((l) => inner.has(l.key));
@@ -673,6 +730,72 @@ function createAccountSwitch(d) {
     return { ok: true };
   }
 
+  // ---------- sign in from the card (his 2026-12-04 ask, "guide me in a log in … gives me a button") ----------
+  // One at a time. Start runs `claude auth login` for that account's slot (d.startLogin, account-io.js); the card shows
+  // "Open the sign-in page" (the address it printed) and a box for the code that page shows; Finish types the code in.
+  // On exit 0 the slot must answer a real request and name the same email, then the accounts and dates are re-read.
+  let signin = null;   // { email, short, phase: starting|open|checking|done|failed, url, error } (display only)
+  let signinRun = null;
+  function signInStart(email) {
+    if (!d.startLogin) return fail("Signing in from here isn't available.");
+    if (signin && ["starting", "open", "checking"].includes(signin.phase)) return fail("A sign-in is already open.");
+    if (sw && ACTIVE.has(sw.phase)) return fail("Wait for the switch to finish first.");
+    const a = accounts.find((x) => x.email === email);
+    if (!a) return fail("That account isn't one Control Room knows.");
+    const mine = { email, short: L.shortEmail(email), phase: "starting", url: "", error: "" };
+    signin = mine;
+    const run = d.startLogin(a.slot.dir, email);
+    signinRun = run;
+    log(`sign-in started for ${mine.short}`);
+    run.url.then((u) => { if (signin !== mine || mine.phase !== "starting") return; if (u) { mine.url = u; mine.phase = "open"; changed(); } });
+    run.done.then(async (r) => {
+      if (signin !== mine) return;
+      signinRun = null;
+      if (!r.ok) { mine.phase = "failed"; mine.error = r.why || "It didn't finish."; log(`sign-in for ${mine.short} failed`); changed(); return; }
+      mine.phase = "checking"; changed();
+      const who = d.authStatus ? await d.authStatus(a.slot.dir).catch(() => null) : email;
+      const works = await loginResult(a.slot.dir);
+      if (signin !== mine) return;
+      if (who && who !== email) { mine.phase = "failed"; mine.error = `That signed in as ${who}, not ${email}. Sign in again as ${email}.`; }
+      else if (!works.ok) { mine.phase = "failed"; mine.error = `Signed in, but it doesn't answer yet (${works.why || "no answer"}).`; }
+      else mine.phase = "done";
+      log(`sign-in for ${mine.short}: ${mine.phase}`);
+      readAccounts(); lastEnds = 0; await readEnds(); changed();
+    });
+    changed();
+    return { ok: true };
+  }
+  function signInCode(code) {
+    const c = String(code || "").trim();
+    if (!signin || signin.phase !== "open" || !signinRun) return fail("No sign-in is waiting for a code.");
+    if (!c || c.length > 1000 || /\s/.test(c)) return fail("Paste the whole code from the sign-in page.");
+    signin.phase = "checking"; signinRun.send(c); changed();
+    return { ok: true };
+  }
+  function signInCancel() {
+    if (signinRun) signinRun.kill();
+    signinRun = null; signin = null; changed();
+    return { ok: true };
+  }
+
+  // When each account's sign-in ends, so the rail warns before it strands anyone (ruled 2026-12-04, "can we know
+  // when they will expire so we re sign in before that happens"). The blob is read, its date kept, the blob dropped.
+  async function readEnds() {
+    if (d.off || !kc) return false;
+    const next = {};
+    for (const a of accounts) {
+      try {
+        const acct = await kc.accountOf(a.slot.service);
+        const blob = acct ? await kc.read(a.slot.service, acct) : null;
+        const at = blob ? L.blobSignInEnds(blob) : 0;
+        if (at) next[a.email] = at;
+      } catch { /* unreadable: no date, no card */ }
+    }
+    const was = JSON.stringify(endsAt);
+    endsAt = next;
+    return was !== JSON.stringify(endsAt);
+  }
+
   // ---------- the clock ----------
 
   async function tick() {
@@ -684,7 +807,8 @@ function createAccountSwitch(d) {
       else if (sw && sw.phase === "watching" && t - lastWatch >= WATCH_EVERY_MS) { lastWatch = t; await watch(); }
       else if (!(sw && ACTIVE.has(sw.phase))) await armTick();
       if (sw && sw.phase === "failed" && sw.timedOut && t - lastWatch >= REWATCH_EVERY_MS) { lastWatch = t; await rewatch(); }
-      if (t - lastIdle >= IDLE_EVERY_MS && !(sw && ACTIVE.has(sw.phase))) { lastIdle = t; if (readAccounts()) changed(); }
+      if (t - lastIdle >= IDLE_EVERY_MS && !(sw && ACTIVE.has(sw.phase))) { lastIdle = t; if (readAccounts()) { lastEnds = 0; changed(); } }
+      if (t - lastEnds >= ENDS_EVERY_MS && !(sw && ACTIVE.has(sw.phase))) { lastEnds = t; if (await readEnds()) changed(); }
     } catch (e) { log(`tick: ${String(e && e.message || e)}`); }
     finally { ticking = false; }
   }
@@ -695,8 +819,8 @@ function createAccountSwitch(d) {
   }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { view, prepare, cancel, switchNow, phoneCheck, askAgain, skip, arm, phoneArmCheck, armPhone, disarm, usageFor, dismiss,
-    tick, start, stop, readAccounts };
+  return { view, prepare, cancel, switchNow, phoneCheck, askAgain, skip, arm, phoneArmCheck, armPhone, disarm, usageFor, dismiss, signInStart, signInCode, signInCancel,
+    tick, start, stop, readAccounts, readEnds };
 }
 
 module.exports = { createAccountSwitch, PHONE_PREFIX, GIVE_UP_MS };

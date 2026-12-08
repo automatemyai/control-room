@@ -1,0 +1,24 @@
+  Claude Code's own feature, and mods can't change it.
+
+  - What I checked: a mod can mark a command "background" only before it starts.
+    Nothing in the mod tools can reach a command that's already running.
+  - What I can do instead: when I start a slow command next to quick ones, I can
+    launch the slow one in the background from the start. That gets the same
+    result, and it's the usual way to handle it.
+  - A mod could also send every heavy.sh command to the background
+    automatically. I wouldn't build it, because those commands already run one
+    at a time, so it would rarely help.
+
+✻ Sautéed for 25s · done 10:03 PM
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ✻ Feature request drafted: Can't background just one of several parallel Ba… │
+│ │ - What happened: User asked to build a way to send ONE of several Bash     │
+│ │ commands running in parallel to the background. The mod API (2.1.322) can  │
+│ │ only set `r…                                                               │
+│ Send without reviewing (full draft + env, no transcript)? 2 to send · Esc to │
+│ back                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+────────────────────────────────────────────────────────────── H: Control Room ─

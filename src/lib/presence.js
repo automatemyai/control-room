@@ -1,5 +1,5 @@
 "use strict";
-// Where the user is (SPEC "Phone · Lock-screen alerts", "While you were away"; ruled 2026-11-05 10:45 PM CST: the card
+// Where the user is (SPEC "Phone · Lock-screen alerts"; ruled 2026-11-05 10:45 PM CST: the old away card
 // fired while the user had been on the phone the whole time). The user has two doors: the Mac and the phone app. The user is AWAY only
 // when neither shows the user: the Mac locked or 5 minutes without keyboard or mouse input, AND the phone app not in use.
 // The phone is in use while its page is visible, still beating (the page reports every 30 s and on the user's input), and
@@ -10,7 +10,7 @@
 const MAC_IDLE_MS = 5 * 60 * 1000;    // the Mac: no input this long (or locked) = not there
 const PHONE_IDLE_MS = 5 * 60 * 1000;  // the phone: no touch, key or send this long = not there
 const PHONE_STALE_MS = 100 * 1000;    // no report this long (closed, killed, out of signal) = the page is gone (the visible page
-                                      // reports every 30 s: phone/away.js BEAT_MS)
+                                      // reports every 30 s: phone/presence.js BEAT_MS)
 
 // A report from the phone page → the phone's kept state. visible: the page is in front. ago: ms since the user's last input
 // on the phone (its own clock, so no clock skew), or null when it has none. Input only ever moves forward: a reload
@@ -28,7 +28,7 @@ function phoneLooking(phone, now) {
 
 // macIdleMs: ms since the Mac's last keyboard or mouse input; locked: its screen is locked; phone: notePhone's state;
 // appAt: the user's last click or tap in the app (cr:activity, either door). → { macAway, phone, away, since }
-// since: when the user was last seen on either door (the away card's "since").
+// since: when the user was last seen on either door (alerts' presence).
 function presence({ macIdleMs = 0, locked = false, phone = null, appAt = 0, now }) {
   const macAway = !!locked || (Number.isFinite(macIdleMs) && macIdleMs >= MAC_IDLE_MS);
   const looking = phoneLooking(phone, now);

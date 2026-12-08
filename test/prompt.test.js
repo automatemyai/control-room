@@ -25,6 +25,14 @@ test("a box under the digit card (Bug report drafted) is refused as a card", () 
   assert.equal(inputBox(screen(RULE, `${E}[39m❯ hello`, "  more")).text, "hello\nmore");
 });
 
+test("a card that pushed the box below the pane (2.1.322, screen ends in the box's named rule) is refused as a card", () => {
+  const fs = require("fs"), path = require("path");
+  const first = fs.readFileSync(path.join(__dirname, "fixtures", "feedback-card-first.txt"), "utf8");
+  assert.equal(inputBox(first).card, true);
+  assert.equal(inputBox(first).found, false);
+  assert.equal(inputBox(screen("some chat", "", `──── H: Control Room ${"─".repeat(40)}`)).card, undefined);
+});
+
 test("a dim placeholder counts as empty", () => {
   assert.equal(inputBox(placeholder).empty, true);
   assert.equal(inputBox(placeholder).found, true);

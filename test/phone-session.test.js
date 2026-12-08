@@ -157,7 +157,7 @@ function request(port, method, p, { headers = {}, body } = {}) {
 async function serve(t) {
   const clock = { now: Date.parse("2027-01-15T15:00:00Z") }, store = fakeStore();
   const auth = makeAuth(clock, store, null);
-  const api = { snapshot: () => ({}), activity: () => {}, broadcasts: () => [], awayRecap: () => null, send: () => ({ ok: true }) };
+  const api = { snapshot: () => ({}), activity: () => {}, broadcasts: () => [], send: () => ({ ok: true }) };
   const server = createPhoneServer({ api, auth, port: 0, log: () => {} });
   const { port } = await server.listen();
   t.after(() => server.close());
@@ -184,7 +184,6 @@ test("the event stream, passive reads and automatic calls never extend the sessi
     assert.equal((await request(c.port, "GET", "/api/events", { headers: { Cookie: c.h.Cookie } })).status, 200);
     assert.equal((await c.callApi("snapshot")).status, 200);
     assert.equal((await c.callApi("broadcasts")).status, 200);
-    assert.equal((await c.callApi("awayRecap")).status, 200);
     assert.equal((await c.callApi("send", { "X-CR-Auto": "1" })).status, 200, "a call the page marks automatic");
   }
   c.clock.now = Date.parse("2027-01-15T15:00:00Z") + IDLE_MS;

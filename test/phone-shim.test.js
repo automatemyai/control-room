@@ -178,7 +178,7 @@ test("the phone's flush steps match lib/flush.js", () => {
   assert.deepEqual(JSON.parse(m[1]), STEPS);
 });
 
-test("the phone page loads the shim first and every renderer script the desktop page loads, but keys.js", () => {
+test("the phone page loads the shim first and every renderer script the desktop page loads, but keys.js, onboard.js and lanedrop.js", () => {
   const phone = read("phone/index.html"), desk = read("renderer/index.html");
   const srcs = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1].replace(/^\/|^\.\.\//, ""));
   const p = srcs(phone), d = srcs(desk);
@@ -192,10 +192,11 @@ test("the phone page loads the shim first and every renderer script the desktop 
   const own = mid.slice(firstOwn).filter((s) => s !== VENDOR);
   assert.ok(own.every((s) => s.startsWith("phone/")), own.join(" "));
   for (const f of ["phone/viewport.js", "phone/swipeback.js", "phone/resign.js", "phone/drafts.js", "phone/paging.js",
-    "phone/away.js", "phone/swipe.js", "phone/alerts.js"]) assert.ok(own.includes(f), f);
+    "phone/presence.js", "phone/swipe.js", "phone/alerts.js"]) assert.ok(own.includes(f), f);
   assert.ok(mid.indexOf(VENDOR) >= firstOwn && mid.indexOf(VENDOR) < mid.indexOf("phone/resign.js"));
   // The Mac also loads the phone's drafts.js (drafts survive a restart there too); the phone loads it with its own parts.
-  assert.deepEqual(mid.slice(0, firstOwn), d.filter((s) => !["keys.js", "phone/drafts.js"].includes(s)));
+  // The first-open page (onboard.js) is the Mac's own: a first open has no paired phone. lanedrop.js too: the phone has no rail.
+  assert.deepEqual(mid.slice(0, firstOwn), d.filter((s) => !["keys.js", "onboard.js", "lanedrop.js", "phone/drafts.js"].includes(s)));
 });
 
 test("the shim offers pull to refresh as crResync: fresh snapshot, then the stream reopened (no page reload)", async () => {
@@ -243,6 +244,33 @@ test("an open chat behind the Mac's lastSeq for LAG_MS is refetched; one caught 
   es.on.transcript({ data: JSON.stringify({ key: "A", items: [{ seq: 14 }], reset: false }) });
   await lag()[1].fn();
   assert.equal(fetches.length, 2);
+});
+
+// His 8:04 AM Central 2026-12-05 screenshot: B reached the phone only as a reset push (never fetched), so a resync
+// skipped it and opening it reused the copy with a hole; his bubble stayed dim. Now it is re-read when he opens it.
+test("a chat held only from a reset push is re-read on its next open after a resync, the open one in the resync", async () => {
+  let page = { items: [{ seq: 5, t: "a" }, { seq: 9, t: "his" }, { seq: 10, t: "reply" }], more: false, before: null };
+  const { ctx, fetches, sources } = loadShim({ respond: (url) => ({ status: 200, body: url === "/api/snapshot" ? { settings: {}, agents: {} } : page }) });
+  const got = [];
+  ctx.cr.onTranscript((t) => got.push(plain(t)));
+  ctx.cr.onState(() => {});
+  sources[sources.length - 1].on.transcript({ data: JSON.stringify({ key: "B", items: [{ seq: 5, t: "a" }], reset: true }) });
+  sources[sources.length - 1].on.transcript({ data: JSON.stringify({ key: "C", items: [{ seq: 7, t: "c" }], reset: true }) });
+  ctx.cr.focus("C"); // open while the stream drops
+  const n = fetches.length;
+  await ctx.crResync();
+  const pages = () => fetches.slice(n).filter((f) => f.url === "/api/transcriptPage").map((f) => f.body.args[0]);
+  assert.deepEqual(pages(), ["C"], "the open chat is re-read in the resync; B waits for its open");
+  ctx.cr.focus("B");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(pages(), ["C", "B"]);
+  assert.deepEqual(got.pop(), { key: "B", items: [{ seq: 9, t: "his" }, { seq: 10, t: "reply" }], reset: false }, "the hole filled");
+  ctx.cr.focus("C"); ctx.cr.focus("B");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(pages(), ["C", "B"], "an open is no fetch once fresh");
+  await ctx.crResync();
+  assert.deepEqual(pages().slice(2).sort(), ["B", "C"], "both are re-read in every resync from now on");
+  ctx.cr.focus(null); // ends the 45 s focus beat
 });
 
 // His 9:19 PM CST 2026-11-10 report: the phone chat scrolled up on its own. A refetch that still overlaps what the

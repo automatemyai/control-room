@@ -81,13 +81,15 @@ function bgCount(bg, stop, since = 0) {
 // opened, or a kind it does not parse) still shows as "Background task" (2026-11-14: the Integrator's Stop said 1 task
 // and its row showed none). list: listBg's; n: bgCount's. ids: the Stop's own task ids (lastStop.bgIds, the hook's bg_list):
 // a pad names the first id the list lacks ("Background task bw90rdlow"), so a ghost from before a clear can be told apart.
-function withCount(list, n, ids) {
+// names: the Stop's descriptions by id (lastStop.bgNames, 12-07): a pad with one shows it instead of the id.
+function withCount(list, n, ids, names) {
   const out = Array.isArray(list) ? list.slice() : [];
   const have = new Set(out.map((t) => t && t.id)); // an ended id never reaches here: bgCount already took it off n
   const spare = (Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && id && !have.has(id));
   for (let i = out.length; i < (Number.isInteger(n) ? n : 0); i++) {
     const id = spare.shift();
-    out.push(id ? { id, description: `Background task ${id}`, since: null, browser: false } : { id: `untracked-${i}`, description: "Background task", since: null, browser: false });
+    const named = id && names && typeof names[id] === "string" && names[id] ? names[id] : null;
+    out.push(id ? { id, description: named || `Background task ${id}`, since: null, browser: false } : { id: `untracked-${i}`, description: "Background task", since: null, browser: false });
   }
   return out;
 }

@@ -26,6 +26,18 @@ test("tool_result user rows are not chat, only a result marker (failures and wha
   assert.deepEqual(parseLine(L({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t2", is_error: true, content: "boom" }] } })), [{ kind: "result", toolId: "t2", error: true }]);
 });
 
+test("SendUserFile becomes a reply of its caption and [file:] lines, after its tool line", () => {
+  const send = (input) => parseLine(L({ type: "assistant", message: { id: "m1", role: "assistant", content: [{ type: "tool_use", id: "t9", name: "SendUserFile", input }] } }));
+  const out = send({ files: ["/Users/j/r/a.png", "/Users/j/r/b c.png"], caption: " Top: the mockup. ", status: "normal", display: "render" });
+  assert.equal(out[0].kind, "tool");
+  assert.deepEqual(out[1], { kind: "assistant", text: "Top: the mockup.\n\n[file:/Users/j/r/a.png]\n[file:/Users/j/r/b c.png]" });
+  assert.deepEqual(send({ files: ["/Users/j/a.png"] })[1], { kind: "assistant", text: "[file:/Users/j/a.png]" });
+  // a relative or odd path is left out; nothing left → only the tool line
+  assert.deepEqual(send({ files: ["rel.png", "/x]y.png", "/a\nb.png", 7] }).map((i) => i.kind), ["tool"]);
+  assert.deepEqual(send({ caption: "no files" }).map((i) => i.kind), ["tool"]);
+  assert.equal(send({ files: Array.from({ length: 30 }, (_, i) => `/f${i}.png`) })[1].text.split("\n").length, 20);
+});
+
 test("assistant text is plain text, thinking a fold item, tool_use one line", () => {
   assert.deepEqual(parseLine(L({ type: "assistant", message: { id: "m1", role: "assistant", content: [{ type: "thinking", thinking: "", signature: "x" }] } })),
     [{ kind: "thinking", ms: 0, text: "" }]);
@@ -34,7 +46,7 @@ test("assistant text is plain text, thinking a fold item, tool_use one line", ()
   assert.deepEqual(parseLine(L({ type: "assistant", message: { id: "m1", role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/a/b/owner-distributions.md", limit: 10 } }] } })),
     [{ kind: "tool", name: "Read", summary: "owner-distributions.md", toolId: "t1" }]);
   const bash = parseLine(L({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: "git status\n--short", description: "Show working tree status" } }] } }));
-  assert.deepEqual(bash, [{ kind: "tool", name: "Bash", summary: "Show working tree status", toolId: null }]);
+  assert.deepEqual(bash, [{ kind: "tool", name: "Bash", summary: "Show working tree status", toolId: null, command: "git status --short" }]);
   const long = parseLine(L({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: "x".repeat(500) } }] } }));
   assert.ok(long[0].summary.length <= 100);
 });
@@ -53,6 +65,8 @@ test("sidechains, meta rows, attachments and injected tags are skipped", () => {
   assert.deepEqual(parseLine(L({ type: "user", message: { content: "<local-command-stdout>ok</local-command-stdout>" } })), []);
   // a notification with no summary shows nothing; it only ends that task (sub-agents)
   assert.deepEqual(parseLine(L({ type: "user", message: { content: "<task-notification><task-id>x</task-id></task-notification>" } })), [{ kind: "taskdone", taskId: "x", toolUseId: null }]);
+  // The summary is XML-escaped on the wire: decoded once, so the renderer's own escape doesn't show "&amp;&amp;".
+  assert.deepEqual(parseLine(L({ type: "user", message: { content: "<task-notification><summary>Background command \"cd a &amp;&amp; b &lt;c&gt; &amp;lt;\" completed</summary></task-notification>" } })), [{ kind: "note", text: "Background command \"cd a && b <c> &lt;\" completed" }]);
 });
 
 test("a peer message (meta row with origin.kind peer) becomes a note", () => {

@@ -49,6 +49,8 @@ const BACK_OUT_MAX = 4000, BACK_OUT_BLIND = 3;
 const STD_SIZE = [80, 24], FIT_WAIT_MS = 3000;
 const CLEAR_STOPPED = "Not cleared: its input box changed while clearing. The rest is still there.";
 const NOT_SUBMITTED = "Not sent: Enter did not take. The text is still in its input box: press Enter in the terminal, or clear the box.";
+const STOP_WAIT_MS = 20000, STOP_PAUSE_MS = 150;
+const NOT_STOPPED = "It didn't stop within 20 seconds of Esc. Nothing was sent. Press Stop again, or Esc in the terminal.";
 const SUBMIT_WAIT_MS = 3000; // after Enter, the box must empty within this (2026-11-12 11:12 AM CST: F kept a long paste)
 const graphemesOf = (s) => Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (g) => g.segment);
 
@@ -111,6 +113,9 @@ class Composer {
     let same = 0; while (same < b.typed.length && b.typed[same] === ours[same]) same++;
     const line = `${new Date().toISOString()} ${lag ? "lag" : "other"} rows ${b.rows} cap ${view.cap} tallest ${view.tallest} box ${b.typed.length} ours ${ours.length} same ${same} reads ${reads}\n`;
     if (this.stopLog) try { require("fs").appendFileSync(this.stopLog, line, { mode: 0o600 }); } catch { /* best effort */ }
+  }
+  noteStop(kind, ms) {
+    if (this.stopLog) try { require("fs").appendFileSync(this.stopLog, `${new Date().toISOString()} stop-${kind} ms ${ms}\n`, { mode: 0o600 }); } catch { /* best effort */ }
   }
 
   // A clipped box (a tall card above it pushed its last rows below the pane, prompt.js inputBox) shows only the start of
@@ -290,11 +295,18 @@ class Composer {
     const running = () => this.running(key);
     if (!(await running())) return false;
     await this.run(["send-keys", "-t", this.target(key), "Escape"]);
-    for (let i = 0; i < 40; i++) {
-      await this.sleep(150);
-      if (!(await running())) return true;
+    // STOP_WAIT_MS, not 6 s (2026-12-07 8:30 AM CST: C's Esc took, but on a Mac at load 40 its session read idle only
+    // after the 6 s wait, so a working Stop said it failed). One line per slow or missed stop in stopLog: wait only.
+    const began = Date.now();
+    for (let i = 0; i * STOP_PAUSE_MS < STOP_WAIT_MS; i++) {
+      await this.sleep(STOP_PAUSE_MS);
+      if (!(await running())) {
+        if (i * STOP_PAUSE_MS >= 3000) this.noteStop("slow", Date.now() - began);
+        return true;
+      }
     }
-    throw new SendError("It didn't stop after Esc. Nothing was sent.");
+    this.noteStop("missed", Date.now() - began);
+    throw new SendError(NOT_STOPPED);
   }
 
   // Run in background (SPEC § Run in background): ONE Ctrl+B, only while a turn runs. send-keys hands it to the pane

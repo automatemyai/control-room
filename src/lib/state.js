@@ -30,7 +30,7 @@ function initialRecord() {
     compactEndAt: null,   // ms of the last compact end the hooks saw (a late PreCompact older than it is ignored)
     ended: null,          // { at, reason } from SessionEnd until a SessionStart (laneRunning)
     failure: null,        // { at, type } from StopFailure until the next prompt or turn end
-    lastStop: null,       // the newest own-session Stop: { at, sessionId, signoff?, hookActive?, bgTasks?, bgIds?, crons? } (keys only when the
+    lastStop: null,       // the newest own-session Stop: { at, sessionId, signoff?, hookActive?, bgTasks?, bgIds?, bgNames?, crons? } (keys only when the
                           // hook wrote them: an older hook has no signoff; lib/turns.js stopSignoff, bgtasks.js, schedules.js)
     hookCompactedAt: null, // ms of the last PostCompact / SessionStart compact (the "Compacted" mark; flush compactedAfter)
     lastStart: null,      // { at, source, sessionId, fresh } of the last SessionStart startup / resume (the switch's restart watch)
@@ -203,7 +203,14 @@ function stopOf(ev, at) {
   if (Object.prototype.hasOwnProperty.call(ev, "signoff")) s.signoff = SIGNOFFS.has(ev.signoff) ? ev.signoff : null;
   if (typeof ev.hook_active === "boolean") s.hookActive = ev.hook_active;
   if (Number.isInteger(ev.bg_tasks) && ev.bg_tasks >= 0) s.bgTasks = ev.bg_tasks;
-  if (Array.isArray(ev.bg_list)) s.bgIds = ev.bg_list.map((t) => t && (t.id || t.task_id || t.taskId || t.shell_id)).filter((id) => typeof id === "string").slice(0, 10);
+  if (Array.isArray(ev.bg_list)) {
+    const idOf = (t) => t && (t.id || t.task_id || t.taskId || t.shell_id);
+    s.bgIds = ev.bg_list.map(idOf).filter((id) => typeof id === "string").slice(0, 10);
+    // Each id's description (the hook's, 12-07): the bar names a task only the Stop knows (bgtasks.js withCount).
+    const names = {};
+    for (const t of ev.bg_list) if (typeof idOf(t) === "string" && typeof t.description === "string" && t.description) names[idOf(t)] = t.description.slice(0, 80);
+    if (Object.keys(names).length) s.bgNames = names;
+  }
   if (Number.isInteger(ev.crons) && ev.crons >= 0) s.crons = ev.crons;
   return s;
 }
@@ -788,7 +795,10 @@ function rowModelOf(rec, ctx = {}) {
     // The old conversation is behind the compact (its last reply is usually the "Ready to compact." sign-off), so the
     // row says only "Compacted" and its time (2026-11-05: "Compacted: Ready to compact." read as nonsense).
     case "compacted": return { ...m, label: "Compacted", preview: null, head: "Compacted" };
-    default: return withEmpty({ ...m, head: "Idle", headTime: !!m.time });
+    // Idle with background tasks still running (ctx.tasks, counted as the row pill counts them): "Idle · task running",
+    // no time (his yes 6:34 PM CST 12-04).
+    default: return ctx.tasks > 0 ? withEmpty({ ...m, head: `Idle · ${ctx.tasks === 1 ? "task" : "tasks"} running`, headTime: false })
+      : withEmpty({ ...m, head: "Idle", headTime: !!m.time });
   }
 }
 

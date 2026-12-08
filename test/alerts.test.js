@@ -81,7 +81,7 @@ test("a delayed flush alerts once per lane episode, in plain words, only while t
 
 test("each kind has its own switch (absent = on); an unknown kind never goes", () => {
   assert.deepEqual(KINDS.map((k) => [k.setting, k.label]),
-    [["alertStuck", "Flush delayed"], ["alertDone", "Flush done"], ["alertNeeds", "A lane needs you"], ["alertProposal", "A thread agent asks you"]]);
+    [["alertStuck", "Flush delayed"], ["alertDone", "Flush done"], ["alertNeeds", "A lane needs you"], ["alertProposal", "A thread agent asks you"], ["alertSignedOut", "Signed out"]]);
   assert.deepEqual(allowed([{ tag: "proposal-x" }], { alertProposal: false }), []);
   assert.equal(allowed([{ tag: "proposal-x" }], {}).length, 1);
   const all = [{ tag: "stuck-7-G" }, { tag: "flush-7" }, { tag: "needs-A" }, { tag: "other-1" }];
@@ -169,13 +169,6 @@ test("main drops a kind he turned off before the send, and never sends it late w
   s.settings.alertDone = false;
   s.w.tick();
   assert.deepEqual(s.sent.map((a) => a.tag), ["stuck-7-G"], "Flush done is off");
-});
-
-test("his last sign of life: a tap or click, or the Mac's own last input", () => {
-  const s = watchSetup({ idle: 1200 });
-  assert.equal(s.w.lastSeen(), s.clock.now - 1200_000);
-  s.w.seen(s.clock.now - 60_000);
-  assert.equal(s.w.lastSeen(), s.clock.now - 60_000);
 });
 
 // ---------- push subscriptions ----------
@@ -266,20 +259,16 @@ test("main pushes nothing to the phone in his hand: the alert waits as an in-app
   assert.deepEqual(s.w.phoneBeat(true, 5_000), []);
   assert.equal(s.w.away(), false, "on the phone, Mac idle 30 min: not away");
   assert.equal(s.w.macAway(), true, "the desktop's focused pane still stops counting as looked at");
-  assert.equal(s.w.lastSeen(), s.clock.now, "the away card's since: now");
   s.records.A = { status: "needs" };
   assert.deepEqual(s.w.tick(), []);
   assert.equal(s.sent.length, 0, "no push");
   assert.deepEqual(s.w.phoneBeat(true, 1_000), [{ title: "A Data Ingest", body: "needs you", open: "chat:A" }]);
   assert.deepEqual(s.w.phoneBeat(true, 1_000), [], "each note once");
-  // He puts the phone down (page hidden): now the next one pushes, and since is his last touch.
+  // He puts the phone down (page hidden): now the next one pushes.
   s.w.phoneBeat(false, 0);
   s.records.G = { status: "needs" };
   s.w.tick();
   assert.deepEqual(s.sent.map((a) => a.tag), ["needs-G"]);
-  assert.equal(s.w.lastSeen(), s.clock.now);
-  s.clock.now += 20 * 60 * 1000;
-  assert.equal(s.w.lastSeen(), s.clock.now - 20 * 60 * 1000, "gone since the phone's last touch, not the Mac's idle start");
 });
 
 test("a thread agent's new proposal: one generic alert that opens Drafts, never its title or detail", () => {
@@ -322,4 +311,44 @@ test("needs-you alerts only once the episode is 2 s old: a prompt Control Room a
   const recs = { A: { status: "needs", since: now - 300 }, B: { status: "needs", since: now - NEEDS_SETTLE_MS }, C: { status: "working", since: 0 } };
   assert.deepEqual(settledNeeds(["A", "B", "C", "D"], recs, on, now), ["B"]);
   assert.deepEqual(settledNeeds(["B"], recs, () => false, now), [], "a lane not running never alerts");
+});
+
+test("signed out: one alert per watchdog outage (its alertedAt), only while away, never at app start", () => {
+  let r = nextAlerts(null, { needs: [], signedOut: "2026-12-04T13:34:00.000Z" }, true);
+  assert.deepEqual(r.alerts, [], "already signed out when the app started: the watchdog told the Mac");
+  r = nextAlerts(r.state, { needs: [], signedOut: "2026-12-04T13:34:00.000Z" }, true);
+  assert.deepEqual(r.alerts, [], "same outage: never twice");
+  r = nextAlerts(r.state, { needs: [], signedOut: "" }, true);
+  assert.deepEqual(r.alerts, [], "cleared: no alert");
+  r = nextAlerts(r.state, { needs: [], signedOut: "2026-12-04T15:00:00.000Z" }, true);
+  assert.deepEqual(r.alerts.map((a) => [a.tag, a.title, a.open]), [["signedout-2026-12-04T15:00:00.000Z", "Signed out", ""]]);
+  assert.doesNotMatch(r.alerts[0].body, /@/, "no email on a lock screen");
+  r = nextAlerts(r.state, { needs: [], signedOut: "" }, true);
+  assert.deepEqual(nextAlerts(r.state, { needs: [], signedOut: "2026-12-04T16:00:00.000Z" }, false).alerts, [], "at the desk: the watchdog's Mac notice is enough");
+  assert.deepEqual(allowed([{ tag: "signedout-x" }], { alertSignedOut: false }), []);
+  assert.equal(allowed([{ tag: "signedout-x" }], {}).length, 1);
+});
+
+test("main sends the signed-out alert through push once per outage while he is away", () => {
+  let out = "";
+  const pm = new EventEmitter(); pm.getSystemIdleTime = () => 600;
+  const sent = [];
+  const w = createAlertWatch({ powerMonitor: pm, push: { send: async (a) => { sent.push(a); return { sent: 1 }; } }, clock: { episodes: {}, clickAt: 0 },
+    settings: () => ({}), flushView: () => null, records: {}, isRunning: () => true, nameOf: (k) => k, keys: [], now: () => 1_800_000_000_000,
+    log: () => {}, signedOut: () => out });
+  w.tick();
+  out = "2026-12-04T15:00:00.000Z"; w.tick(); w.tick();
+  assert.deepEqual(sent.map((a) => a.tag), ["signedout-2026-12-04T15:00:00.000Z"]);
+});
+
+test("sign-in ending: one alert per account and date, under the Signed out setting", () => {
+  let st = nextAlerts(null, { needs: [] }, true).state;
+  const e = { tag: "b@1", title: "b@'s sign-in ends Sun 3:15 AM" };
+  let r = nextAlerts(st, { needs: [], ending: e }, true);
+  assert.deepEqual(r.alerts, [{ tag: "signedout-ends-b@1", title: "Sign-in ending", body: "b@'s sign-in ends Sun 3:15 AM", open: "" }]);
+  r = nextAlerts(r.state, { needs: [], ending: e }, true);
+  assert.deepEqual(r.alerts, [], "same date: never twice");
+  r = nextAlerts(r.state, { needs: [], ending: { tag: "b@2", title: "x" } }, true);
+  assert.equal(r.alerts.length, 1, "a new date alerts again");
+  assert.deepEqual(allowed(r.alerts, { alertSignedOut: false }), []);
 });

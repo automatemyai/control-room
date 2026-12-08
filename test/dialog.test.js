@@ -155,6 +155,18 @@ test("permission view: the older Bash screen and a Create file screen", () => {
   assert.deepEqual(w.choices.map((c) => c.role), ["allow", "always", "deny"]);
 });
 
+test("2.1.322 screens: one-line tip, the description above the fenced command, short and boxed", () => {
+  // H's scratch pane 2026-12-07: the one-line tip once swallowed the whole body, so the card showed no description.
+  const s = permissionView(parseDialog(fx("permission-bash-2322")));
+  assert.deepEqual([s.verb, s.desc, s.code], ["run a command", "Write a greeting to a test file", ["echo crtest-hello > crtest-out.txt"]]);
+  assert.deepEqual(s.choices.map((c) => c.role), ["allow", "always", "more", "deny"]);
+  const b = permissionView(parseDialog(fx("permission-bash-2322-boxed")));
+  assert.equal(b.desc, "Make two files and list them");
+  assert.equal(b.code.length, 2); assert.match(b.code[0], /^printf "a\\n" > crtest-a\.txt/); assert.match(b.code[1], /^\\\$9\}"/);
+  assert.ok(b.code.every((l) => !/requires approval|Tip:|╌/.test(l)));
+  assert.equal(b.choices[1].scope, 'awk "{print \\$5, \\$9}"');
+});
+
 test("the auto-mode tip under the header is left out; a broad stop-asking rule shows its scope", () => {
   const d = parseDialog(fx("permission-bash-tip"));
   assert.equal(d.kind, "permission"); assert.equal(d.title, "Bash command"); assert.ok(!d.cut);
@@ -445,6 +457,33 @@ test("feedback card: Dismiss types 0; a card gone before the click gets no key",
   const gone = scripted([IDLE]);
   await assert.rejects(make(gone).permission("H", fp, 0), (e) => e.message === CHANGED);
   assert.deepEqual(gone.keys, []);
+});
+
+// 2.1.322's first state (H's 80x24 pane 2026-12-04 10:03 PM CST): "2 to send · Esc to" / "back" wraps, and the card
+// pushes the box below the pane, so the screen ends in the box's named top rule with no ❯. Read before, a send was held
+// behind it with no card to answer.
+test("feedback card, 2.1.322 first state: Send (2) and Dismiss (Esc, then 0)", () => {
+  const d = parseDialog(fx("feedback-card-first"));
+  assert.equal(d.kind, "permission");
+  assert.equal(d.card, true);
+  assert.equal(d.body[0], "Feature request drafted: Can't background just one of several parallel Ba…");
+  assert.ok(!d.body.some((l) => /Send without reviewing/.test(l)));
+  assert.deepEqual(d.options, [{ n: 2, label: "Send" }, { n: 0, label: "Dismiss", via: "Escape" }]);
+  assert.equal(fingerprint(d), fingerprint(parseDialog(fx("feedback-card-back"))));
+});
+
+test("feedback card, first state: Dismiss presses Esc, then 0 only once the card offers it", async () => {
+  const first = fx("feedback-card-first"), back = fx("feedback-card-back");
+  const fp = fingerprint(parseDialog(first));
+  const s = scripted([first, back, IDLE]);
+  assert.deepEqual(await make(s).permission("H", fp, 0), { moved: true, declined: false, card: "Dismiss" });
+  assert.deepEqual(s.keys, ["Escape", "0"]);
+  const stuck = scripted([first, IDLE]);
+  await assert.rejects(make(stuck).permission("H", fp, 0), (e) => e.message === CHANGED);
+  assert.deepEqual(stuck.keys, ["Escape"]);
+  const send = scripted([first, IDLE]);
+  assert.deepEqual(await make(send).permission("H", fp, 2), { moved: true, declined: false, card: "Send" });
+  assert.deepEqual(send.keys, ["2"]);
 });
 
 test("feedback card: the lane is told what he did with its draft", () => {

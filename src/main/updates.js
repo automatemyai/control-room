@@ -13,6 +13,7 @@ const path = require("path");
 const St = require("../lib/stamp");
 const Carry = require("../lib/viewcarry");
 const { createSource } = require("./source");
+const { createRelease, parseRelease } = require("./release");
 
 const POLL_MS = 5000;
 const SETTLE_MS = 1500;
@@ -32,9 +33,10 @@ const BUSY_MAX_MS = 120000;
 //         app: open chats, scroll places, the scene's state; userData/update-handoff.json, 0600, read once and deleted,
 //         ignored past 2 minutes: lib/viewcarry.js), busy() (a broadcast still typing into lanes: the exit waits for it,
 //         checked every BUSY_POLL_MS, at most BUSY_MAX_MS), source? (the shared copy's update source, source.js: made
-//         from the running stamp when left out), settleMs?, shownMinMs?, shownWaitMs?, timers?, now? }
+//         from the running stamp when left out: release.js for a copy installed from a disk image, else source.js),
+//         feed? (config updateFeed: the release feed, over the one the build names), settleMs?, shownMinMs?, shownWaitMs?, timers?, now? }
 function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy = () => false, reloadWindow = () => {}, onRelaunching = () => {}, loaded,
-  handoffFile = null, source = undefined, settleMs = SETTLE_MS, shownMinMs = SHOWN_MIN_MS, shownWaitMs = SHOWN_WAIT_MS, timers = globalThis, now = () => Date.now() }) {
+  handoffFile = null, source = undefined, feed = "", settleMs = SETTLE_MS, shownMinMs = SHOWN_MIN_MS, shownWaitMs = SHOWN_WAIT_MS, timers = globalThis, now = () => Date.now() }) {
   const file = path.join(appDir, "build.json"), srcDir = path.join(appDir, "src") + path.sep;
   const read = () => { try { return St.parseStamp(fs.readFileSync(file, "utf8")); } catch { return null; } };
   const running = read();
@@ -44,7 +46,10 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
   let onShown = null;   // resolves the relaunch's wait for the window's painted veil
   let outgoing = null;  // the handoff the window sent with "shown", written just before the exit
   let incoming = loadHandoff(handoffFile, now()); // what the last app handed this one (taken once by the window)
-  const src = source === undefined ? createSource({ stamp: running, onChange: () => onChange() }) : source;
+  const bundle = path.resolve(appDir, "..", "..", "..");
+  const src = source !== undefined ? source : parseRelease(running)
+    ? createRelease({ stamp: running, bundle: bundle.endsWith(".app") ? bundle : "", feed, onChange: () => onChange() })
+    : createSource({ stamp: running, onChange: () => onChange() });
 
   const mainFiles = () => (loaded ? loaded() : Object.keys(require.cache).filter((p) => p.startsWith(srcDir))
     .map((p) => p.slice(srcDir.length).split(path.sep).join("/")));
@@ -105,7 +110,8 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
       if (typeof id === "string" && id === installed.id) { dismissed = id; onChange(); return; }
       if (src) src.dismiss(id); // "Update available": hidden until a newer upstream commit
     },
-    // "Update available"'s click or tap: pull, npm install, rebuild (source.js); "New version ready" follows.
+    // "Update available"'s click or tap: pull, npm install, rebuild (source.js), or download and swap in the release's
+    // app (release.js); "New version ready" follows.
     fetch: () => (src ? src.fetch() : { ok: false, error: "This copy has no update source." }),
     // The user's click on the pill, or the user's tap on the phone's (phoneUpdateApply). Relaunch: drafts are already saved on every
     // keystroke (phone/drafts.js); the window shows "Updating…" first, then main flushes and restarts. Single-flight.

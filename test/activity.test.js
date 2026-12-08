@@ -70,3 +70,19 @@ test("a background Bash running assistant-browser.mts hold is flagged browser; i
     assert.ok(!JSON.stringify(t).includes("ledgerly-acme"), "no command in the snapshot's task");
   }
 });
+
+// The background-task row above the composer (his yes 6:34 PM CST 12-04): counted as the pill counts, newest task named.
+test("task row: words, newest description and its start; a browser hold is not a task while the browser shows", () => {
+  assert.equal(A.taskRow([]), null);
+  assert.equal(A.taskRow(A.tasksOf({ bgTasks: [] }, [])), null);
+  assert.deepEqual(A.taskRow([{ id: "a", description: "Watch the deploy", since: 100 }]),
+    { n: 1, words: "1 in background", description: "Watch the deploy", since: 100 });
+  const three = [{ id: "a", description: "Build", since: 100 }, { id: "b", description: "Lint", since: 300 }, { id: "c", description: "Tail", since: 200 }];
+  assert.deepEqual(A.taskRow(three), { n: 3, words: "3 in background", description: "Lint", since: 300 });
+  // a task only the Stop knows (no start, no description) still counts and reads "Background task"
+  assert.deepEqual(A.taskRow([{ id: "x", since: null }]), { n: 1, words: "1 in background", description: "Background task", since: null });
+  assert.equal(A.taskRow([{ id: "a", description: "Build", since: 100 }, { id: "p", description: "Background task p", since: null }]).description, "Build");
+  const r = { bgTasks: [task("Hold a browser", true), task("Build")] };
+  assert.equal(A.tasksOf(r, [bw("home-depot")]).length, 1);
+  assert.equal(A.tasksOf(r, []).length, 2, "no browser entry: the hold is a task");
+});

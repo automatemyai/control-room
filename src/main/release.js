@@ -1,0 +1,174 @@
+"use strict";
+// The release update source (SPEC "Updates" › From a release): a copy installed from the disk image knows its version
+// and where releases are listed (build.json `release: { version, feed }`, written by scripts/build-app.mjs --release;
+// config `updateFeed` overrides the feed). About a minute after start, then hourly, it reads the feed (GitHub's
+// "latest release" JSON); a newer version with one .dmg asset shows "Update available". The user's click (Mac or
+// phone) downloads that disk image, checks its SHA-256 against the release's digest, opens it read-only, checks the
+// app inside (signature, the same bundle id, the version the release names), swaps it in for the running app (the
+// old one is kept if the copy fails) and closes the image; the stamp watch (updates.js) then offers "New version
+// ready". No git, no npm, no build on the user's Mac. Same states and view as source.js, so the bar is the same.
+// A failed CHECK (offline, no feed) shows nothing; it is only logged. Log: ~/.control-room/update-source.log.
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const { Readable } = require("stream");
+const { pipeline } = require("stream/promises");
+const { swapInstall } = require("../lib/swapinstall");
+const { lastLine } = require("./source");
+
+const FIRST_MS = 60 * 1000;
+const EVERY_MS = 60 * 60 * 1000;
+const FEED_MS = 30 * 1000;
+const DOWNLOAD_MS = 20 * 60 * 1000;
+const TOOL_MS = 5 * 60 * 1000;
+const MAX_BYTES = 1024 * 1024 * 1024;
+const APP_NAME = "Control Room.app";
+
+// "1.2.3" or "v1.2.3" → [1, 2, 3]; anything else → null.
+function parseVersion(v) {
+  const m = typeof v === "string" && /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+function newerVersion(a, b) { // a newer than b?
+  const x = parseVersion(a), y = parseVersion(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+function httpsOnly(u) {
+  try { const p = new URL(u); return p.protocol === "https:" && !p.username && !p.password ? p.toString() : ""; } catch { return ""; }
+}
+
+// A stamp's release, or null: { version, feed } (feed "" when the build named none; config may still give one).
+function parseRelease(stamp) {
+  const r = stamp && stamp.release;
+  if (!r || !parseVersion(r.version)) return null;
+  return { version: String(r.version).replace(/^v/, ""), feed: httpsOnly(r.feed) };
+}
+
+// The feed's latest release → { version, tag, asset: { name, url, size, sha256 } } or a reason it is not one.
+function pickRelease(json) {
+  if (!json || typeof json !== "object") return { why: "the feed is not a release" };
+  if (json.draft || json.prerelease) return { why: "the latest is a draft or pre-release" };
+  const version = parseVersion(json.tag_name) ? String(json.tag_name).trim().replace(/^v/, "") : null;
+  if (!version) return { why: "its tag is not a version: " + String(json.tag_name).slice(0, 40) };
+  const dmgs = (Array.isArray(json.assets) ? json.assets : []).filter((a) => a && typeof a.name === "string" && /\.dmg$/i.test(a.name));
+  if (dmgs.length !== 1) return { why: `it has ${dmgs.length} disk images, not one` };
+  const a = dmgs[0], url = httpsOnly(a.browser_download_url);
+  const sha = typeof a.digest === "string" && /^sha256:([0-9a-f]{64})$/.exec(a.digest);
+  if (!url) return { why: "its download link is not https" };
+  if (!sha) return { why: "its disk image has no SHA-256 digest" };
+  if (!Number.isFinite(a.size) || a.size <= 0 || a.size > MAX_BYTES) return { why: "its disk image size is wrong" };
+  return { version, tag: String(json.tag_name), asset: { name: a.name, url, size: a.size, sha256: sha[1] } };
+}
+
+async function defaultFetchJson(url) {
+  const res = await fetch(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "Control-Room-updater" }, signal: AbortSignal.timeout(FEED_MS) });
+  if (!res.ok) throw new Error(`the feed answered ${res.status}`);
+  return res.json();
+}
+// Streams url into file, never past maxBytes; resolves the SHA-256 (hex) of what was written.
+async function defaultDownload(url, file, { maxBytes }) {
+  const res = await fetch(url, { headers: { "User-Agent": "Control-Room-updater" }, signal: AbortSignal.timeout(DOWNLOAD_MS) });
+  if (!res.ok || !res.body) throw new Error(`the download answered ${res.status}`);
+  const hash = crypto.createHash("sha256");
+  let n = 0;
+  const body = Readable.fromWeb(res.body);
+  body.on("data", (c) => { n += c.length; if (n > maxBytes) body.destroy(new Error("the download is larger than the release says")); hash.update(c); });
+  await pipeline(body, fs.createWriteStream(file, { mode: 0o600 }));
+  return hash.digest("hex");
+}
+function defaultExec(cmd, args, { timeout = TOOL_MS } = {}) {
+  const cp = require("child_process");
+  return new Promise((resolve, reject) => {
+    cp.execFile(cmd, args, { timeout, maxBuffer: 1 << 22 }, (err, stdout, stderr) => {
+      if (err) { err.stdout = String(stdout || ""); err.stderr = String(stderr || ""); reject(err); return; }
+      resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
+    });
+  });
+}
+const LOG_FILE = path.join(os.homedir(), ".control-room", "update-source.log");
+function defaultLog(line) {
+  try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} release ${line}\n`, { mode: 0o600 }); } catch { /* not logged */ }
+}
+
+// deps: stamp (the running build.json), bundle (the running app's .app folder), feed? (config updateFeed: wins over the
+// stamp's), workDir (where the image is downloaded and opened; emptied after), fetchJson, download, exec, swap, log,
+// onChange, timers, firstMs, everyMs.
+function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedir(), ".control-room", "update-download"),
+  fetchJson = defaultFetchJson, download = defaultDownload, exec = defaultExec, swap = swapInstall, log = defaultLog,
+  onChange = () => {}, timers = globalThis, firstMs = FIRST_MS, everyMs = EVERY_MS }) {
+  const rel = parseRelease(stamp);
+  const feedUrl = rel ? (httpsOnly(feed) || rel.feed) : "";
+  const on = !!(rel && feedUrl && bundle);
+  let state = "none", latest = null, error = null, dismissed = null, first = null, every = null, checking = false;
+  const set = (s, e = null) => { state = s; error = e; onChange(); };
+
+  async function check() {
+    if (!on || checking || state === "working" || state === "done") return;
+    checking = true;
+    try {
+      const pick = pickRelease(await fetchJson(feedUrl));
+      if (state === "working" || state === "done") return;
+      if (!pick.version) { log("check: no update: " + pick.why); if (state !== "failed" && state !== "none") { latest = null; set("none"); } return; }
+      if (newerVersion(pick.version, rel.version)) {
+        if (state !== "available" || !latest || latest.version !== pick.version) { latest = pick; set(state === "failed" ? "failed" : "available", error); }
+        else latest = pick;
+      } else if (state !== "none") { latest = null; set("none"); }
+    } catch (e) {
+      log("check failed: " + lastLine(e));
+    } finally { checking = false; }
+  }
+
+  async function run() {
+    const want = latest;
+    fs.rmSync(workDir, { recursive: true, force: true });
+    fs.mkdirSync(workDir, { recursive: true, mode: 0o700 });
+    const dmg = path.join(workDir, "update.dmg"), mount = path.join(workDir, "mnt");
+    let attached = false;
+    try {
+      const sha = await download(want.asset.url, dmg, { maxBytes: want.asset.size });
+      if (sha !== want.asset.sha256) throw new Error("the download's checksum does not match the release");
+      fs.mkdirSync(mount);
+      await exec("hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount, dmg]);
+      attached = true;
+      const app = path.join(mount, APP_NAME);
+      if (!fs.existsSync(app)) throw new Error("the disk image holds no " + APP_NAME);
+      await exec("codesign", ["--verify", "--deep", "--strict", app]);
+      const idOf = async (b) => (await exec("plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", path.join(b, "Contents", "Info.plist")])).stdout.trim();
+      const [newId, oldId] = [await idOf(app), await idOf(bundle)];
+      if (!newId || newId !== oldId) throw new Error("the new app is not this app (" + (newId || "no id") + ")");
+      const got = parseRelease(JSON.parse(fs.readFileSync(path.join(app, "Contents", "Resources", "app", "build.json"), "utf8")));
+      if (!got || got.version !== want.version) throw new Error("the new app's version is not " + want.version);
+      swap(app, bundle, (from, to) => require("child_process").execFileSync("ditto", [from, to], { timeout: TOOL_MS }), log);
+      log(`ok: ${want.version} installed over ${rel.version}`);
+    } finally {
+      if (attached) await exec("hdiutil", ["detach", "-force", mount]).catch((e) => log("detach failed: " + lastLine(e)));
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  }
+
+  return {
+    on,
+    start() {
+      if (!on || first) return;
+      first = timers.setTimeout(() => { check(); every = timers.setInterval(check, everyMs); }, firstMs);
+    },
+    stop() { timers.clearTimeout(first); timers.clearInterval(every); first = every = null; },
+    check,
+    view: () => (on ? { state, id: latest ? latest.version : null, error, dismissed: state === "available" && !!latest && dismissed === latest.version } : null),
+    dismiss(id) { if (latest && typeof id === "string" && id === latest.version) { dismissed = id; onChange(); } },
+    fetch() {
+      if (!on) return { ok: false, error: "This copy has no update source." };
+      if (state === "working") return { ok: true, already: true };
+      if ((state !== "available" && state !== "failed") || !latest) return { ok: false, error: "Nothing new to get." };
+      set("working");
+      run().then(() => set("done"), (e) => { const why = lastLine(e); log("failed: " + why); set("failed", why); });
+      return { ok: true };
+    },
+  };
+}
+
+module.exports = { createRelease, parseRelease, pickRelease, newerVersion, parseVersion, defaultDownload };

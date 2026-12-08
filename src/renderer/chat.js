@@ -72,7 +72,10 @@ function blockHtml(b) {
     case "sent": return sentHtml(b);
     case "user": { // his attachments' trailing lines: hidden, thumbnails above his words (files.js fcHisInner)
       const ht = CRFiles.hisTail(b.text);
-      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? fcHisInner(ht.text ? md(ht.text, true) : "", ht.items) : md(b.text, true)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
+      // A waiting message (caption, Send now) keeps its words in .me-text with or without files, so the caption and
+      // Send now always sit under the bubble, right-aligned (his 4:45 PM CST 12-04: inside on text-only, outside with files).
+      const waits = !!(b.held || b.after || b.hid);
+      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? fcHisInner(ht.text ? md(ht.text, true) : "", ht.items) : waits ? `<div class="me-text">${md(b.text, true)}</div>` : md(b.text, true)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
     }
     case "text": { // a reply ending [email-draft <mail>:<id>]: that line hidden, the email card in its place (emaildraft.js)
       // A trailing block of [cr-file:<id>] / [<mail>-thread:<uuid>] lines: hidden, file cards and thread chips after (files.js).
@@ -83,7 +86,7 @@ function blockHtml(b) {
     case "note": if (b.divider) return dividerHtml(b);
       return b.body ? peerNoteHtml(b) : `<div class="note${b.peer ? " peer" : ""}">${esc(b.text)}</div>`;
     case "steps": return stepsHtml(b);
-    case "live": return `<div class="live-row"><span class="live"${phase(1800)}>${esc(b.label)}</span><span class="tick" data-since="${b.since || ""}">${b.since ? CRFold.elapsed(Date.now() - b.since) : ""}</span>${b.bash ? `<button class="live-bg" data-livebg title="Ctrl+B in Claude Code: the command keeps running and the agent reads your messages">Run in background</button>` : ""}</div>`;
+    case "live": return b.bash ? liveCardHtml(b) : `<div class="live-row"><span class="live"${phase(1800)}>${esc(b.label)}</span><span class="tick" data-since="${b.since || ""}">${b.since ? CRFold.elapsed(Date.now() - b.since) : ""}</span></div>`;
     case "sublive": return `<div class="live-row sub"><span class="spin" aria-hidden="true"${phase(900)}></span><span class="sub-l">${esc(b.label)}</span><span class="sub-dot">·</span><span class="tick" data-since="${b.since || ""}">${b.since ? CRFold.elapsed(Date.now() - b.since) : ""}</span></div>`;
     case "waited": return `<div class="live-row sub waited"><span class="sub-l">${esc(b.label)}</span>${b.ms >= 60000 ? `<span class="sub-dot">·</span><span>${CRState.ago(b.ms)}</span>` : ""}</div>`;
     case "waiting": return `<div class="live-row sub wait${b.amber ? " amber" : ""}" data-amber-at="${b.amberAt || ""}"><span class="sub-l">${esc(b.label)}</span><span class="sub-dot">·</span><span class="tick" data-since="${b.since || ""}" data-fmt="min">${b.since ? CRState.ago(Date.now() - b.since) : ""}</span></div>`;
@@ -91,20 +94,57 @@ function blockHtml(b) {
   }
 }
 
+// A command running in the foreground (mockup v3, his yes 7:26 AM CST 12-05): a card with a ring spinner, "Running a
+// command · 2m 10s", the command itself in mono, and the Background button. Its description is the tooltip. A card
+// held across back-to-back commands (logHtml, LIVE_HOLD) draws its button disabled: nothing is running to move.
+const BG_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4.5 5.5V2.7a1.2 1.2 0 0 1 1.2-1.2h5.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1-1.2 1.2H9.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".55"/><rect x="1.5" y="5.5" width="8" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+function liveCardHtml(b) {
+  const cmd = b.cmd || "", desc = b.label && b.label !== cmd ? b.label : "";
+  return `<div class="live-card${b.held ? " held" : ""}"${desc ? ` title="${esc(desc)}"` : ""}><span class="spin" aria-hidden="true"${phase(900)}></span>` +
+    `<span class="lc-t"><span class="lc-h">Running a command<span class="lc-time"> · <span class="tick" data-since="${b.since || ""}">${b.since ? CRFold.elapsed(Date.now() - b.since) : ""}</span></span></span>` +
+    `${cmd || desc ? `<span class="lc-cmd${cmd ? "" : " words"}">${esc(cmd || desc)}</span>` : ""}</span>` +
+    `<button class="live-bg" data-livebg${b.held ? " disabled" : ""} title="Ctrl+B in Claude Code: the command keeps running and the agent reads your messages">${BG_ICON}<span class="lbg-l">Background</span></button></div>`;
+}
+
 // Run in background (SPEC § Run in background): his click → main presses Ctrl+B in that lane's pane. The button
 // stays disabled until the next draw; a refusal shows as its tooltip and in the button for 4 s.
 async function runInBackground(k, btn) {
   if (btn.disabled) return;
-  btn.disabled = true; btn.textContent = "Moving…";
+  const l = btn.querySelector(".lbg-l") || btn;
+  btn.disabled = true; l.textContent = "Moving…";
   let r; try { r = await window.cr.background(k); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
-  if (r && r.ok === false) { btn.textContent = "Couldn't move it"; btn.title = r.error || ""; setTimeout(() => { btn.disabled = false; btn.textContent = "Run in background"; }, 4000); }
+  if (r && r.ok === false) { l.textContent = "Couldn't move it"; btn.title = r.error || ""; setTimeout(() => { btn.disabled = false; l.textContent = "Background"; }, 4000); }
+}
+
+// A command is the plain live line for its first LIVE_SHOW ms and becomes the card only once it has run that long
+// (his 8:03 AM CST 12-05: short commands never flash the card). A card already up (a command before it, inside its
+// hold) shows the new command as a card at once. The card stays drawn LIVE_HOLD ms after its command ends, so
+// back-to-back commands do not flicker it out and in (mockup v3 step 4). Only while the turn still runs: a turn's
+// end, a compact or a new command replaces it at once.
+const LIVE_HOLD = 3000, LIVE_SHOW = 3000, liveSeen = {}, liveTimer = {};
+function holdLiveCard(k, blocks) {
+  const i = blocks.findIndex((b) => b.type === "live"), now = Date.now();
+  if (i < 0) { delete liveSeen[k]; return; }
+  const b = blocks[i], seen = liveSeen[k], up = seen && now - seen.at < LIVE_HOLD;
+  if (b.bash) {
+    const ran = b.since ? now - b.since : LIVE_SHOW;
+    if (ran >= LIVE_SHOW || up) { liveSeen[k] = { b, at: now }; return; }
+    blocks[i] = { ...b, bash: false };
+    clearTimeout(liveTimer[k]);
+    liveTimer[k] = setTimeout(() => renderLog(k, { quiet: true }), LIVE_SHOW - ran + 30);
+    return;
+  }
+  if (b.compacting || !up) return;
+  blocks[i] = { ...seen.b, held: true };
+  clearTimeout(liveTimer[k]);
+  liveTimer[k] = setTimeout(() => renderLog(k, { quiet: true }), LIVE_HOLD - (now - seen.at) + 30);
 }
 
 // The key of the block each log drew first: kept drawn while the user reads scrolled up (CRUi.logWindow keep).
 const firstDrawn = {};
 function logHtml(k, keepTop = false) {
-  // Account switches show as note lines at their time (lib/acctview.js; never a transcript row).
-  const list = CRAcct.mergeNotes(items[k] || [], (typeof acctView === "object" && acctView && acctView.switches) || []);
+  // Account and model switches show as note lines at their time (lib/acctview.js; never a transcript row).
+  const list = CRAcct.mergeNotes(items[k] || [], [...((typeof acctView === "object" && acctView && acctView.switches) || []), ...(rec(k).modelSwitches || [])]);
   const working = rec(k).status === "working", subagents = rec(k).subagents || [];
   const waiting = CRState.waitingChip(rec(k), Date.now(), shortName);
   if (!list.length && !working && !subagents.length && !waiting) {
@@ -114,6 +154,7 @@ function logHtml(k, keepTop = false) {
   // Each block carries data-bid (a stable key) so only blocks new since the last draw animate in. Only the newest
   // page of blocks is drawn; scrolling near the top draws a page more (loadOlder).
   const blocks = CRFold.fold(list, { working, subagents, waiting, nameOf: shortName, pending: [...pendingFor(k), ...heldFor(k)] }), keys = CRUi.blockKeys(blocks);
+  holdLiveCard(k, blocks);
   // The live, helper and waiting lines are not transcript rows: they never use up a page.
   const status = blocks.filter((b) => b.type === "live" || b.type === "sublive" || b.type === "waiting").length;
   const { from, more } = CRUi.logWindow(blocks.length - status, shownBlocks[k], keepTop && firstDrawn[k] != null ? keys.indexOf(firstDrawn[k]) : -1);
@@ -121,22 +162,49 @@ function logHtml(k, keepTop = false) {
   moreBlocks[k] = more;
   firstDrawn[k] = keys[from] ?? null;
   msgCount[k] = blocks.filter((b) => b.type === "user" || b.type === "text").length;
-  return blocks.slice(from).map((b, i) => blockHtml(b).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("");
+  let you = -1; for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i].type === "user" && !blocks[i].queued) { you = i; break; }
+  youAt[k] = you < 0 ? null : { bid: keys[you], ts: blocks[you].ts || 0, drawn: you >= from };
+  youWaiting[k] = blocks.some((b) => b.type === "user" && (b.queued || b.held));
+  // The top of everything remembered (no older session left on the Mac): said once, quietly, above a chat with earlier sessions.
+  const start = !more && !rec(k).olderMore && !(window.crHasOlder && window.crHasOlder(k)) && list.some((it) => it.divider)
+    ? `<div class="note">Start of saved history</div>` : "";
+  return start + blocks.slice(from).map((b, i) => blockHtml(b).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("");
 }
 
 // How many of the newest blocks each log draws (CRUi.LOG_PAGE when it opens), and whether older ones are left out.
 const shownBlocks = {}, moreBlocks = {};
+// His last message among the blocks this log holds ({ bid, ts, drawn }), for "↑ You" (null: none here).
+const youAt = {};
+// Whether a message of his waits to send in this log (queued or held): the pill stays hidden meanwhile.
+const youWaiting = {};
 // Messages drawn in each log, and how many the user had seen at the bottom: the jump button shows the difference.
 const msgCount = {}, seenMsgs = {};
 function resetLogWindow(k) { delete shownBlocks[k]; }
-// The user scrolled near the top: draw a page more above, keeping what the user reads where it is.
+// The user scrolled near the top: draw a page more above, keeping what the user reads where it is. Every block here
+// drawn: the Mac reads the next older session first (olderHere), and the page more comes after.
 function loadOlder(k) {
-  const el = logEl(k); if (!el || !moreBlocks[k]) return;
+  const el = logEl(k); if (!el) return;
+  if (!moreBlocks[k]) { if (olderHere(k)) fetchOlder(k); return; }
   shownBlocks[k] = (shownBlocks[k] || CRUi.LOG_PAGE) + CRUi.LOG_PAGE;
   const h = el.scrollHeight, top = el.scrollTop;
   renderLog(k, { quiet: true });
   writeTop(el, k, CRUi.anchorTop(h, top, el.scrollHeight), "older");
   lastTop[k] = el.scrollTop;
+}
+
+// The app window's own door to older sessions (the phone pages them instead: paging.js). trimmed: app.js dropped this
+// log's oldest items while pinned; the Mac sends them back with the next read.
+const olderTrimmed = {}, olderAsking = new Set();
+const olderHere = (k) => !window.crOlder && typeof window.cr.olderHistory === "function" && (!!rec(k).olderMore || !!olderTrimmed[k]);
+async function fetchOlder(k) {
+  if (olderAsking.has(k)) return false;
+  olderAsking.add(k);
+  let r = null;
+  try { r = await window.cr.olderHistory(k); } catch { /* the next scroll asks again */ } finally { olderAsking.delete(k); }
+  olderTrimmed[k] = false;
+  const el = logEl(k);
+  if (el && moreBlocks[k] && el.scrollTop < 400 && !pinned[k] && !scrollBusy(k)) loadOlder(k);
+  return !!(r && r.more);
 }
 
 // Messages sent from this app, shown at once until the transcript has them (10 minutes at most).
@@ -202,10 +270,22 @@ function scrollTrace(k, what) {
   if (typeof window.crScrollNote !== "function") return;
   try { window.crScrollNote(`${traceKey(k)} ${String(what).replace(/[^\w .:=+\-,|>()]/g, "_").slice(0, 150)}`); } catch { /* best effort */ }
 }
+const lateEnd = {}; // key -> the timer of toEnd's one-second check
 function toEnd(el, k) {
   writeTop(el, k, el.scrollHeight, "end");
   // iOS can clamp a write made in the task that grew the content to the old end: once more on the next frame.
   requestAnimationFrame(() => { if (pinned[k] !== false && !scrollBusy(k) && el.isConnected && fromEnd(el) > 1) writeTop(el, k, el.scrollHeight, "end-again"); });
+  // His 4:45 PM CST 12-04 report: a pinned chat's last lines slid under the lock note about a second after a write.
+  // A second later, a pinned log that is no longer at its end goes back; a last block hanging below the log's visible
+  // bottom while "at the end" is traced (gap < 0), so the phone log shows which of the two it was.
+  clearTimeout(lateEnd[k]);
+  lateEnd[k] = setTimeout(() => {
+    if (!el.isConnected || pinned[k] === false || scrollBusy(k)) return;
+    const last = el.lastElementChild, gap = last ? Math.round(el.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) : 0;
+    const off = Math.round(fromEnd(el));
+    if (off > 1) writeTop(el, k, el.scrollHeight, `end-late gap=${gap}`);
+    else if (gap < 0) scrollTrace(k, `hang gap=${gap} sh=${el.scrollHeight} ch=${el.clientHeight} top=${Math.round(el.scrollTop)}`);
+  }, 1200);
 }
 function settleSoon(k) {
   clearTimeout(settling[k]);
@@ -219,11 +299,15 @@ function settle(k) {
   if (pinned[k] && fromEnd(el) > 1) toEnd(el, k);
   lastTop[k] = el.scrollTop;
   syncJump(k);
-  if (el.scrollTop < 400 && moreBlocks[k] && !pinned[k]) loadOlder(k);
+  // A log too short to scroll (a lane just cleared) never leaves the bottom, so it never unpins: a drag on it still
+  // asks for the older pages (his 12:21 PM CST 12-07: "Lane B won't load any prior chats").
+  const short = el.scrollHeight - el.clientHeight <= 4;
+  if (el.scrollTop < 400 && (moreBlocks[k] || olderHere(k)) && (!pinned[k] || short)) loadOlder(k);
 }
 document.addEventListener("touchstart", (e) => {
   const k = e.target.closest?.("[data-log]")?.dataset.log; if (!k) return;
   touching[k] = true; clearTimeout(settling[k]); settling[k] = 0;
+  youLanded(k); // his finger takes over from the glide
 }, { capture: true, passive: true });
 const lift = () => { for (const k of Object.keys(touching)) if (touching[k]) { touching[k] = false; settleSoon(k); } };
 document.addEventListener("touchend", lift, { capture: true, passive: true });
@@ -242,7 +326,9 @@ function renderLog(k, { forceBottom = false, quiet = false, mine = false } = {})
   }
   delete deferred[k];
   // pinned: a pane that is narrowing can be "not at bottom" for a frame without the user having scrolled.
-  const stick = forceBottom || pinned[k] === true || (!scrollBusy(k) && atBottom(el));
+  // A glide up to his message (youGoing) is never stuck back to the end: it starts at the bottom, so its first frames read
+  // as "at the bottom" and a reply arriving then snapped it back down (his 1:52 PM CST 12-04: Up jittered, didn't move).
+  const stick = forceBottom || (!youGoing[k] && (pinned[k] === true || (!scrollBusy(k) && atBottom(el))));
   // Scrolled up: the block at the top of the view stays exactly where it is, whatever was added above or below.
   const anchor = stick ? null : topBlock(el);
   el.innerHTML = logHtml(k, !stick);
@@ -254,9 +340,10 @@ function renderLog(k, { forceBottom = false, quiet = false, mine = false } = {})
   const act = forceBottom ? "end" : CRUi.followNew({ pinned: stick, busy: scrollBusy(k) });
   pinned[k] = stick;
   if (act === "end") toEnd(el, k);
-  else if (anchor && !scrollBusy(k)) holdAnchor(el, anchor);
+  else if (anchor && !scrollBusy(k) && !youGoing[k]) holdAnchor(el, anchor); // a glide re-aims below instead
   if (stick) seenMsgs[k] = msgCount[k];
   if (jumping.has(k) && !stick) jumpToLatest(k); // a rebuild cancels a smooth scroll in flight
+  else if (youGoing[k] && !stick) glideToYou(k);
   syncJump(k);
 }
 
@@ -347,7 +434,108 @@ function syncJump(k) {
   if (n) b.dataset.n = n > 99 ? "99+" : String(n); else delete b.dataset.n;
   const l = b.querySelector(".jump-l"); if (l && n) l.textContent = CRUi.jumpLabel(n);
   b.setAttribute("aria-label", n ? `Jump to latest, ${n} new` : "Jump to latest");
+  syncYou(k);
 }
+
+// ---------- "↑ You": a pill beside the jump button while his last message is more than a screen above the view ----------
+// The block this log holds, else what Control Room kept (rec(k).lastAsk, lib/lastask.js): a jump target the phone pages
+// to, or his words and the reply for a card when the chat no longer holds them.
+function youJumpHtml(k) {
+  return `<button class="you-jump" data-youjump="${esc(k)}" title="Jump to your last message" aria-label="Jump to your last message" tabindex="-1">${ICON.arrowUp}<span class="you-l">You</span></button>`;
+}
+function youBlock(k, el) {
+  const y = youAt[k];
+  return y && y.drawn ? el.querySelector(`[data-bid="${CSS.escape(y.bid)}"]`) : null;
+}
+function syncYou(k) {
+  const el = logEl(k), b = document.querySelector(`[data-youjump="${CSS.escape(k)}"]:not(.you-in)`);
+  if (!el || !b) return;
+  const y = youAt[k], ask = y || rec(k).lastAsk || null, blk = youBlock(k, el);
+  const bottom = blk ? blk.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
+  const show = CRLastAsk.showYou({ ask, drawn: !!blk, bottom, view: el.clientHeight, queued: !!youWaiting[k] });
+  const jb = document.querySelector(`[data-jump="${CSS.escape(k)}"]`), beside = !!jb && jb.classList.contains("show");
+  b.classList.toggle("beside", beside);
+  if (jb) jb.classList.toggle("joined", show && beside); // one capsule with the pill (styles.css .jump.joined)
+  // At the bottom the pill would sit on the last lines (his 10:54 AM CST 12-03): the log makes room under them, and a
+  // pinned log stays at its end.
+  // With the live card last, the pill sits ABOVE the card (mockup v3, panel 1) as a sticky copy INSIDE the log
+  // (.you-in), so the phone's own scrolling carries it with the card and parks it at the pill's usual place once the
+  // card goes below. It used to float over the log with its bottom re-set on each scroll event, which trailed the card
+  // by a frame (his 12:14 PM CST 12-07: "everything was smooth except for the up arrow"). A redraw drops the copy; the
+  // syncJump after every renderLog puts it back.
+  const card = el.lastElementChild?.classList.contains("live-card") ? el.lastElementChild : null;
+  const { room: plain, lift, raise } = CRLastAsk.youRoom({ show, card: !!card, beside });
+  let inLog = el.querySelector(":scope > .you-in");
+  if (!raise && inLog) { inLog.remove(); inLog = null; }
+  if (raise && !inLog) {
+    inLog = b.cloneNode(true);
+    inLog.classList.remove("beside"); inLog.classList.add("you-in", "show"); inLog.tabIndex = 0; inLog.removeAttribute("style");
+  }
+  if (inLog && inLog.nextElementSibling !== card) {
+    el.insertBefore(inLog, card);
+    const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+    inLog.style.marginBottom = `${-(inLog.offsetHeight + gap)}px`; // no room of its own: it sits in the card's (styles.css)
+  }
+  b.classList.toggle("show", show && !raise);
+  if (el.classList.contains("you-room") !== plain || el.classList.contains("you-lift") !== lift) {
+    el.classList.toggle("you-room", plain); el.classList.toggle("you-lift", lift);
+    if (pinned[k] !== false && !scrollBusy(k) && !youGoing[k]) writeTop(el, k, el.scrollHeight, "you-room");
+  }
+  b.tabIndex = show && !raise ? 0 : -1;
+  const label = CRLastAsk.youLabel((y && y.ts) || (ask && ask.ts) || 0);
+  for (const p of [b, inLog]) { const l = p?.querySelector(".you-l"); if (l && l.textContent !== label) l.textContent = label; }
+}
+async function jumpToYou(k) {
+  const el = logEl(k); if (!el) return;
+  closeYouCard(k);
+  const kept = rec(k).lastAsk;
+  // The phone holds only the newest pages: fetch back to his message first (paging.js).
+  if (!youAt[k] && kept && kept.here && typeof window.crLoadUntil === "function") {
+    if (await window.crLoadUntil(k, kept.seq)) renderLog(k, { quiet: true });
+  }
+  // Not in what is held yet: read back older sessions until his message is here (each read redraws the log).
+  for (let i = 0; i < 250 && !youAt[k] && kept && !kept.here; i++) { // every remembered session if need be (pastchats.js MAX_PAST)
+    const more = window.crOlder ? (items[k] && items[k].length ? await window.crLoadUntil(k, items[k][0].seq - 1) : false)
+      : olderHere(k) ? await fetchOlder(k) : false;
+    renderLog(k, { quiet: true });
+    if (!more && !youAt[k]) break;
+  }
+  if (!youAt[k]) { if (kept && !kept.here) openYouCard(k, kept); return; }
+  for (let i = 0; i < 40 && !youAt[k].drawn && moreBlocks[k]; i++) { shownBlocks[k] = (shownBlocks[k] || CRUi.LOG_PAGE) + CRUi.LOG_PAGE; renderLog(k, { quiet: true }); }
+  jumping.delete(k); pinned[k] = false;
+  glideToYou(k);
+  syncJump(k);
+}
+// Up glides like ↓ does (his 11:36 AM CST 12-03: "down arrow smooth scrolls and up arrow snaps"). While it glides no
+// page more is drawn above (that redraw would stop it short); a rebuild mid-glide aims again (renderLog). It ends on
+// scrollend, a finger on the log, or a backstop for a WebView without scrollend.
+const youGoing = {};
+function glideToYou(k) {
+  const el = logEl(k), blk = el && youBlock(k, el); if (!blk) { delete youGoing[k]; return; }
+  const top = el.scrollTop + blk.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+  clearTimeout(youGoing[k]); youGoing[k] = setTimeout(() => youLanded(k), 1500);
+  scrollTrace(k, `you-glide ${Math.round(el.scrollTop)}>${Math.round(top)}`);
+  el.scrollTo({ top, behavior: Motion.reduced() ? "auto" : "smooth" });
+}
+function youLanded(k) {
+  if (!youGoing[k]) return;
+  clearTimeout(youGoing[k]); delete youGoing[k];
+  const el = logEl(k); if (el) lastTop[k] = el.scrollTop;
+  syncJump(k);
+}
+document.addEventListener("scrollend", (e) => { const k = e.target.dataset?.log; if (k) youLanded(k); }, true);
+// His message is older than the history kept: his words and the reply, with their times, over the log until closed.
+function openYouCard(k, a) {
+  const wrap = logEl(k)?.closest(".log-wrap"); if (!wrap) return;
+  const when = (ts) => (ts ? esc(CRCentral.timeOrDate(ts)) : "");
+  const card = document.createElement("div");
+  card.className = "you-card"; card.dataset.youcard = k;
+  card.innerHTML = `<button class="ghost you-x" data-youclose="${esc(k)}" title="Close" aria-label="Close">${ICON.close}</button>
+    <div class="you-h">You · ${when(a.ts)}</div><div class="you-t">${esc(a.text || "")}</div>
+    ${a.reply ? `<div class="you-h">Reply · ${when(a.replyTs)}</div><div class="you-r">${md(a.reply)}</div>` : `<div class="you-h">No reply yet</div>`}`;
+  wrap.appendChild(card);
+}
+function closeYouCard(k) { document.querySelectorAll(`[data-youcard="${CSS.escape(k)}"]`).forEach((c) => c.remove()); }
 
 function jumpToLatest(k) {
   const el = logEl(k); if (!el) return;
@@ -361,18 +549,22 @@ const lastTop = {};
 document.addEventListener("scroll", (e) => {
   const el = e.target, k = el.dataset?.log; if (!k) return;
   const top = el.scrollTop, own = ownTop[k] != null && Math.abs(top - ownTop[k]) < 1, was = pinned[k] !== false, dy = top - (lastTop[k] ?? top);
-  pinned[k] = CRUi.pinAfterScroll({ pinned: was, fromEnd: fromEnd(el), dy, own, touching: !!touching[k], top, view: el.clientHeight });
+  pinned[k] = youGoing[k] ? false : CRUi.pinAfterScroll({ pinned: was, fromEnd: fromEnd(el), dy, own, touching: !!touching[k], top, view: el.clientHeight }); // a glide up to his message stays unpinned (renderLog stick)
   if (top === 0 && !own && -dy > el.clientHeight) scrollTrace(k, `leap top=0 dy=${Math.round(dy)} kept=${pinned[k] ? "pinned" : "unpinned"}`);
   if (pinned[k] !== was) scrollTrace(k, `${pinned[k] ? "pin" : "unpin"} top=${Math.round(top)} dy=${Math.round(dy)} fromEnd=${Math.round(fromEnd(el))} own=${own ? 1 : 0} touch=${touching[k] ? 1 : 0}`);
   lastTop[k] = top;
   if (touching[k] || settling[k]) settleSoon(k); // a fling: still moving, so still the user's
   syncJump(k);
-  if (!scrollBusy(k) && top < 400 && moreBlocks[k] && !pinned[k]) loadOlder(k);
+  if (!scrollBusy(k) && !youGoing[k] && top < 400 && (moreBlocks[k] || olderHere(k)) && !pinned[k]) loadOlder(k);
 }, true);
 
 document.addEventListener("click", (e) => {
   const jump = e.target.closest?.("[data-jump]");
   if (jump) { jumpToLatest(jump.dataset.jump); return; }
+  const you = e.target.closest?.("[data-youjump]");
+  if (you) { jumpToYou(you.dataset.youjump); return; }
+  const youX = e.target.closest?.("[data-youclose]");
+  if (youX) { closeYouCard(youX.dataset.youclose); return; }
   const unx = e.target.closest?.("[data-unhold]"), logK = unx?.closest("[data-log]")?.dataset.log;
   if (unx && logK) { e.stopPropagation(); unhold(logK, unx.dataset.unhold); return; }
   const bgB = e.target.closest?.("[data-livebg]"), bgK = bgB?.closest("[data-log]")?.dataset.log;

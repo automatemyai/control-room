@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "awayRecap", "broadcasts",
+const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch", "setSetting"]);
 
@@ -35,7 +35,7 @@ async function runSpacingSteps({ wait, errors, dir }) {
   try {
     const done = new Promise((r) => { pw.webContents.once("did-finish-load", r); setTimeout(r, 8000); });
     pw.loadURL(origin + "/").catch(() => {}); await done; await wait(3500);
-    await js(`{ const take = deskTake; deskTake = (s) => take({ ...s, inbox: inboxView }); } document.querySelector("[data-aw-x]")?.click(); true`);
+    await js(`{ const take = deskTake; deskTake = (s) => take({ ...s, inbox: inboxView }); } true`);
     nativeTheme.themeSource = "dark";
     const lane = await js(`(roster.find((a) => byKey[a.key]) || roster[0] || {}).key || null`);
     check.lane = lane;

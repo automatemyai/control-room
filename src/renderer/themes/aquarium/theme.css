@@ -16,6 +16,8 @@
 :root[data-skin="aquarium"] .note,
 :root[data-skin="aquarium"] .thinking,
 :root[data-skin="aquarium"] .live-row { background: var(--aq-plate); padding: 2px 9px; border-radius: 8px; align-self: flex-start; width: fit-content; max-width: 100%; }
+:root[data-skin="aquarium"] .live-card,
+:root[data-skin="aquarium"] .bgt-row { background: var(--aq-plate); }
 /* The Cleared divider spans the chat: a rule each side, the label on its own plate in the middle. */
 :root[data-skin="aquarium"] .note.divider { background: none; padding: 0; border-radius: 0; align-self: stretch; width: auto; }
 :root[data-skin="aquarium"] .note.divider::before, :root[data-skin="aquarium"] .note.divider::after { border-top-color: var(--fg); opacity: .45; }

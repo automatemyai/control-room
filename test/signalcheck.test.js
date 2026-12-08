@@ -259,7 +259,8 @@ test("findBin: the usual folders first, then the folders on PATH, else null", ()
   assert.equal(SG.findBin(fixed, "tmux", has()), null);
   assert.equal(SG.findBin(fixed, "tmux", { isFile: (p) => p === fixed[0] }), fixed[0], "no env at all");
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "main", "signalcheck-run.mjs"), "utf8");
-  for (const name of ["tmux", "claude", "node"]) assert.match(src, new RegExp(`\\], "${name}"\\);`), name + " goes through findBin");
+  for (const name of ["claude", "node"]) assert.match(src, new RegExp(`\\], "${name}"\\);`), name + " goes through findBin");
+  assert.match(src, /const TMUX = Bundled\.pickTmux\(/, "tmux goes through findBin, then the app's own (lib/bundled.js)");
 });
 
 test("the throwaway sessions start in a folder claude trusts (the installed app's own folder is not)", () => {

@@ -1,12 +1,11 @@
 "use strict";
-// Reads over the loaded chats (SPEC "Find" (Messages), "Phone · Chats", "While you were away", "Today"):
-// cursor paging, search grouped by lane with the match split out, the away card's lane selection, and the daily
+// Reads over the loaded chats (SPEC "Find" (Messages), "Phone · Chats", "Today"):
+// cursor paging, search grouped by lane with the match split out, and the daily
 // recap by lane (deduped usage, turns, time working, a new Central day, an app restart re-reading the tail).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { pageItems } = require("../src/lib/paging");
 const { searchChats } = require("../src/lib/search");
-const { awayLines, MIN_AWAY_MS } = require("../src/lib/away");
 const { createRecap, applyRecapItem, recapView, dayOf } = require("../src/lib/recap");
 const { createChatTools } = require("../src/main/chattools");
 
@@ -77,37 +76,6 @@ test("search: text that looks like HTML comes back as plain text in its three pa
   assert.equal(h.match, "token");
 });
 
-// ---------- while you were away ----------
-
-test("away card: only after 15 minutes away, one line per lane that did something, needs-you first", () => {
-  const since = 1_000_000, now = since + MIN_AWAY_MS;
-  const lanes = [
-    { key: "A", name: "Data Ingest", status: "read", items: [{ kind: "assistant", ts: since - 5, text: "old" }] },
-    { key: "B", name: "Platform", status: "unread", items: [{ kind: "tool", ts: since + 10, name: "Bash", summary: "tests" },
-      { kind: "assistant", ts: since + 20, text: "\n**Done.** Pushed the fix\nmore lines" }] },
-    { key: "C", name: "Mail", status: "needs", items: [{ kind: "assistant", ts: since + 5, text: "Which inbox?" }] },
-    { key: "G", name: "Field Ops", status: "working", items: [{ kind: "tool", ts: since + 30, name: "Read", summary: "jobs.ts" }] },
-  ];
-  assert.equal(awayLines(lanes, since, now - 1), null, "under 15 minutes: no card");
-  const r = awayLines(lanes, since, now);
-  assert.deepEqual(r.lines.map((l) => [l.key, l.state, l.text]), [
-    ["C", "needs", "Which inbox?"], ["G", "working", "Read jobs.ts"], ["B", "done", "Done. Pushed the fix"]]);
-  assert.equal(awayLines([lanes[0]], since, now), null, "nothing happened: no card");
-  const long = awayLines([{ key: "A", name: "A", items: [{ kind: "assistant", ts: since + 1, text: "z".repeat(400) }] }], since, now);
-  assert.ok(long.lines[0].text.length <= 140 && long.lines[0].text.endsWith("…"));
-});
-
-test("away card through main: since = his last sign of life; never an AI call (pure over the items)", () => {
-  const items = { A: [{ kind: "assistant", ts: 5000, text: "Finished" }], B: [] };
-  const store = { data: {}, get(k) { return this.data[k]; }, set(k, v) { this.data[k] = v; } };
-  let seen = 0;
-  const t = createChatTools({ keys: ["A", "B"], itemsOf: (k) => items[k], records: { A: { status: "unread" } }, nameOf: (k) => k + " lane",
-    lastSeen: () => seen, store, now: () => seen + MIN_AWAY_MS + 1 });
-  assert.deepEqual(t.away().lines.map((l) => [l.key, l.name, l.text]), [["A", "A lane", "Finished"]]);
-  seen = 6000;
-  assert.equal(t.away(), null);
-});
-
 // ---------- today's recap ----------
 
 const T0 = Date.parse("2026-11-04T15:00:00Z"); // 9 AM Central
@@ -162,7 +130,7 @@ test("recap: an app restart re-reading the transcript tail never counts a row tw
 test("recap through main: saved to the store at most every 30 s, and on quit", () => {
   const store = { data: {}, sets: 0, get(k) { return this.data[k]; }, set(k, v) { this.data[k] = v; this.sets++; } };
   const clock = { now: T0 };
-  const t = createChatTools({ keys: ["A"], itemsOf: () => [], records: {}, nameOf: (k) => k, lastSeen: () => 0, store, now: () => clock.now });
+  const t = createChatTools({ keys: ["A"], itemsOf: () => [], records: {}, nameOf: (k) => k, store, now: () => clock.now });
   t.item("A", { kind: "user", ts: T0 + 1 });
   t.item("A", usage(T0 + 2, "m", { output: 3 }));
   assert.equal(store.sets, 1);

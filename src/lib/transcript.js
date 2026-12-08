@@ -42,6 +42,10 @@ function clip(s, n) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 
+// A <task-notification>'s tag text arrives XML-escaped ("cd x &amp;&amp; y"); the renderer escapes again, so it
+// showed "&amp;&amp;" (his phone, 2026-12-04 9:07 PM CST). Decode once here; &amp; last so "&amp;lt;" stays "&lt;".
+const unxml = (s) => String(s ?? "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+
 function oneLine(s, n) {
   return clip(String(s ?? "").replace(/\s+/g, " ").trim(), n);
 }
@@ -181,7 +185,7 @@ function userText(text, images) {
     const taskId = tag("task-id"), toolUseId = tag("tool-use-id");
     const out = taskId || toolUseId ? [{ kind: "taskdone", taskId, toolUseId }] : [];
     const summary = t.match(/<summary>([\s\S]*?)<\/summary>/);
-    if (summary) out.push({ kind: "note", text: oneLine(summary[1], 100) });
+    if (summary) out.push({ kind: "note", text: oneLine(unxml(summary[1]), 100) });
     return out;
   }
   if (INJECTED.test(t)) return [];
@@ -199,6 +203,20 @@ function userText(text, images) {
   return [{ kind: "user", text: clip(t, MAX_TEXT), images: imgCount }];
 }
 
+// Claude Code's own way to show the user a file, SendUserFile { files: [path…], caption? }, is the primary signal
+// (his 12-07: read its own way; `[file:<path>]` lines stay the fallback). It becomes a reply of its caption and one
+// `[file:<path>]` line per absolute path, so main's file swap (main/chatfiles.js rewrite) draws the same cards with the
+// same checks (under his home, nothing secret-looking). A relative or odd path is left out; none left → null.
+const SENT_MAX = 20;
+function sentFiles(name, input) {
+  if (name !== "SendUserFile" || !input || typeof input !== "object" || !Array.isArray(input.files)) return null;
+  const lines = input.files.filter((p) => typeof p === "string" && p.startsWith("/") && !/[\]\r\n\0]/.test(p) && p.length < 4096)
+    .slice(0, SENT_MAX).map((p) => `[file:${p}]`);
+  if (!lines.length) return null;
+  const caption = typeof input.caption === "string" ? clip(input.caption.trim(), 2000) : "";
+  return { kind: "assistant", text: (caption ? caption + "\n\n" : "") + lines.join("\n") };
+}
+
 function assistantItems(content) {
   if (typeof content === "string") return content.trim() ? [{ kind: "assistant", text: clip(content.trim(), MAX_TEXT) }] : [];
   if (!Array.isArray(content)) return [];
@@ -213,12 +231,16 @@ function assistantItems(content) {
     } else if (b.type === "tool_use" && typeof b.name === "string") {
       const tool = { kind: "tool", name: toolName(b.name), summary: toolSummary(b.name, b.input), toolId: typeof b.id === "string" ? b.id : null };
       Object.assign(tool, bgOf(b.name, b.input));
+      // A foreground command's own text, for the live card under its description (chat.js, SPEC § Run in background).
+      if (b.name === "Bash" && b.input && typeof b.input.command === "string") tool.command = oneLine(b.input.command, 300);
       // A send's address (main turns it into peerKey) and whether it asked to hear back (fold.js: "Waited on B").
       if (b.name === "SendMessage" && b.input && typeof b.input === "object") {
         tool.to = oneLine(b.input.to || b.input.recipient || "", 120);
         tool.asks = b.input.notify_when_idle === true;
       }
       out.push(tool);
+      const sent = sentFiles(b.name, b.input);
+      if (sent) out.push(sent);
       if (b.name === "TodoWrite") {
         const todo = todoInProgress(b.input);
         if (todo !== null) out.push({ kind: "todo", text: todo });

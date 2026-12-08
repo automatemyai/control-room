@@ -137,7 +137,7 @@ test("phone CSS: the composer is one column of explicit rows (lock, note, sugges
   // The lock note is one compact line on both doors (ruled 2026-11-06 6:43 AM CST), whole on a tap (.full); the
   // "Send anyway / Send when free" row is gone (6:46 AM: Send asks in a popover, sendpop.js).
   const flushCss = read("renderer/styles.css");
-  assert.match(flushCss, /\.lock-slot \.lockbar \{ gap: 6px; padding: 5px 10px; font-size: 12px; line-height: 16px;/);
+  assert.match(flushCss, /\.lock-slot \.lockbar \{ gap: 6px; padding: 9px 12px 0; font-size: 12px; line-height: 16px;[^}]*background: none; color: var\(--muted\);/);
   assert.match(flushCss, /\.lock-slot \.lockbar > span \{ min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(flushCss, /\.lock-slot\.full \.lockbar > span \{ white-space: normal; \}/);
   for (const f of ["phone/phone.css", "addons/flush/flush.css", "renderer/styles.css", "renderer/compose.js", "phone/phone.js", "addons/flush/renderer.js"]) assert.doesNotMatch(read(f), /lock-acts|data-send-anyway|data-send-free/, f);

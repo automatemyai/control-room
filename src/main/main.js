@@ -38,7 +38,7 @@ const os = require("os");
 const fs = require("fs");
 const { execFile, execFileSync, spawn } = require("child_process");
 
-const { createRoster, TMUX_SESSION, PANE_FORMAT, buildSockMap, resolveAgentKey, peerFromPrompt } = require("../lib/agents");
+const { createRoster, TMUX_SESSION, PANE_FORMAT, looksLikeClaude, buildSockMap, resolveAgentKey, peerFromPrompt } = require("../lib/agents");
 // The user's agents, from private config (config.js roster); read once at launch, a change needs a restart.
 const { agents: AGENTS, defaultMuted: DEFAULT_MUTED, parsePaneList, keyFromAddress, keyFromPeer, keyFromLabel } =
   createRoster(require("./config").rosterRows());
@@ -53,6 +53,7 @@ const { createBg, applyBgItem, pruneBg, listBg, withCount, bgCount } = require("
 const { CommandReader } = require("../lib/commands");
 const { LineTailer } = require("../lib/tailer");
 const PastChats = require("../lib/pastchats");
+const LastAsk = require("../lib/lastask");
 const { StatusReader, latestUsage, sessionIdOf } = require("../lib/status");
 const modelPick = require("../lib/modelpick");
 const { modelFamily } = require("../lib/ui");
@@ -107,6 +108,7 @@ const { createSignalCheck } = require("./signalcheck");
 const { createBrowsers } = require("./browsers");
 const { createUpdates, registerUpdateIpc, veilColor } = require("./updates");
 const { createAccountSwitch } = require("./account");
+let signedOutNow = null; // the lanes watchdog's confirmed signed-out outage { since, alertedAt } or null (readSignedOut)
 const { createRelaunch } = require("./relaunch");
 const { clearStaleHolders } = require("./stalelock");
 const { accountLaneDeps } = require("./account-lanes");
@@ -120,14 +122,14 @@ const EVENTS_FILE = path.join(os.homedir(), ".control-room", "events", "events.j
 const EVENTS_ROTATE_BYTES = 20 << 20;
 const TRANSCRIPT_TAIL_BYTES = 4 << 20;
 const MAX_ITEMS = 1000;
-const TMUX_CANDIDATES = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]; // the usual folders; then the app's PATH (lib/signalcheck.js findBin)
+const TMUX_CANDIDATES = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]; // the usual folders; then the app's PATH; then the tmux inside the app (lib/bundled.js)
 const KEYS = new Set(AGENTS.map((a) => a.key));
 // The lead agent (the integrator add-on), else null.
 const LEAD = ADDON_ON.has("integrator") ? require("../addons/integrator/main").leadKey(CONFIG.config(), AGENTS) : null;
 const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lane letters
 const Themes = require("../lib/themes");
 const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, layout: null, phoneServer: [true, false],
-  alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
+  alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
   notesOpen: [true, false], sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"] };
 
 // Light or dark for the whole window (vibrancy and the page's prefers-color-scheme follow it): a dark-only theme
@@ -158,6 +160,7 @@ let phoneFocus = null;              // { key, at }: the chat open on a visible p
 const records = {};                 // key -> state record
 let paneToKey = new Map();          // tmux pane id -> agent key, replaced wholesale on every poll
 let tmuxAgents = new Map();         // key -> { paneId, panePid, title, command }
+let filedKeys = new Set();          // keys whose pane a live Claude Code session file names (lib/sessions.js pidsFromSessionFiles)
 let sockMap = new Map();            // claude pid -> key (peer addresses are uds:/tmp/cc-socks/<pid>.sock)
 const laneStatus = (key) => trustedStatus(sessionStatus(sockMap, key, SESSIONS_DIR), records[key]); // lib/sessions.js
 let tmuxOk = false;
@@ -187,7 +190,7 @@ let mailSidebar = null;             // the mail add-on's sidebar door (MailMain.
 // Nobody is looking (the Mac locked or idle 5 min, the phone not in use, no tap in the mail sidebar for 5 min): lane C's
 // polled sidebar reads hold (ruled 2026-12-02, the hosting bill; the sidebar tap ruled 4:00 PM CST).
 const nobodyLooking = () => !!alertWatch && alertWatch.away() && !(mailSidebar && mailSidebar.looking());
-let chat = null;                    // paging, search, the away card and today's recap (chattools.js)
+let chat = null;                    // paging, search and today's recap (chattools.js)
 let desk = null;                    // The user's desk page (the Inbox pane): its saved token and calls (desk.js)
 let mailSettings = null;         // The user's own mail sidebar's address and key, Settings on the Mac only (the mail add-on)
 let inbox = null;                   // the Inbox entry's count and line (inbox.js)
@@ -211,34 +214,42 @@ let updates = null;                 // the installed build vs the running one (u
 // Started by the Update button's relaunch (relaunchApp): the first window fades in (renderer/update.js).
 let freshFromUpdate = process.argv.includes("--cr-updated"); // relaunch.js UPDATED_FLAG
 let account = null;                 // the Claude account switch (account.js)
+let onboard = null;                 // the first-open page (onboard.js): only while the config names no keeper
+let agentStart = null;              // the Start card of an offline agent with a folder (agentstart.js)
+let devServers = null;              // shared dev servers (lib/devservers.js, SPEC "Dev servers"): null when the config sets none
 let emailDrafts = null;             // email draft cards and Drafts waiting (emaildrafts.js)
 let runNotes = null;                // run notes (runnotes.js): also carries the Sent note from emaildrafts.js
 let itemSeq = 0;                    // every transcript item's number (seq): the paging cursor
+let olderFloor = 0;                 // the lowest seq handed out: older sessions read on scroll-up number below it (pastchats.js seqsBelow)
 
 // ---------- tmux ----------
 
-const tmuxBin = require("../lib/signalcheck").findBin(TMUX_CANDIDATES, "tmux", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "tmux";
+const tmuxFound = require("../lib/bundled").pickTmux(TMUX_CANDIDATES, { env: process.env, execPath: process.execPath, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }); // null: none (the first-open page says so)
+const tmuxBin = tmuxFound || "tmux";
 
-function exec(bin, args) {
+// envPath: the PATH for what the command starts (an agent's tmux window takes the tmux command's PATH).
+function exec(bin, args, envPath) {
+  const env = envPath ? { ...process.env, PATH: envPath } : undefined;
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: 3000, maxBuffer: 8 << 20 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+    execFile(bin, args, { timeout: 3000, maxBuffer: 8 << 20, env }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
   });
 }
-const runTmux = (args) => exec(tmuxBin, args);
+const runTmux = (args, opts) => exec(tmuxBin, args, opts && opts.path);
 
 async function pollTmux() {
   // Only the pane list failing means tmux is down; a fault after it (session files, ps, adopting transcripts) keeps
   // the lanes as listed and is logged, instead of blanking every lane as "not running".
   let parsed;
   try { parsed = parsePaneList(await runTmux(["list-panes", "-a", "-F", PANE_FORMAT]), SESSION); }
-  catch { tmuxOk = false; tmuxAgents = new Map(); paneToKey = new Map(); schedulePush(); return; }
+  catch { tmuxOk = false; tmuxAgents = new Map(); paneToKey = new Map(); filedKeys = new Set(); schedulePush(); return; }
   tmuxOk = true;
   paneToKey = parsed.panes;
   tmuxAgents = parsed.agents;
   try {
     // Claude Code's session files name their pane ("tmux": "cc:@7.%7"); ps (the pane's child process) covers the rest.
     const fromFiles = pidsFromSessionFiles(SESSIONS_DIR, paneToKey, SESSION);
-    const running = [...tmuxAgents].filter(([, a]) => /claude/i.test(a.command)).map(([k]) => k);
+    filedKeys = new Set(fromFiles.values());
+    const running = [...tmuxAgents].filter(([k, a]) => looksLikeClaude(a.command) || filedKeys.has(k)).map(([k]) => k);
     if (!needsPs(fromFiles, running)) sockMap = fromFiles;
     else {
       try { sockMap = mergeSockMaps(fromFiles, buildSockMap(await exec("/bin/ps", ["-A", "-o", "pid=,ppid="]), tmuxAgents)); }
@@ -294,7 +305,7 @@ function liveProposalIds(door, every = 5000) {
 
 function isRunning(key) {
   const t = tmuxAgents.get(key);
-  return !!t && /claude/i.test(t.command);
+  return !!t && (looksLikeClaude(t.command) || filedKeys.has(key)); // a native install's pane reports its version
 }
 
 // ---------- events log ----------
@@ -378,17 +389,21 @@ function openTranscript(key, file) {
   if (!resolved) return;
   // A new session in the lane (a /clear, a restart): its chat keeps the earlier ones above a divider (lib/pastchats.js).
   const info = sessionInfo.get(key) || {}, old = transcripts[key], pid = info.pid || null;
-  let prior = [], load = null;
+  let prior = [], load = null, older = [];
   if (old && old.path !== file) {
     const label = PastChats.labelFor(old.startPid, pid, { switches: store.get("accountSwitches"), started: info.startedAt || 0 }), at = Date.now(), tokens = old.ctx && old.ctx.tokens;
-    prior = PastChats.capped([...old.prior, ...old.items, PastChats.dividerItem(label, at, ++itemSeq, tokens)], MAX_ITEMS);
+    const divider = PastChats.dividerItem(label, at, ++itemSeq, tokens);
+    dividerPast.set(divider, { path: old.path, label, at, ...(Number.isFinite(tokens) ? { tokens } : {}) });
+    const kept = capPrior([...old.prior, ...old.items, divider]);
+    prior = kept.prior; older = [...(old.older || []), ...kept.back];
     const past = store.get("pastChats") || {};
     store.set("pastChats", { ...past, [key]: PastChats.remember(past[key], old.path, label, at, undefined, tokens) });
-  } else if (old) prior = old.prior;
-  else load = ((store.get("pastChats") || {})[key] || []).filter((p) => p.path !== file);
+  } else if (old) { prior = old.prior; older = old.older || []; }
+  else ({ load, older } = PastChats.splitLoad(((store.get("pastChats") || {})[key] || []).filter((p) => p.path !== file)));
   transcripts[key] = { path: file, tailer: new LineTailer(resolved, { tailBytes: TRANSCRIPT_TAIL_BYTES }), ctx: {}, items: [], todo: null, mode: null, model: null,
     // A /clear keeps the process and its background tasks: carry them over; a new process starts empty.
-    subs: createSubs(), bg: old && pid && old.pid === pid ? old.bg : createBg(), pid, startPid: pid, lastReply: null, limit: null, prior, load: load && load.length ? load : null };
+    subs: createSubs(), bg: old && pid && old.pid === pid ? old.bg : createBg(), pid, startPid: pid, lastReply: null, limit: null, prior, load: load && load.length ? load : null,
+    older }; // earlier sessions not read yet, oldest first: read one at a time as the user scrolls up (loadOlderSession)
   if (flushWatch) flushWatch.reset(key, !!old && old.path !== file);
   send("cr:transcript", { key, items: prior, reset: true });
 }
@@ -396,35 +411,121 @@ function openTranscript(key, file) {
 // What the chat shows: the earlier sessions, then this one. Everything that reads the lane's state uses items alone.
 const chatItems = (key) => (transcripts[key] ? [...transcripts[key].prior, ...transcripts[key].items] : []);
 
-// At app start: the lane's earlier sessions read back from their transcripts (display only: no statuses, drafts or fish).
+// One earlier session read back from its transcript, its divider last (display only: no statuses, drafts or fish).
+// No seqs: the caller numbers them. A transcript gone from disk reads as nothing.
+const dividerPast = new WeakMap(); // divider item → its stored entry ({ path, label, at, tokens }), never sent anywhere
+async function readPast(p) {
+  const resolved = transcriptFile(p.path);
+  if (!resolved || !fs.existsSync(resolved)) return [];
+  const { lines } = await new LineTailer(resolved, { tailBytes: TRANSCRIPT_TAIL_BYTES }).poll();
+  const out = [];
+  for (const item of parseLines(lines, {})) {
+    if (PAST_SKIP.has(item.kind)) continue;
+    if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text);
+    else if (item.kind === "user") item.text = chatFiles.rewriteHis(item.text);
+    out.push(item);
+  }
+  const divider = PastChats.dividerItem(p.label || "New session", p.at || 0, 0, p.tokens);
+  dividerPast.set(divider, p);
+  out.push(divider);
+  return out;
+}
+
+// At app start: the lane's newest earlier sessions, numbered after nothing yet (so below every live item).
 async function loadPast(list) {
   const out = [];
-  for (const p of list) {
-    const resolved = transcriptFile(p.path);
-    if (!resolved || !fs.existsSync(resolved)) continue;
-    const { lines } = await new LineTailer(resolved, { tailBytes: TRANSCRIPT_TAIL_BYTES }).poll();
-    for (const item of parseLines(lines, {})) {
-      if (PAST_SKIP.has(item.kind)) continue;
-      item.seq = ++itemSeq;
-      if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text);
-      else if (item.kind === "user") item.text = chatFiles.rewriteHis(item.text);
-      out.push(item);
-    }
-    out.push(PastChats.dividerItem(p.label || "New session", p.at || 0, ++itemSeq, p.tokens));
-  }
-  return PastChats.capped(out, MAX_ITEMS);
+  for (const p of list) for (const item of await readPast(p)) { item.seq = ++itemSeq; out.push(item); }
+  return out;
 }
+
+// The earlier sessions held kept to MAX_ITEMS, whole sessions only (pastchats.js capSessions).
+const capPrior = (list) => PastChats.capSessions(list, MAX_ITEMS, (d) => dividerPast.get(d));
+
+// Scrolled to the top of a lane: the next older session read in front of what is held, with no cap (SPEC § Chat ›
+// Past chats). The app window gets the whole chat again; a phone or the mail app's door pages it (transcriptPage).
+// → { more: older sessions still wait }
+async function loadOlderSession(key) {
+  const t = transcripts[key];
+  if (!t) return { more: false };
+  if (t.load) return { more: true }; // the start's read goes first
+  if (t.olderBusy) return t.olderBusy;
+  t.olderBusy = (async () => {
+    let got = [];
+    while (!got.length && t.older.length) {
+      const p = t.older[t.older.length - 1];
+      got = await readPast(p);
+      if (transcripts[key] !== t) return { more: false }; // replaced meanwhile: the new one holds the list
+      t.older = t.older.filter((x) => x !== p);
+    }
+    if (got.length) {
+      const { seqs, floor } = PastChats.seqsBelow(olderFloor, got.length);
+      olderFloor = floor;
+      got.forEach((it, i) => { it.seq = seqs[i]; });
+      t.prior = [...got, ...t.prior];
+      trackAsk(key, t);
+      dirty = true; schedulePush();
+    }
+    // Always: a window that dropped its oldest items (app.js keeps 1000 while pinned) gets them back.
+    if (win && !win.isDestroyed()) win.webContents.send("cr:transcript", { key, items: chatItems(key), reset: true });
+    return { more: t.older.length > 0 };
+  })().finally(() => { t.olderBusy = null; });
+  return t.olderBusy;
+}
+// Once (store "pastBackfilled"): each lane's earlier sessions the store never kept, from the events log (pastchats.js
+// backfill). Runs after the start's transcripts open; what it finds joins the oldest end of t.older (read on scroll-up).
+async function backfillPast() {
+  if (store.get("pastBackfilled") === 1) return;
+  const lines = [], firsts = new Set();
+  for (const name of ["events.1.jsonl", "events.jsonl"]) {
+    const file = path.join(path.dirname(EVENTS_FILE), name);
+    if (!fs.existsSync(file)) continue;
+    const rl = require("readline").createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity });
+    for await (const line of rl) { // only each pane + transcript's first line is kept (the log runs to ~30 MB)
+      const pane = /"pane":"([^"]*)"/.exec(line), tp = /"transcript_path":"([^"]*)"/.exec(line);
+      if (!pane || !tp || /"agent_id":"/.test(line) || firsts.has(pane[1] + "\n" + tp[1])) continue;
+      firsts.add(pane[1] + "\n" + tp[1]); lines.push(line);
+    }
+  }
+  const byPane = PastChats.panePaths(lines, (p) => !!transcriptFile(p));
+  const past = { ...(store.get("pastChats") || {}) };
+  for (const [pane, seen] of byPane) {
+    const key = paneToKey.get(pane), t = key && transcripts[key];
+    if (!t) continue;
+    const before = past[key] || [], next = PastChats.backfill(before, seen, t.path);
+    if (next === before) continue;
+    past[key] = next;
+    const known = new Set(before.map((p) => p.path)), add = next.filter((p) => !known.has(p.path));
+    t.older = [...add, ...t.older];
+    dirty = true;
+  }
+  store.set("pastChats", past);
+  store.set("pastBackfilled", 1);
+  schedulePush();
+}
+const olderLeft = (key) => !!(transcripts[key] && (transcripts[key].load || transcripts[key].older.length));
 const PAST_SKIP = new Set(["todo", "mode", "ctx", "model", "taskdone"]);
+
+// "↑ You" (lastask.js): his last message in a chat and the reply to it, kept in the store across every clear and restart.
+// t.askHere: the chat still holds it, so the doors jump to it instead of showing the card.
+function trackAsk(key, t) {
+  const found = LastAsk.lastAsk(chatItems(key));
+  const all = store.get("lastAsks") || {}, next = LastAsk.keep(all[key], found);
+  if (!LastAsk.same(all[key], next)) { store.set("lastAsks", { ...all, [key]: next }); dirty = true; }
+  const here = !!found && !!next && found.ts === next.ts;
+  if (t.askHere !== here) { t.askHere = here; dirty = true; }
+}
 
 async function pollTranscripts() {
   for (const key of Object.keys(transcripts)) {
     const t = transcripts[key];
     if (t.load) { // first, so the earlier sessions' items take the lower seqs (paging reads them in order)
       const list = t.load; t.load = null;
-      const prior = await loadPast(list);
+      const kept = capPrior(await loadPast(list));
       if (transcripts[key] !== t) continue;
-      t.prior = prior;
+      t.prior = kept.prior;
+      t.older = [...t.older, ...kept.back];
       send("cr:transcript", { key, items: chatItems(key), reset: true });
+      trackAsk(key, t);
     }
     const { lines, reset } = await t.tailer.poll();
     if (transcripts[key] !== t) continue; // replaced while reading
@@ -483,6 +584,7 @@ async function pollTranscripts() {
       const asked = applyPeerAsk(records[key], t.items);
       if (asked !== records[key]) { records[key] = asked; store.set("agents", records); }
       send("cr:transcript", { key, items: reset ? chatItems(key) : added, reset });
+      if (reset || added.some((it) => it.kind === "user" || it.kind === "assistant")) trackAsk(key, t);
     }
   }
   if (dirty) schedulePush();
@@ -662,6 +764,17 @@ function pollModelPicks() {
     changed = true;
   }
   if (changed) { store.set("modelPicks", picks); dirty = true; }
+  // Each lane's newest ok switch, whoever asked for it, becomes a note line in its chat (modelpick.js logSwitch).
+  if (!MODEL_RES_DIR) return;
+  const logs = store.get("modelSwitches") || {};
+  let logged = false;
+  for (const a of AGENTS) {
+    const name = (sessionInfo.get(a.key) || {}).name;
+    if (!name) continue;
+    const next = modelPick.logSwitch(logs[a.key], modelPick.readResult(MODEL_RES_DIR, `${modelPick.slug(name)}.json`));
+    if (next !== logs[a.key] && next.length !== (logs[a.key] || []).length) { logs[a.key] = next; logged = true; }
+  }
+  if (logged) { store.set("modelSwitches", logs); dirty = true; }
 }
 
 // The user's pick (either door): the request file for the watchdog. Refused when the session's name is unknown (the watchdog
@@ -749,13 +862,16 @@ function snapshot() {
       mode: liveModes[a.key] || screenModes[a.key] || (t && t.mode) || null,
       model: laneModel(a.key),
       modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
+      modelSwitches: modelPick.switchNotes((store.get("modelSwitches") || {})[a.key]), // note lines in the chat (chat.js logHtml)
       dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || canClear((sessionInfo.get(a.key) || {}).cwd), // Clear is drawn only where the project has the self-clear script (clearlane.js)
       live: liveOf(t, rec.status === "working"),
       ctx: (statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t),
       subagents: t ? listSubs(t.subs) : [],
       // Background tasks still running (the row's "1 task" chip; the account switch), padded to the lane's own Stop count.
-      bgTasks: withCount(t ? listBg(t.bg) : [], bgCount(t ? t.bg : null, raw.lastStop, (sessionInfo.get(a.key) || {}).startedAt || 0), raw.lastStop && raw.lastStop.bgIds && raw.lastStop.bgIds.filter((id) => !(t && t.bg && t.bg.ended && t.bg.ended.has(id)))),
+      bgTasks: withCount(t ? listBg(t.bg) : [], bgCount(t ? t.bg : null, raw.lastStop, (sessionInfo.get(a.key) || {}).startedAt || 0), raw.lastStop && raw.lastStop.bgIds && raw.lastStop.bgIds.filter((id) => !(t && t.bg && t.bg.ended && t.bg.ended.has(id))), raw.lastStop && raw.lastStop.bgNames),
       lastReply: (t && t.lastReply) || null, // the row's preview; the user's side is rec.lastPrompt / lastPromptAt
+      lastAsk: LastAsk.view((store.get("lastAsks") || {})[a.key], !!(t && t.askHere)), // "↑ You": a jump target, or his words for the card when the chat no longer holds them
+      olderMore: olderLeft(a.key), // earlier sessions not read yet: the top of the chat asks for the next (loadOlderSession)
       lastSeq: lastSeqOf(t), // the newest chat item's seq: the phone refetches an open chat that falls behind it (shim.js)
       tripAway: (sideTank && sideTank.away(a.key)) || false, // "left" | "right": the edge its fish swims out of
       connectors: (connectorsWatch && connectorsWatch.of(a.key)) || null, // { iso, servers, missing }: names and states only
@@ -764,6 +880,7 @@ function snapshot() {
       tripDoor: (sideTank && sideTank.door(a.key)) || null, // { hi, lo }: the doorway's heights above this window's bottom, while its fish swims out
       tripSunk: !!(sideTank && sideTank.sunk(a.key)), // the doorway is gone: its fish is shrinking into the background
       tripReturn: (sideTank && sideTank.back(a.key)) || null, // ms: when it was sent home, to grow back out of the background
+      start: (agentStart && agentStart.view(a.key)) || null, // { phase, error, folder }: the Start card's, only for a row with a folder
     };
   }
   return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!MODEL_REQ_DIR, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
@@ -782,7 +899,15 @@ function snapshot() {
     emailDrafts: emailDrafts ? emailDrafts.view() : [], // Drafts waiting: ids, lanes and times only, never content
     notes: { ...notes.counts(), rev: notes.rev() }, // { mine, lanes, rev }: open counts and a change stamp only, never a note's words
     shots: shots.on ? { rev: shots.rev() } : null, // the Screenshots folder's change stamp only: an open tab reads the list again. null = Screenshots is off: the page draws none of it
-    account: account ? account.view() : null }; // emails and words only, never a sign-in
+    account: account ? account.view() : null, // emails and words only, never a sign-in
+    devServers: devServers ? devServers.view() : null, // names, ports and words only: the rail's Dev servers area
+    onboard: onboard ? onboard.view() : null }; // the first-open page's steps: paths and words, never a sign-in code
+}
+
+// A dev server's Open goes to the laptop: Open on laptop is set up (link router add-on) and reachable now (its fresh check).
+function devLaptopHere() {
+  if (!devServers || !laptop || !linkRouter) return false;
+  try { return laptop.status().ready && linkRouter.status().here; } catch { return false; }
 }
 
 function schedulePush() {
@@ -819,6 +944,8 @@ const stateApi = createStateApi({
   get store() { return store; },
   cwdOf: (key) => (sessionInfo.get(key) || {}).cwd || null,
   itemsOf: chatItems,
+  olderMore: olderLeft,
+  loadOlder: loadOlderSession,
   setFocus: (key) => { focusedKey = key; },
   setPhoneFocus: (key) => { phoneFocus = key ? { key, at: Date.now() } : null; },
   onActivity: () => { if (waitClock) waitClock.click(Date.now()); if (alertWatch) alertWatch.seen(); },
@@ -843,10 +970,15 @@ const stateApi = createStateApi({
   get browsers() { return browsers; },
   get emailDrafts() { return emailDrafts; },
   get account() { return account; },
+  get onboard() { return onboard; },
+  get agentStart() { return agentStart; },
+  get devServers() { return devServers; },
   files: chatFiles,
   openExternal: (url) => shell.openExternal(url),
   get laptop() { return laptop; },
   get linkRouter() { return linkRouter; },
+  devLaptopHere,
+  devRemoteHost: () => require("../lib/devservers").remoteHost(CONFIG.phoneHost(), os.networkInterfaces()),
   afterSetting: (name, value) => {
     if (name === "theme" || name === "appearance") applyAppearance();
     if (name === "phoneServer" && phone) (value ? phone.start() : phone.stop());
@@ -995,7 +1127,7 @@ app.whenReady().then(async () => {
   weatherWatch = createWeatherWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
   connectorsWatch = createConnectorsWatch({ sessions: () => [...sessionInfo], onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
   chat = createChatTools({ keys: AGENTS.map((a) => a.key), itemsOf: chatItems,
-    records, nameOf: agentName, store, lastSeen: () => (alertWatch ? alertWatch.lastSeen() : Date.now()) });
+    records, nameOf: agentName, store });
   // Email draft cards: made before the transcripts open, so a replayed reply's marker lists its draft. The dev snapshot
   // never runs the reader (no network); its cards are faked in the page.
   // A lane's draft first seen Sent: that lane hears it once, through Run notes (made below with the runs; none in the dev snapshot).
@@ -1174,7 +1306,7 @@ app.whenReady().then(async () => {
     phoneAuth: () => (phone && phone.auth) || null, ...(devSnapshot.snapshotMode() ? { dir: path.join(app.getPath("userData"), "no-proposals") } : {}) });
   const runApi = runs.api;
 
-  updates = createUpdates({ appDir: path.join(__dirname, "..", ".."), onChange: schedulePush, relaunch: relaunchApp, busy: () => !!(actionsApi && actionsApi.broadcasting()),
+  updates = createUpdates({ appDir: path.join(__dirname, "..", ".."), onChange: schedulePush, relaunch: relaunchApp, busy: () => !!(actionsApi && actionsApi.broadcasting()), feed: CONFIG.updateFeed(),
     handoffFile: devSnapshot.snapshotMode() ? null : path.join(app.getPath("userData"), "update-handoff.json"), // the view across a relaunch
     reloadWindow: () => { if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache(); },
     onRelaunching: () => { if (win && !win.isDestroyed()) win.webContents.send("cr:updating"); } }); // whoever asked: the window shows "Updating…"
@@ -1198,14 +1330,26 @@ app.whenReady().then(async () => {
     off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
+  // The lanes watchdog's signed-out file, read every 5 s (account-io.js signedOutFile): a new or ended outage redraws
+  // both doors; read before the alert watch starts, so an outage already on at app start never alerts again; alertwatch.js sends one lock-screen alert per outage (its alertedAt).
+  const readSignedOut = () => {
+    const o = devSnapshot.snapshotMode() ? null : require("./account-io").signedOutFile();
+    if ((o && o.alertedAt) !== (signedOutNow && signedOutNow.alertedAt)) { signedOutNow = o; schedulePush(); }
+  };
+  readSignedOut();
+  setInterval(readSignedOut, 5000);
   // Alerts never go from the dev snapshot (no phone door there).
   alertWatch = createAlertWatch({ powerMonitor, push: phone.alerts, clock: waitClock, settings: () => store.get("settings"), flushView: () => (flushWatch ? flushWatch.view() : null),
-    records, isRunning, nameOf: agentName, keys: AGENTS.map((a) => a.key), proposals: proposalDoor ? liveProposalIds(proposalDoor) : null });
+    records, isRunning, nameOf: agentName, keys: AGENTS.map((a) => a.key), proposals: proposalDoor ? liveProposalIds(proposalDoor) : null,
+    signedOut: () => (signedOutNow ? signedOutNow.alertedAt : ""),
+    // A sign-in ending within 3 days (lib/acctview.js endsCard): one alert per account and date.
+    ending: () => { try { const c = account ? require("../lib/acctview").endsCard(account.view().ends) : null; return c ? { tag: c.tag, title: c.title } : null; } catch { return null; } } });
 
   await pollTmux(); // pane ids must be known before replaying events
   // Rotated only here, at start; lines a hook appended across the rename are still read (lib/eventlog.js).
   eventsTailer = openEventLog(EVENTS_FILE, { offset: store.get("eventsOffset") ?? 0, rotateBytes: EVENTS_ROTATE_BYTES });
   await pollEvents();
+  backfillPast().catch((e) => console.error("backfill:", e && e.message));
 
   applyAppearance();
   started = true;
@@ -1260,7 +1404,7 @@ app.whenReady().then(async () => {
   // The Claude account switch. The dev snapshot reads which email is where and never a keychain item.
   const accountIo = require("./account-io");
   account = createAccountSwitch({ home: accountIo.HOME, parkedDirs: accountIo.PARKED_DIRS, files: accountIo.files,
-    keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, sessions: accountIo.sessions, words: CONFIG.groupNames,
+    keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, loginWorks: accountIo.loginWorks, startLogin: accountIo.startLogin, sessions: accountIo.sessions, words: CONFIG.groupNames,
     statusReadings: accountIo.statusReadings, // the account screen's backfill (an account with no kept reading)
     alive: accountIo.alive, watchdog: accountIo.watchdog, watchdogLine: accountIo.watchdogLine, kickWatchdog: () => nudgeWatchdog(),
     // lanes, idleOf, broadcast, itemsOf, quietMsOf, bgOf, laneNow: main's live state (account-lanes.js).
@@ -1271,8 +1415,48 @@ app.whenReady().then(async () => {
     usage: () => usage, phoneAuth: () => (phone && phone.auth) || null, store, onChange: schedulePush,
     flushView: () => (flushWatch ? flushWatch.view() : null), // "Switch when the flush ends"
     limit: () => planLimit, // switching at the limit (lib/account.js limitLane)
+    signedOut: () => signedOutNow, // the lanes watchdog's signed-out file: the rail card any time
     off: !!devSnapshot.snapshotMode() });
   account.start();
+
+  // The Start card (agentstart.js): the user's click starts an offline agent in its roster folder.
+  if (!devSnapshot.snapshotMode()) {
+    const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+    agentStart = require("./agentstart").createAgentStart({ roster: AGENTS, keeper: CONFIG.keeper(), home: os.homedir(),
+      appDir: path.join(__dirname, "..", ".."), session: SESSION, tmux: runTmux, isRunning,
+      findClaude: () => require("../lib/signalcheck").findBin(accountIo.CLAUDE_BINS, "claude", { env: process.env, isFile }), envPath: process.env.PATH,
+      isDir: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
+      hasHistory: (cwd) => { try { return fs.readdirSync(path.join(os.homedir(), ".claude", "projects", projectDirName(cwd))).some((f) => f.endsWith(".jsonl")); } catch { return false; } },
+      onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+  }
+
+  // Shared dev servers (SPEC "Dev servers"): the rail's Start/Stop/Open and, every 60 s, use read from our log and the
+  // 30-minute idle stop. The lane command (src/bin/devserver.js) starts them the same way.
+  if (!devSnapshot.snapshotMode() && CONFIG.devServers().length) {
+    const DS = require("../lib/devservers");
+    devServers = DS.createDevServers(DS.nodeDeps({ servers: CONFIG.devServers(), home: os.homedir(), launchMarks: CONFIG.launchMarks(), selfCmd: "Control Room dev server stop" }));
+    let ticking = false;
+    setInterval(() => {
+      if (ticking) return;
+      ticking = true;
+      devServers.tick().then((changed) => { if (changed) schedulePush(); }, () => {}).finally(() => { ticking = false; schedulePush(); });
+    }, 60000);
+  }
+
+  // The first-open page (SPEC "First open"): only while the config names no keeper; each step runs on the user's click.
+  if (!devSnapshot.snapshotMode() && require("../lib/onboard").needsOnboarding(CONFIG.config())) {
+    const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+    onboard = require("./onboard").createOnboard({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), execPath: process.execPath,
+      configFile: CONFIG.FILE, tmuxBin: tmuxFound || null, intel: process.arch === "x64", session: SESSION,
+      findClaude: () => require("../lib/signalcheck").findBin(accountIo.CLAUDE_BINS, "claude", { env: process.env, isFile }), envPath: process.env.PATH,
+      signedIn: accountIo.signedIn, startLogin: accountIo.startLogin, files: accountIo.files,
+      run: (bin, args, opts = {}) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout || 5000, maxBuffer: 8 << 20, env: opts.path ? { ...process.env, PATH: opts.path } : undefined },
+        (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))),
+      exists: fs.existsSync, mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
+      hookWired: (s) => require("../lib/selfcheck").hookWiringCheck(s).result === "pass",
+      relaunch: () => relaunchApp(), onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+    onboard.refresh().catch(() => {});
+  }
 
   app.on("activate", () => reveal(win, createWindow)); // a Dock click always ends with the window on screen (reveal.js)
 });

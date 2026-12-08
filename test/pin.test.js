@@ -81,10 +81,12 @@ test("chat.js: no write to the log's scrollTop under his finger, none at all for
   assert.doesNotMatch(chat, /el\.scrollTop \+= /);
   const rl = body("renderLog");
   assert.match(rl, /const act = forceBottom \? "end" : CRUi\.followNew\(\{ pinned: stick, busy: scrollBusy\(k\) \}\);/);
-  assert.match(rl, /if \(act === "end"\) toEnd\(el, k\);\n  else if \(anchor && !scrollBusy\(k\)\) holdAnchor\(el, anchor\);/);
+  assert.match(rl, /if \(act === "end"\) toEnd\(el, k\);\n  else if \(anchor && !scrollBusy\(k\) && !youGoing\[k\]\) holdAnchor\(el, anchor\);/);
+  // A glide up to his message is never stuck back to the end (2026-12-04: Up jittered and didn't move).
+  assert.match(rl, /const stick = forceBottom \|\| \(!youGoing\[k\] && /);
   assert.match(body("holdAnchor"), /if \(d\) writeTop\(/, "the anchor writes only when the block moved");
   assert.match(chat, /touchstart", \(e\) => \{\n  const k = e\.target\.closest\?\.\("\[data-log\]"\)\?\.dataset\.log; if \(!k\) return;\n  touching\[k\] = true;/);
-  assert.match(chat, /was = pinned\[k\] !== false, dy = top - \(lastTop\[k\] \?\? top\);\n  pinned\[k\] = CRUi\.pinAfterScroll\(\{ pinned: was, fromEnd: fromEnd\(el\), dy, own, touching: !!touching\[k\], top, view: el\.clientHeight \}\);/);
+  assert.match(chat, /was = pinned\[k\] !== false, dy = top - \(lastTop\[k\] \?\? top\);\n  pinned\[k\] = youGoing\[k\] \? false : CRUi\.pinAfterScroll\(\{ pinned: was, fromEnd: fromEnd\(el\), dy, own, touching: !!touching\[k\], top, view: el\.clientHeight \}\);/);
   // A freshly drawn log never measures its first scroll against the torn-down log's numbers (2026-11-21: reopened way up).
   assert.match(body("watchLogs"), /pinned\[k\] = true; delete lastTop\[k\]; ownTop\[k\] = el\.scrollTop;/);
   assert.match(read("renderer/app.js"), /writeTop\(el, k, el\.scrollHeight, "open-end"\)/);

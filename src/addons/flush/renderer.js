@@ -37,12 +37,13 @@ function lockOf(k) {
   const l = flush.lanes && flush.lanes[k];
   return l && l.tone === "lock" ? l.stage : "";
 }
-// { line, full }: the composer's one compact line (ruled 2026-11-06 6:43 AM CST: two lines looked clunky) and the
+// { line, full, wait }: the composer's one compact line (ruled 2026-11-06 6:43 AM CST: two lines looked clunky; the push
+// line cut to "Waiting on the push" 2026-12-07 1:34 PM CST, wait: its pulsing dot in place of the lock) and the
 // whole sentence (its tooltip on the Mac, a tap on the line on either door). Nothing when the lane is not held.
 function lockWhy(k) {
   const L = shortName(k), stage = lockOf(k);
   if (stage === "Signed off") return { line: "Signed off · a message now makes it sign off again before its clear", full: `${L} is signed off. A message now makes it sign off again before its clear.` };
-  return stage ? { line: "Waiting on the push · a message now can change what ships", full: `${L} is waiting on the push. A message now can change what ships.` } : null;
+  return stage ? { line: "Waiting on the push", full: `${L} is waiting on the push. A message now can change what ships.`, wait: true } : null;
 }
 
 // The flush's three sidebar groups while grouped (empty ones left out), else null (core's Lanes and Desk).

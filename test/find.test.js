@@ -129,7 +129,7 @@ test("an empty chat: an agent that is not running says so, and how it starts whe
   assert.equal(ui.emptyChat({ transcript: true, running: false }, null), "No messages in the recent part of this chat yet.");
   assert.equal(ui.emptyChat({ transcript: false, running: true }, null), "This chat appears after the agent's next turn.");
   assert.equal(ui.emptyChat({ transcript: false, running: false, restarts: true }, { one: "lane", many: "lanes" }), "This lane isn't running. Its chat appears once it starts.");
-  assert.equal(ui.emptyChat({ transcript: false, running: false, restarts: false }, null), "This agent isn't running. Start claude in Control Room's source folder and say “start my agents”: it starts them.");
+  assert.equal(ui.emptyChat({ transcript: false, running: false, restarts: false }, null), "This agent isn't running. Ask your keeper to start it.");
   assert.match(read("renderer/chat.js"), /esc\(CRUi\.emptyChat\(\{ transcript: !!rec\(k\)\.transcriptPath, running: !!rec\(k\)\.running, restarts: typeof modelSwitch === "undefined" \|\| modelSwitch \}/);
 });
 

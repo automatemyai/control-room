@@ -58,6 +58,11 @@ test("of() refuses an unknown id; clean() lets only a registered name across a d
 test("the quiet line: the registry's, or '<name> sent' for a name this version does not know", () => {
   assert.equal(Button.lineOf("Clear"), "Clear requested");
   assert.equal(Button.lineOf("Later button"), "Later button sent");
+  // The boards button words its line from what it sent (his 2026-12-04 9:11 PM CST: say how many).
+  assert.equal(Button.lineOf("Work board posts", "Work your 3 unread AGos posts on the crm board. Answer…"), "Read and answer 3 unread board posts");
+  assert.equal(Button.lineOf("Work board posts", "Work your 1 unread Folio posts…"), "Read and answer 1 unread board post");
+  assert.equal(Button.lineOf("Work board posts", "Work your unread AGos posts…"), "Read and answer unread board posts");
+  assert.equal(Button.lineOf("Work board posts"), "Read and answer unread board posts");
 });
 
 // ---------- the transcript takes the tag off once ----------

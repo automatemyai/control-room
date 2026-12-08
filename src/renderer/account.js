@@ -80,7 +80,7 @@ function acctListsHtml(m, full, sw) {
   // A skipped lane stays a line on the Details screen, so "Wait for it" has a place.
   const todo = full ? [...m.todo, ...m.done.filter((x) => x.unskip)] : m.todo;
   const done = full ? m.done.filter((x) => !x.unskip) : m.done;
-  const warns = (sw.warnings || []).map((w) => `<div class="acct-warn">${esc(w)}</div>`).join("");
+  const warns = [...(m.signedOut ? [m.signedOut] : []), ...(sw.warnings || [])].map((w) => `<div class="acct-warn">${esc(w)}</div>`).join("");
   return (todo.length ? `<div class="acct-sub">${esc(m.todoLabel)}</div><ul class="acct-todo">${todo.map((x) => acctTodoHtml(x, full)).join("")}</ul>` : "") +
     (done.length ? `<div class="acct-sub">${esc(m.doneLabel)}</div><div class="acct-discs">${done.map(acctDoneHtml).join("")}</div>` : "") + warns;
 }
@@ -101,6 +101,22 @@ function accountNoticeHtml() {
   if (!v) return "";
   const sw = v.switch;
   let out = "";
+  // Signed out (the lanes watchdog's word), any time; a switch card already saying so is enough.
+  const si = v.signin || null;
+  // A sign-in started from a card: its own card, steps in order, until he closes it (SPEC "Sign in from the card").
+  if (si) out += acctSignInCardHtml(si);
+  const oc = CRAcct.outageCard(v.outage, v.live, typeof groupNames === "undefined" ? null : CRUi.agentWords(groupNames));
+  if (oc && !(acctCardShown(sw) && acctModel(sw).signedOut)) {
+    out += `<div class="rn rn-bad" role="alert"><div class="rn-row"><span class="rn-text"><b>${esc(oc.title)}</b></span></div>` +
+      `<div class="rn-line">${esc(oc.line)}</div>${oc.email && !si ? acctSignInButton(oc.email, v.liveShort) : ""}</div>`;
+  }
+  // A sign-in ending within 3 days (or ended), any account: re-sign before it strands anyone. Left out while signed out
+  // already says so for the live one, and while its own sign-in card is open.
+  const ec = CRAcct.endsCard(v.ends, typeof groupNames === "undefined" ? null : CRUi.agentWords(groupNames));
+  if (ec && !(si && si.email === ec.email) && !(oc && /is signed out$/.test(ec.title) && (v.ends || []).some((e) => e.live && ec.title.startsWith(e.short)))) {
+    out += `<div class="rn rn-bad" role="alert"><div class="rn-row"><span class="rn-text"><b>${esc(ec.title)}</b></span></div>` +
+      `<div class="rn-line">${esc(ec.line)}</div>${si ? "" : acctSignInButton(ec.email, ec.short)}</div>`;
+  }
   if (acctCardShown(sw)) {
     const m = acctModel(sw);
     if (m.allBack) {
@@ -159,6 +175,39 @@ function accountNoticeHtml() {
 
 // The model-limit banner (CRAcct.modelBanner): the fact, then its buttons side by side: the move to Opus (his click only)
 // and the account switch.
+// ---------- sign in from the card (SPEC "Sign in from the card") ----------
+const acctSignInButton = (email, short) => `<div class="acct-si-acts"><button type="button" class="btn primary" data-acct-signin="${esc(email)}">Sign in as ${esc(short || email)}</button></div>`;
+// One card per phase: starting → open (1. open the page, 2. paste its code, Finish) → checking → done or failed. The
+// code box keeps its text and focus across the rail's redraws (selfcheck.js renderNotice carries them).
+function acctSignInCardHtml(si) {
+  const x = rnX("data-acct-signin-cancel", si.phase === "done" ? "Close" : "Cancel sign-in");
+  const head = (cls, title) => `<div class="rn ${cls} acct-si" role="status"><div class="rn-row"><span class="rn-text"><b>${esc(title)}</b></span>${x}</div>`;
+  if (si.phase === "starting") return head("", `Signing in as ${si.short}…`) + `<div class="rn-line">Getting the sign-in page ready…</div></div>`;
+  if (si.phase === "checking") return head("", `Signing in as ${si.short}…`) + `<div class="rn-line">Checking the sign-in works…</div></div>`;
+  if (si.phase === "done") return head("rn-ok", `${si.short} is signed in`) + `<div class="rn-line">All set. Nothing else to do.</div></div>`;
+  if (si.phase === "failed") return head("rn-bad", `Sign-in for ${si.short} didn't finish`) + `<div class="rn-line">${esc(si.error)}</div>` +
+    `<div class="acct-si-acts"><button type="button" class="btn primary" data-acct-signin="${esc(si.email)}">Try again</button></div></div>`;
+  return head("", `Sign in as ${si.short}`) +
+    `<ol class="acct-si-steps"><li><a class="btn primary acct-si-open" href="${esc(si.url)}" target="_blank" rel="noopener noreferrer">Open the sign-in page</a></li>` +
+    `<li>Sign in as <b>${esc(si.email)}</b>, then copy the code the last page shows.</li>` +
+    `<li><span class="acct-si-row"><input class="acct-si-code" data-acct-code type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the code here" aria-label="The code from the sign-in page">` +
+    `<button type="button" class="btn primary" data-acct-signin-code>Finish</button></span></li></ol>` +
+    (acctErr ? `<div class="acct-warn">${esc(acctErr)}</div>` : "") + `</div>`;
+}
+async function acctSignIn(email) {
+  acctErr = "";
+  const r = await window.cr.accountSignIn(email).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+  if (!r || !r.ok) { acctErr = (r && r.error) || "Couldn't start the sign-in."; renderNotice(); }
+}
+async function acctSignInCode() {
+  const box = document.querySelector("#notice [data-acct-code]");
+  const code = box ? box.value.trim() : "";
+  if (!code) { box && box.focus(); return; }
+  acctErr = "";
+  const r = await window.cr.accountSignInCode(code).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+  if (!r || !r.ok) { acctErr = (r && r.error) || "That didn't go through."; renderNotice(); }
+}
+
 function acctModelHtml(mb) {
   const [head, ...rest] = mb.text.split(" · "), canMove = typeof modelSwitch === "undefined" || modelSwitch;
   const btns = (mb.move && canMove ? `<button type="button" class="rn-pill rn-pill-main" data-acct-opus="${esc(mb.keys.join(","))}">${esc(mb.move)}</button>` : "") +
@@ -383,6 +432,10 @@ function acctClick(e) {
 document.addEventListener("click", (e) => {
   const x = e.target.closest?.("[data-acct-dismiss]");
   if (x) { e.stopPropagation(); window.cr.accountDismiss(x.dataset.acctDismiss); return; }
+  const sg = e.target.closest?.("#notice [data-acct-signin]");
+  if (sg) { e.stopPropagation(); acctSignIn(sg.dataset.acctSignin || ""); return; }
+  if (e.target.closest?.("#notice [data-acct-signin-code]")) { e.stopPropagation(); acctSignInCode(); return; }
+  if (e.target.closest?.("#notice [data-acct-signin-cancel]")) { e.stopPropagation(); acctErr = ""; window.cr.accountSignInCancel(); return; }
   const mo = e.target.closest?.("#notice [data-acct-opus]");
   if (mo) { e.stopPropagation(); acctOpus(mo); return; }
   const o = e.target.closest?.("#notice [data-acct-open]");

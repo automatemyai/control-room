@@ -1,7 +1,9 @@
 # Install: building Control Room on a user's Mac
 
-For the keeper, never shown to the user. Control Room is built on the user's own Mac from its source folder; there is
-no download. The same command installs the first time and every update.
+For the keeper, never shown to the user. Control Room reaches a Mac one of two ways. **Usually from the disk image**
+(the top README's Install): the user drags the app to Applications and its first-open page does the first steps; of
+this guide only § Updates applies. **Or built from a source folder** (this guide), for a user who changes the app
+itself: the same command installs the first time and every update.
 
 ## What the Mac needs first
 
@@ -9,7 +11,7 @@ no download. The same command installs the first time and every update.
   node`; the hooks then use Homebrew's stable link (`/opt/homebrew/bin/node`), so a Node upgrade does not break them.
 - **Xcode Command Line Tools** (`xcode-select --install`; the user clicks Install). The build runs `swiftc`,
   `codesign`, `plutil` and `ditto`; without `swiftc` the build stops after Control Room itself is installed.
-- **tmux** and **Claude Code**, signed in. Control Room shows agents; it does not start them.
+- **Claude Code**, signed in, and **tmux** (on Apple silicon the app carries its own; `agents.md`). Control Room starts and shows agents; both need Claude Code.
 
 Installing any of these is the user's yes.
 
@@ -49,7 +51,14 @@ browser. Without the add-on it is not built (`linkrouter.md`).
 
 ## Updates
 
-Bring the source folder up to date, then steps 2 and 4 again. Do NOT quit or restart Control Room: the running app
+**Installed from the disk image** (the usual way): nothing for you to run. The app reads its release feed about a
+minute after it starts and hourly after; a newer version shows "Update available". The user's Update click downloads
+the new disk image, checks it (the release's SHA-256, the app's signature, the same app, the version the release
+names), swaps it in for the running app and shows "New version ready"; their next click relaunches into it. A failed
+step shows "Couldn't update: <why>" and the button again; the log is `~/.control-room/update-source.log`. To point the
+app at another feed, set `updateFeed` in the config (`config.md`).
+
+**Built from a source folder** (this guide): bring the source folder up to date, then steps 2 and 4 again. Do NOT quit or restart Control Room: the running app
 watches the installed one, shows "New version ready", and the user reloads or relaunches from that pill when it suits
 them. Restart it yourself only when it is frozen, and tell them.
 

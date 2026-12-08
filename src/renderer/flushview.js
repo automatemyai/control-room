@@ -15,7 +15,7 @@ let flush = null; // the derived view from main, or null
 function flushMode() { return null; }       // "grouped" | "done" | null
 function flushLane() { return null; }       // this agent's place in the flush, or null (its normal row)
 function lockOf() { return ""; }            // the lock stage's name while the lane is held, else ""
-function lockWhy() { return null; }         // { line, full } for the composer's lock line, or null
+function lockWhy() { return null; }         // { line, full, wait } for the composer's lock line, or null
 function flushGroups() { return null; }     // the flush's sidebar groups while grouped, else null
 function stageHtml() { return ""; }         // the row's stage line, "" for a normal row
 function stageClass() { return ""; }        // the row's stage classes

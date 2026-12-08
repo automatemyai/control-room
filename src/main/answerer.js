@@ -48,10 +48,18 @@ class Answerer {
     return this.exclusive(key, async () => {
       const d = await this.read(key);
       if (!d || (d.kind !== "permission" && d.kind !== "review") || fingerprint(d) !== fp) throw new AnswerError(CHANGED);
-      if (!d.options.some((o) => o.n === n)) throw new AnswerError(CHANGED);
+      const opt = d.options.find((o) => o.n === n);
+      if (!opt) throw new AnswerError(CHANGED);
+      // A key first (the feedback card's Dismiss: Esc back to the card whose 0 dismisses, lib/dialog.js), then the digit
+      // only once the screen shows that card offering it.
+      if (opt.via) {
+        await this.keys(key, [{ key: opt.via }]);
+        const mid = await this.read(key);
+        if (!mid || !mid.card || !mid.options.some((o) => o.n === n && !o.via)) throw new AnswerError(CHANGED);
+      }
       await this.keys(key, [{ literal: String(n) }]);
       const after = await this.read(key);
-      const label = d.options.find((o) => o.n === n).label;
+      const label = opt.label;
       return { moved: fingerprint(after) !== fp, declined: /^(no\b|cancel$)/i.test(label), ...(d.card ? { card: label } : {}) };
     });
   }

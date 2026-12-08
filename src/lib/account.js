@@ -67,6 +67,14 @@ function blobExpires(secret) {
     return typeof v === "number" && Number.isFinite(v) ? (v < 1e12 ? v * 1000 : v) : 0;
   } catch { return 0; }
 }
+// When its sign-in itself ends (ms): the refresh token's own expiry (refreshTokenExpiresAt, measured 2026-12-04 on
+// both items: ~30 days out), after which nothing but /login brings it back. 0 when unknown. Only the number leaves.
+function blobSignInEnds(secret) {
+  try {
+    const v = JSON.parse(String(secret)).claudeAiOauth.refreshTokenExpiresAt;
+    return typeof v === "number" && Number.isFinite(v) && v > 0 ? (v < 1e12 ? v * 1000 : v) : 0;
+  } catch { return 0; }
+}
 // A comparison handle for one blob. Memory only, like the blob.
 const fingerprint = (secret) => crypto.createHash("sha256").update(String(secret)).digest("hex");
 
@@ -274,5 +282,5 @@ function summaryText({ ok, to, lanes, restores = 0, warnings = [], sched = "", c
 }
 
 module.exports = { wordsOf, replyHead, autoSwapDue, liveUsage, keptUsage, readingOf, leftLiveAt, backfillReading, addSwitch, MAX_SWITCHES, armDue, SWITCH_NOTE, isReadyToSwitch, LIVE_SERVICE, serviceFor, copyService, shortEmail, emailOf, oauthOf, withOauth,
-  swapOauth, blobOk, blobExpires, fingerprint, guardCall, laneAnswer,
+  swapOauth, blobOk, blobExpires, blobSignInEnds, fingerprint, guardCall, laneAnswer,
   suggestion, recordFor, laneProgress, notBackWhy, summaryText, central, limitLane, limitSwapDue };

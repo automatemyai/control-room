@@ -111,8 +111,9 @@ const pipeArgs = (id, dir) => ["pipe-pane", "-o", "-t", target(id), `cat >> ${sh
 // Terminal.app attached to the run's window (the user's click only; Terminal takes focus).
 function terminalScript(id, tmuxBin) {
   if (!validId(id)) throw new Error("Bad run id.");
-  if (!/^[\w./-]+$/.test(tmuxBin)) throw new Error("Bad tmux path.");
-  return ["-e", 'tell application "Terminal"', "-e", `do script "exec ${tmuxBin} -L ${RUN_SOCKET} attach-session -t '${target(id)}'"`, "-e", "activate", "-e", "end tell"];
+  if (!/^[\w ./-]+$/.test(tmuxBin)) throw new Error("Bad tmux path.");
+  const bin = tmuxBin.includes(" ") ? `'${tmuxBin}'` : tmuxBin; // the tmux inside the app: "Control Room.app"
+  return ["-e", 'tell application "Terminal"', "-e", `do script "exec ${bin} -L ${RUN_SOCKET} attach-session -t '${target(id)}'"`, "-e", "activate", "-e", "end tell"];
 }
 
 // A saved record, or null when anything is off. endedAt / seenAttachedAt (cleanup's clock) only when saved.

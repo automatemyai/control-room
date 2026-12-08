@@ -84,3 +84,20 @@ test("no restarter (no watchdogDir): the snapshot says so and neither door offer
   assert.match(src("phone/phone.js"), /modelSwitch \? plusRow\(`data-pm-model data-ps-open="model"`/);
   assert.match(U.MODEL_FIXED, /^The model this agent runs on\. Nothing on this Mac restarts an agent/);
 });
+
+test("each ok switch is logged once per lane and shows as a note line 'Switched to Fable' at its time", () => {
+  const r = { name: "B: Platform & Invoicing", model: "fable", ok: true, at: "2026-12-07T20:04:29.673Z" }, at = Date.parse(r.at);
+  const log = M.logSwitch(undefined, r);
+  assert.deepEqual(log, [{ at, to: "fable" }]);
+  assert.equal(M.logSwitch(log, r), log, "the same result again: unchanged");
+  assert.equal(M.logSwitch(log, { ...r, ok: false }), log, "a failed switch: no line");
+  assert.equal(M.logSwitch(log, null), log);
+  assert.equal(M.logSwitch(log, { ...r, model: "default" }), log);
+  assert.equal(M.logSwitch(log, { ...r, at: "2026-12-07T21:00:00Z", model: "opus" }).length, 2);
+  assert.deepEqual(M.switchNotes(log), [{ at, text: "Switched to Fable", id: `model-switch:${at}` }]);
+  const A = require("../src/lib/acctview");
+  const items = [{ kind: "text", ts: at - 1000 }, { kind: "text", ts: at + 1000 }];
+  const out = A.mergeNotes(items, M.switchNotes(log));
+  assert.equal(out[1].text, "Switched to Fable");
+  assert.equal(out[1].id, `model-switch:${at}`);
+});

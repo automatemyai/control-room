@@ -1,0 +1,130 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const O = require("../src/lib/onboard");
+const { hookWiringCheck, listenWiringCheck } = require("../src/lib/selfcheck");
+
+const EXE = "/Applications/Control Room.app/Contents/MacOS/Electron";
+const DIR = "/Applications/Control Room.app/Contents/Resources/app";
+const SNIPPET = fs.readFileSync(path.join(__dirname, "..", "hooks", "settings-snippet.json"), "utf8");
+const node = O.nodeCmd(EXE);
+const listen = `${node} "${DIR}/hooks/cr-hook.mjs"`;
+
+test("the snippet fills with the app's own binary as node, the paths still quoted", () => {
+  const s = O.fillSnippet(SNIPPET, { node, crDir: DIR });
+  assert.equal(s.statusLine.command, `ELECTRON_RUN_AS_NODE=1 "${EXE}" "${DIR}/hooks/cr-status.mjs"`);
+  assert.equal(s.hooks.Stop[0].hooks[1].command, `ELECTRON_RUN_AS_NODE=1 "${EXE}" "${DIR}/hooks/cr-ghost.mjs"`);
+});
+
+test("an empty settings file gets every hook, and the self-check then passes both wiring rows", () => {
+  const { settings, added } = O.mergeHooks({}, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen);
+  assert.equal(hookWiringCheck(settings).result, "pass");
+  assert.equal(listenWiringCheck(settings).result, "pass");
+  assert.ok(added.includes("statusLine") && added.includes("SessionStart"));
+});
+
+test("a second merge adds nothing; a user's own hooks, keys and status line stay", () => {
+  const mine = { model: "opus", statusLine: { type: "command", command: "my-line" },
+    hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }] } };
+  const once = O.mergeHooks(mine, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen).settings;
+  assert.equal(once.model, "opus");
+  assert.equal(once.statusLine.command, "my-line");
+  assert.equal(once.hooks.Stop[0].hooks[0].command, "say done");
+  assert.equal(once.hooks.Stop.length, 2);
+  const twice = O.mergeHooks(once, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen);
+  assert.deepEqual(twice.added, []);
+  assert.deepEqual(twice.settings, once);
+  assert.equal(mine.hooks.Stop.length, 1, "the input is never changed");
+});
+
+test("a hook wired from an older path counts as there, is re-pointed at this app; only the missing script is added", () => {
+  const old = { hooks: { Stop: [{ hooks: [{ type: "command", command: "/opt/homebrew/bin/node /src/cr/hooks/cr-hook.mjs" }] }] } };
+  const { settings, repointed } = O.mergeHooks(old, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen);
+  assert.equal(settings.hooks.Stop.length, 2);
+  assert.deepEqual(settings.hooks.Stop[1].hooks.map((h) => h.command.match(/cr-[a-z]+\.mjs/)[0]), ["cr-ghost.mjs"]);
+  assert.equal(settings.hooks.Stop[0].hooks[0].command, listen);
+  assert.equal(repointed, 1);
+  assert.equal(old.hooks.Stop[0].hooks[0].command, "/opt/homebrew/bin/node /src/cr/hooks/cr-hook.mjs", "the input is never changed");
+});
+
+test("a setup run from the disk image is re-pointed everywhere, status line too; the user's own status line is not", () => {
+  const vol = "/Volumes/Control Room/Control Room.app/Contents/Resources/app";
+  const fromDmg = O.mergeHooks({}, O.fillSnippet(SNIPPET, { node: O.nodeCmd("/Volumes/Control Room/Control Room.app/Contents/MacOS/Electron"), crDir: vol }),
+    `x "${vol}/hooks/cr-hook.mjs"`).settings;
+  assert.equal(O.hooksPointAt(fromDmg, DIR), false);
+  assert.equal(hookWiringCheck(fromDmg).result, "pass", "the file-name check alone is fooled");
+  const { settings, added, repointed } = O.mergeHooks(fromDmg, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen);
+  assert.deepEqual(added, []);
+  assert.ok(repointed > 10);
+  assert.equal(O.hooksPointAt(settings, DIR), true);
+  assert.ok(!JSON.stringify(settings).includes("/Volumes/"));
+  const mine = { statusLine: { type: "command", command: "my-line" } };
+  assert.equal(O.mergeHooks(mine, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen).settings.statusLine.command, "my-line");
+});
+
+test("hooksPointAt: false with no hooks, true only when every cr-*.mjs is in this app's hooks folder", () => {
+  assert.equal(O.hooksPointAt({}, DIR), false);
+  assert.equal(O.hooksPointAt({ hooks: { Stop: [{ hooks: [{ command: "say hi" }] }] } }, DIR), false);
+  const ok = O.mergeHooks({}, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen).settings;
+  assert.equal(O.hooksPointAt(ok, DIR), true);
+  assert.equal(O.hooksPointAt(ok, DIR + "/"), true);
+  assert.equal(O.hooksPointAt(ok, "/Applications/Other.app/Contents/Resources/app"), false);
+});
+
+test("a disk image or a translocated copy is a temporary place; Applications and a source folder are not", () => {
+  assert.equal(O.runsFromTempPlace("/Volumes/Control Room/Control Room.app/Contents/Resources/app"), true);
+  assert.equal(O.runsFromTempPlace("/private/var/folders/x/T/AppTranslocation/ABC-123/d/Control Room.app/Contents/Resources/app"), true);
+  assert.equal(O.runsFromTempPlace(DIR), false);
+  assert.equal(O.runsFromTempPlace("/opt/Applications/Control Room.app/Contents/Resources/app"), false);
+  assert.equal(O.runsFromTempPlace("/opt/src/Control Room"), false);
+});
+
+test("the keeper's CLAUDE.md points at the app's guide", () => {
+  assert.match(O.keeperClaudeMd(DIR), new RegExp(`read ${DIR.replace(/[.]/g, "\\.")}/src/keeper/README\\.md in full`));
+});
+
+test("the trust screen is known by its two lines; Yes is Down then Enter", () => {
+  assert.ok(O.isTrustScreen("Accessing workspace:\n/home/x/.control-room/keeper\n❯ 1. No, exit\n  2. Yes, I trust this folder"));
+  assert.ok(!O.isTrustScreen("Yes, I trust this folder"));
+  assert.deepEqual(O.TRUST_KEYS, [["Down"], ["Enter"]]);
+  assert.deepEqual(O.trustKeys("Accessing workspace:\n/x\n❯ 1. No, exit\n  2. Yes, I trust this folder"), [["Down"], ["Enter"]]);
+  assert.deepEqual(O.trustKeys("Accessing workspace:\n/x\n❯ 1. Yes, I trust this folder\n  2. No, exit"), [["Enter"]]);
+  assert.equal(O.trustKeys("Accessing workspace:\n/x\n  1. Yes, I trust this folder\n  2. No, exit"), null);
+  const rule = "─".repeat(30);
+  assert.equal(O.isInputScreen(`${rule} A ─\n❯ \n${rule}\n  auto mode on`), true);
+  assert.equal(O.isInputScreen("Choose the text style\n❯ 1. Dark mode\n  2. Light mode"), false);
+  assert.equal(O.isInputScreen(`${rule}\n❯ 1. Dark mode\n${rule}`), false);
+  assert.equal(O.isInputScreen("❯ "), false);
+});
+
+test("the keeper starts by claude's absolute path, its prompt one shell word, in a new session or a window", () => {
+  const args = O.keeperLaunch({ claude: "/home/a b/.local/bin/claude", appDir: DIR, session: "cc", exists: false, cwd: "/home/a b/.control-room/keeper" });
+  assert.deepEqual(args.slice(0, 8), ["new-session", "-d", "-s", "cc", "-n", "keeper", "-c", "/home/a b/.control-room/keeper"]);
+  assert.equal(args[8], `'/home/a b/.local/bin/claude' 'Read ${DIR}/src/keeper/README.md in full, then greet me and ask what I'\\''d like to set up first.'`);
+  assert.deepEqual(O.keeperLaunch({ claude: "/c", appDir: DIR, session: "cc", exists: true, cwd: "/k" }).slice(0, 4), ["new-window", "-d", "-t", "=cc:"]);
+});
+
+test("an agent's Start: --continue with a past chat, else its prompt, else bare claude; its key names the window", () => {
+  const base = { claude: "/a b/claude", key: "site", session: "cc", exists: true, cwd: "/p q" };
+  assert.deepEqual(O.agentLaunch({ ...base, resume: true }), ["new-window", "-d", "-t", "=cc:", "-n", "site", "-c", "/p q", "'/a b/claude' --continue"]);
+  assert.equal(O.agentLaunch({ ...base, prompt: "hi there" })[8], "'/a b/claude' 'hi there'");
+  assert.equal(O.agentLaunch({ ...base, resume: true, prompt: "hi" })[8], "'/a b/claude' --continue");
+  assert.deepEqual(O.agentLaunch({ ...base, exists: false }), ["new-session", "-d", "-s", "cc", "-n", "site", "-c", "/p q", "'/a b/claude'"]);
+});
+
+test("an agent started from Finder gets a full PATH: claude's folder first, then the usual folders, each once", () => {
+  assert.equal(O.agentPath({ claude: "/home/u/.local/bin/claude", home: "/home/u", envPath: "/usr/bin:/bin:/usr/sbin:/sbin:relative" }),
+    "/home/u/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+  assert.equal(O.agentPath({ claude: "/opt/x/claude", home: "/home/u" }).split(":")[0], "/opt/x");
+});
+
+test("the keeper joins the roster once and becomes the keeper; the page shows until one is named", () => {
+  assert.ok(O.needsOnboarding({}));
+  const c = O.withKeeper({ roster: [{ key: "A", name: "Alpha" }] });
+  assert.deepEqual(c.roster, [{ key: "A", name: "Alpha" }, { key: "keeper", name: "Keeper", dir: "~/.control-room/keeper" }]);
+  assert.equal(c.keeper, "keeper");
+  assert.deepEqual(O.withKeeper(c), c);
+  assert.ok(!O.needsOnboarding(c));
+  assert.equal(O.withKeeper({ keeper: "H" }).keeper, "H");
+});

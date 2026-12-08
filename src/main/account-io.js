@@ -49,6 +49,68 @@ function authStatus(configDir) {
   });
 }
 
+// Does a config dir's sign-in actually work (null = the default, the lanes' own)? `claude auth status` cannot say: it
+// reads ~/.claude.json only, so a dead token still reports the email (2026-12-04: a switch moved an expired account
+// login live and stranded every lane). One real, tiny request instead, from Control Room's own process, which reads
+// the same keychain items as the lanes: haiku, no tools, no MCP, no user hooks, no transcript (measured 2026-12-04:
+// signed in → "OK", exit 0, ~1.5 s; signed out → "Not logged in · Please run /login", exit 1). An expired access token
+// is refreshed by that call, as the lanes' own next call would. → { ok: true } | { ok: false, why }
+function loginWorks(configDir) {
+  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
+  const env = { ...process.env };
+  delete env.CLAUDE_CONFIG_DIR;
+  if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
+  const args = ["-p", "Reply with the word OK.", "--model", "haiku", "--no-session-persistence", "--setting-sources", "project",
+    "--strict-mcp-config", "--tools", ""];
+  return new Promise((resolve) => {
+    execFile(bin, args, { env, cwd: os.tmpdir(), timeout: 60000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+      if (!err) { resolve({ ok: true }); return; }
+      const said = String(stdout || stderr || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
+      resolve({ ok: false, why: err.killed ? "no answer within 60 seconds" : (said.slice(0, 160) || `exit ${err.code ?? "unknown"}`) });
+    });
+  });
+}
+
+// Sign a config dir in (null = the default, the lanes' own) without a terminal (his 2026-12-04 ask, "guide me in a log
+// in … gives me a button"). `claude auth login` with piped stdio prints the sign-in page's address and then reads the
+// code that page shows from stdin (measured 2026-12-04, 2.1.322: "If the browser didn't open, visit: <url>" then
+// "Paste code here if prompted >"; a wrong code → "Login failed: …", exit 1). BROWSER is a no-op so the Mac never opens
+// a page by itself; the card's button does, on whichever door he taps. → { url: Promise<string|null>, send(code),
+// done: Promise<{ ok, why }>, kill() }. Nothing it prints is kept but the address and the last line.
+function startLogin(configDir, email) {
+  const { spawn } = require("child_process");
+  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
+  const env = { ...process.env, BROWSER: "/usr/bin/true" };
+  delete env.CLAUDE_CONFIG_DIR;
+  if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
+  const args = ["auth", "login", "--claudeai", ...(email ? ["--email", email] : [])];
+  let p;
+  try { p = spawn(bin, args, { env, cwd: os.tmpdir(), stdio: ["pipe", "pipe", "pipe"] }); }
+  catch (e) { const why = String(e && e.message || e); return { url: Promise.resolve(null), send() {}, done: Promise.resolve({ ok: false, why }), kill() {} }; }
+  let out = "", gotUrl, settled = false;
+  const url = new Promise((r) => { gotUrl = r; });
+  const read = (b) => {
+    out = (out + String(b)).slice(-20000);
+    const m = out.replace(/\u001b\]8;[^\u0007\u001b]*(\u0007|\u001b\\)/g, " ").match(/https:\/\/[^\s\u001b]+/);
+    if (m) gotUrl(m[0]);
+  };
+  p.stdout.on("data", read); p.stderr.on("data", read);
+  const timer = setTimeout(() => { try { p.kill(); } catch { /* gone */ } }, 15 * 60 * 1000);
+  if (timer.unref) timer.unref();
+  const done = new Promise((resolve) => {
+    const end = (code, err) => {
+      if (settled) return; settled = true; clearTimeout(timer); gotUrl(null);
+      const last = out.replace(/\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)|\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\n")
+        .map((l) => l.replace(/^.*>\s*/, "").trim()).filter(Boolean).pop() || "";
+      resolve(code === 0 ? { ok: true } : { ok: false, why: err || last.slice(0, 200) || `exit ${code ?? "unknown"}` });
+    };
+    p.on("error", (e) => end(null, String(e && e.message || e)));
+    p.on("exit", (code) => end(code));
+  });
+  p.stdin.on("error", () => { /* it already ended */ });
+  return { url, done, send(code) { try { p.stdin.write(`${code}\n`); } catch { /* ended */ } }, kill() { try { p.kill(); } catch { /* gone */ } } };
+}
+
 // Is Claude Code signed in (the default config dir)? → true | false | null (no answer: claude missing, an older one, a
 // timeout). The same local read as authStatus; a signed-out claude exits 1 and still prints the JSON, so stdout decides.
 function signedIn() {
@@ -99,6 +161,21 @@ function alive(pid) {
 function watchdog() {
   if (!WD_MANIFEST) return { none: true }; // no watchdogDir in config: nothing here restarts an agent (lib/account.js notBackWhy)
   try { const m = JSON.parse(fs.readFileSync(WD_MANIFEST, "utf8")); const at = Date.parse(m.at); return Number.isFinite(at) ? { at } : null; } catch { return null; }
+}
+
+// The lanes watchdog's signed-out file (<watchdogDir>/signed-out.json, { since, count, alertedAt } ISO; canon: the
+// watchdog's own doc, step 8): present with alertedAt = Claude Code signed out, confirmed on 2 ticks; deleted on its
+// first good tick. → { since (ms), alertedAt (its ISO text, the outage's identity) } or null (none, unconfirmed, unset).
+const WD_SIGNED_OUT = CONFIG.watchdogDir() && path.join(CONFIG.watchdogDir(), "signed-out.json");
+function signedOutFile(file = WD_SIGNED_OUT) {
+  if (!file) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    const alertedAt = typeof j.alertedAt === "string" && Number.isFinite(Date.parse(j.alertedAt)) ? j.alertedAt : "";
+    if (!alertedAt) return null;
+    const since = Date.parse(j.since);
+    return { since: Number.isFinite(since) ? since : Date.parse(alertedAt), alertedAt };
+  } catch { return null; }
 }
 
 // The launch env the watchdog's manifest records for the lane in tmux pane `pane` on cc (e.g. a config launchMarks name =1), or
@@ -192,4 +269,4 @@ function scheduleLines(file, since) {
   });
 }
 
-module.exports = { files, authStatus, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, laneEnv, scheduleLines, PARKED_DIRS, HOME };
+module.exports = { CLAUDE_BINS, files, authStatus, loginWorks, startLogin, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, signedOutFile, laneEnv, scheduleLines, PARKED_DIRS, HOME };

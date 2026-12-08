@@ -1,0 +1,22 @@
+/* The first-open page (SPEC "First open"; onboard.js): one card centered on the empty stage, five rows with a check. */
+.ob { flex: 1; display: grid; place-items: center; padding: 24px; overflow: auto; }
+.ob-card { width: min(520px, 100%); background: var(--panel); border: .5px solid var(--line-strong); border-radius: 12px; padding: 22px 24px; }
+.ob-h { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--fg); }
+.ob-lede { margin: 0 0 16px; font-size: 12px; line-height: 17px; color: var(--muted); }
+.ob-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.ob-row { display: flex; gap: 10px; align-items: flex-start; }
+.ob-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 11px; margin-top: 1px; }
+.ob-done .ob-mark { background: var(--mint); color: var(--on-mint); border-color: transparent; }
+.ob-main { flex: 1; min-width: 0; }
+.ob-title { font-size: 13px; line-height: 20px; color: var(--fg); font-weight: 500; }
+.ob-done .ob-title { color: var(--muted); font-weight: 400; }
+.ob-sub, .ob-busy { font-size: 12px; line-height: 17px; color: var(--muted); margin-top: 2px; }
+.ob-acts { display: flex; gap: 6px; margin-top: 8px; }
+.ob .btn:disabled { opacity: .45; cursor: default; filter: none; }
+.ob-steps { margin: 6px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 17px; }
+.ob-steps li::marker { color: var(--muted); }
+.ob-steps a.btn { display: inline-block; text-decoration: none; }
+.ob-code-row { display: flex; gap: 6px; align-items: center; }
+.ob-code { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 6px; border: .5px solid var(--line-strong); background: var(--bg); color: inherit; }
+.ob-out { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--bg); font-family: var(--mono); font-size: 11px; line-height: 15px; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.ob-err { margin-top: 14px; font-size: 12px; line-height: 17px; color: var(--orange-ink); }

@@ -17,21 +17,24 @@ import { startMock } from "./selfcheck-mock.mjs";
 
 const require = createRequire(import.meta.url);
 const SG = require("../lib/signalcheck.js");
+const Bundled = require("../lib/bundled.js");
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Where the throwaway sessions start: a folder claude already trusts, or each stops at "Do you trust this folder?"
 // (default No, exit) and sends no SessionStart. The installed app's own folder is not trusted (2026-11-06 7:52 AM CST:
-// every scenario failed from /Applications, passed from the source folder), so the source folder comes first.
+// every scenario failed from /Applications, passed from the source folder), so the source folder comes first, then the
+// keeper's folder (the first-open page trusted it when the keeper started), and the app's own folder only as a last try.
 const CFG = require("./config.js");
 const SRC_DIR = CFG.absPath(CFG.config(), "sourceDir");
-const CR_DIR = SRC_DIR && fs.existsSync(SRC_DIR) ? SRC_DIR : path.resolve(HERE, "..", "..");
+const KEEPER_DIR = path.join(os.homedir(), ".control-room", "keeper");
+const CR_DIR = SRC_DIR && fs.existsSync(SRC_DIR) ? SRC_DIR : fs.existsSync(KEEPER_DIR) ? KEEPER_DIR : path.resolve(HERE, "..", "..");
 const PROJECT_DIR = CFG.projectPath();
 const HOME = os.homedir();
 const SOCKET = "cr-selfcheck";
 const PROMPT_WAIT_MS = 20000, START_WAIT_MS = 30000, END_WAIT_MS = 12000, RUN_BUDGET_MS = 150000;
 // The usual folders first, then the folders on this process's PATH (lib/signalcheck.js findBin).
 const pick = (xs, name) => SG.findBin(xs, name, { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
-const TMUX = pick(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"], "tmux");
+const TMUX = Bundled.pickTmux(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"], { env: process.env, execPath: process.execPath, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
 const CLAUDE = pick(["/opt/homebrew/bin/claude", "/usr/local/bin/claude", path.join(HOME, ".local", "bin", "claude"), path.join(HOME, ".claude", "local", "claude")], "claude");
 const NODE = pick(["/opt/homebrew/bin/node", "/usr/local/bin/node"], "node");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
