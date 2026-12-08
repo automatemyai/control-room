@@ -111,6 +111,26 @@ test("the fix button shows only when Robots offers one, and its busy words repla
   assert.match(html, /Not sent: x/);
 });
 
+test("Send to <keeper>: only with no robot fix, never on a card only the user can act on; busy reads Sending…", () => {
+  const e = V.model(details([fail("events"), fail("folders"), { ...fail("version-current"), act: "switch" }]), NOW);
+  const btn = (html) => (html.match(/data-sk-keeper="[^"]+"/g) || []);
+  assert.deepEqual(btn(V.bodyHtml(e)), []); // no keeper set
+  assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H" })), ['data-sk-keeper="events"']);
+  assert.match(V.bodyHtml(e, { keeper: "H" }), />Send to H</);
+  assert.match(V.bodyHtml(e, { keeper: "H", keeperBusy: "events" }), /data-sk-keeper="events" disabled>Sending…</);
+  assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } })), []);
+  assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", readOnly: true })), []);
+  const s = V.model(details([], { signals: fail("signals") }), NOW);
+  assert.deepEqual(btn(V.bodyHtml(s, { keeper: "H" })), ['data-sk-keeper="signals"']);
+});
+
+test("the keeper's ask: plain name, version, meaning, the raw line, and what to do", () => {
+  assert.equal(V.keeperAsk(fail("events", "2 events lack field_x"), "2.1.322", null),
+    "Control Room's self-check found a problem: Status messages read correctly (Claude Code 2.1.322). Claude Code changed how its status messages look, so some agent states may show wrong.\n" +
+    "Details: 2 events lack field_x\nPlease find the cause, fix it, and tell me what happened.");
+  assert.match(V.keeperAsk({ id: "hooks", result: "fail" }, null, { one: "lane", many: "lanes" }), /^Control Room's self-check found a problem: Lanes report what they're doing\. .*\nDetails: none\n/);
+});
+
 test("never run: Not checked yet, no time line", () => {
   const m = V.model({ running: false, result: null, signals: SG.checkRow(null, false), signalsRunning: false }, NOW);
   assert.equal(m.title, "Not checked yet");

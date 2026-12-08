@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+// cr-clear: an agent clears itself (SPEC "Self-clear"; rules: src/lib/selfclear.js, the agent's words: src/keeper/self-clear.md).
+//
+//   cr-clear.mjs --self "$TMUX_PANE" [--yes]
+//
+// Run by the agent in the FOREGROUND as its turn's last act: it checks what the agent can still fix (a note written in
+// this session, line 1 CURRENT TASK:, the loop guard) and prints REFUSED <why> (exit 65), or detaches and prints
+// STARTED (exit 0). The detached run waits until the agent is idle with an empty input box, types /clear, confirms the
+// pane's session changed, and types the wake line unless the note says CURRENT TASK: none or the user already wrote.
+// If the user writes after the start it holds until the note is re-saved (--yes: they just said yes). One run per pane.
+// Its result line goes to ~/.control-room/selfclear/run-<pane>.log. The Clear button runs it with CR_CLEAR_CHILD=1 and
+// no TMUX_PANE, in the foreground: then its last line is the result (CLEARED … | SKIP <why> | TIMEOUT …).
+// The agent's name is its tmux window's name; its note is ~/.control-room/handoff/<name>.md.
+
+import { execFileSync, spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const S = createRequire(import.meta.url)("../src/lib/selfclear.js");
+const HOME = homedir();
+const EVENTS = process.env.CR_EVENTS_FILE || join(HOME, ".control-room", "events", "events.jsonl");
+const SESSIONS = join(HOME, ".claude", "sessions");
+const STATE = process.env.CR_SELFCLEAR_DIR || join(HOME, ".control-room", "selfclear");
+const HANDOFF = join(HOME, ".control-room", "handoff");
+const TMUX = process.env.CR_TMUX || (existsSync("/opt/homebrew/bin/tmux") ? "/opt/homebrew/bin/tmux" : existsSync("/usr/local/bin/tmux") ? "/usr/local/bin/tmux" : "tmux");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tmux = (...a) => execFileSync(TMUX, a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
+
+function tail(file, bytes) {
+  try {
+    const size = statSync(file).size, start = Math.max(0, size - bytes), buf = Buffer.alloc(size - start);
+    const fd = openSync(file, "r");
+    try { readSync(fd, buf, 0, buf.length, start); } finally { closeSync(fd); }
+    const s = buf.toString("utf8");
+    return (start ? s.slice(s.indexOf("\n") + 1) : s).split("\n");
+  } catch { return []; }
+}
+const events = () => tail(EVENTS, 4_000_000);
+const readJson = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return null; } };
+
+// The live Claude Code session in this pane: its record's "tmux" field is "<session>:<window>.<pane>".
+function record(pane) {
+  let want = null;
+  try { want = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id}.#{pane_id}").trim(); } catch {}
+  for (const f of existsSync(SESSIONS) ? readdirSync(SESSIONS) : []) {
+    try {
+      const r = JSON.parse(readFileSync(join(SESSIONS, f), "utf8"));
+      if (want ? r.tmux !== want : !String(r.tmux || "").endsWith(`.${pane}`)) continue;
+      process.kill(r.pid, 0);
+      return r;
+    } catch {}
+  }
+  return null;
+}
+const agentOf = (pane) => { try { return S.noteName(tmux("display-message", "-p", "-t", pane, "#{window_name}").trim()); } catch { return null; } };
+const notePath = (agent) => join(HANDOFF, `${agent}.md`);
+const transcriptOf = (r) => join(HOME, ".claude", "projects", r.cwd.replace(/[^A-Za-z0-9]/g, "-"), `${r.sessionId}.jsonl`);
+const birthMs = (f) => { try { return statSync(f).birthtimeMs; } catch { return 0; } };
+const screenOf = (pane) => S.plainScreen(tmux("capture-pane", "-p", "-e", "-t", pane));
+const stateFile = (agent) => join(STATE, `${agent}.json`);
+
+function noteCheck(agent, r) {
+  let note = "no handoff note", noteMs = 0;
+  if (agent) { try { noteMs = statSync(notePath(agent)).mtimeMs; note = S.noteProblem(readFileSync(notePath(agent), "utf8"), noteMs, birthMs(transcriptOf(r))); } catch {} }
+  return { note, noteMs };
+}
+
+function type(pane, text) { tmux("send-keys", "-t", pane, "-l", text); tmux("send-keys", "-t", pane, "Enter"); }
+
+// "/clear" opens the slash menu; an Enter sent in the same instant can be lost.
+async function typeSlash(pane, text) {
+  tmux("send-keys", "-t", pane, "-l", text);
+  await sleep(400);
+  tmux("send-keys", "-t", pane, "Enter");
+  await sleep(1500);
+  let screen = "";
+  try { screen = screenOf(pane); } catch {}
+  if (screen.split("\n").some((l) => l.startsWith("❯") && l.slice(1).trim() === text)) tmux("send-keys", "-t", pane, "Enter");
+}
+
+// A refusal the detached run hits is typed into the pane once it sits idle at an empty prompt (2 min at most).
+async function tellPane(pane, sid, text) {
+  for (let i = 0; i < 60; i++) {
+    const r = record(pane);
+    let screen = "";
+    try { screen = screenOf(pane); } catch {}
+    if (r && r.sessionId === sid && (r.status === "idle" || r.status === "shell") && S.inputEmpty(screen)) return type(pane, text);
+    await sleep(2000);
+  }
+}
+
+async function clearSelf(pane, yes) {
+  const r0 = record(pane);
+  if (!r0) return console.log("SKIP no live session"), 65;
+  const sid = r0.sessionId, agent = agentOf(pane), startMs = Date.now(), startIso = new Date(startMs).toISOString();
+  const transcript = transcriptOf(r0);
+  const tell = async (why) => {
+    if (agent) { mkdirSync(STATE, { recursive: true }); writeFileSync(stateFile(agent), JSON.stringify({ at: Date.now(), refused: why }) + "\n"); }
+    await tellPane(pane, sid, S.refusedLine(why));
+    return console.log(`SKIP ${why}`), 65;
+  };
+  const quietNow = () => { const r = record(pane); return !!r && r.sessionId === sid && (r.status === "idle" || r.status === "shell"); };
+  let boxSince = 0, boxSaid = false;
+  for (;; await sleep(1500)) {
+    const { note, noteMs } = noteCheck(agent, r0);
+    const why = S.clearRefusal({ agent, note, lastClearMs: agent && (readJson(stateFile(agent)) || {}).at, noteMs });
+    if (why) return tell(why);
+    if (!record(pane)) return console.log("SKIP the agent's session ended"), 65;
+    if (S.clearedTo(events(), pane, sid, startIso)) return console.log("SKIP this pane was already cleared"), 65;
+    if (S.heldForNote({ yes, lastHumanMs: S.lastHuman(tail(transcript, 8_000_000)), startMs, noteMs }) || !quietNow()) continue;
+    await sleep(1500);
+    let screen = "";
+    try { screen = screenOf(pane); } catch {}
+    if (quietNow() && S.inputEmpty(screen)) break;
+    if (!quietNow()) { boxSince = 0; continue; }
+    boxSince ||= Date.now();
+    if (!boxSaid && Date.now() - boxSince > 60_000) { boxSaid = true; console.log(`${new Date().toISOString()} WAITING ${pane} is idle but its input box has text; the clear goes through once the box is empty`); }
+  }
+  const sentIso = new Date(Date.now() - 2000).toISOString();
+  await typeSlash(pane, "/clear");
+  let fresh = null;
+  for (let i = 0; i < 30 && !fresh; i++) {
+    await sleep(2000);
+    const r = record(pane);
+    fresh = S.clearedTo(events(), pane, sid, sentIso) || (r && r.pid === r0.pid && r.sessionId !== sid ? r.sessionId : null);
+  }
+  if (!fresh) return console.log("TIMEOUT /clear sent, no new session seen; not woken"), 1;
+  mkdirSync(STATE, { recursive: true });
+  writeFileSync(stateFile(agent), JSON.stringify({ at: Date.now(), from: sid, to: fresh }) + "\n");
+  let idle = false;
+  try { idle = S.noteIdle(readFileSync(notePath(agent), "utf8")); } catch {}
+  if (idle) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (idle note, not woken)`), 0;
+  for (let i = 0; i < 90; i++) {
+    await sleep(2000);
+    const r = record(pane);
+    let screen = "";
+    try { screen = screenOf(pane); } catch {}
+    const atPrompt = r && (r.status === "idle" || r.status === "shell" || (r.status === "busy" && S.noPromptSince(events(), fresh, sentIso)));
+    if (S.heSpokeSince(events(), fresh, sentIso)) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (user already spoke, not woken)`), 0;
+    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, S.WAKE_LINE); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken`), 0; }
+  }
+  return console.log(`CLEARED ${agent} ${sid} -> ${fresh}; NOT woken (pane never idle with an empty input box)`), 1;
+}
+
+// ---------- one run per pane ----------
+const lockPath = (pane) => join(STATE, `lock-${pane.slice(1)}.pid`);
+const heldBy = (pane) => { try { return S.lockHolder(readFileSync(lockPath(pane), "utf8")); } catch { return null; } };
+function takeLock(pane) {
+  mkdirSync(STATE, { recursive: true });
+  for (let i = 0; i < 2; i++) {
+    try { const fd = openSync(lockPath(pane), "wx"); writeSync(fd, `${process.pid}\n`); closeSync(fd); break; }
+    catch (e) {
+      if (!e || e.code !== "EEXIST") throw e;
+      const pid = heldBy(pane);
+      if (pid) return pid;
+      try { unlinkSync(lockPath(pane)); } catch {}
+    }
+  }
+  process.on("exit", () => { try { if (Number(readFileSync(lockPath(pane), "utf8").trim()) === process.pid) unlinkSync(lockPath(pane)); } catch {} });
+  return null;
+}
+const ALREADY = "a clear is already waiting on this pane";
+
+function preflight(pane) {
+  const r0 = record(pane);
+  if (!r0) return "no live session";
+  const agent = agentOf(pane), { note, noteMs } = noteCheck(agent, r0);
+  return S.clearRefusal({ agent, note, lastClearMs: agent && (readJson(stateFile(agent)) || {}).at, noteMs });
+}
+
+// The run outlives the clear it types; started as a background shell its exit notice would wake the fresh session, so
+// the parent re-runs itself detached and returns at once.
+function detach(pane, args) {
+  if (process.env.CR_CLEAR_CHILD) {
+    const pid = takeLock(pane);
+    if (pid) { console.log(`SKIP ${ALREADY} (pid ${pid})`); process.exit(0); }
+    return;
+  }
+  const holder = heldBy(pane);
+  if (holder) { console.log(`SKIP ${ALREADY} (pid ${holder}); nothing started`); process.exit(0); }
+  const why = preflight(pane);
+  if (why) { console.log(`REFUSED ${why}: fix it now and run the clear again`); process.exit(65); }
+  mkdirSync(STATE, { recursive: true });
+  const log = join(STATE, `run-${pane.slice(1)}.log`), fd = openSync(log, "a");
+  writeSync(fd, `${new Date().toISOString()} ${args.join(" ")}\n`);
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: ["ignore", fd, fd], env: { ...process.env, CR_CLEAR_CHILD: "1" } });
+  child.unref();
+  console.log(`STARTED pid ${child.pid}: runs once this turn ends; result in ${log}`);
+  process.exit(0);
+}
+
+const args = process.argv.slice(2);
+if (args[0] !== "--self" || !/^%\d+$/.test(args[1] || "") || args.slice(2).some((a) => a !== "--yes")) {
+  console.error('usage: cr-clear.mjs --self "$TMUX_PANE" [--yes]');
+  process.exit(64);
+}
+if (process.env.TMUX_PANE && process.env.TMUX_PANE !== args[1]) {
+  console.error(`refused: --self ${args[1]} is not this session's pane (${process.env.TMUX_PANE})`);
+  process.exit(64);
+}
+detach(args[1], args);
+process.exit(await clearSelf(args[1], args.includes("--yes")));

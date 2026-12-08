@@ -20,7 +20,7 @@ test("tmux list maps lanes and desk in session cc only, ignores other windows an
   assert.equal(panes.has("%12"), false);
   assert.equal(panes.has("%20"), false);
   assert.equal(agents.has("C"), false);
-  assert.deepEqual(agents.get("B"), { paneId: "%13", panePid: 1552, title: "title | with pipe", command: "node" });
+  assert.deepEqual(agents.get("B"), { paneId: "%13", panePid: 1552, title: "title | with pipe", command: "node", windowName: "B" });
   assert.equal(parsePaneList(OUT, "cr-test").agents.get("C").paneId, "%20");
 });
 

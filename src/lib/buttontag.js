@@ -23,6 +23,7 @@ const BUTTONS = {
   note: { name: "Note", line: "Note sent" },
   noteDone: { name: "Note done", line: "Note marked done" },
   robotFix: { name: "Fix robot", line: "Fix requested" },
+  keeper: { name: "Send to keeper", line: "Self-check problem sent" },
   discard: { name: "Discard draft", line: "Rewrite requested" },
   feedbackSent: { name: "Send feedback", line: "Feedback sent" },
   feedbackDismissed: { name: "Dismiss feedback", line: "Feedback dismissed" },

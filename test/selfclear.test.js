@@ -1,0 +1,214 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const S = require("../src/lib/selfclear");
+
+const call = (read, write = 0, fresh = 10) => JSON.stringify({ type: "assistant", message: { usage: { input_tokens: fresh, cache_read_input_tokens: read, cache_creation_input_tokens: write } } });
+const user = (content) => JSON.stringify({ type: "user", message: { content } });
+const boundary = (post) => JSON.stringify({ type: "system", subtype: "compact_boundary", compactMetadata: { preTokens: 211000, postTokens: post } });
+const STEPS = { clearCmd: "node /x/cr-clear.mjs --self \"$TMUX_PANE\"", notePath: "/h/.control-room/handoff/k.md" };
+const run = (lines, human = false, clearAt) => S.advice({ tokens: S.contextTokens(lines), human, clearAt, ...STEPS });
+
+test("settings: unset or malformed is off at 250k; a sane clearAt is kept, a wild one falls back", () => {
+  assert.deepEqual(S.settings({}), { on: false, clearAt: 250000 });
+  assert.deepEqual(S.settings(null), { on: false, clearAt: 250000 });
+  assert.deepEqual(S.settings({ selfClear: { on: true } }), { on: true, clearAt: 250000 });
+  assert.deepEqual(S.settings({ selfClear: { on: "yes", clearAt: 180000 } }), { on: false, clearAt: 180000 });
+  assert.equal(S.settings({ selfClear: { on: true, clearAt: 10 } }).clearAt, 250000);
+  assert.equal(S.settings({ selfClear: { on: true, clearAt: 1.5e5 + 0.5 } }).clearAt, 250000);
+});
+
+test("bands scale to clearAt: 100/150/200/250k at the default", () => {
+  assert.deepEqual(S.bands(), [100000, 150000, 200000, 250000]);
+  assert.deepEqual(S.bands(500000), [200000, 300000, 400000, 500000]);
+  assert.equal(S.band(99999), 0);
+  assert.equal(S.band(100000), 1);
+  assert.equal(S.band(260000), 4);
+  assert.equal(S.band(undefined), 0);
+});
+
+test("advice ladder (ported from the project hook self-test)", () => {
+  assert.equal(run([call(90000)]), null);
+  assert.match(run([call(100000, 15000)]), /next piece boundary/);
+  assert.match(run([call(100000, 15000)], true), /new topic/);
+  assert.match(run([call(160000)]), /next step boundary/);
+  assert.match(run([call(160000)], true), /Can I clear\?/);
+  assert.match(run([call(210000)]), /Clear now/);
+  assert.match(run([call(210000)], true), /start the clear anyway/);
+  assert.match(run([call(260000)]), /unasked/);
+  assert.match(run([call(260000)], true), /unasked/, "past clearAt clears even while the user is here");
+  for (const m of [run([call(160000)]), run([call(260000)], true)]) {
+    assert.ok(m.includes(STEPS.clearCmd) && m.includes(STEPS.notePath) && m.includes("Never compact yourself"));
+  }
+  assert.ok(run([call(300000), user("x")]).startsWith("Context: ~300k"));
+  assert.equal(run([user("hi")]), null);
+});
+
+test("advice uses clearAt's own band marks", () => {
+  assert.equal(run([call(150000)], false, 500000), null);
+  assert.match(run([call(210000)], false, 500000), /past 200k\. At your next piece boundary/);
+});
+
+test("contextTokens: only the last call counts; a compact's own figure wins after it", () => {
+  assert.equal(S.contextTokens([call(250000), call(90000)]), 90010);
+  assert.equal(S.contextTokens([call(211000), boundary(37000)]), 37000);
+  assert.equal(run([call(211000), boundary(37000)]), null);
+  assert.match(run([call(150000), boundary(37000), call(205000)]), /Clear now/);
+  assert.equal(S.contextTokens(["not json", ""]), null);
+});
+
+test("promptKind: lifecycle lines get nothing; peers are not the user", () => {
+  assert.equal(S.promptKind("Before you compact: re-read your notes. Then reply only 'Ready to compact.'"), "lifecycle");
+  assert.equal(S.promptKind("Before you clear: save your note"), "lifecycle");
+  assert.equal(S.promptKind("[button:Clear]\nBefore you clear: save your note"), "lifecycle");
+  assert.equal(S.promptKind(S.WAKE_LINE), "lifecycle");
+  assert.equal(S.promptKind("Compacted. Resume from your notes."), "lifecycle");
+  assert.equal(S.promptKind("Clear refused: no handoff note. Fix it and run the clear again."), "lifecycle");
+  assert.equal(S.promptKind('<cross-session-message from="uds:/x" from-name="B">hi'), "peer");
+  assert.equal(S.promptKind("<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification>"), "peer");
+  assert.equal(S.promptKind("can you look at this? Before you compact, I mean"), "human");
+});
+
+test("noteName from the window name", () => {
+  assert.equal(S.noteName("K"), "k");
+  assert.equal(S.noteName(" Lane H / web "), "lane-h-web");
+  assert.equal(S.noteName("..x"), "x");
+  assert.equal(S.noteName("///"), null);
+  assert.equal(S.noteName(""), null);
+});
+
+test("noteIdle: line 1 alone decides (ported from lane-compact's self-test)", () => {
+  assert.equal(S.noteIdle("CURRENT TASK: none\nNEXT STEP: build X"), true);
+  assert.equal(S.noteIdle("CURRENT TASK: Waiting on the user"), true);
+  assert.equal(S.noteIdle("CURRENT TASK: no open task"), true);
+  assert.equal(S.noteIdle("CURRENT TASK: build the ring\nnone"), false);
+  assert.equal(S.noteIdle("CURRENT TASK: nonexistent-file cleanup"), false);
+  assert.equal(S.noteIdle(null), false);
+});
+
+test("noteProblem: missing, stale, or wrong first line", () => {
+  assert.equal(S.noteProblem(null, 0), "no handoff note");
+  assert.equal(S.noteProblem("CURRENT TASK: x", 100, 200), "handoff note not written in this session");
+  assert.equal(S.noteProblem("TASK: x", 300, 200), "handoff note line 1 does not start CURRENT TASK:");
+  assert.equal(S.noteProblem("CURRENT TASK: x", 300, 200), null);
+});
+
+test("clearRefusal: no agent, a note problem, the loop guard", () => {
+  assert.equal(S.clearRefusal({ agent: null }), "this pane has no agent name");
+  assert.equal(S.clearRefusal({ agent: "k", note: "no handoff note" }), "no handoff note");
+  assert.match(S.clearRefusal({ agent: "k", lastClearMs: 500, noteMs: 400 }), /loop guard/);
+  assert.match(S.clearRefusal({ agent: "k", lastClearMs: 500, noteMs: 500 }), /loop guard/);
+  assert.equal(S.clearRefusal({ agent: "k", lastClearMs: 500, noteMs: 600 }), null);
+  assert.equal(S.clearRefusal({ agent: "k" }), null);
+  assert.match(S.refusedLine("why"), /^Clear refused: why\./);
+  assert.equal(S.promptKind(S.refusedLine("why")), "lifecycle");
+});
+
+test("heldForNote: the user wrote after the start and the note is older than that", () => {
+  assert.equal(S.heldForNote({ lastHumanMs: 200, startMs: 100, noteMs: 150 }), true);
+  assert.equal(S.heldForNote({ lastHumanMs: 200, startMs: 100, noteMs: 250 }), false);
+  assert.equal(S.heldForNote({ yes: true, lastHumanMs: 200, startMs: 100, noteMs: 150 }), false);
+  assert.equal(S.heldForNote({ lastHumanMs: 50, startMs: 100, noteMs: 10 }), false);
+  assert.equal(S.heldForNote({ lastHumanMs: null, startMs: 100, noteMs: 10 }), false);
+});
+
+test("lastHuman skips lifecycle lines and non-human origins", () => {
+  const u = (text, ts, kind = "human") => JSON.stringify({ type: "user", timestamp: ts, origin: { kind }, message: { content: text } });
+  const lines = [u("do X", "2026-12-08T10:00:00Z"), u(S.WAKE_LINE, "2026-12-08T11:00:00Z"), u("peer", "2026-12-08T12:00:00Z", "peer")];
+  assert.equal(S.lastHuman(lines), Date.parse("2026-12-08T10:00:00Z"));
+  assert.equal(S.lastHuman([]), null);
+});
+
+test("inputEmpty / plainScreen: a dim suggestion is empty, typed text is not", () => {
+  const rule = "─".repeat(20);
+  assert.equal(S.inputEmpty(`${rule}\n❯ \n${rule}`), true);
+  assert.equal(S.inputEmpty(`${rule}\n❯ hello\n${rule}`), false);
+  assert.equal(S.inputEmpty(`${rule}\n❯ \n  more typed\n${rule}`), false);
+  assert.equal(S.inputEmpty("no prompt here"), false);
+  const dim = `${rule}\n❯ \x1b[2mTry "fix the bug"\x1b[0m\n${rule}`;
+  assert.equal(S.inputEmpty(dim), false);
+  assert.equal(S.inputEmpty(S.plainScreen(dim)), true);
+  assert.equal(S.plainScreen("\x1b[1mbold\x1b[0m"), "bold");
+});
+
+test("lockHolder: a live pid that is not ours", () => {
+  const alive = (p) => p === 42;
+  assert.equal(S.lockHolder("42\n", alive, 1), 42);
+  assert.equal(S.lockHolder("42", alive, 42), null);
+  assert.equal(S.lockHolder("43", alive, 1), null);
+  assert.equal(S.lockHolder("x", alive, 1), null);
+  assert.equal(S.lockHolder(null, alive, 1), null);
+  assert.equal(S.pidAlive(process.pid), true);
+});
+
+test("events: clearedTo, noPromptSince, heSpokeSince", () => {
+  const ev = (o) => JSON.stringify(o);
+  const since = "2026-12-08T10:00:00.000Z";
+  const lines = [
+    ev({ event: "SessionStart", extra: { source: "clear" }, pane: "%3", session_id: "old", ts: "2026-12-08T09:00:00.000Z" }),
+    ev({ event: "SessionStart", extra: { source: "clear" }, pane: "%4", session_id: "other", ts: "2026-12-08T10:01:00.000Z" }),
+    ev({ event: "SessionStart", extra: { source: "clear" }, pane: "%3", session_id: "new", ts: "2026-12-08T10:01:00.000Z" }),
+  ];
+  assert.equal(S.clearedTo(lines, "%3", "old", since), "new");
+  assert.equal(S.clearedTo(lines, "%5", "old", since), null);
+  const p = (o) => ev({ session_id: "new", ts: "2026-12-08T10:02:00.000Z", ...o });
+  assert.equal(S.noPromptSince([p({ event: "PreToolUse" })], "new", since), true);
+  assert.equal(S.noPromptSince([p({ event: "UserPromptSubmit" })], "new", since), false);
+  assert.equal(S.noPromptSince([p({ event: "Stop" })], "new", since), false);
+  assert.equal(S.heSpokeSince([p({ event: "UserPromptSubmit", prompt_head: "hi there" })], "new", since), true);
+  assert.equal(S.heSpokeSince([p({ event: "UserPromptSubmit", prompt_head: S.WAKE_LINE })], "new", since), false);
+  assert.equal(S.heSpokeSince([p({ event: "UserPromptSubmit", prompt_head: "<cross-session-message" })], "new", since), false);
+  assert.equal(S.heSpokeSince([p({ event: "UserPromptSubmit", prompt_head: "hi", from_peer: true })], "new", since), false);
+});
+
+test("ringCtx: one scale for label and percent", () => {
+  assert.deepEqual(S.ringCtx({ tokens: 126000, size: 1000000, pct: 63 }, { on: true, clearAt: 250000 }), { tokens: 126000, size: 250000, pct: 50.4, clearAt: 250000 });
+  assert.deepEqual(S.ringCtx({ tokens: 126000, size: 1000000, pct: 63 }, { on: false, clearAt: 250000 }), { tokens: 126000, size: 1000000, pct: 12.6 });
+  assert.equal(S.ringCtx({ tokens: 300000, size: 1000000 }, { on: true, clearAt: 250000 }).pct, 100);
+  assert.deepEqual(S.ringCtx({ pct: 40 }, { on: true, clearAt: 250000 }), { pct: 40 }, "no tokens: passes through");
+  assert.deepEqual(S.ringCtx({ tokens: 5 }, { on: false }), { tokens: 5 }, "no size: passes through");
+  assert.equal(S.ringCtx(null, null), null);
+});
+
+test("cr-context hook: silent when off, outside tmux, at a lifecycle prompt, under the first band; once per band on PostToolUse", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "crctx-"));
+  const cfg = path.join(dir, "config.json"), tmux = path.join(dir, "tmux"), tr = path.join(dir, "t.jsonl");
+  fs.writeFileSync(tmux, "#!/bin/sh\necho K\n", { mode: 0o755 });
+  process.env.CR_CONFIG_FILE = cfg;
+  process.env.CR_SELFCLEAR_DIR = path.join(dir, "state");
+  process.env.CR_TMUX = tmux;
+  const { adviceFor } = await import("../hooks/cr-context.mjs");
+  const env = { TMUX_PANE: "%7" };
+  const input = (o) => ({ transcript_path: tr, cwd: dir, session_id: "s1", hook_event_name: "UserPromptSubmit", prompt: "go on", ...o });
+
+  fs.writeFileSync(tr, call(160000) + "\n");
+  fs.writeFileSync(cfg, JSON.stringify({}));
+  assert.equal(adviceFor(input(), env), null, "off by default");
+  fs.writeFileSync(cfg, JSON.stringify({ selfClear: { on: true, clearAt: 250000 } }));
+  assert.equal(adviceFor(input(), {}), null, "not in tmux");
+  assert.equal(adviceFor(input({ prompt: S.WAKE_LINE }), env), null, "lifecycle prompt");
+
+  const out = adviceFor(input(), env);
+  assert.equal(out.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+  const msg = out.hookSpecificOutput.additionalContext;
+  assert.match(msg, /Can I clear\?/);
+  assert.ok(msg.includes(path.join(".control-room", "handoff", "k.md")), "note named from the window");
+  assert.ok(msg.includes("cr-clear.mjs") && msg.includes('--self "$TMUX_PANE"'));
+
+  const post = input({ hook_event_name: "PostToolUse", prompt: undefined });
+  assert.match(adviceFor(post, env).hookSpecificOutput.additionalContext, /next step boundary/, "first crossing speaks");
+  assert.equal(adviceFor(post, env), null, "same band: silent");
+  fs.writeFileSync(tr, call(210000) + "\n");
+  assert.match(adviceFor(post, env).hookSpecificOutput.additionalContext, /Clear now/, "next band speaks");
+
+  fs.writeFileSync(tr, call(50000) + "\n");
+  assert.equal(adviceFor(input(), env), null, "under the first band");
+
+  fs.mkdirSync(path.join(dir, ".claude", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".claude", "hooks", "context-size.py"), "");
+  fs.writeFileSync(tr, call(260000) + "\n");
+  assert.equal(adviceFor(input(), env), null, "a project's own context hook wins");
+});

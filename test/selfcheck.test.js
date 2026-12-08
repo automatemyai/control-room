@@ -276,6 +276,22 @@ test("a fail shows the banner until he dismisses that run; the next run's fail s
   assert.equal(sc.details().result.checks.length, r2.checks.length);
 });
 
+test("keeperAsk: a stored failing check (or the signals check) by id, for the configured keeper only", () => {
+  const store = memStore();
+  store.set("selfcheck", { version: "2.1.322", checks: [{ id: "events", name: "events", result: "fail", reason: "r1" }, { id: "mode", name: "mode", result: "pass", reason: "ok" }] });
+  const signals = { check: () => ({ id: "signals", name: "signals", result: "fail", reason: "r2" }) };
+  const mk = (keeper) => createSelfCheck({ store, lanes: () => [], tracked: () => [], onChange: () => {}, version: async () => "2.1.322", signals, keeper: () => keeper });
+  assert.deepEqual(mk(null).keeperAsk("events"), { error: "No keeper is set." });
+  const sc = mk("H");
+  assert.equal(sc.details().keeper, "H");
+  const a = sc.keeperAsk("events");
+  assert.equal(a.key, "H");
+  assert.match(a.text, /^Control Room's self-check found a problem: Status messages read correctly \(Claude Code 2\.1\.322\)\. .*\nDetails: r1\n/);
+  assert.match(sc.keeperAsk("signals").text, /Details: r2/);
+  assert.deepEqual(sc.keeperAsk("mode"), { error: "That problem is no longer failing." });
+  assert.deepEqual(sc.keeperAsk("nope"), { error: "That problem is no longer failing." });
+});
+
 test("at launch it runs only when the installed version differs from the last checked one", async (t) => {
   const { home, lanes } = fakeHome(t);
   let version = "2.1.285", runs = 0;

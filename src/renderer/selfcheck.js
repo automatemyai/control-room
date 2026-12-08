@@ -51,7 +51,7 @@ function renderNotice() {
 // status icon, problems first as cards (plain name, what it means, the action), passing checks folded into one row,
 // and the raw detail only behind "Details". The words and markup are lib/selfcheckview.js (tested); this file keeps the
 // open/fold state, follows a run, and asks Robots for each problem's "Have X fix it" (its robot's own button).
-const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, acting: null, words: null, readOnly: false };
+const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, acting: null, words: null, readOnly: false, keeper: null, keeperBusy: null };
 let scData = null, scEl = null;
 
 function scDraw() {
@@ -93,6 +93,17 @@ async function scFix(id) {
   scDraw();
 }
 
+// "Send to <keeper>" (no robot fix here): main sends that check's ask into the keeper's lane; the chat stays closed.
+async function scKeeper(id) {
+  if (scUi.keeperBusy || typeof window.cr.selfCheckKeeper !== "function") return;
+  scUi.keeperBusy = id; delete scUi.note[id]; scDraw();
+  let r = null;
+  try { r = await window.cr.selfCheckKeeper(id); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  scUi.keeperBusy = null;
+  scUi.note[id] = r && r.ok !== false ? `Sent to ${scUi.keeper}.` : `Not sent: ${(r && r.error) || "the Mac did not answer."}`;
+  scDraw();
+}
+
 // The "Claude Code up to date" card's own button (main/claudeact.js): switch to the self-updating copy, or restart the
 // idle lanes still on an older one. Its result is the card's note; main runs the self-check again after.
 // The folder card's buttons (Allow folders, Open System Settings) go the same way; their note lands on that card.
@@ -114,7 +125,7 @@ async function scAct(act, follow) {
 // which starts nothing), with no Run, fix or switch button; those stay in the Mac's Settings.
 // thenAct (Settings › Folder access): a card button pressed once the panel has loaded.
 async function showSelfCheck(fake, thenAct = null) {
-  scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.acting = null; scData = fake || null;
+  scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.acting = null; scUi.keeper = null; scUi.keeperBusy = null; scData = fake || null;
   scUi.readOnly = !!window.CR_PHONE;
   const el = openOverlay(`<div class="run-title"><b>Self-check</b></div><div class="sk-body" data-sc-body><div class="run-quiet">Loading…</div></div>`, null, "Self-check");
   el.querySelector(".run-dlg").classList.add("sk-dlg");
@@ -124,7 +135,8 @@ async function showSelfCheck(fake, thenAct = null) {
   const load = async () => {
     let d = null; try { d = await read(); } catch { d = null; }
     if (d && d.ok === false) d = null; // a refusal is not a result
-    scData = d; if (!scUi.readOnly) await scReadFixes(); scDraw(); return d;
+    scData = d; scUi.keeper = d && d.keeper && !scUi.readOnly ? shortName(d.keeper) : null;
+    if (!scUi.readOnly) await scReadFixes(); scDraw(); return d;
   };
   // A run going (the weekly one, a click, a stale signals result, or the signals check's child): follow it to its end.
   const follow = async () => { let d = await load(); while (d && (d.running || d.signalsRunning) && el.isConnected) { await new Promise((r) => setTimeout(r, 2000)); d = await load(); } };
@@ -136,6 +148,8 @@ async function showSelfCheck(fake, thenAct = null) {
     if (det) { const id = det.dataset.skDetail; if (scUi.open.has(id)) scUi.open.delete(id); else scUi.open.add(id); scDraw(); return; }
     const fix = e.target.closest("[data-sk-fix]");
     if (fix && !fix.disabled && e.detail >= 1) { scFix(fix.dataset.skFix); return; }
+    const kp = e.target.closest("[data-sk-keeper]");
+    if (kp && !kp.disabled && e.detail >= 1 && !fake) { scKeeper(kp.dataset.skKeeper); return; }
     const act = e.target.closest("[data-sk-act]");
     if (act && !act.disabled && e.detail >= 1 && !fake) { scAct(act.dataset.skAct, follow); return; }
     const go = e.target.closest("[data-sc-run]");

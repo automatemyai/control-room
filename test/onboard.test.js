@@ -156,3 +156,18 @@ test("an agent's Start passes its session name as --name, quoted, before --conti
   assert.equal(O.agentLaunch({ ...base, prompt: "hi" })[8], "'/a b/claude' --name 'Lucy'\\''s Site' hi");
   assert.match(O.keeperLaunch({ claude: "/c", appDir: "/A", session: "cc", exists: true, cwd: "/k" })[8], /^\/c --name Keeper 'Read /);
 });
+
+test("self-clear advice hook: a user wired before it gets cr-context added once, beside their cr-hook groups, never async", () => {
+  const old = { hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: listen, timeout: 5, async: true }] }],
+    PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: listen, timeout: 5, async: true }] }] } };
+  const { settings, added } = O.mergeHooks(old, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen);
+  for (const ev of ["UserPromptSubmit", "PostToolUse"]) {
+    assert.ok(added.includes(ev));
+    const ctx = settings.hooks[ev].flatMap((g) => g.hooks).filter((h) => /cr-context\.mjs/.test(h.command));
+    assert.equal(ctx.length, 1);
+    assert.equal(ctx[0].async, undefined);
+    assert.equal(settings.hooks[ev].flatMap((g) => g.hooks).filter((h) => /cr-hook\.mjs/.test(h.command)).length, 1);
+  }
+  const again = O.mergeHooks(settings, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen);
+  assert.ok(!again.added.includes("UserPromptSubmit") && !again.added.includes("PostToolUse"));
+});

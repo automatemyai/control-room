@@ -8,7 +8,7 @@
 // A send that stops partway takes back what its own keys typed, by Backspace alone (never Esc or Ctrl+C, which stop a
 // busy lane's turn), re-reading the box between keys; what it cannot take back it remembers, for "Clear the box".
 
-const { inputBox, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, boxCap, mayScroll, rowsAtLeast, ourPart } = require("../lib/prompt");
+const { inputBox, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn } = require("../lib/prompt");
 const { PaneLocks } = require("./panelock");
 const Button = require("../lib/buttontag");
 
@@ -37,6 +37,8 @@ const PROMPT_OPENED = "Not sent: a prompt opened while typing.";
 // Starts like the prompt refusal, so the page holds the user's draft and sends it once the card is gone (compose.js PROMPT_REFUSAL).
 const CARD_OPEN = "A prompt or menu is open. It is a card above its input box: answer it here or in the terminal. Nothing was sent.";
 const BOX_CHANGED = "Not sent: its input box changed while typing.";
+// Its start left the box while typing (sent on its own, or cleared): what may have gone out cannot be taken back.
+const START_LOST = "Not sent whole: the start of it left its input box while typing, so it may have gone out cut short. The rest was not sent.";
 const LEFT_IN_BOX = " Part of it may still be in its input box in the terminal.";
 const BOX_TAKEN = "Its input box already has text in it. Nothing was sent.";
 const BUSY_BOX = "Its input box has text in it and it is working, so it can't be cleared yet. Nothing was sent.";
@@ -116,10 +118,10 @@ class Composer {
   // "changed" (other text in the box).
   // A stopped send, for the next look (2026-11-06 2:18 PM CST: one stopped that no test reproduces): lengths and counts
   // only, never the text, one line per stop in stopLog (main: ~/.control-room/composer-stops.log, 0600).
-  noteMiss(b, typed, view, lag, reads) {
+  noteMiss(b, typed, view, lag, reads, kind = lag ? "lag" : "other") {
     const ours = typed.replace(/\s+/g, "");
     let same = 0; while (same < b.typed.length && b.typed[same] === ours[same]) same++;
-    const line = `${new Date().toISOString()} ${lag ? "lag" : "other"} rows ${b.rows} cap ${view.cap} tallest ${view.tallest} box ${b.typed.length} ours ${ours.length} same ${same} reads ${reads}\n`;
+    const line = `${new Date().toISOString()} ${kind} rows ${b.rows} hidden ${b.hidden || 0} cap ${view.cap} tallest ${view.tallest} box ${b.typed.length} ours ${ours.length} same ${same} reads ${reads}\n`;
     if (this.stopLog) try { require("fs").appendFileSync(this.stopLog, line, { mode: 0o600 }); } catch { /* best effort */ }
   }
   notePrompt(typed, view, reads, card) {
@@ -134,7 +136,7 @@ class Composer {
   // our text: that start, unchanged for CLIP_SETTLE_MS, counts; the rest cannot be read (ruled 2026-11-10 9:39 PM CST,
   // H's run note: "box 65 ours 74", the 9 missing characters on the box's hidden second row).
   async stillOurs(key, typed, view) {
-    let held = null, heldAt = 0, gone = 0;
+    let held = null, heldAt = 0, gone = 0, lost = 0;
     for (let i = 0; ; i++) {
       const b = await this.box(key);
       // No box: a digit card stops at once; otherwise re-read for SETTLE_MS, sending nothing, so one frame caught
@@ -146,7 +148,14 @@ class Composer {
       }
       gone = 0;
       const at = ourPart(b.typed, typed, mayScroll(b, view.cap, view.tallest, rowsAtLeast(typed, view.width)), Infinity, b.rows);
-      if (at && at.k === typed.length) { view.tallest = Math.max(view.tallest, b.rows); return null; }
+      // Its end matches: the box must also still hold its start (wholeIn), or the start left it (sent on its own, or gone).
+      if (at && at.k === typed.length && wholeIn(b, typed, view.cap, view.width, view.tallest)) { view.tallest = Math.max(view.tallest, b.rows); return null; }
+      if (at && at.k === typed.length) {
+        if (++lost * DRAW_PAUSE_MS >= SETTLE_MS) { this.noteMiss(b, typed, view, false, i + 1, "lost"); return "lost"; }
+        await this.sleep(DRAW_PAUSE_MS);
+        continue;
+      }
+      lost = 0;
       if (at && b.clipped && at.m > 0) {
         if (held !== b.typed) { held = b.typed; heldAt = i; }
         else if ((i - heldAt) * DRAW_PAUSE_MS >= CLIP_SETTLE_MS) return null;
@@ -386,7 +395,7 @@ class Composer {
       }
       const stop = async (why) => {
         const r = await this.erase(key, typed, view.cap, view.width).catch(() => ({ cleared: false, ours: false }));
-        throw new SendError((why === "prompt" ? PROMPT_OPENED : BOX_CHANGED) + (r.cleared ? "" : LEFT_IN_BOX), { clearable: !r.cleared && r.ours });
+        throw new SendError((why === "prompt" ? PROMPT_OPENED : why === "lost" ? START_LOST : BOX_CHANGED) + (r.cleared ? "" : LEFT_IN_BOX), { clearable: !r.cleared && r.ours });
       };
       for (let n = 0; n < pieces.length; n++) {
         if (n > 0) {

@@ -1,0 +1,194 @@
+"use strict";
+// Self-clear (SPEC "Self-clear"): an agent that grows big writes a handoff note and clears itself, so a fresh session
+// picks the work up from the note instead of paying for the whole history every turn. Pure rules, shared by the advice
+// hook (hooks/cr-context.mjs), the clear runner (hooks/cr-clear.mjs), the ring (main.js) and the Clear button
+// (main/clearlane.js). Nothing here reads a file or a clock it was not handed.
+
+const DEFAULT_CLEAR_AT = 250000;
+const MIN_CLEAR_AT = 50000;
+const MAX_CLEAR_AT = 2000000;
+// The four bands, as parts of clearAt: 100k / 150k / 200k / 250k at the default.
+const FRACTIONS = [0.4, 0.6, 0.8, 1];
+
+// config.json's selfClear → { on, clearAt }. Unset or malformed = off (a user before the keeper's step sees no change).
+function settings(cfg) {
+  const s = cfg && typeof cfg === "object" ? cfg.selfClear : null;
+  if (!s || typeof s !== "object") return { on: false, clearAt: DEFAULT_CLEAR_AT };
+  const n = s.clearAt;
+  const clearAt = Number.isInteger(n) && n >= MIN_CLEAR_AT && n <= MAX_CLEAR_AT ? n : DEFAULT_CLEAR_AT;
+  return { on: s.on === true, clearAt };
+}
+
+const bands = (clearAt = DEFAULT_CLEAR_AT) => FRACTIONS.map((f) => Math.round(f * clearAt));
+const k = (n) => Math.round(n / 1000);
+
+// 0..4: how many bands the size has reached.
+function band(tokens, clearAt = DEFAULT_CLEAR_AT) {
+  if (typeof tokens !== "number") return 0;
+  return bands(clearAt).filter((b) => tokens >= b).length;
+}
+
+// The size of the context now: the last API call's input (fresh + cache read + cache write), read from the
+// transcript's lines newest first. Right after a compact the last usage predates it, so the compact's own figure wins.
+function contextTokens(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const raw = lines[i];
+    if (!raw || (raw.indexOf('"usage"') < 0 && raw.indexOf('"compact_boundary"') < 0)) continue;
+    let e;
+    try { e = JSON.parse(raw); } catch { continue; }
+    if (e && e.subtype === "compact_boundary") { const p = e.compactMetadata && e.compactMetadata.postTokens; return typeof p === "number" ? p : null; }
+    const u = e && e.type === "assistant" && e.message && e.message.usage;
+    if (u) return (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+  }
+  return null;
+}
+
+// Control Room's lifecycle lines (the ring's notes message, a wake line, a refusal) and the button tag before them.
+const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Clear refused:)/;
+const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
+const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
+
+// The command an agent runs to clear itself, and the note it writes first. clearCmd: the shell line that starts
+// hooks/cr-clear.mjs; notePath: absolute.
+function clearSteps({ clearCmd, notePath }) {
+  return `write \`${notePath}\` now, even if nothing changed (line 1 \`CURRENT TASK: …\`, or \`CURRENT TASK: none\` when idle; ` +
+    "then NEXT STEP, IN FLIGHT with each output file, OPEN QUESTIONS, UNSAVED WORK), then as your last act run " +
+    `\`${clearCmd}\` in the FOREGROUND (it detaches and prints STARTED; add \`--yes\` when the user just said yes). ` +
+    "`REFUSED <why>` → fix it and run it again this turn. End that reply with `Clearing now — back on <next step>.` or " +
+    "`Clearing now — idle after.` Never compact yourself; never ask the user to type /clear.";
+}
+
+// The advice for this size, or null. human: the user wrote this prompt.
+function advice({ tokens, clearAt = DEFAULT_CLEAR_AT, human = false, clearCmd, notePath }) {
+  if (typeof tokens !== "number") return null;
+  const b = band(tokens, clearAt), B = bands(clearAt).map(k), steps = clearSteps({ clearCmd, notePath });
+  const head = `Context: ~${k(tokens)}k tokens`;
+  if (b >= 4) return `${head}, past ${B[3]}k. Clear yourself now, unasked: finish the tool call in flight (never mid-edit), tell the user in one line, put any open question to them in the note, then ${steps}`;
+  if (human) {
+    if (b === 3) return `${head}, past ${B[2]}k and the user is here. Finish this step, end the turn asking them "Can I clear?", then start the clear anyway: it holds until your note is newer than their last message. To clear: ${steps}`;
+    if (b === 2) return `${head}, past ${B[1]}k and the user is here. End this turn asking them "Can I clear?" Ask each turn until they answer. On their yes: ${steps}`;
+    if (b === 1) return `${head}, past ${B[0]}k and the user is here. If this message starts a new topic, end your reply asking them "Can I clear first?" Otherwise carry on. On their yes: ${steps}`;
+    return null;
+  }
+  if (b === 3) return `${head}, past ${B[2]}k. Clear now: finish the tool call in flight (never mid-edit), then ${steps}`;
+  if (b === 2) return `${head}, past ${B[1]}k. Clear at your next step boundary (one edit and its check, one test run), mid-piece included: ${steps}`;
+  if (b === 1) return `${head}, past ${B[0]}k. At your next piece boundary, clear first if the next piece does not need what is in context: ${steps}`;
+  return null;
+}
+
+// The note's file name from the agent's window name: letters, digits, dot, dash, underscore; lower case.
+function noteName(windowName) {
+  const s = String(windowName || "").trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "").slice(0, 60);
+  return s || null;
+}
+
+// Wake only an agent that is mid-task: line 1 alone decides.
+const noteIdle = (text) =>
+  /^CURRENT TASK:\s*(none|nothing|idle|waiting|n\/a|no (open |current )?task)\b/i.test((String(text == null ? "" : text).split("\n")[0] || "").trim());
+
+// The note must exist, be written in this session (after its transcript began) and start CURRENT TASK:.
+function noteProblem(text, mtimeMs, sessionStartMs = 0) {
+  if (text == null) return "no handoff note";
+  if (mtimeMs < sessionStartMs) return "handoff note not written in this session";
+  if (!String(text).split("\n")[0].startsWith("CURRENT TASK:")) return "handoff note line 1 does not start CURRENT TASK:";
+  return null;
+}
+
+// Time (ms) of the user's newest typed message in the transcript; lifecycle lines do not count.
+function lastHuman(lines) {
+  let t = null;
+  for (const l of lines) {
+    let d;
+    try { d = JSON.parse(l); } catch { continue; }
+    if (!d || d.type !== "user" || !d.origin || d.origin.kind !== "human") continue;
+    const c = d.message && d.message.content;
+    const text = typeof c === "string" ? c : Array.isArray(c) ? c.filter((x) => x && x.type === "text").map((x) => x.text).join("\n") : "";
+    if (!LIFECYCLE.test(text)) t = Date.parse(d.timestamp);
+  }
+  return t;
+}
+
+// Screen text without Claude Code's dim prompt suggestion, then without styling (needs capture-pane -e).
+const plainScreen = (s) => String(s).replace(/\x1b\[2m[^\x1b]*(?:\x1b\[(?:0|22)m)?/g, "").replace(/\x1b\[[0-9;]*m/g, "");
+
+// The input box is empty: never type over something the user is writing.
+function inputEmpty(screen) {
+  const lines = String(screen).split("\n");
+  let i = -1;
+  for (let j = lines.length - 1; j >= 0; j--) if (lines[j].startsWith("❯")) { i = j; break; }
+  if (i < 0 || lines[i].slice(1).trim()) return false;
+  for (let j = i + 1; j < lines.length && !lines[j].startsWith("─"); j++) if (lines[j].trim()) return false;
+  return true;
+}
+
+// A reason to refuse outright, or null. Loop guard: a note rewritten since the last self-clear.
+function clearRefusal({ agent, note, lastClearMs, noteMs = 0 }) {
+  if (!agent) return "this pane has no agent name";
+  if (note) return note;
+  if (lastClearMs && !(noteMs > lastClearMs)) return "no new handoff note since the last self-clear (loop guard)";
+  return null;
+}
+const refusedLine = (why) => `Clear refused: ${why}. Fix it and run the clear again.`;
+
+// The user wrote after the clear started: hold until the note is re-saved after it (--yes skips this).
+const heldForNote = ({ yes, lastHumanMs, startMs, noteMs }) => !yes && Boolean(lastHumanMs) && lastHumanMs > startMs && !(noteMs > lastHumanMs);
+
+// A pane lock's holder: a live pid that is not ours, else null.
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return !!e && e.code === "EPERM"; } };
+function lockHolder(text, alive = pidAlive, selfPid = process.pid) {
+  const pid = Number(String(text == null ? "" : text).trim());
+  return Number.isInteger(pid) && pid > 0 && pid !== selfPid && alive(pid) ? pid : null;
+}
+
+// From the events log: the new session a /clear started in this pane (its SessionStart source "clear").
+function clearedTo(lines, pane, sid, sinceIso) {
+  let fresh = null;
+  for (const l of lines) {
+    let e;
+    try { e = JSON.parse(l); } catch { continue; }
+    if (e && e.event === "SessionStart" && e.extra && e.extra.source === "clear" && e.pane === pane && e.session_id !== sid && e.ts >= sinceIso) fresh = e.session_id;
+  }
+  return fresh;
+}
+
+// The fresh session has taken no prompt since the clear (a sub-agent's tools are not a prompt).
+function noPromptSince(lines, sid, sinceIso) {
+  for (const l of lines) {
+    let e;
+    try { e = JSON.parse(l); } catch { continue; }
+    if (e && e.session_id === sid && e.ts >= sinceIso && (e.event === "UserPromptSubmit" || e.event === "Stop")) return false;
+  }
+  return true;
+}
+
+// The user typed into the fresh session already: the wake line would only come after them.
+function heSpokeSince(lines, sid, sinceIso) {
+  for (const l of lines) {
+    let e;
+    try { e = JSON.parse(l); } catch { continue; }
+    if (!e || e.session_id !== sid || e.event !== "UserPromptSubmit" || e.from_peer || !(e.ts >= sinceIso)) continue;
+    const head = String(e.prompt_head || "");
+    if (head && !head.startsWith("<") && !LIFECYCLE.test(head)) return true;
+  }
+  return false;
+}
+
+// The ring's one scale (label and percent from the same number). Self-clear on: the clear point is 100%.
+// Off: the model's window, the percent recomputed from tokens and size (Claude Code's own percent is of another
+// window, so "126k of 1M · 63%" was drawn). Without tokens the reading passes through.
+function ringCtx(ctx, sc) {
+  if (!ctx || typeof ctx !== "object") return ctx || null;
+  const t = ctx.tokens;
+  if (typeof t !== "number" || !Number.isFinite(t)) return ctx;
+  const size = sc && sc.on ? sc.clearAt : ctx.size;
+  if (typeof size !== "number" || size <= 0) return ctx;
+  return { ...ctx, size, pct: Math.min(100, +((t / size) * 100).toFixed(1)), ...(sc && sc.on ? { clearAt: sc.clearAt } : {}) };
+}
+
+const WAKE_LINE = "Cleared. Read your handoff note and continue.";
+
+module.exports = {
+  DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
+  noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, pidAlive,
+  lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx,
+};

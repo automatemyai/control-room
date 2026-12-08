@@ -22,9 +22,9 @@ tmux window whose NAME is the row's `key`.
   only), so a Mac with no tmux of its own still runs agents. In a terminal, type that copy's full path in quotes
   (`"/Applications/Control Room.app/Contents/Helpers/tmux"`) wherever this guide writes `tmux`. Homebrew is not required; node and claude are found the same way
   (`install.md` step 6 has the short-PATH catch).
-- **Clear needs a script in the agent's project.** The ring by the message box offers Clear only for an agent whose
-  project folder holds `web/scripts/lane-compact.mjs`, the script Control Room runs to clear it and wake it again.
-  Control Room ships no such script, so on a new Mac every agent gets Cancel and Compact only. That is expected.
+- **Clear needs self-clear on** (`self-clear.md`). The ring by the message box offers Clear only then, or for an
+  agent whose project folder holds its own `web/scripts/lane-compact.mjs`. Self-clear off: Cancel and Compact only.
+  The agent's handoff note is named after its window, so keep window names stable.
 
 ## A roster row
 

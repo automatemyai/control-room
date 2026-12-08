@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { parseDialog, fingerprint, askFromInput, planAnswers, planRefusal, reviewMatches, cardFor, cardNote, screenShows, permissionView, promptWatch, phantomHold, PHANTOM_MS, stampBlock, blockSeconds } = require("../src/lib/dialog");
+const { parseDialog, fingerprint, askFromInput, planAnswers, planRefusal, reviewMatches, cardFor, cardNote, screenShows, permissionView, promptWatch, phantomHold, phantomHead, PHANTOM_MS, stampBlock, blockSeconds } = require("../src/lib/dialog");
 const { Answerer, CHANGED, MISSED } = require("../src/main/answerer");
 const { fromAppWindow } = require("../src/main/guard");
 
@@ -652,4 +652,14 @@ test("a needs-you with no card for 3 minutes is logged once as a phantom hold; a
   assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS, card: { kind: "permission" }, loggedAt: undefined }), false);
   assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS * 2, card: null, loggedAt: needsAt }), false);
   assert.equal(phantomHold({ needsAt: needsAt + 1, now: needsAt + PHANTOM_MS * 2, card: null, loggedAt: needsAt }), true);
+});
+
+test("a phantom hold's head line names its trigger and still counts as one dated entry", () => {
+  const { countSince } = require("../src/lib/selfcheck");
+  const at = Date.parse("2026-12-08T22:00:00Z");
+  const sub = phantomHead({ at, key: "K", now: at, box: false, r: { since: at - 200000, needsKind: "permission", needsAgent: "a1b2", needsTool: "Bash", ask: null, lastTool: "Bash: npm test" } });
+  assert.equal(sub, "2026-12-08T22:00:00.000Z K needs-you 200s, no card, box false, kind permission, agent a1b2, tool Bash, ask no, last Bash:_npm_test");
+  const note = phantomHead({ at, key: "K", now: at, box: true, r: { since: at - 181000, needsKind: "permission" } });
+  assert.match(note, /kind permission, agent -, tool -, ask no, last -$/);
+  assert.equal(countSince([sub, "screen line", note], at - 1), 2);
 });

@@ -141,7 +141,10 @@ function inputBox(screen) {
   const all = typedChars(first) + p.slice(from, j).join("").replace(/\s+/g, "");
   const typed = all.replace(IMAGE_CHIP, "");
   const text = [plain(first).trim(), ...p.slice(from, j).map((l) => l.trim())].join("\n").trim();
-  return { found: true, empty: all === "", text: all === "" ? "" : text, typed, rows: j - top - 1,
+  // hidden: the rows the box's own rules say are scrolled out of view ("↑ 4 more" above, "↓ N more" below; 2.1.337).
+  const count = (l) => { const m = /[↑↓]\s*(\d+)\s+more\b/.exec(l || ""); return m ? Number(m[1]) : 0; };
+  const hidden = count(SCROLLED_TOP.test(p[top]) ? p[top] : "") + (j < p.length && SCROLLED_END.test(p[j]) ? count(p[j]) : 0);
+  return { found: true, empty: all === "", text: all === "" ? "" : text, typed, rows: j - top - 1, ...(hidden ? { hidden } : {}),
     ...(all !== typed ? { chips: true } : {}),
     ...(j === p.length ? { clipped: true } : {}), ...(SCROLLED_TOP.test(p[top]) ? { scrolled: true } : {}) };
 }
@@ -197,6 +200,19 @@ function mayScroll(box, cap, tallest = 0, need = 0) {
 // rows (the box's screen rows): a scrolled box showing only blank rows is all of text when text ends in that many
 // blank lines (ruled 2026-11-12 11:06 AM CST, lane F: pasted text with a run of blank lines stopped every send at
 // "rows 7 cap 7 box 0 ours 22"; one row of slack for how Claude Code draws the cursor row).
+// Before Enter: does this box hold ALL of `text`, not only its end? A box showing a run of our text that ends at its end
+// passes ourPart when it may be scrolled, and so did a box whose start had gone (field report 2026-12-08 4:06 PM CST,
+// the laptop's keeper: a ~600-character send arrived cut mid-word, no "Not sent"; mayScroll's `need > rows` let the
+// tail alone pass). Whole = the box shows all of it from its start; or its rules count rows out of view ("↑ N more")
+// and shown + hidden rows reach what text must take (rowsAtLeast, a lower bound; width unknown: the count alone); or,
+// with no count drawn (before 2.1.337), the box is at its height cap (cap unknown: mayScroll's own rule, never `need`).
+function wholeIn(box, text, cap, width, tallest = 0) {
+  const sq = String(text ?? "").replace(/\s+/g, "");
+  if (box.typed === sq) return true;
+  if (box.scrolled) return (box.hidden || 0) + box.rows >= rowsAtLeast(text, width);
+  return mayScroll({ ...box, found: true, scrolled: false }, cap, tallest);
+}
+
 function ourPart(boxTyped, text, scrolled, upTo = Infinity, rows = 0) {
   const t = String(text ?? ""), b = String(boxTyped ?? "");
   const sq = t.replace(/\s+/g, "");
@@ -257,4 +273,4 @@ function literalKeys(target, s) {
   return [...(body ? [["send-keys", "-t", target, "-l", "--", body]] : []), ...(semis ? [["send-keys", "-t", target, "-H", ...Array(semis).fill("3b")]] : [])];
 }
 
-module.exports = { inputBox, digitCard, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart };
+module.exports = { inputBox, digitCard, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn };

@@ -30,7 +30,7 @@ test("clearLane runs the project's script with fixed args, no shell, TMUX_PANE r
 test("clearLane refuses a bad pane or a repo without the script, before running anything", () => {
   const f = fake([null, "", ""]);
   for (const pane of [undefined, "", "12", "%1; rm -rf /", "%a"]) assert.throws(() => clearLane({ pane, cwd: REPO }, f.deps), /No terminal pane/);
-  for (const cwd of [undefined, "", "relative/Acme", "/Users/x/Other"]) assert.throws(() => clearLane({ pane: "%1", cwd }, f.deps), /only for the project's lanes/);
+  for (const cwd of [undefined, "", "relative/Acme", "/Users/x/Other"]) assert.throws(() => clearLane({ pane: "%1", cwd }, f.deps), /not set up for this agent/);
   assert.equal(f.calls.length, 0);
 });
 
@@ -62,7 +62,8 @@ test("the ring draws Clear and sends its notes message only where the project ha
   const run = src.slice(src.indexOf("async function runClear(k) {"));
   assert.ok(run.indexOf("if (!rec(k).canClear)") > 0 && run.indexOf("if (!rec(k).canClear)") < run.indexOf("window.cr.send("), "runClear stops before it sends");
   const main = fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8");
-  assert.match(main, /canClear: !!devSnapshot\.snapshotMode\(\) \|\| canClear\(\(sessionInfo\.get\(a\.key\) \|\| \{\}\)\.cwd\)/, "main sends canClear per agent");
+  assert.match(main, /ck = clearKind\(\(sessionInfo\.get\(a\.key\) \|\| \{\}\)\.cwd, \{ selfClearOn: SC\.on && /, "main asks clearKind per agent");
+  assert.match(main, /canClear: !!devSnapshot\.snapshotMode\(\) \|\| !!ck, clearNotePath: crNote/, "main sends canClear and the runner's note path per agent");
 });
 
 test("clearNote: one plain sentence per outcome", () => {
@@ -75,7 +76,7 @@ test("clearNote: one plain sentence per outcome", () => {
 });
 
 test("clearEnv keeps the rest of the environment", () => {
-  assert.deepEqual(clearEnv({ HOME: "/h", TMUX_PANE: "%3" }), { HOME: "/h", LANE_COMPACT_CHILD: "1", PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" });
+  assert.deepEqual(clearEnv({ HOME: "/h", TMUX_PANE: "%3" }), { HOME: "/h", LANE_COMPACT_CHILD: "1", CR_CLEAR_CHILD: "1", PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" });
 });
 
 test("isReadyToClear: the last line exactly, never with Not ready", () => {
@@ -125,4 +126,14 @@ test("node is found on the PATH when it is in neither usual folder; found nowher
   };
   assert.equal(await run((p) => p === script || p === "/opt/local/bin/node", "/usr/bin:/opt/local/bin"), "/opt/local/bin/node");
   assert.equal(await run((p) => p === script, "/usr/bin"), "node");
+});
+
+test("clearKind: the project's script wins, then Control Room's runner when self-clear is on, else none", () => {
+  const { clearKind } = require("../src/main/clearlane");
+  const has = (p) => p === path.join(REPO, SCRIPT);
+  assert.equal(clearKind(REPO, { exists: has, memo: new Map(), selfClearOn: true }), "project");
+  assert.equal(clearKind("/Users/x/Other", { exists: has, memo: new Map(), selfClearOn: true }), "cr");
+  assert.equal(clearKind("/Users/x/Other", { exists: has, memo: new Map() }), null);
+  assert.equal(clearKind("relative", { exists: has, memo: new Map(), selfClearOn: true }), null);
+  assert.equal(canClear("/Users/x/Other", { exists: has, memo: new Map(), selfClearOn: true }), true);
 });

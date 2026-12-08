@@ -249,6 +249,8 @@ function agentWordsFrom(c) {
 }
 const groupNames = () => ({ ...groupNamesFrom(config()), ...agentWordsFrom(config()) });
 const compactPrep = () => plainLine(config(), "compactPrep");
+// selfClear: { on, clearAt } (lib/selfclear.js settings; SPEC "Self-clear"). Unset = off.
+const selfClear = () => require("../lib/selfclear").settings(config());
 // What the user calls this Mac (letters, digits, spaces, . ' -; at most 40), trimmed, else "".
 const macNameFrom = (c) => { const v = c && c.macName, t = typeof v === "string" ? v.trim() : ""; return /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$/u.test(t) ? t : ""; };
 const macName = () => macNameFrom(config());
@@ -304,4 +306,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };
+module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };

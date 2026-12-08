@@ -12,9 +12,11 @@ small scripts in the source folder's `hooks/` that Claude Code runs on its event
 |---|---|---|
 | `cr-hook.mjs` | prompts, stops, notifications, tool calls, and the listening events | Appends one line to `~/.control-room/events/events.jsonl`: the event, the session, the tmux pane, the tool's name, the first 200 characters of a prompt. Never a tool's input (except a question's choices and who a message was sent to) and never a reply's text. Always exits 0; it cannot block Claude Code. |
 | `cr-status.mjs` | Claude Code's status line | Saves numbers only (context used, plan usage, the model's name) to `~/.control-room/status/<session>.json` and prints one short line in the terminal. |
+| `cr-context.mjs` | prompts and tool calls | Self-clear's advice (`self-clear.md`): reads the size of the agent's own conversation and, once it is big, adds one line telling the agent to write its note and clear itself. Prints nothing unless self-clear is on. Not async: its output is the advice. |
 | `cr-ghost.mjs` | Stop | The one script that can send a turn back: when a background task is still running that this conversation never started (it survived a clear), it names the task to the agent once so the agent can stop it. Silent on any error or doubt. |
 
-`cr-note.mjs` is not a hook: an agent runs it to add to the user's Notes. `cr-permit.mjs` is not installed by these
+`cr-note.mjs` is not a hook: an agent runs it to add to the user's Notes. `cr-clear.mjs` is not a hook either: an
+agent runs it to clear itself (`self-clear.md`). `cr-permit.mjs` is not installed by these
 steps: do not wire it.
 
 ## Steps
@@ -35,8 +37,9 @@ steps: do not wire it.
    Write the file back as JSON and read it back.
 4. **Add the listening events:** `node scripts/add-listen-hooks.mjs` from the source folder. It backs the file up
    again (it prints the backup's path), adds `cr-hook.mjs` on PermissionRequest, StopFailure, PreCompact, PostCompact,
-   SessionStart, SessionEnd, SubagentStart, SubagentStop, PermissionDenied and PostToolUseFailure, and keeps every
-   other key. It names the folder it is run from and the node that runs it. Running it twice adds nothing twice. It
+   SessionStart, SessionEnd, SubagentStart, SubagentStop, PermissionDenied and PostToolUseFailure, and
+   `cr-context.mjs` on UserPromptSubmit and PostToolUse when it is missing (a Mac wired before self-clear), and keeps
+   every other key. It names the folder it is run from and the node that runs it. Running it twice adds nothing twice. It
    fails if the settings file is missing, which is why step 2 comes first.
 5. **Restart the agents** so they pick the hooks up (a running Claude Code session keeps the hooks it started with).
    Ask the user when; a restart ends an agent's turn.

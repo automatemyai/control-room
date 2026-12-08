@@ -107,7 +107,7 @@ function createRoster(rows) {
       const key = agentKeyForWindow(windowName);
       if (!key || !paneId) continue;
       panes.set(paneId, key);
-      if (!found.has(key)) found.set(key, { paneId, panePid: Number(panePid) || null, title, command });
+      if (!found.has(key)) found.set(key, { paneId, panePid: Number(panePid) || null, title, command, windowName });
     }
     return { panes, agents: found };
   }

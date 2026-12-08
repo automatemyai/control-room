@@ -69,12 +69,13 @@ const { PaneLocks } = require("./panelock");
 const { fromAppWindow } = require("./guard");
 const { clampBounds } = require("../lib/bounds");
 const { badgeCount, badgeText } = require("../lib/ui");
-const { parseDialog, cardFor, cardNote, promptWatch, phantomHold, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
+const { parseDialog, cardFor, cardNote, promptWatch, phantomHold, phantomHead, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
 const { inputBox, modeFromScreen } = require("../lib/prompt");
 const { registerActions } = require("./actions");
 const { startPermit } = require("./permit");
 const { startNotesDoor } = require("./notesdoor");
-const { clearLane, clearNote, canClear } = require("./clearlane");
+const { clearLane, clearNote, clearKind } = require("./clearlane");
+const { ringCtx, noteName } = require("../lib/selfclear");
 const { McpDrive } = require("./mcpdrive");
 const { serial } = require("../lib/serial");
 const { startRuns } = require("./run-actions");
@@ -712,7 +713,7 @@ async function pollDialogs() {
         else if (screen !== null && phantomHold({ needsAt: r.since, now: Date.now(), card: card || (permit && permit.cardOf(key)), loggedAt: phantomLogged[key] })) {
           phantomLogged[key] = r.since;
           const tail = screen.split("\n").slice(-40).join("\n");
-          try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "phantom-holds.log"), `${new Date().toISOString()} ${key} needs-you ${Math.round((Date.now() - r.since) / 1000)}s, no card, box ${inputBox(screen).found}\n${tail}\n---\n`, { mode: 0o600 }); } catch { /* evidence only */ }
+          try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "phantom-holds.log"), `${phantomHead({ at: Date.now(), key, r, now: Date.now(), box: inputBox(screen).found })}\n${tail}\n---\n`, { mode: 0o600 }); } catch { /* evidence only */ }
         }
       }
     } else { delete promptGoneSince[key]; if (!isRunning(key)) delete screenModes[key]; }
@@ -874,12 +875,14 @@ function lastSeqOf(t) {
 }
 
 function snapshot() {
-  const agents = {};
+  const agents = {}, SC = CONFIG.selfClear();
   for (const a of AGENTS) {
     const t = transcripts[a.key];
     // Cut off by the plan limit: the turn it ended never sent Stop, so "working" is stale (no timer, no Thinking…).
     const limit = lanePause(a.key), raw = records[a.key] || initialRecord(), paused = !!limit && limitPaused({ ...raw, limit });
     const rec = paused && raw.status === "working" ? { ...raw, status: "read" } : raw;
+    const ta = tmuxAgents.get(a.key) || {}, ck = clearKind((sessionInfo.get(a.key) || {}).cwd, { selfClearOn: SC.on && !!ta.paneId });
+    const cn = ck === "cr" ? noteName(ta.windowName) : null, crNote = cn ? path.join(os.homedir(), ".control-room", "handoff", `${cn}.md`) : null;
     agents[a.key] = {
       ...rec,
       limit: paused ? limit : null,
@@ -890,9 +893,9 @@ function snapshot() {
       model: laneModel(a.key),
       modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
       modelSwitches: modelPick.switchNotes((store.get("modelSwitches") || {})[a.key]), // note lines in the chat (chat.js logHtml)
-      dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || canClear((sessionInfo.get(a.key) || {}).cwd), // Clear is drawn only where the project has the self-clear script (clearlane.js)
+      dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, // Clear: the project's self-clear script, or Control Room's own when selfClear is on (clearlane.js); crNote: the note that runner reads
       live: liveOf(t, rec.status === "working"),
-      ctx: (statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t),
+      ctx: ringCtx((statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t), SC), // one scale for label and percent (lib/selfclear.js ringCtx)
       subagents: t ? listSubs(t.subs) : [],
       // Background tasks still running (the row's "1 task" chip; the account switch), padded to the lane's own Stop count.
       bgTasks: withCount(t ? listBg(t.bg) : [], bgCount(t ? t.bg : null, raw.lastStop, (sessionInfo.get(a.key) || {}).startedAt || 0), raw.lastStop && raw.lastStop.bgIds && raw.lastStop.bgIds.filter((id) => !(t && t.bg && t.bg.ended && t.bg.ended.has(id))), raw.lastStop && raw.lastStop.bgNames),
@@ -1082,7 +1085,9 @@ function createWindow() {
     const keep = () => {
       if (!win || win.isDestroyed() || win.isMinimized()) return;
       store.set("fullScreen", win.isFullScreen());
-      if (!win.isFullScreen()) store.set("bounds", win.getNormalBounds());
+      // Zoomed: getNormalBounds is the size BEFORE the zoom (measured 12-08 on Electron: 1320x860 while 3840x1050 showed),
+      // so the zoomed size is kept from getBounds.
+      if (!win.isFullScreen()) store.set("bounds", win.isMaximized() ? win.getBounds() : win.getNormalBounds());
     };
     for (const ev of ["resize", "move", "enter-full-screen", "leave-full-screen"]) win.on(ev, keep);
     win.on("close", () => { keep(); store.flush(); });
@@ -1243,7 +1248,8 @@ app.whenReady().then(async () => {
     lanes: () => [...sessionInfo].filter(([key]) => isRunning(key)).map(([key, s]) => ({ key, pid: s.pid, sessionId: s.sessionId,
       transcriptPath: path.join(PROJECTS_DIR, projectDirName(s.cwd), `${s.sessionId}.jsonl`),
       panes: [...paneToKey].filter(([, k]) => k === key).map(([p]) => p) })),
-    tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null });
+    tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null,
+    keeper: () => { const k = CONFIG.keeper(); return k && AGENTS.some((a) => a.key === k) ? k : null; } });
   // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).
   // "Have X fix it" sends through the composer's own send (actionsApi, made below; called only later) and never opens the chat.
   if (ADDON_ON.has("robots")) robots = require("../addons/robots/main").createRobots({ store, onChange: schedulePush,
@@ -1384,7 +1390,7 @@ app.whenReady().then(async () => {
     setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
     requestModel, modelStop: (key) => { const l = lanePause(key); return l && l.scope === "model" && limitPaused({ ...(records[key] || initialRecord()), limit: l }) ? (l.model || "model") : null; },
     clearLane: async (key) => {
-      const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd });
+      const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd }, { selfClearOn: CONFIG.selfClear().on });
       return { ...r, note: clearNote(agentName(key), r) };
     },
     // Connectors' Reconnect (mcpdrive.js): /mcp by keys under the same pane lock; the log proves it (connectorsWatch).

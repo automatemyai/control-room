@@ -5,7 +5,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 
 ## How it behaves
 
-- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends` and `fish` take effect at once.
+- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish` and `selfClear` take effect at once.
   Any other key needs a restart: Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
   When the user asked you for the change, you may restart Control Room yourself (quit it and open it again); otherwise
   leave the Restart button to them.

@@ -229,6 +229,7 @@ contextBridge.exposeInMainWorld("cr", {
   selfCheckDetails: () => ipcRenderer.invoke("cr:selfcheck-details"),
   selfCheckView: () => ipcRenderer.invoke("cr:selfcheck-view"), // the phone's read-only panel's read (both doors reach it)
   selfCheckRun: () => ipcRenderer.invoke("cr:selfcheck-run"),
+  selfCheckKeeper: (id) => ipcRenderer.invoke("cr:selfcheck-keeper", id), // "Send to <keeper>" on a failing card
   selfCheckDismiss: (runId) => ipcRenderer.send("cr:selfcheck-dismiss", runId),
   // The "Claude Code up to date" card's button: "switch" (the installer, up to 10 min) | "restart" (idle lanes) → { ok, note }.
   claudeAct: (act) => ipcRenderer.invoke("cr:claude-act", act),

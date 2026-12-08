@@ -5,7 +5,7 @@
 // add-ons, the phone door, the tmux session…), so a change to one shows the "Settings changed" pill.
 // userName is NOT live: the permission server, the phone server and Run's notes take it by value at startup.
 
-const LIVE = Object.freeze(["groupNames", "compactPrep", "prompts", "holdSends", "fish"]);
+const LIVE = Object.freeze(["groupNames", "compactPrep", "prompts", "holdSends", "fish", "selfClear"]);
 
 function same(a, b) {
   if (a === b) return true;

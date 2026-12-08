@@ -677,7 +677,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .menu.confirm p { margin: 0; font-size: 13px; line-height: 19px; }
 .menu.confirm b { font-weight: 600; }
 .menu.confirm .confirm-why { font-size: 12px; line-height: 17px; color: var(--orange-ink); }
-/* The compact confirm's context bar (compact.js ctxBarHtml): marks at the project's hook's 100k / 150k / 200k / 250k bands. */
+/* The compact confirm's context bar (compact.js ctxBarHtml): marks at the self-clear bands (usage.js ctxBar). */
 .menu.confirm .cc-sub { font-size: 12px; line-height: 17px; color: var(--muted); }
 .cc-ctx { display: flex; flex-direction: column; gap: 5px; margin: 2px 0; }
 .cc-bar { position: relative; height: 4px; border-radius: 2px; background: var(--line); }

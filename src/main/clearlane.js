@@ -13,46 +13,60 @@ const { execFile } = require("child_process");
 const { findBin } = require("../lib/signalcheck");
 
 const SCRIPT = path.join("web", "scripts", "lane-compact.mjs");
+// Control Room's own runner (SPEC "Self-clear"), used where the project has no script of its own and selfClear is on.
+const CR_SCRIPT = path.join(__dirname, "..", "..", "hooks", "cr-clear.mjs");
 const NODE_CANDIDATES = ["/opt/homebrew/bin/node", "/usr/local/bin/node"];
 const TIMEOUT_MS = 8 * 60 * 1000; // the script's own waits after a sign-off: ~60 s for /clear, up to 3 min for the wake
 const EXTRA_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"; // the script runs tmux and python3 by name
 
-const clearArgs = (script, pane) => [script, "--self", pane, "--clear", "--yes"];
+const clearArgs = (script, pane) => script === CR_SCRIPT ? [script, "--self", pane, "--yes"] : [script, "--self", pane, "--clear", "--yes"];
 const lastLine = (s) => String(s || "").split("\n").map((l) => l.trim()).filter(Boolean).pop() || "";
 
 function clearEnv(env) {
   const e = { ...env };
   delete e.TMUX_PANE;
   e.LANE_COMPACT_CHILD = "1";
+  e.CR_CLEAR_CHILD = "1";
   e.PATH = e.PATH ? `${EXTRA_PATH}:${e.PATH}` : EXTRA_PATH;
   return e;
 }
 
-// Does this agent's project have the self-clear script? The page draws Clear only then (compact.js): without it the
+// Does this agent's project have the self-clear script, or is Control Room's own self-clear on (deps.selfClearOn)? The page draws Clear only then (compact.js): without it the
 // button would send the notes message and then fail. Asked on every push, so one answer per folder is kept 30 s.
 const CAN_TTL_MS = 30 * 1000;
 const canMemo = new Map(); // cwd -> { at, ok }
-function canClear(cwd, deps = {}) {
-  if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return false;
+// → "project" (its own script runs, its own note path), "cr" (Control Room's runner, note under ~/.control-room/handoff)
+// or null (no Clear). The project's script wins, as in clearLane.
+function clearKind(cwd, deps = {}) {
+  if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return null;
   const now = deps.now ? deps.now() : Date.now(), memo = deps.memo || canMemo, hit = memo.get(cwd);
-  if (hit && now - hit.at < CAN_TTL_MS) return hit.ok;
-  const exists = deps.exists || ((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
-  const ok = !!exists(path.join(cwd, SCRIPT));
-  memo.set(cwd, { at: now, ok });
-  return ok;
+  let own;
+  if (hit && now - hit.at < CAN_TTL_MS) own = hit.ok;
+  else {
+    const exists = deps.exists || ((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+    own = !!exists(path.join(cwd, SCRIPT));
+    memo.set(cwd, { at: now, ok: own });
+  }
+  return own ? "project" : deps.selfClearOn ? "cr" : null;
 }
+const canClear = (cwd, deps = {}) => clearKind(cwd, deps) !== null;
 
 // deps (tests): { exec?(file, args, opts, cb), exists?(p), node?, env? }. pane: "%12"; cwd: the lane's repo.
 // → Promise<{ code, line }>; throws only on a pane or repo it refuses.
 function clearLane({ pane, cwd }, deps = {}) {
   if (!/^%\d+$/.test(String(pane || ""))) throw new Error("No terminal pane for that agent.");
   const exists = deps.exists || ((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
-  const script = cwd && path.isAbsolute(cwd) ? path.join(cwd, SCRIPT) : "";
-  if (!script || !exists(script)) throw new Error("Clear works only for the project's lanes.");
-  const node = deps.node || findBin(NODE_CANDIDATES, "node", { env: deps.env || process.env, isFile: exists }) || "node";
+  const own = cwd && path.isAbsolute(cwd) ? path.join(cwd, SCRIPT) : "";
+  const script = own && exists(own) ? own : cwd && path.isAbsolute(cwd) && deps.selfClearOn ? CR_SCRIPT : "";
+  if (!script) throw new Error("Clear is not set up for this agent.");
+  // No node on the Mac (a disk-image install): the app's own binary runs the script as node.
+  const found = deps.node || findBin(NODE_CANDIDATES, "node", { env: deps.env || process.env, isFile: exists });
+  const node = found || (script === CR_SCRIPT && process.versions.electron ? process.execPath : "node");
   const exec = deps.exec || execFile;
   return new Promise((resolve) => {
-    exec(node, clearArgs(script, pane), { cwd, env: clearEnv(deps.env || process.env), timeout: TIMEOUT_MS, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+    const env = clearEnv(deps.env || process.env);
+    if (!found && node === process.execPath && process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
+    exec(node, clearArgs(script, pane), { cwd, env, timeout: TIMEOUT_MS, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       const code = err ? (Number.isInteger(err.code) ? err.code : null) : 0;
       const line = lastLine(stdout) || lastLine(stderr) || (err && err.killed ? "TIMEOUT Control Room stopped waiting" : "");
       resolve({ code, line });
@@ -71,4 +85,4 @@ function clearNote(name, { code, line }) {
   return `Clear of ${name} didn't finish${line ? ": " + line : "."}`;
 }
 
-module.exports = { clearLane, clearNote, clearEnv, canClear, SCRIPT };
+module.exports = { clearLane, clearNote, clearEnv, canClear, clearKind, SCRIPT, CR_SCRIPT };

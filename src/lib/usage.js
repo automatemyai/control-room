@@ -26,8 +26,9 @@ function ctxTip(c) {
   return `${Math.round(c.pct)}% of context used${of}`;
 }
 
-// the project's context-size hook's bands (.claude/hooks/context-size.py BANDS; the project's docs/self-clear.md; test/status.test.js
-// reads them from the hook when it is on this Mac): drawn as faint marks on the compact confirm's bar.
+// The self-clear bands at the default clear point (lib/selfclear.js FRACTIONS × 250k; a project's own context-size hook uses
+// the same four, test/usage-hook.test.js checks when it is on this Mac): drawn as faint marks on the compact confirm's bar,
+// scaled to the reading's clearAt when self-clear is on.
 const LINES = [
   { k: 100, label: "100k: clears at the next piece (asks you when you're here)" },
   { k: 150, label: "150k: clears at the next step" },
@@ -39,7 +40,9 @@ const LINES = [
 function ctxBar(c) {
   if (!c || typeof c.tokens !== "number" || typeof c.size !== "number" || c.size <= 0) return null;
   const pct = Math.max(0, Math.min(100, typeof c.pct === "number" ? c.pct : (c.tokens / c.size) * 100));
-  const marks = LINES.filter((l) => l.k * 1000 < c.size).map((l) => ({ at: +((l.k * 1000 / c.size) * 100).toFixed(2), label: l.label }));
+  const f = typeof c.clearAt === "number" && c.clearAt > 0 ? c.clearAt / 250000 : 1;
+  const marks = LINES.map((l) => ({ n: Math.round(l.k * 1000 * f), label: l.label.replace(/^\d+k/, tokens(Math.round(l.k * 1000 * f))) }))
+    .filter((l) => l.n < c.size).map((l) => ({ at: +((l.n / c.size) * 100).toFixed(2), label: l.label }));
   return { pct, text: `${tokens(c.tokens)} of ${tokens(c.size)} tokens`, marks };
 }
 

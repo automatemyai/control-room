@@ -1,4 +1,4 @@
-// Adds Control Room's observe-only hooks for the events Claude Code reports itself: PermissionRequest, StopFailure, PreCompact, PostCompact, SessionStart, SessionEnd,
+// Adds Control Room's self-clear advice hook (cr-context.mjs) and its observe-only hooks for the events Claude Code reports itself: PermissionRequest, StopFailure, PreCompact, PostCompact, SessionStart, SessionEnd,
 // SubagentStart, SubagentStop. Each runs hooks/cr-hook.mjs async (it only appends a line to the events log; it never
 // answers or blocks). Backs up ~/.claude/settings.json first and keeps every other key. Re-running adds nothing twice.
 // Agents pick the hooks up when they restart. The command names this checkout's hooks/cr-hook.mjs and the node that
@@ -30,6 +30,15 @@ for (const ev of EVENTS) {
   if (list.some((g) => (g.hooks || []).some((h) => /cr-hook\.mjs/.test(h.command || "")))) continue;
   list.push({ hooks: [{ type: "command", command: CMD, timeout: 5, async: true }] });
   added.push(ev);
+}
+// The self-clear advice hook (cr-context.mjs, SPEC "Self-clear"): not async, its output is the advice. Silent unless
+// config.json selfClear.on, so adding it changes nothing for a user who has not turned self-clear on.
+const CTX = join(dirname(HOOK), "cr-context.mjs");
+for (const [ev, matcher] of [["UserPromptSubmit", null], ["PostToolUse", "*"]]) {
+  const list = (cfg.hooks[ev] = cfg.hooks[ev] || []);
+  if (list.some((g) => (g.hooks || []).some((h) => /cr-context\.mjs/.test(h.command || "")))) continue;
+  list.push({ ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: `${NODE} ${JSON.stringify(CTX)}`, timeout: 5 }] });
+  added.push(`${ev} (self-clear advice)`);
 }
 writeFileSync(file, JSON.stringify(cfg, null, 2) + (text.endsWith("\n") ? "\n" : ""));
 console.log(added.length ? `Added: ${added.join(", ")}` : "Nothing to add (already there).");

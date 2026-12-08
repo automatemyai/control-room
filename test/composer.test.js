@@ -74,7 +74,7 @@ test("a stopped send leaves one line of lengths in the stop log, never the text"
   const s = fakeTmux({ onType: (st) => { if (st.chunks === 2) st.typed += "zq"; } });
   await assert.rejects(new Composer({ run: s.run, sleep: async () => {}, stopLog: log }).sendText("A", "secret words ".repeat(10)));
   const line = fs.readFileSync(log, "utf8");
-  assert.match(line, /^\S+ other rows \d+ cap \S+ tallest \d+ box 70 ours 68 same 68 reads 11\n$/);
+  assert.match(line, /^\S+ other rows \d+ hidden 0 cap \S+ tallest \d+ box 70 ours 68 same 68 reads 11\n$/);
   assert.ok(!/secret|zq/.test(line));
   assert.equal((fs.statSync(log).mode & 0o777), 0o600);
 });
@@ -480,12 +480,50 @@ test("clearing stops at once when a prompt opens or his keys land mid-way, and k
 
 // Claude Code shrinks the box below its cap when a card above takes the room (H's pane 2026-11-11 9:41 AM CST: one row
 // of a four-row send showed under a feedback card, and the send stopped and could not take its text back).
+// On 2.1.337 the squeezed box counts its hidden rows ("↑ N more"), so it is still all ours. Before 2.1.337 no count is
+// drawn, and a squeezed box looks the same as one whose start was sent on its own (wholeIn): that send stops instead.
 test("a box squeezed below its cap by a card still counts as ours, so the send goes through", async () => {
   const msg = "When I dropped pellets the fish swam over and stayed blurry and acted like it was trying to eat. " .repeat(3).trim();
-  const s = fakeTmux({ height: 24, cap: 7, width: 76, onType: (st) => { if (st.chunks === 2) st.squeeze = 1; } });
+  const s = fakeTmux({ height: 24, cap: 7, width: 76, arrow: true, onType: (st) => { if (st.chunks === 2) st.squeeze = 1; } });
   const c = new Composer({ run: s.run, sleep: async () => {} });
   await c.sendText("H", msg);
   assert.deepEqual(s.submitted, [msg]);
+});
+
+test("a squeezed box with no hidden-row count (before 2.1.337) stops the send rather than press Enter blind", async () => {
+  const msg = "When I dropped pellets the fish swam over and stayed blurry and acted like it was trying to eat. " .repeat(3).trim();
+  const s = fakeTmux({ height: 24, cap: 7, width: 76, onType: (st) => { if (st.chunks === 2) st.squeeze = 1; } });
+  await assert.rejects(new Composer({ run: s.run, sleep: async () => {} }).sendText("H", msg), /Not sent whole/);
+  assert.deepEqual(s.submitted, []);
+});
+
+// Field report 2026-12-08 4:06 PM CST (the laptop's keeper): a ~600-character multi-line send arrived cut mid-word and
+// no "Not sent" showed. If the box's start leaves it while typing (sent on its own), the tail that stays is a run of our
+// text ending at its end, which passed as a scrolled box; Enter then sent the tail too.
+for (const arrow of [true, false]) {
+  test(`a box whose start was sent on its own while typing stops the send, the tail taken back, no second Enter (arrow ${arrow})`, async () => {
+    const msg = ["Hey, here is what the laptop shows after the update this afternoon.",
+      "1. The self-check says Claude Code is up to date but the hook check fails.",
+      "2. The wheel shows 63% at 126k, which does not match the 1M label next to it.",
+      "Can you look at why the hook is missing? I installed it from Settings yesterday."].join("\n");
+    const s = fakeTmux({ height: 24, cap: 7, width: 76, arrow, onType: (st) => { if (st.chunks === 5) { st.submitted.push(st.typed); st.typed = ""; } } });
+    await assert.rejects(make(s).sendText("K", msg), /^Error: Not sent whole: the start of it left its input box/);
+    assert.equal(s.submitted.length, 1, "only the fragment Claude Code sent itself; our Enter never went");
+    assert.equal(s.typed, "", "the tail we typed after it is taken back");
+    assert.equal(s.ctrlc || 0, 0);
+  });
+}
+
+test("wholeIn: all shown, counted hidden rows, or a box at its cap; a short tail alone is not whole", () => {
+  const { wholeIn } = require("../src/lib/prompt");
+  const text = "x".repeat(300);
+  assert.ok(wholeIn({ typed: text, rows: 4 }, text, 7, 78));
+  assert.ok(wholeIn({ typed: "x".repeat(228), rows: 3, scrolled: true, hidden: 1 }, text, 7, 78));
+  assert.ok(!wholeIn({ typed: "x".repeat(76), rows: 1, scrolled: true, hidden: 1 }, text, 7, 78));
+  assert.ok(!wholeIn({ typed: "x".repeat(152), rows: 2 }, text, 7, 78));
+  assert.ok(wholeIn({ typed: "x".repeat(532), rows: 7 }, "x".repeat(900), 7, 78));
+  assert.ok(wholeIn({ typed: "x".repeat(532), rows: 7 }, "x".repeat(900), null, 78, 7), "cap unknown: as tall as it has been");
+  assert.ok(!wholeIn({ typed: "x".repeat(76), rows: 1 }, "x".repeat(900), null, 78, 7), "cap unknown: shorter than it was");
 });
 
 test("Clear the box takes back all of our own text from a box squeezed to one row", async () => {

@@ -163,6 +163,11 @@ test("compact confirm bar: tokens of size, %, marks at the hook's lines inside t
   assert.deepEqual(b.marks.map((m) => m.at), [10, 15, 20, 25]);
   // A 200k window shows only the lines it can reach.
   assert.deepEqual(U.ctxBar({ pct: 50, size: 200000, tokens: 100000 }).marks.map((m) => m.at), [50, 75]);
+  // Self-clear on: the bar is the clear point and the marks scale to it (500k: 200k/300k/400k; the clear point is the end).
+  const on = U.ctxBar({ pct: 40, size: 500000, tokens: 200000, clearAt: 500000 });
+  assert.deepEqual(on.marks.map((m) => m.at), [40, 60, 80]);
+  assert.match(on.marks[0].label, /^200k: /);
+  assert.deepEqual(U.ctxBar({ pct: 50, size: 250000, tokens: 125000, clearAt: 250000 }).marks.map((m) => m.at), [40, 60, 80]);
   assert.equal(U.ctxBar({ pct: 7 }), null);
   assert.equal(U.ctxBar(null), null);
 });

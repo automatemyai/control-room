@@ -611,5 +611,12 @@ function promptWatch(since, { needsAt, box, now }) {
 function phantomHold({ needsAt, now, card, loggedAt }) {
   return !card && !!needsAt && loggedAt !== needsAt && now - needsAt >= PHANTOM_MS;
 }
+// The log entry's head line names what raised the needs-you, so the next one shows its trigger: a tool means a
+// PermissionRequest, ask a question (PreToolUse AskUserQuestion), neither a Notification; agent = a sub-agent's id.
+function phantomHead({ at, key, r, now, box }) {
+  const word = (v) => (v == null || v === "" ? "-" : String(v).replace(/\s+/g, "_").slice(0, 60));
+  return `${new Date(at).toISOString()} ${key} needs-you ${Math.round((now - r.since) / 1000)}s, no card, box ${box}`
+    + `, kind ${word(r.needsKind)}, agent ${word(r.needsAgent)}, tool ${word(r.needsTool)}, ask ${r.ask ? "yes" : "no"}, last ${word(r.lastTool)}`;
+}
 
-module.exports = { phantomHold, PHANTOM_MS, chromeRefusal, CHROME_REFUSED, stampBlock, blockSeconds, cardNote, promptWatch, permissionView, cardFor, tabsFit, parseDialog, fingerprint, askFromInput, screenShows, supported, planAnswers, planRefusal, reviewMatches, otherShows, tickedMatches, squash };
+module.exports = { phantomHold, phantomHead, PHANTOM_MS, chromeRefusal, CHROME_REFUSED, stampBlock, blockSeconds, cardNote, promptWatch, permissionView, cardFor, tabsFit, parseDialog, fingerprint, askFromInput, screenShows, supported, planAnswers, planRefusal, reviewMatches, otherShows, tickedMatches, squash };

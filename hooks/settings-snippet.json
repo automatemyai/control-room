@@ -13,6 +13,11 @@
             "command": "{{node}} \"{{crDir}}/hooks/cr-hook.mjs\"",
             "timeout": 5,
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "{{node}} \"{{crDir}}/hooks/cr-context.mjs\"",
+            "timeout": 5
           }
         ]
       }
@@ -68,6 +73,11 @@
             "command": "{{node}} \"{{crDir}}/hooks/cr-hook.mjs\"",
             "timeout": 5,
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "{{node}} \"{{crDir}}/hooks/cr-context.mjs\"",
+            "timeout": 5
           }
         ]
       }

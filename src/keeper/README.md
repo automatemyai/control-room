@@ -30,8 +30,8 @@ and 2 and start at `config.md`. Run `hooks.md`'s Check step anyway before tellin
 2. `hooks.md`: wire Claude Code's hooks so Control Room sees what each agent is doing.
 3. `config.md`: the settings file, and how a part is turned on.
 4. `agents.md`: the tmux session, its windows, and the roster that lists them.
-5. `permissions.md`: what Control Room may do to an agent (send, answer a prompt, switch mode, compact), and that
-   Clear is not built for them.
+5. `permissions.md`: what Control Room may do to an agent (send, answer a prompt, switch mode, compact, clear).
+6. `self-clear.md`: agents clear themselves when they grow big. On unless the user says no; set the backstop.
 
 ## First-load check (once, after the order above, and after any Claude Code update)
 

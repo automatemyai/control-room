@@ -52,13 +52,13 @@ dropped.
 When the agent's latest reply already ends `Ready to compact.` and nothing happened since, Compact sends `/compact`
 at once, with no message first.
 
-## Clear (not shown)
+## Clear
 
-**Not built for anyone but the app's first user. Do not offer it, and do not wire it.** The popup draws a Clear
-button only when the agent's folder holds `web/scripts/lane-compact.mjs`, a script Control Room does not ship; without
-it the popup shows Cancel and Compact only. To start an agent fresh, tell the user, once, to type `/clear` in its
-composer (it goes out as typed and needs no menu), and to use Compact to keep a summary. Do not write a
-`lane-compact.mjs` of your own to make a Clear button appear: its contract is not stable.
+With self-clear on (`self-clear.md`), the popup draws Clear for every agent in tmux: it asks the agent to write its
+handoff note, waits for `Ready to clear.`, then runs `hooks/cr-clear.mjs`, which types `/clear` and wakes the fresh
+session on the note. Self-clear off: Cancel and Compact only; to start an agent fresh, tell the user, once, to type
+`/clear` in its composer. A project folder holding its own `web/scripts/lane-compact.mjs` runs that instead; do not
+write one of your own: its contract is not stable.
 
 ## Not live: prompts from the hook
 
@@ -72,7 +72,9 @@ of the screen) are built and not turned on. `hooks.md` does not install it. Leav
   appears in Control Room; the user clicks an answer; the terminal's prompt is gone and the agent goes on.
 - With the user's yes (it shortens the agent's memory of the session): click the ring, Compact. The agent signs off
   `Ready to compact.` and `/compact` goes in by itself.
-- Say plainly that Clear was not checked, because it is not built for them.
+- Clear: only with the user's yes (it ends the agent's session): click the ring, Clear. The agent signs off
+  `Ready to clear.`, its row goes quiet, then wakes with `Cleared. Read your handoff note and continue.` Not done →
+  say Clear was not checked.
 
 ## Turning it off
 

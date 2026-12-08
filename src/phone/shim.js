@@ -617,6 +617,7 @@
     selfCheckView: () => call("selfCheckView", []),
     selfCheckDetails: notHere,
     selfCheckRun: notHere,
+    selfCheckKeeper: notHere,
     claudeAct: notHere,
     selfCheckDismiss: (runId) => fire("selfCheckDismiss", [runId]),
     // Updates (update.js): the user's tap on "Update" when the Mac's main is newer asks the Mac to relaunch (the same

@@ -57,6 +57,14 @@ const plainOf = (c, w) => {
   return { name: p.name ? worded(p.name, w) : (c && c.name) || "Check", bad: c && c.setup && p.setup ? worded(p.setup, w) : p.bad ? worded(p.bad, w) : "This no longer looks the way the app expects.", fixRobot: "fixRobot" in p ? p.fixRobot : "control-room.selfcheck" };
 };
 
+// "Send to <keeper>" (his 2026-12-08 4:09 PM CST): what the keeper reads about one failing check. Plain name and meaning,
+// the check's raw line, the Claude Code version. Never message text: a check's reason holds names and counts only.
+function scvKeeperAsk(c, version, w) {
+  const p = plainOf(c, w);
+  return `Control Room's self-check found a problem: ${p.name}${version ? ` (Claude Code ${version})` : ""}. ${p.bad}\n` +
+    `Details: ${String((c && c.reason) || "none")}\nPlease find the cause, fix it, and tell me what happened.`;
+}
+
 // Problems first (in their own order), then the rest in theirs.
 function scvOrder(checks) {
   const list = (checks || []).filter(Boolean);
@@ -126,7 +134,8 @@ const detailHtml = (c, open) => `<button type="button" class="sk-more" data-sk-d
 
 // ui: { open: Set of ids whose Details are open, passOpen (the passing list unfolded), fixes: { robotId: { text, busy } | null }
 //       (the Robots row's "Have X fix it", from window.cr.robots(); absent: no button), note: { id: words },
-//       acting: the card button under way ("switch" | "restart"), words: groupNames for its label }
+//       acting: the card button under way ("switch" | "restart"), words: groupNames for its label,
+//       keeper: the keeper's short name ("Send to <it>" when no robot fix shows), keeperBusy: the check id being sent }
 function scvBodyHtml(m, ui = {}) {
   const open = ui.open || new Set(), fixes = ui.fixes || {}, notes = ui.note || {};
   let html = `<div class="sk-sum sk-${m.tone}" role="status"><span class="sk-icon">${ICON[m.tone] || ICON.none}</span><div class="sk-sum-t">` +
@@ -143,6 +152,8 @@ function scvBodyHtml(m, ui = {}) {
     }
     if (fix && fix.busy) acts.push(`<button type="button" class="rb-act" disabled>${esc(fix.text)}</button>`);
     else if (fix) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-fix="${esc(c.fixRobot)}">${esc(fix.text)}</button>`);
+    // No robot covers it here (the Robots add-on off): the core's own "Send to <keeper>". Not where only the user can act.
+    else if (ui.keeper && c.fixRobot && !c.act) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Sending…" : `Send to ${ui.keeper}`)}</button>`);
     acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Run again"}</button>`);
     if (ui.readOnly) acts.length = 0; // the phone: what each check found, no button (running and fixing stay the Mac's)
     // While a run goes, last run's problem reads "Checking…", not a fail the user must act on (it may already be fixed).
@@ -186,7 +197,7 @@ function scvBanner(v) {
 }
 
 const api = { PLAIN, worded, SCHEDULE, order: scvOrder, summary: scvSummary, checkedWords: scvCheckedWords,
-  model: scvModel, bodyHtml: scvBodyHtml, needsWords, banner: scvBanner };
+  model: scvModel, bodyHtml: scvBodyHtml, keeperAsk: scvKeeperAsk, needsWords, banner: scvBanner };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSelfCheckView = api;
 }

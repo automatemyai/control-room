@@ -13,6 +13,7 @@ const os = require("os");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
 const SC = require("../lib/selfcheck");
+const V = require("../lib/selfcheckview");
 const { findBin } = require("../lib/signalcheck");
 
 const BUDGET_MS = 60000;               // a run gives up (the rest "unknown") past this
@@ -74,7 +75,7 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 // deps: { store, codeId? (tests; default CODE_ID), lanes() → [{ key, pid, sessionId, transcriptPath, panes: [pane ids] }] (running agents only),
 //         tracked() → [transcript paths the app has open], onChange(), home?, now?, log?, version?() (tests),
 //         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()), install?() (claudebin.js install shape),
-//         folderAccess?() → the stored folder answer (lib/folders.js) }
+//         folderAccess?() → the stored folder answer (lib/folders.js), keeper?() → the keeper's roster key or null }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
   const log = d.log || ((m) => console.log("selfcheck: " + m));
@@ -212,7 +213,17 @@ function createSelfCheck(d) {
     details() {
       const sig = d.signals && d.signals.result ? d.signals.result() : null;
       return { running: !!inflight, result: d.store.get("selfcheck") || null, due,
-        signals: d.signals ? d.signals.check() : null, signalsRunning: !!(d.signals && d.signals.running), signalsAt: sig && Number.isFinite(sig.at) ? sig.at : null };
+        signals: d.signals ? d.signals.check() : null, signalsRunning: !!(d.signals && d.signals.running), signalsAt: sig && Number.isFinite(sig.at) ? sig.at : null,
+        keeper: d.keeper ? d.keeper() || null : null };
+    },
+    // "Send to <keeper>" on a failing card: the stored failing check (or the signals check) by id → { key, text } | { error }.
+    keeperAsk(id) {
+      const key = d.keeper ? d.keeper() : null;
+      if (!key) return { error: "No keeper is set." };
+      const r = d.store.get("selfcheck"), sig = d.signals ? d.signals.check() : null;
+      const c = [...((r && r.checks) || []), ...(sig ? [sig] : [])].find((x) => x && x.id === id && x.result === "fail");
+      if (!c) return { error: "That problem is no longer failing." };
+      return { key, text: V.keeperAsk(c, r && r.version, d.words ? d.words() : null) };
     },
     // Settings › Self-check opened (state-api selfCheckDetails): a stale signals result runs first (signalcheck.js
     // freshen), so the panel opens on "Checking…" instead of a fail from older code. Robots read details() only.
