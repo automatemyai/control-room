@@ -148,7 +148,7 @@ function logHtml(k, keepTop = false) {
   const working = rec(k).status === "working", subagents = rec(k).subagents || [];
   const waiting = CRState.waitingChip(rec(k), Date.now(), shortName);
   if (!list.length && !working && !subagents.length && !waiting) {
-    const why = esc(CRUi.emptyChat({ transcript: !!rec(k).transcriptPath, running: !!rec(k).running, restarts: typeof modelSwitch === "undefined" || modelSwitch }, typeof groupNames === "undefined" ? null : groupNames));
+    const why = esc(CRUi.emptyChat({ transcript: !!rec(k).transcriptPath, running: !!rec(k).running, restarts: typeof lanesRestart === "undefined" || lanesRestart }, typeof groupNames === "undefined" ? null : groupNames));
     return `<div class="empty">${why}</div>`;
   }
   // Each block carries data-bid (a stable key) so only blocks new since the last draw animate in. Only the newest

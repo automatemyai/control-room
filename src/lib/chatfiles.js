@@ -91,6 +91,53 @@ function swapFiles(text, swap) {
   return n ? b.lines.join("\n") : text;
 }
 
+// Main's side, inline pictures (a field report 2026-12-08: an agent's `![mock](build/mockA.png)` drew as nothing). Each
+// markdown image outside a code fence or code span whose address is a file on this Mac (absolute, `~/…`, `file://`, or
+// relative to the folder the agent ran in) becomes `![alt](cr-file:<id>)`, id = swap(absolute path); the page draws that
+// as a file card. Anything else is left as written, and the page shows it as text: never nothing.
+// cwd: the transcript row's own folder (absolute); none → a relative path stays as written.
+const IMG_RE = /!\[([^\]\r\n]{0,300})\]\(\s*(<[^>\r\n]{1,4095}>|[^\s)\r\n]{1,4095})(\s+"[^"\r\n]{0,300}")?\s*\)/g;
+function localImagePath(src, { cwd, home } = {}) {
+  let p = String(src ?? "").replace(/^<|>$/g, "");
+  if (p.includes("\0")) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p) || p.startsWith("//")) {
+    if (!/^file:\/\//i.test(p)) return null;
+    try { p = decodeURIComponent(p.slice(7)); } catch { return null; }
+  }
+  if (p.startsWith("~/")) p = home ? String(home).replace(/\/+$/, "") + p.slice(1) : null;
+  else if (!p.startsWith("/")) p = cwd && String(cwd).startsWith("/") ? String(cwd).replace(/\/+$/, "") + "/" + p : null;
+  if (!p) return null;
+  // "." and ".." folded the way a shell would; one that climbs past "/" is refused.
+  const out = [];
+  for (const s of p.split("/")) {
+    if (s === "" || s === ".") continue;
+    if (s === "..") { if (!out.length) return null; out.pop(); } else out.push(s);
+  }
+  return out.length ? "/" + out.join("/") : null;
+}
+function swapImages(text, swap, { cwd, home } = {}) {
+  if (typeof text !== "string" || !text.includes("![")) return text;
+  let fence = null, n = 0;
+  const lines = text.split("\n").map((line) => {
+    const f = FENCE_RE.exec(line);
+    if (f) {
+      if (!fence) fence = { ch: f[1][0], n: f[1].length };
+      else if (f[1][0] === fence.ch && f[1].length >= fence.n && !line.slice(f[0].length).trim()) fence = null;
+      return line;
+    }
+    if (fence || !line.includes("![")) return line;
+    // A code span is kept whole: an image written in backticks is code the agent meant to show as code.
+    return line.split(/(`+[^`]*`+)/).map((part) => (part.startsWith("`") ? part : part.replace(IMG_RE, (m, alt, src, title) => {
+      const p = n < MAX_FILES ? localImagePath(src, { cwd, home }) : null;
+      const id = p ? swap(p) : null;
+      if (!id) return m;
+      n++;
+      return `![${alt}](cr-file:${id}${title || ""})`;
+    }))).join("");
+  });
+  return n ? lines.join("\n") : text;
+}
+
 // A thread's subject as the chip shows it: email text, so untrusted. One line, no control or direction-override
 // characters, at most SUBJECT_MAX characters; "" when nothing readable is left. The page still escapes it.
 function threadSubject(s) {
@@ -324,7 +371,7 @@ const mailAppUrl = (id) => (MAIL && validThread(id) ? MAIL.app + id : null);
 const mailWebUrl = (id) => (MAIL && validThread(id) ? MAIL.web + id : null);
 const mailAppName = () => (MAIL ? MAIL.name : "");
 
-const api = { FILE_RE, get THREAD_RE() { return THREAD_RE; }, MAX_FILES, MAX_BYTES, TEXT_MAX, CSV_ROWS, swapFiles, parseTail, swapHis, hisTail,
+const api = { FILE_RE, get THREAD_RE() { return THREAD_RE; }, MAX_FILES, MAX_BYTES, TEXT_MAX, CSV_ROWS, swapFiles, swapImages, localImagePath, parseTail, swapHis, hisTail,
   extOf, kindOf, previewOf, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFiles = api;

@@ -52,6 +52,12 @@ const NOT_SUBMITTED = "Not sent: Enter did not take. The text is still in its in
 const STOP_WAIT_MS = 20000, STOP_PAUSE_MS = 150;
 const NOT_STOPPED = "It didn't stop within 20 seconds of Esc. Nothing was sent. Press Stop again, or Esc in the terminal.";
 const SUBMIT_WAIT_MS = 3000; // after Enter, the box must empty within this (2026-11-12 11:12 AM CST: F kept a long paste)
+// A pane left in paste mode (a paste-start marker with no end, from whatever typed into it before: field report
+// 2026-12-08, a keeper's lane): every key after it is swallowed into the unfinished paste, Enter too, and the lane looks
+// idle with an empty box. One paste-end sequence (ESC [201~) closes it and the swallowed text appears in the box; on a
+// box not in paste mode it does nothing (both measured 2026-12-08 on a scratch pane, Claude Code 2.1.283). Sent once
+// per send, only after the box is on screen (no dialog), before the box is judged empty.
+const PASTE_END = ["1b", "5b", "32", "30", "31", "7e"];
 const graphemesOf = (s) => Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (g) => g.segment);
 
 // clearable: the box holds only what Control Room typed (or the start of it): the page offers "Clear the box".
@@ -335,6 +341,8 @@ class Composer {
     return this.exclusive(key, async () => {
       if (opts.interrupt) await this.interrupt(key);
       let before = await this.readyBox(key); // first: it may set the window's size back (fitWindow)
+      await this.run(["send-keys", "-t", this.target(key), "-H", ...PASTE_END]);
+      before = await this.readyBox(key); // text a stuck paste swallowed shows now: cleared below like any other
       const view = { cap: await this.capOf(key), width: await this.widthOf(key), tallest: 0 };
       if (!before.empty) {
         // Our own earlier send's leftovers on a working agent (the box shows what we typed, or the start of it): refused,

@@ -15,6 +15,10 @@ itself: the same command installs the first time and every update.
 
 Installing any of these is the user's yes.
 
+**Folder access.** The agents run under Control Room, so macOS asks the user once per protected folder (Desktop,
+Documents, Downloads) the first time an agent reads one. The first-open page's "Let your agents open your folders"
+row brings those asks forward; a no is changed in System Settings › Privacy & Security › Files and Folders.
+
 ## Steps
 
 1. **Pick the source folder with them**: one that will stay put (the hooks and the self-check name it by absolute

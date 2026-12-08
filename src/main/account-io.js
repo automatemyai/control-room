@@ -11,7 +11,7 @@ const { parseStatus } = require("../lib/status");
 const { findBin, loggedInOf } = require("../lib/signalcheck");
 
 const HOME = os.homedir();
-const CLAUDE_BINS = ["/opt/homebrew/bin/claude", path.join(HOME, ".local", "bin", "claude"), "/usr/local/bin/claude"];
+const { claudeBins } = require("./claudebin"); // the self-updating copy first once it is the installed one
 const SESSIONS_DIR = path.join(HOME, ".claude", "sessions");
 // The lanes watchdog's manifest and logs (config watchdogDir / watchdogLogs); unset → "" and nothing is read.
 const CONFIG = require("./config");
@@ -37,7 +37,7 @@ const files = {
 // The email Claude Code reports for a config dir (null = the default), or null when signed out or unreadable.
 // `claude auth status` reads ~/.claude.json's oauthAccount locally (measured 2026-11-05: same answer with no network).
 function authStatus(configDir) {
-  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
+  const bin = findBin(claudeBins(), "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
   const env = { ...process.env };
   delete env.CLAUDE_CONFIG_DIR;
   if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
@@ -56,7 +56,7 @@ function authStatus(configDir) {
 // signed in → "OK", exit 0, ~1.5 s; signed out → "Not logged in · Please run /login", exit 1). An expired access token
 // is refreshed by that call, as the lanes' own next call would. → { ok: true } | { ok: false, why }
 function loginWorks(configDir) {
-  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
+  const bin = findBin(claudeBins(), "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
   const env = { ...process.env };
   delete env.CLAUDE_CONFIG_DIR;
   if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
@@ -79,7 +79,7 @@ function loginWorks(configDir) {
 // done: Promise<{ ok, why }>, kill() }. Nothing it prints is kept but the address and the last line.
 function startLogin(configDir, email) {
   const { spawn } = require("child_process");
-  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
+  const bin = findBin(claudeBins(), "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } }) || "claude";
   const env = { ...process.env, BROWSER: "/usr/bin/true" };
   delete env.CLAUDE_CONFIG_DIR;
   if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
@@ -114,7 +114,7 @@ function startLogin(configDir, email) {
 // Is Claude Code signed in (the default config dir)? → true | false | null (no answer: claude missing, an older one, a
 // timeout). The same local read as authStatus; a signed-out claude exits 1 and still prints the JSON, so stdout decides.
 function signedIn() {
-  const bin = findBin(CLAUDE_BINS, "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
+  const bin = findBin(claudeBins(), "claude", { env: process.env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
   if (!bin) return Promise.resolve(null);
   const env = { ...process.env };
   delete env.CLAUDE_CONFIG_DIR;
@@ -269,4 +269,4 @@ function scheduleLines(file, since) {
   });
 }
 
-module.exports = { CLAUDE_BINS, files, authStatus, loginWorks, startLogin, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, signedOutFile, laneEnv, scheduleLines, PARKED_DIRS, HOME };
+module.exports = { files, authStatus, loginWorks, startLogin, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, signedOutFile, laneEnv, scheduleLines, PARKED_DIRS, HOME };

@@ -9,6 +9,7 @@
 const WAIT = 5000;     // after the answer call returns: how long an in-between screen may last
 const IN_FLIGHT = 20000; // a call that never returns stops holding the card after this
 const FAILED = "Didn't go through, try again";
+const MISSED = "Didn't land — tap again."; // the answer call came back with the prompt still there (answerer.js MISSED)
 // A typed answer goes into the terminal's one "Type something" line and is read back before Enter; past this many
 // characters it is refused. Measured as it is sent: runs of white space count as one, the ends not at all.
 const OTHER_MAX = 500;
@@ -110,7 +111,7 @@ function standIn(r, answered) {
   return r.needsKind === "question" ? "question" : "permission";
 }
 
-const api = { start, returned, decide, deadline, digitAnswer, standIn, WAIT, FAILED, OTHER_MAX, otherLen, tooLongText, stepName, answeredAt, answerText, stepAt };
+const api = { start, returned, decide, deadline, digitAnswer, standIn, WAIT, FAILED, MISSED, OTHER_MAX, otherLen, tooLongText, stepName, answeredAt, answerText, stepAt };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRAskFreeze = api;
 }

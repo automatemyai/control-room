@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { slashQuery, filterCommands, insertCommand } = require("../src/lib/slash");
+const { slashQuery, filterCommands, insertCommand, sendsAsTyped } = require("../src/lib/slash");
 
 const LIST = [
   { name: "compact", description: "Free up context by summarizing" },
@@ -43,4 +43,13 @@ test("a pick puts /name first and keeps the rest as arguments", () => {
   assert.equal(insertCommand("", "clear"), "/clear ");
   assert.equal(insertCommand("focus on the invoices", "compact"), "/compact focus on the invoices");
   assert.equal(insertCommand("/clear old args", "compact"), "/compact old args");
+});
+
+test("Enter sends a draft that already is the highlighted command; anything else fills the draft", () => {
+  assert.equal(sendsAsTyped("clear", filterCommands(LIST, "clear")[0]), true);
+  assert.equal(sendsAsTyped("Clear", { name: "clear" }), true);
+  assert.equal(sendsAsTyped("cl", filterCommands(LIST, "cl")[0]), false);
+  assert.equal(sendsAsTyped("clear", { name: "compact" }), false); // arrowed to another row
+  assert.equal(sendsAsTyped("", LIST[0]), false);
+  assert.equal(sendsAsTyped("clear", undefined), false);
 });

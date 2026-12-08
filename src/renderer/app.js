@@ -13,7 +13,7 @@ let muted = {};
 let leadKey = null;        // the lead agent's key (the integrator add-on), else null
 let holdSends = "";       // config holdSends: the live sends Hold names ("" = the default list)
 let promptOver = {};      // config prompts: a team's own saved-message texts and card hints, by id ({} = the built-in wording)
-let groupNames = { agents: "Agents", desk: "Desk" }; let phoneSet = true; let modelSwitch = true; // modelSwitch: config watchdogDir is set, so a model pick can be carried out (snapshot); config groupNames: the sidebar's two headings; phoneSet: config phoneHost is set (snapshot)
+let groupNames = { agents: "Agents", desk: "Desk" }; let phoneSet = true; let modelSwitch = true; let lanesRestart = true; // lanesRestart: a lanes watchdog restarts stopped agents (snapshot restarts); modelSwitch: config watchdogDir is set, so a model pick can be carried out (snapshot); config groupNames: the sidebar's two headings; phoneSet: config phoneHost is set (snapshot)
 let tmuxOk = true;
 let usage = null;          // plan usage (5-hour, 7-day), null when the plan reports none
 let settings = { theme: "studio", railWidth: 272 };
@@ -47,6 +47,15 @@ window.addEventListener("pointerup", railRelease);
 window.addEventListener("pointercancel", railRelease);
 window.addEventListener("blur", railRelease);
 
+// The mode mark on every row, both doors (CRUi.rowModeBadge; SPEC "Mode on every row"): the bolt runs without stopping
+// to ask, the pencil or hand stops for his OK; a click flips it as the composer's Mode button does (compose.js).
+function rowModeHtml(k) {
+  const b = CRUi.rowModeBadge(shownMode(k), MODE_LABEL);
+  if (!b) return "";
+  const inner = b.cls === "switching" ? '<span class="spin"></span>' : ICON[b.icon];
+  return `<span class="rmode ${b.cls}" role="button" tabindex="0" data-rowmode="${esc(k)}" title="${esc(b.tip)}" aria-label="${esc(b.tip)}">${inner}</span>`;
+}
+
 function renderRail() {
   if (railHold.down) { railHold.pending = true; return; }
   const order = CRUi.sidebarOrder(roster).map((a) => a.key), before = Motion.railColors(), places = flipMeasure();
@@ -62,7 +71,7 @@ function renderRail() {
       return `<button class="${cls}" data-id="${esc(a.key)}" aria-label="${esc(a.name)}"${n <= 9 ? ` title="${esc(a.name)} · ⌘${n}"` : ""}>
         <span class="lead">${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<span class="dot"${phase(2600)}></span></span>
         <span class="l1"><span class="name">${esc(a.name)}</span>${timeHtml(model.time)}</span>
-        <span class="side">${bcMarkHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" title="${m ? "Unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span></span>
+        <span class="side">${bcMarkHtml(a.key)}${rowModeHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" title="${m ? "Unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span></span>
         <span class="l2${fitCls(lineFit(a.key, r, model))}">${line2Html(a.key, model)}${waitPillHtml(model.chip)}${activityChipHtml(a.key, r, !!(model.chip || mailChipHtml(a.key) || connChipHtml(a.key)))}${mailChipHtml(a.key)}${connChipHtml(a.key)}</span>
       </button>`;
     }).join("")).join("") + (typeof robotsRailHtml === "function" ? robotsRailHtml() : ""); }); // robots running or needing a look (robots.js); focus kept (CRHold)
@@ -255,6 +264,7 @@ function renderStage() {
   panes.forEach(restorePlace); // scrolled up when the user left: the user's place, and the jump button counts what is new
   chats.forEach(loadRuns);
   panes.forEach(deskMount); // the native Inbox view in the Inbox pane (desk.js)
+  sizePanes(); // chat widths and the drag lines between them
 }
 
 // Light update after a state push: classes, header line, composer labels, dialog card; the log only when working flips.
@@ -422,7 +432,7 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && menuEl) { closeMenu(); e.stopImmediatePropagation(); return; }
-  if (e.target.matches?.("[data-mute], [data-wait-lane]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+  if (e.target.matches?.("[data-mute], [data-wait-lane], [data-rowmode]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
 });
 
 // Drag a pane header to reorder splits.
@@ -445,24 +455,109 @@ document.addEventListener("drop", (e) => {
   dragId = null; renderStage(); saveLayout();
 });
 
-// Sidebar resize, 220–420px, remembered.
+// Column sizes (SPEC "Layout › Resizing"; rules lib/sizes.js CRSizes). Three kinds of drag line, one look and one
+// behaviour: a separator that shows a thin blue line on hover or drag, double-click puts the default back, arrow keys
+// move it 16px, every size remembered. The left sidebar's edge (#grip), the right sidebar's edge (#nt-grip, notes.css)
+// and the line between two chats side by side (.pgrip, drawn by sizePanes after every stage rebuild). Mac only.
+const SIZE_MAC = !document.getElementById("grip")?.hidden;
+function sizeLine(el, { now, set, save, reset, dir = 1 }) {
+  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.tabIndex = 0;
+  let x0 = 0, v0 = 0, last = null;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add("drag"); document.body.classList.add("sizing");
+    x0 = e.clientX; v0 = now(); last = null;
+  });
+  el.addEventListener("pointermove", (e) => { if (el.classList.contains("drag")) last = set(v0 + dir * (e.clientX - x0)); });
+  const end = () => { if (!el.classList.contains("drag")) return; el.classList.remove("drag"); document.body.classList.remove("sizing"); if (last !== null) save(last); };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); el.addEventListener("lostpointercapture", end);
+  el.addEventListener("dblclick", () => save(reset()));
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault(); save(set(now() + dir * (e.key === "ArrowRight" ? 1 : -1) * CRSizes.STEP));
+  });
+}
+const sideOpenW = () => (document.getElementById("app").classList.contains("nt-open") ? settings.notesWidth || CRSizes.SIDE.def : 0);
+const railNowW = () => (document.getElementById("app").classList.contains("rail-shut") ? 0 : settings.railWidth || CRSizes.RAIL.def);
+
+// The left sidebar.
 (function () {
   const grip = document.getElementById("grip"), appEl = document.getElementById("app");
-  const set = (w) => { w = Math.round(Math.max(220, Math.min(420, w))); appEl.style.setProperty("--rail-w", w + "px"); return w; };
-  const save = (w) => { settings.railWidth = w; window.cr.setSetting("railWidth", w); };
-  grip.addEventListener("pointerdown", (e) => { grip.setPointerCapture(e.pointerId); grip.classList.add("drag"); });
-  grip.addEventListener("pointermove", (e) => { if (grip.classList.contains("drag")) set(e.clientX - appEl.getBoundingClientRect().left); });
-  grip.addEventListener("pointerup", (e) => { grip.classList.remove("drag"); save(set(e.clientX - appEl.getBoundingClientRect().left)); });
-  grip.addEventListener("dblclick", () => save(set(272)));
+  // Dragged under CRSizes.railSnaps: the sidebar snaps shut (the drag ends there; its saved width comes back on reopen).
+  const set = (w) => {
+    if (SIZE_MAC && grip.classList.contains("drag") && CRSizes.railSnaps(w)) {
+      grip.classList.remove("drag"); document.body.classList.remove("sizing");
+      railSetShut(true); return null;
+    }
+    w = CRSizes.railFit(w, window.innerWidth, sideOpenW()); appEl.style.setProperty("--rail-w", w + "px"); return w;
+  };
+  const save = (w) => { if (w == null) return; settings.railWidth = w; window.cr.setSetting("railWidth", w); };
+  if (SIZE_MAC) sizeLine(grip, { now: () => grip.parentElement.getBoundingClientRect().width, set, save, reset: () => set(CRSizes.RAIL.def) });
   window.__setRail = set;
 })();
+
+// Hide the left sidebar (his Go 12-08; SPEC "Layout › Hide the sidebar"): the toggle right of the window buttons, ⌃⌘S
+// (keys.js), or a drag under the snap width. Saved as railShut. Mac only.
+function railSetShut(on, save = true) {
+  if (!SIZE_MAC) return;
+  const appEl = document.getElementById("app");
+  appEl.classList.toggle("rail-shut", !!on);
+  if (!on) window.__setRail(railNowW());
+  window.__setSide(settings.notesWidth || CRSizes.SIDE.def);
+  if (save) { settings.railShut = !!on; window.cr.setSetting("railShut", !!on); }
+}
+function railToggle() { railSetShut(!document.getElementById("app").classList.contains("rail-shut")); }
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-rail-toggle]")) { e.stopPropagation(); railToggle(); } });
+
+// The right sidebar (Notes and Screenshots): its left edge, so a drag to the left widens it.
+(function () {
+  const grip = document.getElementById("nt-grip"), appEl = document.getElementById("app");
+  const set = (w) => { w = CRSizes.sideFit(w, window.innerWidth, railNowW()); appEl.style.setProperty("--nt-w", w + "px"); return w; };
+  const save = (w) => { settings.notesWidth = w; window.cr.setSetting("notesWidth", w); };
+  if (grip && SIZE_MAC) sizeLine(grip, { now: () => grip.parentElement.getBoundingClientRect().width, set, save, reset: () => set(CRSizes.SIDE.def), dir: -1 });
+  window.__setSide = set;
+})();
+
+// A smaller window keeps the chats their room: both sidebars give way (not saved; the saved width comes back).
+window.addEventListener("resize", () => { if (!SIZE_MAC) return; window.__setRail(railNowW()); window.__setSide(settings.notesWidth || CRSizes.SIDE.def); });
+
+// Chats side by side: each pane's share (flex-grow) by its key, and a drag line on every pane's left edge but the
+// first. A drag moves the line between two neighbours only; the others keep their widths.
+const paneW = (k) => { const w = (settings.paneWeights || {})[k]; return Number.isFinite(w) ? w : 1; };
+function sizePanes() {
+  const stage = document.getElementById("stage");
+  const els = [...stage.querySelectorAll(":scope > .pane")];
+  els.forEach((p) => { p.style.flexGrow = els.length > 1 ? String(paneW(p.dataset.pane)) : ""; });
+  if (!SIZE_MAC || els.length < 2) return;
+  els.slice(1).forEach((right, i) => {
+    const left = els[i];
+    if (right.querySelector(":scope > .pgrip")) return;
+    const g = document.createElement("div");
+    g.className = "pgrip"; g.title = "Drag to resize · double-click to make equal"; g.setAttribute("aria-label", "Resize chats");
+    right.appendChild(g);
+    let pair = null;
+    const set = (lw) => {
+      if (!pair) pair = { lw: left.getBoundingClientRect().width, rw: right.getBoundingClientRect().width };
+      const nl = CRSizes.pairAt(pair.lw, pair.rw, lw - pair.lw);
+      const [wl, wr] = CRSizes.pairWeights(paneW(left.dataset.pane), paneW(right.dataset.pane), nl, pair.lw + pair.rw);
+      left.style.flexGrow = String(wl); right.style.flexGrow = String(wr);
+      return { [left.dataset.pane]: wl, [right.dataset.pane]: wr };
+    };
+    const save = (w) => { pair = null; settings.paneWeights = { ...(settings.paneWeights || {}), ...w }; window.cr.setSetting("paneWeights", settings.paneWeights); };
+    sizeLine(g, {
+      now: () => { pair = null; return left.getBoundingClientRect().width; }, set, save,
+      // Equal: every chat in the split back to one share.
+      reset: () => { const w = {}; els.forEach((p) => { w[p.dataset.pane] = 1; p.style.flexGrow = "1"; }); return w; },
+    });
+  });
+}
 
 // ---------- Data from main ----------
 
 function takeState(s) {
   roster = s.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a]));
-  agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
-  selfCheck = s.selfcheck || null; update = s.update || null;
+  agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; lanesRestart = s.restarts !== false; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
+  selfCheck = s.selfcheck || null; update = s.update || null; updSettings = Number(s.settingsRestart) || 0;
   aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s);
   if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only
   if (typeof obTake === "function") obTake(s); // onboard.js: the Mac window only
@@ -501,7 +596,9 @@ let crStartLayout = null; // start()'s saved layout and the panes it opened, for
   takeState(s);
   settings = { ...settings, ...(s.settings || {}) };
   applyTheme();
-  window.__setRail(settings.railWidth || 272);
+  window.__setRail(settings.railWidth || CRSizes.RAIL.def);
+  if (settings.railShut === true) railSetShut(true, false);
+  window.__setSide(settings.notesWidth || CRSizes.SIDE.def);
   const L = settings.layout;
   if (L && Array.isArray(L.panes)) {
     // A saved Inbox pane: the desk add-on loads after this, so it puts the pane back itself (crStartLayout).

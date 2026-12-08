@@ -11,22 +11,48 @@ const { parseDialog, fingerprint, tabsFit, screenShows, planAnswers, planRefusal
 class AnswerError extends Error {}
 const CHANGED = "The prompt changed. Look again.";
 const PARTWAY = "The prompt did not move as expected, so nothing more was sent. Finish it in the terminal.";
+// A click whose key did not land (ruled 2026-12-08 10:59 AM CST: an approve could look answered while the agent waited).
+const MISSED = "Didn't land — tap again.";
 
 class Answerer {
   // run(args) → Promise<stdout> runs tmux; sleep(ms) → Promise.
   // locks: the PaneLocks main shares with the composer, so an answer never interleaves with a send's keys.
-  constructor({ run, session = "cc", sleep = (ms) => new Promise((r) => setTimeout(r, ms)), settle = 400, locks = new PaneLocks() }) {
+  // beat: how long a prompt still on screen after its key gets before it counts as missed.
+  constructor({ run, session = "cc", sleep = (ms) => new Promise((r) => setTimeout(r, ms)), settle = 400, beat = 1200, locks = new PaneLocks() }) {
     this.run = run;
     this.session = session;
     this.sleep = sleep;
     this.settle = settle;
+    this.beat = beat;
     this.locks = locks;
   }
 
   target(key) { return `=${this.session}:=${key}`; }
 
+  capture(key) { return this.run(["capture-pane", "-p", "-t", this.target(key)]); }
+
   async read(key) {
-    return parseDialog(await this.run(["capture-pane", "-p", "-t", this.target(key)]));
+    return parseDialog(await this.capture(key));
+  }
+
+  // After the one key that answers (a digit, a menu's Enter): the prompt must leave. Still the same prompt after a beat →
+  // the key once more, but only when the pane reads exactly as it did before the key (nothing happened, so the second key
+  // cannot answer a new prompt that merely looks the same); still there → MISSED, so the card never looks answered while
+  // the agent waits. before: the pane's text just before the key. → the dialog now on screen (null: none).
+  async left(key, fp, before, again) {
+    let screen = await this.capture(key);
+    if (fingerprint(parseDialog(screen)) !== fp) return parseDialog(screen);
+    await this.sleep(this.beat);
+    screen = await this.capture(key);
+    if (fingerprint(parseDialog(screen)) !== fp) return parseDialog(screen);
+    if (screen !== before) throw new AnswerError(MISSED);
+    await again();
+    let d = await this.read(key);
+    if (fingerprint(d) !== fp) return d;
+    await this.sleep(this.beat);
+    d = await this.read(key);
+    if (fingerprint(d) !== fp) return d;
+    throw new AnswerError(MISSED);
   }
 
   async keys(key, list) {
@@ -46,7 +72,8 @@ class Answerer {
   // same way (its card is permission-shaped, lib/dialog.js cardFor): 1 submits, Cancel declines the whole ask.
   permission(key, fp, n) {
     return this.exclusive(key, async () => {
-      const d = await this.read(key);
+      let before = await this.capture(key), shown = fp; // shown: the prompt the digit answers
+      const d = parseDialog(before);
       if (!d || (d.kind !== "permission" && d.kind !== "review") || fingerprint(d) !== fp) throw new AnswerError(CHANGED);
       const opt = d.options.find((o) => o.n === n);
       if (!opt) throw new AnswerError(CHANGED);
@@ -54,13 +81,15 @@ class Answerer {
       // only once the screen shows that card offering it.
       if (opt.via) {
         await this.keys(key, [{ key: opt.via }]);
-        const mid = await this.read(key);
+        before = await this.capture(key);
+        const mid = parseDialog(before);
         if (!mid || !mid.card || !mid.options.some((o) => o.n === n && !o.via)) throw new AnswerError(CHANGED);
+        shown = fingerprint(mid);
       }
       await this.keys(key, [{ literal: String(n) }]);
-      const after = await this.read(key);
+      const after = await this.left(key, shown, before, () => this.keys(key, [{ literal: String(n) }]));
       const label = opt.label;
-      return { moved: fingerprint(after) !== fp, declined: /^(no\b|cancel$)/i.test(label), ...(d.card ? { card: label } : {}) };
+      return { moved: fingerprint(after) !== shown, declined: /^(no\b|cancel$)/i.test(label), ...(d.card ? { card: label } : {}) };
     });
   }
 
@@ -71,10 +100,10 @@ class Answerer {
       if (!d || d.kind !== "menu" || fingerprint(d) !== fp || !(i >= 0 && i < d.options.length)) throw new AnswerError(CHANGED);
       const delta = i - d.cursor;
       if (delta) await this.keys(key, Array.from({ length: Math.abs(delta) }, () => ({ key: delta > 0 ? "Down" : "Up" })));
-      const on = await this.read(key);
+      const before = await this.capture(key), on = parseDialog(before);
       if (!on || on.kind !== "menu" || fingerprint(on) !== fp || on.cursor !== i) throw new AnswerError(PARTWAY);
       await this.keys(key, [{ key: "Enter" }]);
-      const after = await this.read(key);
+      const after = await this.left(key, fp, before, () => this.keys(key, [{ key: "Enter" }]));
       return { moved: fingerprint(after) !== fp, declined: false };
     });
   }
@@ -122,4 +151,4 @@ class Answerer {
   }
 }
 
-module.exports = { Answerer, CHANGED };
+module.exports = { Answerer, CHANGED, MISSED };

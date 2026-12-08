@@ -1,6 +1,6 @@
 "use strict";
-// The model switch's file half (SPEC "Model switch"). Control Room never
-// restarts a lane itself: it writes <watchdogDir>/model-requests/<slug>.json and the lanes watchdog, the only restarter,
+// The model switch's file half (SPEC "Model switch"). With a lanes watchdog (config watchdogDir) Control Room never
+// restarts a lane itself (without one it does, main.js selfSwitch, pick.self): it writes <watchdogDir>/model-requests/<slug>.json and the lanes watchdog, the only restarter,
 // relaunches the lane with --model when it is idle, then writes model-results/<same file>. Keyed by the session's
 // NAME ("B: Platform & Invoicing"): a /clear changes the id before the request runs.
 
@@ -43,7 +43,7 @@ function settle(pick, result, laneModel, now) {
     const ok = result.ok === true;
     return { ...pick, result: ok ? { ok, at: now } : { ok, at: now, error: String(result.error || "The switch failed.").slice(0, 200) } };
   }
-  if (now - pick.requestedAt > GIVE_UP_MS) return { ...pick, result: { ok: false, at: now, error: "The lanes watchdog never answered." } };
+  if (now - pick.requestedAt > GIVE_UP_MS) return { ...pick, result: { ok: false, at: now, error: pick.self ? "The lane never went idle, so it wasn't restarted." : "The lanes watchdog never answered." } };
   return pick;
 }
 

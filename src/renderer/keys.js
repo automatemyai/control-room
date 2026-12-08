@@ -1,6 +1,6 @@
 "use strict";
 // Keyboard: ⌘1–⌘9 open the Nth agent (sidebar order) in the focused pane, ⌘K Find (search.js), ⌘[ and ⌘]
-// move focus between splits, ⌘J opens and closes Notes, ⌘W closes the focused split (main catches it so the window never closes).
+// move focus between splits, ⌘J opens and closes Notes, ⌃⌘S hides and shows the left sidebar, ⌘W closes the focused split (main catches it so the window never closes).
 // Only ⌘ combos, so typing in a composer is never interrupted.
 
 function focusComposer(k) { document.querySelector(`[data-ta="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); }
@@ -27,6 +27,7 @@ function closeFocusedSplit() {
 
 window.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
+  if (e.metaKey && e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyS") { e.preventDefault(); if (typeof railToggle === "function") railToggle(); return; } // ⌃⌘S hides/shows the sidebar (app.js)
   if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   if (/^[1-9]$/.test(e.key)) {
     const a = CRUi.sidebarOrder(roster)[Number(e.key) - 1];

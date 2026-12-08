@@ -662,3 +662,36 @@ test("build-app records a source only without shared.private.json (his repo neve
   assert.match(b, /if \(!fs\.existsSync\(path\.join\(root, "shared\.private\.json"\)\)\) \{\n\s*try \{ stamp\.source = \{ dir: root, commit: execFileSync\("git", \["-C", root, "rev-parse", "HEAD"\]/);
   assert.match(b, /JSON\.stringify\(stamp\)/);
 });
+
+test("settings restart: the same veil-then-relaunch with nothing new installed, single-flight with an update", (t) => {
+  const { u, timers, calls } = relaunchable(t);
+  assert.equal(u.view().kind, "none");
+  assert.deepEqual(u.restart(), { ok: true, kind: "relaunch" });
+  assert.deepEqual(calls, ["veil"]);
+  u.shown(); timers.run();
+  assert.deepEqual(calls, ["veil", "relaunch"]);
+  assert.deepEqual(u.restart(), { ok: true, kind: "relaunch", already: true });
+  assert.deepEqual(u.apply(), { ok: true, kind: "relaunch", already: true });
+});
+
+test("updateBar: Settings changed (Mac only) after New version ready, ahead of the source; × hides that count", () => {
+  const { updateBar, updateModal } = require("../src/lib/updateplan");
+  const s = updateBar({ settings: 2 });
+  assert.deepEqual(s, { text: "Settings changed", go: "settings", x: "settings", id: 2, label: "Restart" });
+  assert.equal(updateBar({ settings: 2, settingsHidden: 2 }), null);
+  assert.equal(updateBar({ settings: 3, settingsHidden: 2 }).go, "settings", "a later save shows it again");
+  assert.equal(updateBar({ settings: 2, phone: true }), null, "never on the phone");
+  const u = { kind: "relaunch", id: "b2", source: { state: "available", id: "c9" } };
+  assert.equal(updateBar({ update: u, plan: "relaunch", settings: 1 }).text, "New version ready");
+  assert.equal(updateBar({ update: u, plan: "none", settings: 1 }).text, "Settings changed");
+  assert.equal(updateBar({ settings: 1, restart: true }).x, "restart");
+  const ready = updateBar({ update: u, plan: "relaunch" });
+  assert.equal(updateModal({ bar: ready }), "b2");
+  assert.equal(updateModal({ bar: ready, laterId: "b2" }), null, "Later leaves the pill");
+  assert.equal(updateModal({ bar: ready, laterId: "b1" }), "b2", "a newer build opens the dialog again");
+  assert.equal(updateModal({ bar: ready, phone: true }), null, "the phone keeps its pill");
+  assert.equal(updateModal({ bar: s }), "settings:2", "Settings changed opens one too");
+  assert.equal(updateModal({ bar: s, laterId: "settings:2" }), null);
+  assert.equal(updateModal({ bar: updateBar({ settings: 3 }), laterId: "settings:2" }), "settings:3", "a later save opens it again");
+  assert.equal(updateModal({ bar: updateBar({ update: u, plan: "none" }) }), null, "Update available never does");
+});

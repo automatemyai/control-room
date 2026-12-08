@@ -129,6 +129,8 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .ag-n b { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* One row, as the desktop's (styles.css .lbl / .pv / .rt): line 1 the name, ONE time on the right (it never gives way)
    and the unread dot; line 2 the label in its tone, the newest message, the chips at its right. */
+/* The mode mark (app.js rowModeHtml): a thumb-sized target around the 11px glyph, the row's tap never reached. */
+.ag-n .rmode { flex: none; padding: 6px; margin: -6px -2px; }
 .ag-tm { font-size: 13px; line-height: 18px; color: var(--muted); }
 .udot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--blue); align-self: center; }
 .ag-p { display: flex; align-items: baseline; gap: 4px; min-width: 0; min-height: 18px; font-size: 13px; line-height: 18px; }

@@ -13,7 +13,7 @@
 const crypto = require("crypto");
 const { execFile } = require("child_process");
 const { riskOf, blanksOf } = require("../lib/shellcmd");
-const { Runner, terminalScript } = require("./runner");
+const { Runner, terminalScript, laneTerminalScript } = require("./runner");
 const { MAX_STEPS } = require("../lib/runcard");
 const { createRunNotes } = require("./runnotes");
 
@@ -23,10 +23,11 @@ const MAX_COMMAND = 100000;
 const NOT_APP = Object.freeze({ ok: false, error: "Not from the app window." });
 const MAINTAIN_MS = 60 * 1000;
 
-// deps: { runner, notes? (runnotes.js: tells the lane when a run ends), fromApp(event), validKey, cwdOf(key), paneOf?(key) (the lane's pane on cc), nameOf(key), tmuxBin, clipboard, ipc?, osascript?,
+// deps: { runner, session? (the lanes' tmux session, for laneOpen), notes? (runnotes.js: tells the lane when a run ends), fromApp(event), validKey, cwdOf(key), paneOf?(key) (the lane's pane on cc), nameOf(key), tmuxBin, clipboard, ipc?, osascript?,
 //         phoneAuth?() (phone/auth.js, or null while the phone door is not set up), dbWords?() (config dbWriteWords, for the risk flag) }
 function registerRunActions(deps) {
   const ipc = deps.ipc || require("electron").ipcMain;
+  const osascript = deps.osascript || ((a) => new Promise((res, rej) => execFile("/usr/bin/osascript", a, { timeout: 10000 }, (err) => (err ? rej(err) : res()))));
   const pending = new Map(); // token -> { key, command, cwd, at, door: "mac" | "phone" }
 
   const wrap = (fn) => async (...args) => {
@@ -63,7 +64,8 @@ function registerRunActions(deps) {
   // The user's Run click started it: the lane will hear how it went (runnotes.js), with no other click.
   const start = async (p) => {
     if (p.blanks && p.blanks.length) throw new Error(`It has a blank to fill in (${p.blanks[0]}), so it would run as written.`);
-    const run = await deps.runner.start({ key: p.key, lane: deps.nameOf(p.key), cwd: p.cwd, command: p.command, ...(p.steps ? { steps: p.steps } : {}),
+    // hand: this is the user's own click, so the run carries a one-time hand-run token (handrun.js); a proposal's run never does.
+    const run = await deps.runner.start({ key: p.key, lane: deps.nameOf(p.key), cwd: p.cwd, command: p.command, ...(p.steps ? { steps: p.steps } : {}), hand: true,
       ...(deps.paneOf ? { pane: deps.paneOf(p.key) } : {}), ...(deps.sessionOf ? { session: deps.sessionOf(p.key) } : {}),
       ...(deps.envOf ? { env: deps.envOf(p.key) } : {}) });
     if (deps.notes) deps.notes.begin(run);
@@ -106,7 +108,13 @@ function registerRunActions(deps) {
     runOpen: wrap(async (id) => {
       deps.runner.get(String(id));
       const args = terminalScript(String(id), deps.tmuxBin);
-      await (deps.osascript || ((a) => new Promise((res, rej) => execFile("/usr/bin/osascript", a, { timeout: 10000 }, (err) => (err ? rej(err) : res())))))(args);
+      await osascript(args);
+      return {};
+    }),
+    // A lane's own window in Terminal (a prompt Control Room can't read: its card's "Open in Terminal"). Mac only.
+    laneOpen: wrap(async (key) => {
+      if (!deps.validKey(key) || !deps.session) throw new Error("Unknown agent.");
+      await osascript(laneTerminalScript(deps.session, String(key), deps.tmuxBin));
       return {};
     }),
     copy: wrap(async (text) => {
@@ -119,7 +127,7 @@ function registerRunActions(deps) {
 
   // The app window's door: its own window only. The function is looked up at call time, so both doors run the one function.
   const IPC = { "cr:run-prepare": "runPrepare", "cr:run-cancel": "runCancel", "cr:run-start": "runStart", "cr:runs": "runs",
-    "cr:run-output": "runOutput", "cr:run-stop": "runStop", "cr:run-reply": "runReply", "cr:run-open": "runOpen", "cr:copy": "copy", "cr:run-sent-full": "runSentFull" };
+    "cr:run-output": "runOutput", "cr:run-stop": "runStop", "cr:run-reply": "runReply", "cr:run-open": "runOpen", "cr:copy": "copy", "cr:run-sent-full": "runSentFull", "cr:lane-open": "laneOpen" };
   for (const [ch, name] of Object.entries(IPC)) ipc.handle(ch, (e, ...a) => (deps.fromApp(e) ? api[name](...a) : { ...NOT_APP }));
 
   return { pending, api };
@@ -129,8 +137,9 @@ function registerRunActions(deps) {
 // read back, cleanup (finished windows after 15 min unattached, old files) now and every minute, never starting tmux,
 // and both doors' calls. deps: registerRunActions's (without runner), plus { run (tmux), timers?, log(msg)?, dir?, now? }.
 // note?: { send(key, text), lane(key), store } turns on the note to the lane when a run ends (runnotes.js).
-function startRuns({ run, timers = globalThis, log = (m) => console.error("runs:", m), dir, now, note, marks, ...deps }) {
-  const runner = new Runner({ run, marks, ...(dir ? { dir } : {}), ...(now ? { now } : {}) });
+// handRun?: handrun.js, the Run click's one-time token on fd 3.
+function startRuns({ run, timers = globalThis, log = (m) => console.error("runs:", m), dir, now, note, marks, handRun, ...deps }) {
+  const runner = new Runner({ run, marks, ...(handRun ? { handRun } : {}), ...(dir ? { dir } : {}), ...(now ? { now } : {}) });
   runner.load();
   const maintain = () => runner.maintain().catch((e) => log(e.message));
   maintain();

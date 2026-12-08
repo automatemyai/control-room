@@ -66,6 +66,7 @@
 button.rn-text { cursor: pointer; }
 button.rn-text:hover { text-decoration: underline; }
 .rn-text b { font-weight: 600; }
+.mn-i { display: inline-grid; place-items: center; vertical-align: -1px; }
 .rn-x, .rn-act { flex: none; align-self: flex-start; height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center;
   font: inherit; font-size: 14px; line-height: 16px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; border-radius: 8px; }
 .rn-act { font-size: 11.5px; font-weight: 600; color: inherit; padding: 0 10px; }
@@ -180,6 +181,16 @@ button.rn-text:hover { text-decoration: underline; }
 .phone .ub { gap: 10px; min-height: 44px; font-size: 15px; line-height: 21px; }
 .phone .ub-go { height: 36px; padding: 0 18px; border-radius: 18px; font-size: 15px; }
 .phone .ub-x { height: 44px; min-width: 44px; font-size: 20px; }
+/* "New version ready" first opens as a centred dialog (Mac, once per build); Later / Esc leaves the pill above. */
+#upd-modal .um-veil { position: fixed; inset: 0; z-index: 950; background: rgba(0,0,0,.28); }
+#upd-modal .um-card { position: fixed; z-index: 951; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100vw - 32px));
+  padding: 20px 20px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,.25); color: var(--fg); }
+#upd-modal .um-t { font-size: 15px; font-weight: 600; line-height: 20px; }
+#upd-modal .um-sub { margin-top: 6px; font-size: 13px; line-height: 18px; color: var(--muted); }
+#upd-modal .um-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#upd-modal .um-later { height: 28px; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px; background: none; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+#upd-modal .um-later:hover { background: var(--hover, rgba(127,127,127,.12)); }
+#upd-modal .um-go { height: 28px; padding: 0 16px; border-radius: 14px; font-size: 13px; }
 
 /* Robots (robots.js): the user's Mac automations, read only, in the Today panel's frame; the gear's dot (both doors). */
 .rb-panel { width: min(560px, calc(100vw - 32px)); }

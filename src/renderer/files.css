@@ -214,3 +214,5 @@ button.mf-t:hover { border-color: var(--line-strong); }
 .mf-t svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
 .mf-t .spin { width: 14px; height: 14px; }
 .mf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A picture the chat can't draw (a web address, a path it couldn't place): its words and address, never nothing (md.js image). */
+.md-img { color: var(--muted); font-style: italic; overflow-wrap: anywhere; }

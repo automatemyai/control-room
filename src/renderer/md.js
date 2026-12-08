@@ -1,7 +1,7 @@
 "use strict";
 // Markdown for chat turns: marked (GitHub-flavored, single newlines kept) then DOMPurify, since every
-// transcript is untrusted. Links open in the browser (main's window-open handler); images, forms and
-// embeds are dropped. Results are cached by text because the log re-renders often.
+// transcript is untrusted. Links open in the browser (main's window-open handler); forms and embeds are
+// dropped; an image is never loaded (a local one becomes its file card, any other its words and address as text). Results are cached by text because the log re-renders often.
 // Code blocks get Copy (icon + word; a click on the code copies too) and shell blocks Run (run.js), in a header row above the code (never in the part that scrolls), added AFTER sanitizing: marked's code renderer marks
 // each block with a per-call random nonce, so only blocks marked by this call (never raw HTML in a
 // message) get buttons. mine: the user's own bubble, which gets Copy only. Two or more runnable blocks in a row (or in one
@@ -69,7 +69,30 @@ marked.use({ renderer: {
     return v === null ? false : `<li>${cvSlot(v)}</li>\n`;
   },
   code({ text, lang }) { return codeHtml(text, lang); },
+  // Pictures (a field report 2026-12-08: an agent's mock drew as nothing, so he read the agent as confused). The chat never
+  // loads an image from a transcript: main swaps a local one for cr-file:<id> (lib/chatfiles.js swapImages), drawn as a
+  // file card after sanitizing (addImageCards, nonce-checked like the code blocks); anything else shows as text.
+  image({ href, text }) {
+    const m = /^cr-file:([0-9a-f]{32})$/.exec(String(href || ""));
+    if (m && !mdMine) return `<span data-ci="${cbNonce}-${ciIds.push(m[1]) - 1}"></span>`;
+    const alt = String(text || "").trim();
+    return `<span class="md-img">${esc(alt ? `Image: ${alt}` : "Image")} (${esc(String(href || ""))})</span>`;
+  },
 } });
+let ciIds = []; // per md() call: the file ids of the pictures it drew
+// Each picture slot this call made becomes its file card (files.js); a stale or forged slot is dropped. → html, and
+// whether any card was drawn (a card's first look waits on its info, so that reply is not cached).
+function addImageCards(html) {
+  let n = 0;
+  const out = html.replace(/<span data-ci="([^"]*)"><\/span>/g, (_m, id) => {
+    const [nonce, i] = String(id).split("-");
+    const fid = nonce === cbNonce && /^\d+$/.test(i || "") ? ciIds[Number(i)] : undefined;
+    if (fid === undefined || typeof fcCardHtml !== "function") return "";
+    n++;
+    return `<div class="fc-list md-fc">${fcCardHtml(fid)}</div>`;
+  });
+  return { html: out, cards: n };
+}
 
 const CV_ICON = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>`;
 // The check a Copy button shows for a moment after copying (run.js flashCopied).
@@ -147,10 +170,10 @@ function addInlineCopy(html) {
 
 function md(text, mine = false) {
   const src = String(text ?? ""), key = (mine ? "1" : "0") + src;
-  let html = MD_CACHE.get(key);
+  let html = MD_CACHE.get(key), noCache = false;
   if (html !== undefined) return html;
   try {
-    cbNonce = Math.random().toString(36).slice(2, 12); cbBlocks = []; cvVals = [];
+    cbNonce = Math.random().toString(36).slice(2, 12); cbBlocks = []; cvVals = []; ciIds = [];
     let groups = [];
     if (!mine) { try { groups = CRRunCard.runGroups(marked.lexer(src, { gfm: true, breaks: true })); } catch { groups = []; } }
     const opts = { ...marked.defaults, gfm: true, breaks: true, async: false };
@@ -162,16 +185,20 @@ function md(text, mine = false) {
       // permission answers, jumps…), so a lane's raw HTML must never carry one. The one exception is data-cb, which our
       // code renderer puts on code blocks (checked against this call's random nonce in addCodeButtons, then removed).
       // data-cv: the same for value slots (addValueBoxes).
-      ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false, ADD_ATTR: ["data-cb", "data-cv"],
+      ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false, ADD_ATTR: ["data-cb", "data-cv", "data-ci"],
       FORBID_ATTR: ["style", "class", "id"],
     })), mine, groups);
     if (!mine) html = addLinkCopy(html);
     html = addInlineCopy(html);
+    const ci = addImageCards(html);
+    html = ci.html;
+    if (ci.cards) noCache = true;
   } catch {
     html = `<p>${esc(src)}</p>`;
   } finally {
-    mdMine = false; cbBlocks = []; cvVals = [];
+    mdMine = false; cbBlocks = []; cvVals = []; ciIds = [];
   }
+  if (noCache) return html;
   if (MD_CACHE.size >= MD_CACHE_MAX) MD_CACHE.delete(MD_CACHE.keys().next().value);
   MD_CACHE.set(key, html);
   return html;

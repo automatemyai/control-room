@@ -38,6 +38,8 @@ function fake(over = {}) {
     hookWired: (s) => hookWiringCheck(s).result === "pass",
     relaunch: () => calls.push(["relaunch"]), onChange: () => {},
     now: () => clock, sleep: async (ms) => { clock += ms; },
+    readDir: async (p) => { calls.push(["readDir", p]); const c = (over.folderCodes || {})[p.split("/").pop()]; if (c) throw Object.assign(new Error(c), { code: c }); return []; },
+    openSettings: (u) => calls.push(["openSettings", u]),
   };
   return { d, disk, calls, setScreen: (s) => { screenText = s; } };
 }
@@ -229,4 +231,39 @@ test("Start writes the keeper's CLAUDE.md once, never over the user's own", asyn
   await ob2.wireHooks();
   await ob2.startKeeper();
   assert.equal(mine.disk.get(guide), "my own");
+});
+
+test("folders: nothing read until the click; then each folder in turn, a no is false, a missing folder is fine", async () => {
+  const { d, calls } = fake({ folderCodes: { Documents: "EPERM", Downloads: "ENOENT" } });
+  const ob = createOnboard(d);
+  await ob.refresh();
+  assert.deepEqual(ob.view().folders, { desktop: null, documents: null, downloads: null });
+  assert.equal(calls.some((c) => c[0] === "readDir"), false);
+  assert.deepEqual(await ob.askFolders(), { ok: true });
+  assert.deepEqual(calls.filter((c) => c[0] === "readDir").map((c) => c[1]), [`${HOME}/Desktop`, `${HOME}/Documents`, `${HOME}/Downloads`]);
+  assert.deepEqual(ob.view().folders, { desktop: true, documents: false, downloads: true });
+  assert.equal(ob.view().phase, "idle");
+});
+
+test("folders: Open System Settings opens the Files and Folders pane", async () => {
+  const { d, calls } = fake();
+  const ob = createOnboard(d);
+  assert.deepEqual(ob.openFolderSettings(), { ok: true });
+  assert.deepEqual(calls.at(-1), ["openSettings", "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"]);
+});
+
+test("install: the switch reports a copy that still doesn't update itself, and the view carries why", async () => {
+  const { d } = fake({});
+  let st = { ok: false, why: "npm" };
+  d.install = () => st;
+  d.run = async () => "installed";
+  const ob = createOnboard(d);
+  await ob.refresh();
+  assert.equal(ob.view().selfUpdating, false);
+  assert.equal(ob.view().updateWhy, "npm");
+  assert.equal((await ob.installClaude()).ok, false);
+  assert.match(ob.view().error, /doesn't update itself/);
+  st = { ok: true, why: null };
+  assert.equal((await ob.installClaude()).ok, true);
+  assert.equal(ob.view().selfUpdating, true);
 });

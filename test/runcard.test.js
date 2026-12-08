@@ -8,7 +8,7 @@ const RC = require("../src/lib/runcard");
 
 test("status in plain words: Running…, Done, Failed (exit N)", () => {
   assert.deepEqual(RC.statusOf({ status: "running" }), { cls: "live", text: "Running…" });
-  assert.deepEqual(RC.statusOf({ status: "running", waiting: true }), { cls: "wait", text: "Waiting for input?" });
+  assert.deepEqual(RC.statusOf({ status: "running", waiting: true }), { cls: "live", text: "Running…" }, "silence alone is still running");
   assert.deepEqual(RC.statusOf({ status: "done", exit: 0 }), { cls: "ok", text: "Done" });
   assert.deepEqual(RC.statusOf({ status: "done", exit: 2 }), { cls: "bad", text: "Failed (exit 2)" });
   assert.deepEqual(RC.statusOf({ status: "gone" }), { cls: "", text: "Window closed" });
@@ -110,8 +110,9 @@ test("needs an answer: a password, a y/n question after 3 s quiet, any line afte
   assert.deepEqual(RC.askOf(run, "Continue (yes/no)?", 5000), { kind: "yn", heading: "Continue", yes: "yes", no: "no" });
   assert.deepEqual(RC.askOf(run, "Project name:", 4000), { kind: "other", heading: "Project name:" });
   assert.equal(RC.askOf(run, "Building 3 of 9", 60000), null, "not a question, not 2 minutes");
-  assert.deepEqual(RC.askOf({ ...run, waiting: true }, "Building 3 of 9"), { kind: "other", heading: "Building 3 of 9" });
-  assert.deepEqual(RC.askOf({ ...run, waiting: true }, ""), { kind: "other", heading: "Waiting for input" });
+  assert.equal(RC.askOf({ ...run, waiting: true }, "Building 3 of 9", 420000), null, "7 quiet minutes is not a question");
+  assert.equal(RC.askOf({ ...run, waiting: true }, "", 420000), null, "nor is no output at all");
+  assert.deepEqual(RC.askOf({ ...run, waiting: true }, "Project name:", 4000), { kind: "other", heading: "Project name:" });
   assert.equal(RC.askOf({ status: "done", exit: 0 }, "Done?", 9000), null);
 });
 

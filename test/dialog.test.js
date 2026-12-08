@@ -3,8 +3,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { parseDialog, fingerprint, askFromInput, planAnswers, planRefusal, reviewMatches, cardFor, cardNote, screenShows, permissionView, promptWatch, stampBlock, blockSeconds } = require("../src/lib/dialog");
-const { Answerer, CHANGED } = require("../src/main/answerer");
+const { parseDialog, fingerprint, askFromInput, planAnswers, planRefusal, reviewMatches, cardFor, cardNote, screenShows, permissionView, promptWatch, phantomHold, PHANTOM_MS, stampBlock, blockSeconds } = require("../src/lib/dialog");
+const { Answerer, CHANGED, MISSED } = require("../src/main/answerer");
 const { fromAppWindow } = require("../src/main/guard");
 
 // Real Claude Code 2.1.285 screens from a throwaway session (`tmux capture-pane -p`), test content only.
@@ -167,6 +167,28 @@ test("2.1.322 screens: one-line tip, the description above the fenced command, s
   assert.equal(b.choices[1].scope, 'awk "{print \\$5, \\$9}"');
 });
 
+test("a heredoc command reads as a card: blank lines and the Python's own indentation are kept", () => {
+  const v = permissionView(parseDialog(fx("permission-bash-heredoc")));
+  assert.equal(v.desc, "Run the Python loop that prints JSON rows from build/s342");
+  assert.deepEqual(v.code.slice(0, 7), ["cd build/s342 && python3 - <<'E'", "import json", "rows = [1, 2, 3]", "", "for r in rows:", "    print(json.dumps({'r': r}))", "E"]);
+  const n = parseDialog(fx("permission-bash-heredoc-nasty"));
+  assert.equal(n.kind, "permission"); assert.equal(n.options.length, 4);
+  assert.ok(permissionView(n).code.includes("1. not code"), "digit-dot lines inside the command are command, not options");
+});
+
+test("text drawn under the footer: the Bash dialog above it still reads (his 12-08 report); other shapes stay unknown", () => {
+  const d = parseDialog(fx("permission-bash-heredoc-under"));
+  assert.equal(d.kind, "permission"); assert.equal(d.title, "Bash command");
+  assert.deepEqual(d.options.map((o) => o.n), [1, 2, 3]);
+  const v = permissionView(d);
+  assert.equal(v.code[0], "cd build/s342 && python3 - <<'E'"); assert.ok(v.code.includes("    print(json.dumps({'r': r}))"));
+  assert.ok(!v.code.some((l) => /queued/.test(l)));
+  const base = fx("permission-bash-heredoc-under");
+  assert.equal(parseDialog(base.replace(" Bash command\n", " Some other tool\n")).kind, "unknown", "only a Bash header");
+  assert.equal(parseDialog(base.replace(" Esc to cancel · Tab to amend", " Something else")).kind, "unknown", "the footer must follow the options");
+  assert.equal(parseDialog(base.replace("   2. Yes, and switch", "   5. Yes, and switch")).kind, "unknown", "options run 1, 2, …");
+});
+
 test("the auto-mode tip under the header is left out; a broad stop-asking rule shows its scope", () => {
   const d = parseDialog(fx("permission-bash-tip"));
   assert.equal(d.kind, "permission"); assert.equal(d.title, "Bash command"); assert.ok(!d.cut);
@@ -315,6 +337,32 @@ test("permission: the digit only when the same dialog is still showing", async (
     await assert.rejects(make(s).permission("E", fp, n), { message: CHANGED });
     assert.deepEqual(s.keys, []);
   }
+});
+
+test("a key that did not land: once more only on an unchanged pane, then Didn't land", async () => {
+  const P = fx("permission-bash"), fp = fpOf("permission-bash");
+  // Slow redraw: still there right after the key, gone after the beat. One digit.
+  const slow = scripted([P, P, IDLE]);
+  assert.deepEqual(await make(slow).permission("E", fp, 1), { moved: true, declined: false });
+  assert.deepEqual(slow.keys, ["1"]);
+  // The pane never moved: the digit once more, and it lands.
+  const retry = scripted([P, P, P, IDLE]);
+  assert.deepEqual(await make(retry).permission("E", fp, 1), { moved: true, declined: false });
+  assert.deepEqual(retry.keys, ["1", "1"]);
+  // Still there after the second: an error, never an answered card; no third key.
+  const stuck = scripted([P]);
+  await assert.rejects(make(stuck).permission("E", fp, 1), { message: MISSED });
+  assert.deepEqual(stuck.keys, ["1", "1"]);
+  // The same prompt but the pane changed around it (perhaps a new, identical prompt): no second key.
+  const twin = scripted([P, P, "● Bash(ls)\n" + P]);
+  await assert.rejects(make(twin).permission("E", fp, 1), { message: MISSED });
+  assert.deepEqual(twin.keys, ["1"]);
+  // A menu's Enter the same way.
+  const at = (i) => { const labels = ["Install extension", "Not now", "Don't ask again"];
+    let t = fx("menu-chrome").replace("  ❯ Not now", "    Not now"); return t.replace("    " + labels[i], "  ❯ " + labels[i]); };
+  const m = scripted([at(1)]);
+  await assert.rejects(make(m).menu("B", fpOf("menu-chrome"), 1), { message: MISSED });
+  assert.deepEqual(m.keys, ["Enter", "Enter"]);
 });
 
 test("question: one single-select pick is one digit", async () => {
@@ -595,4 +643,13 @@ test("review card: Submit answers and Dismiss, answered by its digit like a perm
   const stale = scripted([fx("question-four-review-cut")]);
   await assert.rejects(make(stale).permission("G", fpOf("question-four-review"), 1), { message: CHANGED });
   assert.deepEqual(stale.keys, []);
+});
+
+test("a needs-you with no card for 3 minutes is logged once as a phantom hold; a card or a short wait is not", () => {
+  const needsAt = 10000;
+  assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS - 1, card: null, loggedAt: undefined }), false);
+  assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS, card: null, loggedAt: undefined }), true);
+  assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS, card: { kind: "permission" }, loggedAt: undefined }), false);
+  assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS * 2, card: null, loggedAt: needsAt }), false);
+  assert.equal(phantomHold({ needsAt: needsAt + 1, now: needsAt + PHANTOM_MS * 2, card: null, loggedAt: needsAt }), true);
 });

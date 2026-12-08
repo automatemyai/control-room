@@ -14,6 +14,9 @@ const PLAIN = {
   signals: { name: "Claude Code's warning signals", bad: "After a Claude Code update, the app may miss when {a} hits a limit, errors out, or starts and stops.",
     fixRobot: "control-room.signals" },
   version: { name: "Claude Code is installed", bad: "The app couldn't tell which Claude Code version is installed." },
+  "version-current": { name: "Claude Code is up to date", bad: "Claude Code is older than the newest release, so {s} can stop with a \"version too old\" error. Update it, then restart each {one} when it is idle." },
+  "held-sends": { name: "Your messages go out", bad: "A message you sent waited on a question the app couldn't see. The app saved what the screen showed so it can be fixed." },
+  "cant-read": { name: "Questions show as cards", bad: "{S} asked several questions today that the app couldn't read, so they had to be answered in Terminal." },
   hooks: { name: "{S} report what they're doing", bad: "{S} aren't reporting to the app, so their status may lag or be wrong.",
     setup: "Setup isn't finished. Until this app's hooks are added to Claude Code, {s} can't report to it, so their status may lag or be wrong. Ask the agent setting up this app to add them." },
   "hooks-listen": { name: "Quick status updates", bad: "Some quick updates are switched off. Status still shows, just more slowly." },
@@ -29,6 +32,8 @@ const PLAIN = {
   "session-status": { name: "Busy or idle status", bad: "{A} may show as busy when it is idle, or the other way round." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";
+// A card's own button (scvModel rows' `act`); the first-open page's switch says the same words.
+const ACT_SWITCH = "Switch to the self-updating version", ACT_RESTART = "Restart idle {s}";
 // The chip's word and tone, in the app's status colours (Robots: mint OK, red Failed, blue Running).
 const WORD = { pass: "Working", fail: "Needs a look", setup: "Not set up", unknown: "Not checked", running: "Checking…" };
 const SCHEDULE = "Runs Mondays 3:30 AM and after Claude Code updates";
@@ -91,7 +96,7 @@ function scvModel(d, now, w) {
   const s = scvSummary(ran ? checks : null, running);
   // Never run: only a row that says why (the signals row held for sign-in carries a note). Its bare placeholder drew
   // "No checks passing yet · 1 with nothing to check yet" under "Not checked yet", which told a first-time user nothing.
-  const rows = scvOrder(ran ? checks : checks.filter((c) => c.note)).map((c) => ({ id: c.id, result: c.result, detail: String(c.reason || ""), ...(c.setup ? { setup: true } : {}), ...(c.note ? { note: String(c.note) } : {}), ...plainOf(c, w) }));
+  const rows = scvOrder(ran ? checks : checks.filter((c) => c.note)).map((c) => ({ id: c.id, result: c.result, detail: String(c.reason || ""), ...(c.setup ? { setup: true } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(c.act === "switch" || c.act === "restart" ? { act: c.act } : {}), ...plainOf(c, w) }));
   return { ...s, checked: at ? scvCheckedWords(at, now) : "", version: (r && r.version) || null, running,
     problems: rows.filter((c) => c.result === "fail"), rest: rows.filter((c) => c.result !== "fail"),
     passing: rows.filter((c) => c.result === "pass").length, unchecked: rows.filter((c) => c.result === "unknown").length };
@@ -114,7 +119,8 @@ const detailHtml = (c, open) => `<button type="button" class="sk-more" data-sk-d
   (open ? `<pre class="sk-detail">${esc(c.detail)}</pre>` : "");
 
 // ui: { open: Set of ids whose Details are open, passOpen (the passing list unfolded), fixes: { robotId: { text, busy } | null }
-//       (the Robots row's "Have X fix it", from window.cr.robots(); absent: no button), note: { id: words } }
+//       (the Robots row's "Have X fix it", from window.cr.robots(); absent: no button), note: { id: words },
+//       acting: the card button under way ("switch" | "restart"), words: groupNames for its label }
 function scvBodyHtml(m, ui = {}) {
   const open = ui.open || new Set(), fixes = ui.fixes || {}, notes = ui.note || {};
   let html = `<div class="sk-sum sk-${m.tone}" role="status"><span class="sk-icon">${ICON[m.tone] || ICON.none}</span><div class="sk-sum-t">` +
@@ -124,6 +130,11 @@ function scvBodyHtml(m, ui = {}) {
   for (const c of m.problems) {
     const fix = c.fixRobot ? fixes[c.fixRobot] : null;
     const acts = [];
+    // Its own fix (version-current): switch to the self-updating copy, or restart the idle lanes on an older one.
+    if (c.act) {
+      const busy = ui.acting === c.act, label = busy ? (c.act === "switch" ? "Installing…" : "Restarting…") : c.act === "switch" ? ACT_SWITCH : worded(ACT_RESTART, ui.words);
+      acts.push(`<button type="button" class="rb-act rb-primary" data-sk-act="${esc(c.act)}"${busy || ui.acting ? " disabled" : ""}>${esc(label)}</button>`);
+    }
     if (fix && fix.busy) acts.push(`<button type="button" class="rb-act" disabled>${esc(fix.text)}</button>`);
     else if (fix) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-fix="${esc(c.fixRobot)}">${esc(fix.text)}</button>`);
     acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Run again"}</button>`);

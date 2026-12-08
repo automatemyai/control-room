@@ -85,8 +85,13 @@ function cardAt(p) {
       if (m) return { from: f.a, to: f.a + k, keys: m[0] };
     }
   }
-  const from = Math.max(0, rule - CARD_ROWS);
-  for (let k = rule - 1; k >= from; k--) if (DIGIT_CARD.test(p[k])) {
+  // Unframed (never measured; kept from 2026-11-11): only when its keys row is the last words above the box and starts
+  // with a key. A reply that merely MENTIONS "1 to review · 2 to send" (or any prompt words) sits higher, or inside a
+  // sentence, and is never a card (field report 2026-12-08: a send held behind a phantom prompt at an empty box).
+  let k = rule - 1;
+  while (k >= 0 && !p[k].trim()) k--;
+  if (k >= 0 && rule - k <= CARD_ROWS && DIGIT_CARD.test(p[k]) && /^(?:\d|Esc)\s+to\s/.test(stripEdge(p[k]))) {
+    const from = Math.max(0, rule - CARD_ROWS);
     let a = k;
     while (a > from && stripEdge(p[a - 1]) && !/^─+$/.test(stripEdge(p[a - 1]))) a--;
     return { from: a, to: k, keys: p[k] };

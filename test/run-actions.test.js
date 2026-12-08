@@ -15,7 +15,7 @@ function setup() {
   registerRunActions({
     ipc: { handle: (ch, fn) => { handlers[ch] = fn; } },
     runner, fromApp: (e) => fromAppWindow(e, win), validKey: (k) => ["E", "A"].includes(k),
-    cwdOf: (k) => (k === "E" ? "/Users/j/acme" : null), paneOf: (k) => (k === "E" ? "%4" : null), nameOf: (k) => k + " Lane", tmuxBin: "/opt/homebrew/bin/tmux",
+    cwdOf: (k) => (k === "E" ? "/Users/j/acme" : null), paneOf: (k) => (k === "E" ? "%4" : null), nameOf: (k) => k + " Lane", tmuxBin: "/opt/homebrew/bin/tmux", session: "cc",
     clipboard: { writeText: (t) => copied.push(t) }, osascript: async (a) => opened.push(a),
   });
   const call = (ch, ev, ...args) => handlers[ch](ev, ...args);
@@ -42,7 +42,7 @@ test("the risk flag reads the user's own database script names from deps.dbWords
 
 test("every run handler refuses callers other than the app window", async () => {
   const t = setup(), foreign = { sender: {}, senderFrame: {} };
-  for (const ch of ["cr:run-prepare", "cr:run-start", "cr:run-cancel", "cr:runs", "cr:run-output", "cr:run-stop", "cr:run-reply", "cr:run-open", "cr:copy"]) {
+  for (const ch of ["cr:run-prepare", "cr:run-start", "cr:run-cancel", "cr:runs", "cr:run-output", "cr:run-stop", "cr:run-reply", "cr:run-open", "cr:lane-open", "cr:copy"]) {
     const r = await t.call(ch, foreign, "E", "ls");
     assert.deepEqual(r, { ok: false, error: "Not from the app window." }, ch);
   }
@@ -61,7 +61,7 @@ test("a run starts only from a prepared token, once, with the text main stored",
   // start takes only the token: extra arguments (command text) are ignored
   const r = await t.call("cr:run-start", t.app, p.token, "rm -rf ~");
   assert.equal(r.ok, true);
-  assert.deepEqual(t.started, [{ key: "E", lane: "E Lane", cwd: "/Users/j/acme", command: "git push", pane: "%4" }]);
+  assert.deepEqual(t.started, [{ key: "E", lane: "E Lane", cwd: "/Users/j/acme", command: "git push", hand: true, pane: "%4" }]);
   const again = await t.call("cr:run-start", t.app, p.token);
   assert.equal(again.ok, false);
   assert.equal((await t.call("cr:run-start", t.app, "made-up")).ok, false);
@@ -85,6 +85,14 @@ test("copy and open go through their own handlers", async () => {
   assert.deepEqual(t.copied, ["abc"]);
   assert.equal((await t.call("cr:run-open", t.app, "abcd1234ef")).ok, true);
   assert.match(t.opened[0][3], /tmux -L crrun attach-session -t '=crrun:=run-abcd1234ef'/);
+});
+
+test("Open in Terminal for a lane: its own grouped session on the lanes' server, selecting that lane's window", async () => {
+  const t = setup();
+  assert.equal((await t.call("cr:lane-open", t.app, "A")).ok, true);
+  assert.equal(t.opened[0][3], "do script \"exec /opt/homebrew/bin/tmux new-session -t '=cc' \\\\; select-window -t ':=A' \\\\; set-option destroy-unattached on\"");
+  assert.equal((await t.call("cr:lane-open", t.app, "A;rm")).ok, false);
+  assert.equal(t.opened.length, 1);
 });
 
 // ---------- a run from the phone: Face ID bound to the run's token ----------
@@ -157,7 +165,7 @@ test("phone run: starts only with a valid user-verified assertion over THIS toke
   p = await t.api.phoneRunPrepare("E", "echo hi");
   const r = await t.api.phoneRunStart(p.token, assertion(p), "rm -rf ~");
   assert.equal(r.ok, true, r.error);
-  assert.deepEqual(t.started, [{ key: "E", lane: "E Lane", cwd: "/Users/j/acme", command: "echo hi", pane: "%4" }]);
+  assert.deepEqual(t.started, [{ key: "E", lane: "E Lane", cwd: "/Users/j/acme", command: "echo hi", hand: true, pane: "%4" }]);
   assert.equal((await t.api.phoneRunStart(p.token, assertion(p))).ok, false, "single use");
   assert.ok(t.seen.length > 0 && t.seen.every((x) => x === true), "verified with requireUserVerification");
   assert.equal(t.started.length, 1);
@@ -204,7 +212,7 @@ test("Run all: one prepare and one token for the group; start passes exactly the
   assert.deepEqual(p.risks, ["Pushes or commits code"], "risk read over every command");
   assert.equal(t.started.length, 0);
   assert.equal((await t.call("cr:run-start", t.app, p.token)).ok, true);
-  assert.deepEqual(t.started, [{ key: "E", lane: "E Lane", cwd: "/Users/j/acme", command: "node a.mjs\ngit push", steps: ["node a.mjs", "git push"], pane: "%4" }]);
+  assert.deepEqual(t.started, [{ key: "E", lane: "E Lane", cwd: "/Users/j/acme", command: "node a.mjs\ngit push", steps: ["node a.mjs", "git push"], hand: true, pane: "%4" }]);
   assert.match((await t.call("cr:run-prepare", t.app, "E", ["ls"])).error, /Nothing to run/);
   assert.match((await t.call("cr:run-prepare", t.app, "E", ["ls", " "])).error, /Nothing to run/);
 });

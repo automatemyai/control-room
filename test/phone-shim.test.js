@@ -86,7 +86,7 @@ test("calls are POST /api/<method> with JSON args and X-CR: 1, and return main's
 
 test("Open in Terminal, the Mac's file picker and pairing answer 'Not on the phone' and send nothing", async () => {
   const { cr, fetches } = loadShim();
-  for (const m of ["runOpen", "pickFiles", "pairPhone", "forgetPhones"]) {
+  for (const m of ["runOpen", "laneOpen", "pickFiles", "pairPhone", "forgetPhones"]) {
     assert.deepEqual(plain(await cr[m]("A", "x")), { ok: false, error: "Not on the phone" }, m);
   }
   assert.equal(fetches.length, 0);

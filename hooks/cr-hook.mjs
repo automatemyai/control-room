@@ -42,6 +42,15 @@ function signoffOf(text) {
 // Claude Code's plan-limit notice ("You've hit your session limit · resets 5pm"); lib/limits.js LIMIT_TEXT.
 const PLAN_LIMIT = /\b(?:hit|reached)\s+your\s+(?:[\w-]+\s+){0,2}limit\b/i;
 
+// StopFailure: the API refused this Claude Code as too old (400 claude_code_version_too_old; field report 2026-12-08).
+// Kept: true, or the version it names as required (digits only), never the text. Unmeasured: the code's wording.
+const TOO_OLD = /claude_code_version_too_old|version (?:is )?too old|update claude code/i;
+function tooOld(text) {
+  if (!TOO_OLD.test(text)) return {};
+  const v = /\b(\d+\.\d+\.\d+)\b/.exec(text);
+  return { too_old: v ? v[1] : true };
+}
+
 const LISTEN = new Set(["PermissionRequest", "StopFailure", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop"]);
 
 function record(input) {
@@ -64,7 +73,7 @@ function record(input) {
     // StopFailure: a plan limit and a per-minute 429 both give error "rate_limit" (measured 2026-11-05, 2.1.285, mock API);
     // only the synthetic error text tells them apart. A yes/no is kept, never the text.
     ...(input.hook_event_name === "StopFailure" && typeof input.last_assistant_message === "string"
-      ? { plan_limit: PLAN_LIMIT.test(input.last_assistant_message) } : {}),
+      ? { plan_limit: PLAN_LIMIT.test(input.last_assistant_message), ...tooOld(input.last_assistant_message) } : {}),
     // Stop: which sign-off the reply ended on (compact | clear | switch | not_ready | null), never the reply text
     // (Integrator 2026-11-05 10:21 PM CST; the flush and the compact check read it).
     ...(input.hook_event_name === "Stop" && typeof input.last_assistant_message === "string"

@@ -158,12 +158,15 @@ function askFootHtml(d, s, send, lead) {
   return `<div class="ask-foot${lead === undefined ? "" : " ask-foot-steps"}">${lead || ""}${note}<span class="ask-msg">${esc(s.busy ? "" : askLong(d, s) || s.msg)}</span>${send}</div>`;
 }
 
+// "Open in Terminal": the lane's own window in Terminal (run-actions.js laneOpen). The Mac window only.
+const termButton = (k) => (!window.CR_PHONE && window.cr && window.cr.laneOpen ? `<button class="comp-clear" data-lane-open="${esc(k)}">Open in Terminal</button>` : "");
+
 // While frozen: the card as the user clicked it, never the screen's in-between states.
 function askHtml(k) {
   const d = askFrozen[k] ? askFrozen[k].dialog : rec(k).dialog;
   if (!d) return placeholderHtml(k);
   const who = `<span class="ask-dot" aria-hidden="true"></span><span class="ask-title"><b>${esc(askWho(k))}</b>`;
-  if (d.kind === "unknown") return `<div class="ask"><div class="ask-head">${who} is waiting on a prompt this app can't read</span></div><div class="ask-desc">Answer it in the terminal.</div></div>`;
+  if (d.kind === "unknown") return `<div class="ask"><div class="ask-head">${who} is waiting on a prompt this app can't read</span></div><div class="ask-desc ask-desc-term">Answer it in the terminal.${termButton(k)}</div></div>`;
   const s = askState(k, d);
   if (d.kind === "menu") return `<div class="ask ask-perm">${menuHtml(k, d, s)}</div>`;
   return `<div class="ask${d.kind === "permission" ? " ask-perm" : stepped(d) ? " ask-stepped" : ""}">${d.kind === "permission" ? permissionHtml(k, d, s) : questionHtml(k, d, s)}</div>`;
@@ -270,6 +273,8 @@ async function sendAnswer(k, answer, choice) {
   try { r = await window.cr.answer(k, d.fp, answer); } catch { r = null; }
   if (askFrozen[k] !== f) return; // the in-flight limit already let it go
   if (!r || !r.ok) { unfreezeAsk(k, (r && r.error) || CRAskFreeze.FAILED); drawAsk(k, true); return; }
+  // The prompt still on screen after the keys: never a card that looks answered while the agent waits (ruled 12-08).
+  if (r.moved === false) { unfreezeAsk(k, CRAskFreeze.MISSED); drawAsk(k, true); return; }
   askAnswered[k] = rec(k).since;
   askFrozen[k] = CRAskFreeze.returned(f, Date.now());
   armAskTimer(k);

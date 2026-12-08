@@ -152,6 +152,12 @@ test("session start: startup / resume / clear bring it back and end a stale turn
   // /clear: SessionEnd(clear) then SessionStart(clear) of a new session, a moment apart.
   const cleared = run([end(60, "clear"), start(60.2, "clear", { session_id: "s-new" })], run([mine(0), stop(5)]));
   assert.equal(S.laneRunning(cleared, true, sec(61)), true);
+  // Between the two (the redraw): the same process goes on, so never offline and no Start card (field report 12-08).
+  for (const reason of ["clear", "resume"]) {
+    const gap = run([end(60, reason)], run([mine(0), stop(5)]));
+    assert.equal(S.laneRunning(gap, true, sec(60.1)), true, reason);
+    assert.equal(S.laneRunning(gap, false, sec(60.1)), false, reason + ": the pane gone is still offline");
+  }
   // A compact's SessionStart is the same session going on: nothing about running changes; it marks the compact done.
   const compacted = run([start(70, "compact")], run([mine(0), stop(5)]));
   assert.equal(S.laneRunning(compacted, true, sec(71)), true);
@@ -385,6 +391,14 @@ test("StopFailure as measured: `error` field; a per-minute 429 is not the plan l
   assert.ok(S.hookLimit(run([real(30, "rate_limit")], working)), "no yes/no (an older hook) still counts as the limit");
   assert.equal(S.failureWords(run([real(30, "server_error", false)], working)), "Stopped: server error");
   assert.ok(S.hookLimit(run([real(30, "billing_error", false)], working)).billing);
+});
+
+test("StopFailure from a too-old Claude Code reads as that, with the version it needs", () => {
+  const working = run([mine(10)]);
+  const old = (too_old) => run([line("StopFailure", 30, { extra: { error: "invalid_request" }, plan_limit: false, too_old })], working);
+  assert.equal(S.failureWords(old("2.1.330")), "Stopped: Claude Code too old (needs 2.1.330). Update it, then restart");
+  assert.equal(S.failureWords(old(true)), "Stopped: Claude Code too old. Update it, then restart");
+  assert.equal(S.failureWords(old("<b>x</b>")), "Stopped: bad request", "anything but a version number is dropped");
 });
 
 // ---------- PostToolUseFailure ----------

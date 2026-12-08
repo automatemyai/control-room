@@ -9,10 +9,13 @@ say what they want, you do each step, and you ask them only for what only they c
   disagree, the code is right: stop and tell the user what you found.
 - **Never edit a file inside the app or the source folder** to make a step work. An update overwrites it. Settings go
   in `~/.control-room/config.json`; a part the user wants that does not exist is an add-on of their own.
-- **Ask before anything that interrupts them or changes their Mac outside Control Room:** restarting Control Room,
-  restarting an agent, editing `~/.claude/settings.json`, changing a macOS setting, installing software.
+- **Ask before anything that interrupts them or changes their Mac outside Control Room:** restarting Control Room
+  (except to apply a setting change they asked you for: `config.md`), restarting an agent, editing `~/.claude/settings.json`, changing a macOS setting, installing software.
 - **Read back every file you write**, and back up `~/.claude/settings.json` and `~/.control-room/config.json` before
   you change them.
+- **Ask the user in plain text, in your reply — never with an interactive question dialog** (AskUserQuestion or any
+  tool that draws its own menu). Control Room can't always read those, and your window then sits blocked until
+  someone answers it in the terminal.
 - **Never print a secret** (a token, a key, a passkey, a pairing code) into the chat or a log.
 - **Finish with the guide's Check step.** A step that was not checked is not done; say which.
 
@@ -29,6 +32,28 @@ and 2 and start at `config.md`. Run `hooks.md`'s Check step anyway before tellin
 4. `agents.md`: the tmux session, its windows, and the roster that lists them.
 5. `permissions.md`: what Control Room may do to an agent (send, answer a prompt, switch mode, compact), and that
    Clear is not built for them.
+
+## First-load check (once, after the order above, and after any Claude Code update)
+
+Traps Control Room can't fix from inside the app. Run each; tell the user only what fails and the fix.
+
+1. **Claude Code is current.** Settings › Self-check… › Run self-check: "Claude Code up to date" passes, or its row
+   offers "Switch to the self-updating version" or a "Restart idle …" button. Ask before pressing either (both
+   restart something). An old CLI rejects hook signals and stalls sends.
+2. **Every hook's output fits the installed Claude Code.** For each hook in `~/.claude/settings.json` and in each
+   agent folder's `.claude/settings*.json` that is NOT Control Room's (its command does not name the source folder's
+   `hooks/`): run its command by hand with a sample event on stdin
+   (`echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"}}' | <command>`), check
+   it exits 0 and that any JSON it prints uses only fields the installed version's hooks reference accepts. Then one
+   throwaway headless run in an empty scratch folder, `claude -p "run the shell command true" --debug`, and read its
+   output for any hook error. A hook the current CLI rejects fails silently on every tool call.
+   **The file is the user's:** never edit it unasked. Show them the exact change (the line before and after) and
+   ask; on their yes, back up, apply, read it back.
+3. **Never test a long send on your own window or any agent's.** A send that wedges your window leaves the user with
+   no one to ask. Control Room un-sticks a half-finished paste by itself; to watch a long send, use a throwaway tmux
+   pane on its own socket (`tmux -S /tmp/crtest new -d`; kill that server after).
+4. **Self-check's "No send held by an unseen question" and "Questions read as cards" pass.** A fail names a log in
+   `~/.control-room/`; read it and tell the user what kept a question from showing.
 
 ## One part at a time, when they ask
 

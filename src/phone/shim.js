@@ -20,7 +20,7 @@
   const notHere = () => Promise.resolve({ ...NOT_HERE });
   const PREF = "cr.phone.";      // the phone's own theme and appearance (the Mac keeps its own)
   const LOCAL_SETTINGS = ["theme", "appearance"];
-  const MAC_ONLY = ["layout", "railWidth", "phoneServer", "sideSplit", "sideFold", "sideOrder"];
+  const MAC_ONLY = ["layout", "railWidth", "notesWidth", "paneWeights", "phoneServer", "sideSplit", "sideFold", "sideOrder"];
   const stateCbs = [], transcriptCbs = [];
   const loaded = new Set();      // transcripts this page fetched: re-read after a dropped stream
   // A chat the page holds only from a reset push (the Mac re-sent it whole, e.g. after a clear) is not in `loaded`, so a
@@ -493,7 +493,7 @@
     accountSignInCancel: () => call("accountSignInCancel", []),
     // The first-open page is the Mac's own (a first open has no paired phone).
     onboardInstall: notHere, onboardSignIn: notHere, onboardSignInCode: notHere, onboardSignInCancel: notHere,
-    onboardHooks: notHere, onboardStart: notHere, onboardTrust: notHere,
+    onboardHooks: notHere, onboardFolders: notHere, onboardFolderSettings: notHere, onboardStart: notHere, onboardTrust: notHere,
     // Starting an agent is the Mac's own (its card says so on the phone).
     agentStart: notHere, agentTrust: notHere,
     accountAskAgain: (key) => call("accountAskAgain", [key]),
@@ -543,6 +543,7 @@
     runReply: (id, text, secret) => call("runReply", secret ? [id, text, true] : [id, text]),
     runSentFull: (id) => call("runSentFull", [id]),
     runOpen: notHere,
+    laneOpen: notHere,
     copy: async (text) => {
       const s = String(text ?? "");
       try { await navigator.clipboard.writeText(s); return { ok: true }; } catch { /* no async clipboard: the old way below */ }
@@ -615,12 +616,14 @@
     // The self-check: its banner's × only; the details and a run live in the Mac's Settings.
     selfCheckDetails: notHere,
     selfCheckRun: notHere,
+    claudeAct: notHere,
     selfCheckDismiss: (runId) => fire("selfCheckDismiss", [runId]),
     // Updates (update.js): the user's tap on "Update" when the Mac's main is newer asks the Mac to relaunch (the same
     // function as the Mac's button); a page-only update is this page's own reload. The × is kept on the phone.
     updateApply: () => call("phoneUpdateApply", []),
     updateFetch: () => call("phoneUpdateFetch", []), // "Update available": the Mac pulls and rebuilds
     updateDismiss: () => {},
+    settingsRestart: notHere, // "Settings changed" shows on the Mac only
     onUpdating: () => {}, // the Mac window's own signal; the phone shows its overlay from its own tap
     updateShown: () => {}, // the Mac window's handshake with its own main
     updateSettled: () => {},

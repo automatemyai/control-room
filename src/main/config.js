@@ -1,6 +1,7 @@
 "use strict";
 // The user's private settings: ~/.control-room/config.json, never in any repo.
-// Read once, at first use; a change needs a restart. Missing or broken → {} and whatever needs a setting stays quiet.
+// Read at first use, then again whenever the file is saved (watchConfig): a few keys take effect at once, the rest
+// show "Settings changed" with Restart (lib/configlive.js LIVE). Missing or broken → {} and whatever needs a setting stays quiet.
 //   project          the repo the shared-repo pieces watch (flush queue, mail scripts, self-check self-tests)
 //   sourceDir        Control Room's source folder (self-check starts its throwaway sessions there: claude trusts it)
 //   robotOwnersFile  the JSON owner rows for the Mac robots
@@ -103,6 +104,40 @@ function config() {
     cached = parseConfig(text);
   }
   return cached;
+}
+
+// A saved file's text: a JSON object → the new settings, else null (half-written, broken or missing: the old ones stay).
+function strictConfig(text) {
+  if (typeof text !== "string") return null;
+  try { const c = JSON.parse(text); return c && typeof c === "object" && !Array.isArray(c) ? c : null; } catch { return null; }
+}
+
+// Live settings (SPEC "Settings take effect"): watch the file's FOLDER (an editor or the keeper's python saves by
+// replacing the file, which ends a watch on the file itself) and, debounceMs after the last event naming it, read it
+// again. A good read replaces the cache and calls onChange(old, next); a bad one keeps the cache and says nothing.
+// file / get / set are for tests (a temp file, a private cache). Returns stop().
+function watchConfig(onChange, { file = FILE, debounceMs = 300, get = config, set = (c) => { cached = c; } } = {}) {
+  const dir = path.dirname(file), base = path.basename(file);
+  let timer = null, watcher = null;
+  const read = () => {
+    timer = null;
+    let text = null;
+    try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+    const next = strictConfig(text);
+    if (!next) return;
+    const old = get();
+    set(next);
+    try { onChange(old, next); } catch { /* a listener's fault never stops the watch */ }
+  };
+  try {
+    watcher = fs.watch(dir, (_ev, name) => {
+      if (name && String(name) !== base) return;
+      clearTimeout(timer);
+      timer = setTimeout(read, debounceMs);
+    });
+    watcher.on("error", () => { try { watcher.close(); } catch { /* gone */ } });
+  } catch { return () => {}; } // no folder yet: settings stay as read
+  return () => { clearTimeout(timer); try { watcher.close(); } catch { /* gone */ } };
 }
 
 // An absolute path setting, else "" (never a relative path: it would resolve against whatever folder the app runs in).
@@ -269,4 +304,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };
+module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };

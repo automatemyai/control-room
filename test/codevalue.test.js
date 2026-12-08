@@ -83,6 +83,6 @@ test("lane HTML can't fake a value box: only this render's nonce makes one, and 
   assert.deepEqual(boxes(code), []);
   const o = opts.at(-1);
   assert.equal(o.ALLOW_DATA_ATTR, false);
-  assert.deepEqual([...o.ADD_ATTR], ["data-cb", "data-cv"]); // never data-cv-copy: the button exists only after sanitizing
+  assert.deepEqual([...o.ADD_ATTR], ["data-cb", "data-cv", "data-ci"]); // never data-cv-copy: the button exists only after sanitizing
   assert.ok(o.FORBID_TAGS.includes("button") && o.FORBID_ATTR.includes("class"));
 });

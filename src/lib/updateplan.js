@@ -82,12 +82,16 @@ function createAckWatch({ ms = ACK_MS, onMissing = () => {}, timers = globalThis
 // the next build, "fetch": hide until a newer upstream commit, id; "restart": hide the restart line; null: no ×). A main
 // that cannot run the update asks for a restart by hand instead of offering the button. A built update ("New version
 // ready") always wins over the source's line.
-function updateBar({ update = null, plan = "none", phone = false, dismissedId = null, restart = false } = {}) {
+// settings: how many saves changed a startup-only setting (snapshot.settingsRestart, SPEC "Settings take effect");
+// settingsHidden: the count the user's × hid. Mac only: "Settings changed" with Restart, after "New version ready"
+// (whose relaunch picks the settings up too) and ahead of the update source's states.
+function updateBar({ update = null, plan = "none", phone = false, dismissedId = null, restart = false, settings = 0, settingsHidden = 0 } = {}) {
   if (restart) return { text: phone ? "Restart Control Room on the Mac once" : "Control Room needs a full restart once: quit (⌘Q) and open it again", go: null, x: "restart" };
   if (update && plan !== "none") {
     if (phone && dismissedId === update.id) return null;
     return { text: "New version ready", go: update.id, x: "build" };
   }
+  if (!phone && settings > 0 && settings !== settingsHidden) return { text: "Settings changed", go: "settings", x: "settings", id: settings, label: "Restart" };
   const s = update && update.source;
   if (!s) return null;
   if (s.state === "working") return { text: "Getting the update…", go: null, x: null };
@@ -97,7 +101,16 @@ function updateBar({ update = null, plan = "none", phone = false, dismissedId = 
   return { text: "Update available", go: "fetch", x: "fetch", id: s.id };
 }
 
-const api = { macPlan, phonePlan, createRelaunchWait, macOutcome, phoneOutcome, createAckWatch, updateBar, ACK_MS };
+// "New version ready" and "Settings changed" open as a centred dialog first (SPEC "Updates"): Update / Restart, or
+// Later (or Esc) leaves the bar's pill. Mac only, once each: laterId is the one the user put off. Returns its id (a
+// build id, or "settings:<count>"), else null.
+function updateModal({ bar = null, phone = false, laterId = null } = {}) {
+  if (phone || !bar) return null;
+  const id = bar.x === "build" && bar.go ? bar.go : bar.x === "settings" ? "settings:" + bar.id : null;
+  return id && id !== laterId ? id : null;
+}
+
+const api = { updateModal, macPlan, phonePlan, createRelaunchWait, macOutcome, phoneOutcome, createAckWatch, updateBar, ACK_MS };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRUpdatePlan = api;
 }

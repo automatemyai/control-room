@@ -14,7 +14,7 @@
   const root = document.documentElement;
   // The taps that would ask the Mac to do something (Stop, mode, compact, mute, Allow/answers, Run, account switch,
   // Update, Broadcast send, email send/save/discard). Send itself is not here: it holds.
-  const NEEDS_MAC = ['[data-send][data-act="stop"]', "[data-mode]", "[data-compact]", "[data-mute]", "[data-ans-send]", "[data-ans-dismiss]", "[data-ans-opt]",
+  const NEEDS_MAC = ['[data-send][data-act="stop"]', "[data-mode]", "[data-rowmode]", "[data-compact]", "[data-mute]", "[data-ans-send]", "[data-ans-dismiss]", "[data-ans-opt]",
     "[data-ans-other]", "[data-cb-run]", "[data-run-go]", "[data-run-back]", "[data-run-send]", "[data-cbr-stop]", "[data-cbr-sendout]", "[data-cbr-ans]", "[data-cbr-send]", "[data-cbr-retry]",
     "[data-acct-confirm]", "[data-acct-arm]", "[data-acct-prepare]", "[data-upd-go]", "[data-bc-send]", "[data-bc-send-free]",
     "[data-ed-send]", "[data-ed-send-go]", "[data-ed-save]", "[data-ed-discard-go]", '[data-sw="compact"]', '[data-sw="mute"]',

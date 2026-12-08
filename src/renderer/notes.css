@@ -4,7 +4,7 @@
 :root { --nt-note: #fff7d1; --nt-note-line: #eadc93; --nt-note-ink: #3a3413; }
 @media (prefers-color-scheme: dark) { :root { --nt-note: #2b2716; --nt-note-line: #4b4424; --nt-note-ink: #efe6b8; } }
 
-.app.nt-open { grid-template-columns: var(--rail-w, 272px) minmax(0,1fr) 320px; }
+.app.nt-open { grid-template-columns: var(--rail-w, 272px) minmax(0,1fr) var(--nt-w, 320px); }
 .nt-panel { border-left: .5px solid var(--line); background: var(--bg); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .nt-panel[hidden] { display: none; }
 
@@ -30,7 +30,7 @@
 .nt-head b { font-weight: 600; }
 .nt-head button { margin-left: auto; -webkit-app-region: no-drag; }
 
-.nt-cap { flex: none; margin: 0 12px 6px; display: flex; flex-direction: column; gap: 4px; }
+.nt-cap { flex: none; margin: 10px 12px 6px; /* room under the Notes header (his 8:38 AM 12-08) */ display: flex; flex-direction: column; gap: 4px; }
 .nt-cap textarea { width: 100%; min-width: 0; height: 36px; max-height: 140px; font: inherit; resize: none; outline: none; border-radius: 8px; padding: 7px 10px;
   color: var(--nt-note-ink); background: var(--nt-note); border: .5px solid var(--nt-note-line); }
 .nt-cap textarea::placeholder { color: var(--nt-note-ink); opacity: .55; }

@@ -332,6 +332,9 @@ function rowItems(o) {
     const limit = limitOfRow(o);
     if (limit) { const ts = Date.parse(o.timestamp); return [{ kind: "note", text: noticeText(limit, Number.isFinite(ts) ? ts : Date.now()), limit }]; }
     const out = assistantItems(msg.content);
+    // The folder the agent ran in, for main's picture swap (main/chatfiles.js rewrite): not enumerable, so it is never
+    // copied into what a page receives (structured clone and JSON both skip it).
+    if (typeof o.cwd === "string" && o.cwd.startsWith("/")) for (const it of out) if (it.kind === "assistant") Object.defineProperty(it, "cwd", { value: o.cwd, enumerable: false });
     if (typeof msg.model === "string" && msg.model && !msg.model.startsWith("<")) out.push({ kind: "model", model: msg.model });
     const tokens = contextTokens(msg.usage);
     if (tokens) {

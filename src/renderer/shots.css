@@ -10,14 +10,23 @@
 .nt-open > .nt-panel > .nt-list { flex: var(--sh-notes, 2) 1 0; }
 .nt-open > .nt-panel > .sh-body { flex: var(--sh-shots, 1) 1 0; }
 .sh-split { flex: none; position: relative; height: 9px; cursor: row-resize; outline: none; touch-action: none; }
-.sh-split::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line); }
+/* The line sits at the strip's bottom edge, so it is the lower header's top rule and the title centres between two
+   lines the same distance away (his 8:44 AM 12-08: "Screenshots" read low with the line 4px up the strip). */
+.sh-split::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .5px; background: var(--line); }
 .sh-split:hover, .sh-split.sh-drag, .sh-split:focus-visible { background: color-mix(in srgb, var(--blue) 35%, transparent); }
 /* Each part's title bar folds it (shots.js shFoldSet: #notes[data-fold] lists the folded parts; absent = none). A
    folded part is its bar alone, the other takes the room, and the divider goes (nothing to resize). The head's swap
    button puts the other part on top (shOrderSet moves the nodes, so the tab order follows what shows). */
-.sh-bar { flex: none; display: flex; align-items: center; gap: 5px; width: 100%; text-align: left; font-size: 11px; line-height: 16px; font-weight: 600;
-  color: var(--faint-text); letter-spacing: .03em; padding: 4px 14px; user-select: none; border-radius: 0; }
-.sh-bar:hover, .sh-bar:focus-visible { color: var(--fg); }
+/* The two parts' section headers (his 12-08: "a SMIDGE more obviously section headers"): full-colour 13px semibold
+   with one hairline under it, Apple Notes / Linear style, so they read one level above the list's own small labels
+   ("From lanes", "Done"). 36px tall, the line box 1px above the middle: a mostly-lowercase title centred by its line box
+   reads low (his 8:45 AM 12-08: "sitting low", "a bit smaller than I'd expect"). No fill: a shaded band read as pasted on over the see-through themes (his 8:38 AM 12-08). */
+.sh-bar { flex: none; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; text-align: left; font-size: 13px; line-height: 18px; font-weight: 600;
+  color: var(--fg); letter-spacing: 0; padding: 8px 14px 10px; user-select: none; border-radius: 0;
+  background: none; border-bottom: .5px solid var(--line); }
+.sh-bar:hover .sh-chev { color: var(--fg); }
+.sh-bar:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.sh-bar .sh-chev { color: var(--faint-text); }
 .sh-chev { display: inline-block; width: 10px; font-size: 10px; transition: transform .12s; }
 .sh-bar[aria-expanded="false"] .sh-chev { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) { .sh-chev { transition: none; } }

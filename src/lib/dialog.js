@@ -180,7 +180,34 @@ function parseDialog(screen) {
   const got = parseOne(screen);
   if (!got || got.kind !== "unknown") return got;
   const cut = staleColumn(screen);
-  return cut ? (parseOne(cut) || got) : got;
+  const again = cut ? parseOne(cut) : null;
+  if (again && again.kind !== "unknown") return again;
+  return looseBash(screen) || got;
+}
+
+// The last try before "unknown" (his report 2026-12-08: a heredoc command on the laptop read as unknown, the shape not
+// captured; text drawn under the footer reproduces it, fixture permission-bash-heredoc-under). Whatever lies between a
+// " Bash command" header under a rule and the last "Do you want to proceed?" is the command block, blank lines and
+// indentation included; under it the options must run 1, 2, … with one ❯ and then the "Esc to cancel" footer. Lines
+// below the footer are not the dialog's and are left out. Anything else stays unknown.
+function looseBash(screen) {
+  if (inputBox(screen).found) return null;
+  const lines = screenLines(screen);
+  const p = lines.map((l) => l.trim()).lastIndexOf("Do you want to proceed?");
+  if (p < 2) return null;
+  const { opts, end } = readOptions(lines, p + 1);
+  const footer = lines.slice(end).find((l) => l.trim()) || "";
+  if (!opts.length || opts.some((o, i) => o.n !== i + 1) || opts.filter((o) => o.cursor).length !== 1) return null;
+  if (!/^\s*Esc to cancel\b/.test(footer) || /Enter to select/.test(footer)) return null;
+  let h = -1;
+  for (let k = p - 1; k > 0 && h < 0; k--) if (lines[k] === " Bash command" && isRule(lines[k - 1])) h = k;
+  if (h < 0) return null;
+  const mid = lines.slice(h + 1, p);
+  while (mid.length && !mid[0].trim()) mid.shift();
+  while (mid.length && !mid[mid.length - 1].trim()) mid.pop();
+  const lifted = liftBlock(mid);
+  return { kind: "permission", title: "Bash command", body: dedent(lifted.lines), prompt: "Do you want to proceed?",
+    options: opts.map((o) => ({ n: o.n, label: [o.text, ...o.more].join(" ") })), ...(lifted.blockIn === null ? {} : { blockIn: lifted.blockIn }) };
 }
 function parseOne(screen) {
   const box = inputBox(screen);
@@ -519,7 +546,11 @@ function permissionView(d) {
   else if (/^Bash command$/i.test(title) && fence && fence.end !== undefined) {
     verb = "run a command";
     desc = keep.slice(0, fence.at).map((l) => l.trim()).filter(Boolean).join(" ");
-    code = keep.slice(fence.at, fence.end).filter((l) => l.trim()).map((l) => l.replace(/^\s*│ ?/, "").replace(/^ /, ""));
+    // A boxed line loses only "│ " (its own indentation is the command's: a heredoc's Python must keep it); an unboxed
+    // one loses the dialog's one-space indent. Blank lines inside the box ("│" alone) stay: they are the command's.
+    const boxedFence = keep.slice(fence.at, fence.end).some((l) => /^\s*│/.test(l));
+    code = keep.slice(fence.at, fence.end).filter((l) => (boxedFence ? /^\s*│/.test(l) || l.trim() : l.trim()))
+      .map((l) => (/^\s*│/.test(l) ? l.replace(/^\s*│ ?/, "") : l.replace(/^ /, "")));
     // Anything under the lower rule but chrome (a warning box) stays visible with the command.
     code = code.concat(keep.slice(fence.end).filter((l) => l.trim()).map((l) => l.trim()));
   } else if (/^Bash command$/i.test(title)) {
@@ -568,11 +599,17 @@ function cardFor(d, rawAsk) {
 // PostToolUse only when it ends; a prompt answered in the terminal sends nothing at once). So the pane decides:
 // Claude Code's input box on screen (no prompt) for GONE_MS, with needs-you at least NEEDS_MIN_MS old (a question's
 // dialog draws just after its PreToolUse), clears it. since: when the box was first seen in this run, or null.
-const GONE_MS = 1000, NEEDS_MIN_MS = 2500;
+const GONE_MS = 1000, NEEDS_MIN_MS = 2500, PHANTOM_MS = 3 * 60 * 1000;
 function promptWatch(since, { needsAt, box, now }) {
   if (!box) return { since: null, clear: false };
   const from = since ?? now;
   return { since: from, clear: now - from >= GONE_MS && now - (needsAt || 0) >= NEEDS_MIN_MS };
 }
 
-module.exports = { chromeRefusal, CHROME_REFUSED, stampBlock, blockSeconds, cardNote, promptWatch, permissionView, cardFor, tabsFit, parseDialog, fingerprint, askFromInput, screenShows, supported, planAnswers, planRefusal, reviewMatches, otherShows, tickedMatches, squash };
+// A needs-you that has drawn no card for PHANTOM_MS is a phantom hold (field report 2026-12-08): the user's send waits
+// on a prompt nobody can see. Evidence only, once per needs-you (needsAt): main appends the pane to phantom-holds.log.
+function phantomHold({ needsAt, now, card, loggedAt }) {
+  return !card && !!needsAt && loggedAt !== needsAt && now - needsAt >= PHANTOM_MS;
+}
+
+module.exports = { phantomHold, PHANTOM_MS, chromeRefusal, CHROME_REFUSED, stampBlock, blockSeconds, cardNote, promptWatch, permissionView, cardFor, tabsFit, parseDialog, fingerprint, askFromInput, screenShows, supported, planAnswers, planRefusal, reviewMatches, otherShows, tickedMatches, squash };

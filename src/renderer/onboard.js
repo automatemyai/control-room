@@ -1,7 +1,8 @@
 "use strict";
 // The first-open page (SPEC "First open"), the Mac window only: drawn on the empty stage while the snapshot's
-// `onboard` says show. Five rows, each done on the user's click (main/onboard.js runs them): install Claude Code,
-// sign in, tmux (a line only), let Control Room see the agents, start the keeper (its folder-trust question answered
+// `onboard` says show. Six rows, each done on the user's click (main/onboard.js runs them): install Claude Code,
+// sign in, tmux (a line only), let Control Room see the agents, let the agents open the folders (optional: Start
+// does not wait for it), start the keeper (its folder-trust question answered
 // here). Renderer scripts share one global scope: every name here starts with `ob`.
 
 let obView = null;     // the snapshot's onboard view, or null
@@ -16,7 +17,7 @@ const obShown = () => !!obView;
 let obKeptCode = "";   // a half-typed sign-in code, put back after a redraw
 
 const obBusyWords = { installing: "Installing Claude Code…", "signin-start": "Starting the sign-in…", "signin-check": "Checking the code…",
-  hooks: "Changing ~/.claude/settings.json…", starting: "Starting your keeper…", trusting: "Answering Claude…", saving: "Saving and restarting…" };
+  hooks: "Changing ~/.claude/settings.json…", folders: "Waiting for macOS — click Allow on each ask…", starting: "Starting your keeper…", trusting: "Answering Claude…", saving: "Saving and restarting…" };
 
 function obRow(done, title, body) {
   return `<li class="ob-row${done ? " ob-done" : ""}"><span class="ob-mark" aria-hidden="true">${done ? "✓" : ""}</span>` +
@@ -31,8 +32,12 @@ function obHtml() {
   const busy = obBusyWords[p] ? `<div class="ob-busy">${esc(obBusyWords[p])}</div>` : "";
   const out = v.installOut ? `<pre class="ob-out">${esc(v.installOut)}</pre>` : "";
 
-  const install = claude ? "" : `<div class="ob-sub">Anthropic's own installer, in the background.</div>` +
-    (p === "installing" ? busy : `<div class="ob-acts">${obBtn("data-ob-install", "Install", !idle)}</div>`) + out;
+  // Found but not updating itself (an npm copy, updates off): the same installer switches it; the old copy stays.
+  const current = claude && v.selfUpdating !== false;
+  const switchWords = v.updateWhy === "off" ? "Claude Code's updates are turned off, so it falls behind and agents stop with \u201ctoo old\u201d."
+    : "This copy of Claude Code doesn't update itself, so it falls behind and agents stop with \u201ctoo old\u201d.";
+  const install = current ? "" : `<div class="ob-sub">${claude ? esc(switchWords) + " " : ""}Anthropic's own installer, in the background.</div>` +
+    (p === "installing" ? busy : `<div class="ob-acts">${obBtn("data-ob-install", claude ? "Switch to the self-updating version" : "Install", !idle)}</div>`) + out;
 
   let signin = "";
   if (claude && !signed) {
@@ -49,6 +54,16 @@ function obHtml() {
   const hooks = v.hooksWired ? "" : `<div class="ob-sub">Adds Control Room's hooks to ~/.claude/settings.json, with a backup beside it.</div>` +
     (p === "hooks" ? busy : `<div class="ob-acts">${obBtn("data-ob-hooks", "Allow", !idle)}</div>`);
 
+  const f = v.folders || {}, fNames = { desktop: "Desktop", documents: "Documents", downloads: "Downloads" };
+  const fKeys = Object.keys(fNames), fDone = fKeys.every((k) => f[k] === true);
+  const fNo = fKeys.filter((k) => f[k] === false).map((k) => fNames[k]);
+  let folders = "";
+  if (p === "folders") folders = busy;
+  else if (fNo.length) folders = `<div class="ob-sub">macOS said no to ${esc(fNo.join(", "))}. In System Settings, under Files and Folders, turn on each one for Control Room, then check again.</div>` +
+    `<div class="ob-acts">${obBtn("data-ob-folder-settings", "Open System Settings", !idle)}<button type="button" class="btn" data-ob-folders${idle ? "" : " disabled"}>Check again</button></div>`;
+  else if (!fDone) folders = `<div class="ob-sub">Your agents work in your folders. macOS asks once for each of Desktop, Documents and Downloads — click Allow each time.</div>` +
+    `<div class="ob-acts">${obBtn("data-ob-folders", "Allow", !idle)}</div>`;
+
   let keeper = "";
   if (p === "trust") keeper = `<div class="ob-sub">Claude asks if it may work in <b>${esc(v.trust)}</b>.</div><div class="ob-acts">${obBtn("data-ob-trust", "Yes")}</div>`;
   else if (p === "starting" || p === "trusting" || p === "saving") keeper = busy;
@@ -60,10 +75,11 @@ function obHtml() {
     `<p class="ob-lede">Drag Control Room to Applications, then open it from there.</p></div></div>`;
   return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1>` +
     `<p class="ob-lede">A few steps, each on your click. Then Control Room restarts with your keeper.</p><ol class="ob-list">` +
-    obRow(claude, "Claude Code installed", install) +
+    obRow(current, "Claude Code installed and keeping itself up to date", install) +
     obRow(signed, "Signed in to Claude Code", signin) +
     obRow(!!v.tmux, "tmux", tmux) +
     obRow(!!v.hooksWired, "Let Control Room see your agents", hooks) +
+    obRow(fDone, "Let your agents open your folders", folders) +
     obRow(p === "done", "Start your keeper", keeper) +
     `</ol>${err ? `<div class="ob-err">${esc(err)}</div>` : ""}</div></div>`;
 }
@@ -93,6 +109,8 @@ document.addEventListener("click", (e) => {
   else if (b.matches("[data-ob-signin]")) obCall(window.cr.onboardSignIn);
   else if (b.matches("[data-ob-cancel]")) obCall(window.cr.onboardSignInCancel);
   else if (b.matches("[data-ob-hooks]")) obCall(window.cr.onboardHooks);
+  else if (b.matches("[data-ob-folders]")) obCall(window.cr.onboardFolders);
+  else if (b.matches("[data-ob-folder-settings]")) obCall(window.cr.onboardFolderSettings);
   else if (b.matches("[data-ob-start]")) obCall(window.cr.onboardStart);
   else if (b.matches("[data-ob-trust]")) obCall(window.cr.onboardTrust);
   else if (b.matches("[data-ob-code-go]")) {

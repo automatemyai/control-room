@@ -1,4 +1,4 @@
-/* The first-open page (SPEC "First open"; onboard.js): one card centered on the empty stage, five rows with a check. */
+/* The first-open page (SPEC "First open"; onboard.js): one card centered on the empty stage, six rows with a check. */
 .ob { flex: 1; display: grid; place-items: center; padding: 24px; overflow: auto; }
 .ob-card { width: min(520px, 100%); background: var(--panel); border: .5px solid var(--line-strong); border-radius: 12px; padding: 22px 24px; }
 .ob-h { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--fg); }

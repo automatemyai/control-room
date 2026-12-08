@@ -5,24 +5,31 @@
 // into ~/.claude/settings.json, a backup beside it first), start the keeper (a tmux window in the keeper's own folder;
 // Claude's folder-trust screen answered Yes on the user's click), then the config gains the keeper and the app restarts.
 // deps (tests pass fakes): { home, appDir, execPath, configFile, tmuxBin: string|null, intel, session, findClaude() →
-// path|null, signedIn() → Promise<true|false|null>, startLogin(dir), run(bin, args, opts) → Promise<stdout>,
+// path|null, install?() → { ok, why } (claudebin.js: whether that copy updates itself; absent: taken as yes), signedIn() → Promise<true|false|null>, startLogin(dir), run(bin, args, opts) → Promise<stdout>,
 // files: { read, writeAtomic }, exists(p), mkdir(p), hookWired(settings) → bool (the file-name check; this module adds
-// that every hook path is this app's), relaunch(), onChange(), now(), sleep(ms) }
+// that every hook path is this app's), relaunch(), onChange(), now(), sleep(ms), readDir(p) → Promise (fs.promises.readdir:
+// off the main thread, since macOS holds the read while its "would like to access" ask is up), openSettings(url) }
 
 const path = require("path");
 const OB = require("../lib/onboard");
 
 const INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash";
 const TRUST_WAIT_MS = 20000;
-const BUSY = new Set(["installing", "signin-start", "signin-open", "signin-check", "hooks", "starting", "trusting", "saving"]);
+const BUSY = new Set(["installing", "signin-start", "signin-open", "signin-check", "hooks", "folders", "starting", "trusting", "saving"]);
+// The agents run under Control Room (tmux is its child), so macOS charges their reads of these folders to the app and
+// asks mid-work. Reading each one here, on the user's click, brings those asks forward to the setup page.
+const FOLDERS = [["desktop", "Desktop"], ["documents", "Documents"], ["downloads", "Downloads"]];
+const FOLDER_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders";
 const fail = (error) => ({ ok: false, error });
 
 function createOnboard(d) {
   const keeperDir = path.join(d.home, ".control-room", "keeper");
   const settingsFile = path.join(d.home, ".claude", "settings.json");
   let claude = d.findClaude();
+  let inst = d.install ? d.install() : { ok: true, why: null };
   let signed = null;            // true | false | null (no answer)
   let wired = false;
+  const folders = { desktop: null, documents: null, downloads: null }; // true (opened) | false (macOS said no) | null (not asked)
   let tmuxRuns = null;          // true | false (`tmux -V` failed: e.g. a macOS older than the bundled copy needs) | null
   const misplaced = OB.runsFromTempPlace(d.appDir);
   const MISPLACED = "Drag Control Room to Applications, then open it from there.";
@@ -41,6 +48,7 @@ function createOnboard(d) {
 
   async function refresh() {
     claude = d.findClaude();
+    inst = d.install ? d.install() : { ok: true, why: null };
     signed = claude ? await d.signedIn().catch(() => null) : null;
     try { const s = readSettings(); wired = !!d.hookWired(s) && OB.hooksPointAt(s, d.appDir); } catch { wired = false; }
     tmuxRuns = d.tmuxBin ? await d.run(d.tmuxBin, ["-V"], { timeout: 5000 }).then((out) => /tmux/i.test(String(out)), () => false) : null;
@@ -48,13 +56,15 @@ function createOnboard(d) {
   }
 
   function view() {
-    return { show: true, claude: claude || null, signedIn: signed, tmux: d.tmuxBin && tmuxRuns !== false ? d.tmuxBin : null, tmuxBroken: !!d.tmuxBin && tmuxRuns === false, misplaced, intel: !!d.intel, hooksWired: wired,
+    return { show: true, claude: claude || null, selfUpdating: !!claude && inst.ok, updateWhy: claude && !inst.ok ? inst.why : null, signedIn: signed, tmux: d.tmuxBin && tmuxRuns !== false ? d.tmuxBin : null, tmuxBroken: !!d.tmuxBin && tmuxRuns === false, misplaced, intel: !!d.intel, hooksWired: wired,
+      folders: { ...folders },
       phase, url, trust: phase === "trust" ? keeperDir.replace(d.home, "~") : "", error, installOut };
   }
 
   const busy = () => BUSY.has(phase);
 
-  // Anthropic's installer, its last lines kept for the page (it prints no secret).
+  // Anthropic's installer, its last lines kept for the page (it prints no secret). The same click switches an npm (or
+  // other non-updating) copy to the self-updating one; the old copy is left where it is, never deleted.
   async function installClaude() {
     if (busy()) return fail("Wait for the step that's running.");
     set("installing"); installOut = "";
@@ -69,6 +79,7 @@ function createOnboard(d) {
     }
     await refresh();
     if (!claude) { set("idle", "The installer ran, but Claude Code still isn't found."); return { ok: false, error }; }
+    if (!inst.ok) { set("idle", inst.why === "off" ? "Installed, but Claude Code's updates are turned off on this Mac." : "The installer ran, but this Mac still runs a copy that doesn't update itself."); return { ok: false, error }; }
     set("idle");
     return { ok: true };
   }
@@ -129,6 +140,24 @@ function createOnboard(d) {
     await refresh();
     if (!wired) { set("idle", "The settings were written, but the check still doesn't see the hooks."); return { ok: false, error }; }
     set("idle");
+    return { ok: true };
+  }
+
+  // One read per folder, in turn, so macOS asks one at a time. A folder that isn't there has nothing to ask about.
+  // A no is remembered by macOS, so a second click only re-reads; the page then offers Settings.
+  async function askFolders() {
+    if (busy()) return fail("Wait for the step that's running.");
+    set("folders");
+    for (const [key, name] of FOLDERS) {
+      folders[key] = await d.readDir(path.join(d.home, name)).then(() => true,
+        (e) => (e && e.code === "ENOENT" ? true : e && (e.code === "EPERM" || e.code === "EACCES") ? false : null));
+      changed();
+    }
+    set("idle");
+    return { ok: true };
+  }
+  function openFolderSettings() {
+    try { d.openSettings(FOLDER_SETTINGS); } catch { return fail("Couldn't open System Settings."); }
     return { ok: true };
   }
 
@@ -204,7 +233,7 @@ function createOnboard(d) {
     return { ok: true };
   }
 
-  return { view, refresh, installClaude, signIn, signInCode, signInCancel, wireHooks, startKeeper, trustYes };
+  return { view, refresh, installClaude, signIn, signInCode, signInCancel, wireHooks, askFolders, openFolderSettings, startKeeper, trustYes };
 }
 
-module.exports = { createOnboard, INSTALL_CMD };
+module.exports = { createOnboard, INSTALL_CMD, FOLDER_SETTINGS };

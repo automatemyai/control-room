@@ -1,0 +1,40 @@
+  Running the parser-test Python heredoc from build/s342 verbatim
+  ⎿  $ cd build/s342 && python3 - <<'E'
+     import re
+     t=open('sw-14.rtf').read()
+     t=re.sub(r'\\[a-z]+-?\d* ?','',t).replace('{','').replace('}','')
+     for i,l in enumerate(t.splitlines()):
+     if l.strip():
+     print(f"{i}. {l.strip()[:200]} -- this is a fairly long line that will wrap
+     past eighty columns for sure")
+     1.…
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode"
+ below
+ Run the parser-test Python heredoc from build/s342 verbatim
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ cd build/s342 && python3 - <<'E'
+ │ import re
+ │ t=open('sw-14.rtf').read()
+ │ t=re.sub(r'\\[a-z]+-?\d* ?','',t).replace('{','').replace('}','')
+ │ for i,l in enumerate(t.splitlines()):
+ │   if l.strip():
+ │     print(f"{i}. {l.strip()[:200]} -- this is a fairly long line that will
+ │ wrap past eighty columns for sure")
+ │ 1. not code
+ │   2. also not code
+ │
+ │ ────────────
+ │ E
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ This command requires approval
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: python3 -
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend

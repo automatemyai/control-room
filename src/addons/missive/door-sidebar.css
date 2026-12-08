@@ -30,7 +30,7 @@ html, body { background: transparent !important; }
 :root[data-skin="aquarium"] .steps { background: color-mix(in srgb, var(--panel) 92%, transparent); padding: 3px 9px; border-radius: 8px; margin: 0; align-self: flex-start; max-width: 100%; }
 :root[data-skin="aquarium"] .ask, :root[data-skin="aquarium"] .ms-log .iv-empty { background: color-mix(in srgb, var(--panel) 92%, transparent); }
 :root[data-skin="aquarium"] .ms-log .iv-empty { padding: 6px 10px; border-radius: 8px; align-self: flex-start; }
-.ms-top { flex: none; display: flex; align-items: center; justify-content: center; padding: 8px 10px 6px; border-bottom: .5px solid var(--line); }
+.ms-top { flex: none; display: flex; align-items: center; justify-content: center; padding: 7px 10px; border-bottom: .5px solid var(--line); }
 /* Replied: a quiet chip right of the centered tabs (they never move), and its list dropping under the header, over the
    chat and Related threads (ruled 2026-11-12: "LOOK good and not conflict with related"). */
 .ms-top { position: relative; z-index: 3; }

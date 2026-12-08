@@ -21,6 +21,7 @@
 <div class="app" id="app">
   <aside class="rail" aria-label="Agents">
     <div class="titlebar">
+      <button type="button" class="ghost railbtn" data-rail-toggle title="Hide sidebar (⌃⌘S)" aria-label="Hide sidebar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 4.5v15"/></svg></button>
       <button type="button" class="findbox" data-find title="Find an agent, message or action (⌘K)" aria-label="Find an agent, message or action"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Find</span><kbd>⌘K</kbd></button>
       <button type="button" class="bcbtn" data-bc-open title="Broadcast to several agents" aria-label="Broadcast to several agents"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 15-6v14L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/><path d="M21 9v6"/></svg></button>
     </div>
@@ -36,8 +37,10 @@
     <div class="updbar" id="updbar" hidden></div>
     <div class="grip" id="grip" title="Drag to resize · double-click to reset"></div>
   </aside>
+  <button type="button" class="ghost railopen" data-rail-toggle title="Show sidebar (⌃⌘S)" aria-label="Show sidebar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 4.5v15"/></svg></button>
   <main class="stage" id="stage"></main>
   <aside class="nt-panel" id="notes" aria-label="Notes and Screenshots" hidden>
+    <div class="nt-grip" id="nt-grip" title="Drag to resize · double-click to reset" aria-label="Resize sidebar"></div>
     <div class="nt-head"><button type="button" class="ghost sh-swap" id="sh-swap" data-sh-swap title="Put Screenshots on top" aria-label="Put Screenshots on top"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/></svg></button><button type="button" class="ghost nt-toggle" id="nt-toggle" title="Sidebar (⌘J)" aria-label="Sidebar" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M15 4.5v15"/></svg><span class="nt-n" id="nt-count" hidden></span></button></div>
     <button type="button" class="sh-bar" id="sh-bar-notes" data-sh-fold="notes" aria-expanded="true" aria-controls="nt-list" title="Fold Notes"><span class="sh-chev" aria-hidden="true">▾</span>Notes</button>
     <div class="nt-cap"><textarea id="nt-box" rows="1" placeholder="Jot something, press Return" aria-label="New note" spellcheck="true"></textarea><div class="nt-err" id="nt-cap-err" role="alert" hidden></div></div>
@@ -119,6 +122,7 @@
 <script src="../lib/notes.js"></script>
 <script src="notes.js"></script>
 <script src="../lib/shots.js"></script>
+<script src="../lib/sizes.js"></script>
 <script src="shots.js"></script>
 <script src="onboard.js"></script>
 <script src="app.js"></script>

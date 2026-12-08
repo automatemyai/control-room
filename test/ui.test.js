@@ -190,3 +190,18 @@ test("the + menu's Screenshots and Prompts rows: one definition for every door",
   assert.match(picker, /CRUi\.PLUS_SHOTS/);
   assert.match(picker, /CRUi\.PLUS_PROMPTS/);
 });
+
+test("Row mode mark: which lanes stop to ask, a switch in flight, no mark before a mode is read", () => {
+  const L = { auto: "Auto mode", acceptEdits: "Accept edits", plan: "Plan mode", default: "Manual", bypassPermissions: "Bypass" };
+  const auto = U.rowModeBadge({ mode: "auto", switching: false }, L);
+  assert.equal(auto.asks, false); assert.equal(auto.icon, "auto"); assert.equal(auto.cls, "free");
+  assert.match(auto.tip, /^Auto mode: works without stopping to ask\. Click to switch to Accept edits\.$/);
+  const edits = U.rowModeBadge({ mode: "acceptEdits" }, L);
+  assert.equal(edits.asks, true); assert.equal(edits.icon, "edits"); assert.match(edits.tip, /stops to ask before commands.*switch to Auto mode/);
+  for (const m of ["default", "plan"]) assert.equal(U.rowModeBadge({ mode: m }, L).asks, true, m);
+  assert.equal(U.rowModeBadge({ mode: "bypassPermissions" }, L).asks, false);
+  assert.equal(U.rowModeBadge({ mode: "acceptEdits", switching: true }, L).cls, "switching");
+  assert.equal(U.rowModeBadge({ mode: null }, L), null);
+  assert.equal(U.rowModeBadge({ mode: "somethingNew" }, L), null, "an unknown mode shows no mark rather than a guess");
+  assert.equal(U.rowModeBadge(null, L), null);
+});

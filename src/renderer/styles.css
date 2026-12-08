@@ -16,8 +16,21 @@ button { font: inherit; color: inherit; cursor: default; background: none; borde
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 5px; }
 .app { display: grid; grid-template-columns: var(--rail-w, 272px) minmax(0,1fr); height: 100%; }
 .rail { position: relative; }
-.grip { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
-.grip:hover, .grip.drag { background: color-mix(in srgb, var(--blue) 35%, transparent); }
+/* Drag lines (app.js sizeLine; SPEC "Layout › Resizing"): an 8px invisible hit strip over the column edge; a 2px accent
+   line shows after a short hover (so passing over never flickers) and at once while dragging or focused from the
+   keyboard. The left sidebar's right edge (.grip), the right sidebar's left edge (.nt-grip), between chats (.pgrip). */
+.grip, .nt-grip, .pgrip { position: absolute; top: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 5; outline: none; touch-action: none; -webkit-app-region: no-drag; }
+.grip { right: -4px; }
+.pgrip { left: -4px; }
+.nt-grip { left: 0; } /* the panel clips its overflow: the strip sits just inside its edge */
+.grip::after, .nt-grip::after, .pgrip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--blue); opacity: 0; transition: opacity .12s ease 0s; }
+.grip:hover::after, .nt-grip:hover::after, .pgrip:hover::after { opacity: 1; transition-delay: .25s; }
+.grip.drag::after, .nt-grip.drag::after, .pgrip.drag::after,
+.grip:focus-visible::after, .nt-grip:focus-visible::after, .pgrip:focus-visible::after { opacity: 1; transition-delay: 0s; }
+#notes[data-shut] .nt-grip, .grip[hidden] { display: none; }
+/* While a line is dragged: the col-resize cursor everywhere and no text selection or iframe stealing the pointer. */
+body.sizing, body.sizing * { cursor: col-resize !important; user-select: none !important; }
+body.sizing iframe, body.sizing webview { pointer-events: none; }
 
 /* ---------- Sidebar ---------- */
 .rail { background: var(--side-glass);
@@ -53,6 +66,11 @@ button { font: inherit; color: inherit; cursor: default; background: none; borde
 .mute { padding: 2px 3px; border-radius: 4px; color: var(--faint-text); opacity: 0; display: grid; place-items: center; }
 .row:hover .mute, .row.muted .mute, .mute:focus-visible { opacity: 1; }
 .mute:hover { color: var(--fg); background: var(--hover); }
+/* The mode mark (app.js rowModeHtml), always shown: the bolt in the quiet ink, a lane that stops to ask in blue. */
+.rmode { padding: 2px 3px; border-radius: 4px; color: var(--faint-text); display: grid; place-items: center; cursor: pointer; }
+.rmode.asks { color: var(--blue-ink); }
+.rmode:hover { color: var(--fg); background: var(--hover); }
+.rmode .spin { width: 9px; height: 9px; }
 .row.muted .name, .row.muted .pv, .row.muted .lbl, .row.muted .rt { color: var(--faint-text); }
 .row .name, .row .task, .row .activity, .row .board { grid-column: 2; }
 /* One row (S.rowModel, ruled 2026-11-05 8:01 AM CST): line 1 the name and ONE time (the time never gives way); line 2
@@ -356,6 +374,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .ask-title { min-width: 0; font-size: 13px; line-height: 18px; }
 .ask-title b { font-weight: 600; }
 .ask-desc { font-size: 13px; line-height: 18px; color: var(--fg); margin-top: -4px; overflow-wrap: anywhere; }
+.ask-desc-term { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ask-cut { font-size: 12px; line-height: 16px; color: var(--muted); }
 .ask-code { border: .5px solid var(--line); border-radius: 6px; background: var(--hover); }
 .ask-code pre { margin: 0; padding: 6px 8px; font-family: var(--mono); font-size: 11px; line-height: 17px; color: var(--fg); white-space: pre-wrap; word-break: break-word; max-height: calc(2lh + 6px); padding-bottom: 0; overflow: hidden; }
@@ -669,7 +688,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .md .cb, .md table, .md pre { contain: inline-size; max-width: 100%; }
 .turn { min-width: 0; max-width: min(68ch, 100%); }
 .turn.me { max-width: 80%; }
-.cb-head { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 6px 6px 2px 12px; user-select: none; }
+.cb-head { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 6px 4px 12px; user-select: none; }
 .cb-lang { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 10.5px; line-height: 16px; color: var(--faint-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cb-acts { flex: none; display: flex; gap: 4px; }
 .md .cb pre { margin: 0; background: transparent; border: 0; border-radius: 0 0 8px 8px; padding: 6px 12px 12px;
@@ -844,3 +863,18 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .bgt-row .bgt-go { flex: none; color: var(--muted); }
 .bgt-row .tick { font-family: inherit; font-size: inherit; color: inherit; }
 #bgt-sheet .cs-mark .spin { display: inline-block; width: 10px; height: 10px; }
+
+/* Hide the left sidebar (his Go 12-08; SPEC "Layout › Hide the sidebar"; app.js railSetShut). The toggle sits right of
+   the window buttons, as Mail and Notes place it; shut, the same icon floats there over the first chat's head. A narrow
+   sidebar trims Find to its magnifier so the toggle, Find and Broadcast all fit. Mac only. */
+.rail { container: rail / inline-size; }
+.titlebar .railbtn { margin-right: auto; }
+@container rail (max-width: 260px) {
+  .findbox { flex: none; width: 26px; padding: 0; justify-content: center; }
+  .findbox span, .findbox kbd { display: none; }
+}
+.railopen { position: fixed; top: 9px; left: 84px; z-index: 6; -webkit-app-region: no-drag; }
+.app:not(.rail-shut) .railopen { display: none; }
+.app.rail-shut { --rail-w: 0px !important; }
+.app.rail-shut > .rail { visibility: hidden; overflow: hidden; border-right: 0; }
+.app.rail-shut .stage > :first-child > .pane-head { padding-left: 120px; }

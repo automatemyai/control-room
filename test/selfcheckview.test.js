@@ -39,8 +39,9 @@ test("order: problems first, each group keeping its own order", () => {
 
 test("every check the app produces has a plain name and a meaning in the one table", () => {
   const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
-    ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false)].map((c) => c.id);
-  assert.equal(ids.length, 14);
+    ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false),
+    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0)].map((c) => c.id);
+  assert.equal(ids.length, 17);
   for (const id of ids) {
     const p = V.PLAIN[id];
     assert.ok(p && p.name && p.bad, `plain words for ${id}`);
@@ -157,4 +158,14 @@ test("a never-set-up Mac: the title, the chip and the row say setup, with what t
   const html = V.bodyHtml(m, {});
   assert.match(html, /sk-chip sk-fail">Not set up</);
   assert.doesNotMatch(html, /Needs a look/);
+});
+
+test("the up-to-date card draws its own button: switch, or restart idle in the team's word; busy disables it", () => {
+  const d = (act) => ({ result: { at: NOW, checks: [{ id: "version-current", name: "x", result: "fail", reason: "r", act }] } });
+  const sw = V.bodyHtml(V.model(d("switch"), NOW), {});
+  assert.match(sw, /data-sk-act="switch">Switch to the self-updating version</);
+  const re = V.bodyHtml(V.model(d("restart"), NOW), { words: { one: "lane", many: "lanes" } });
+  assert.match(re, /data-sk-act="restart">Restart idle lanes</);
+  assert.match(V.bodyHtml(V.model(d("restart"), NOW), { acting: "restart" }), /data-sk-act="restart" disabled>Restarting…</);
+  assert.doesNotMatch(V.bodyHtml(V.model(d("bogus"), NOW), {}), /data-sk-act/);
 });

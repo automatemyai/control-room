@@ -22,8 +22,6 @@ const EVENTS_TAIL_BYTES = 8 << 20;
 const ACTIVITY_TAIL_BYTES = 1 << 20; // a lane's last turn sits under its idle bookkeeping rows
 const TRANSCRIPT_TAIL_BYTES = 4 << 20; // main.js TRANSCRIPT_TAIL_BYTES: transcripts reach 2.6 GB, never read whole
 const YIELD_EVERY = 2000;              // rows between yields, so main's polls keep running
-const CLAUDE_CANDIDATES = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", path.join(os.homedir(), ".local", "bin", "claude"),
-  path.join(os.homedir(), ".claude", "local", "claude")];
 
 const centralText = (ms) => new Date(ms).toLocaleString("en-US", { timeZone: SC.TZ, weekday: "short", month: "short", day: "numeric",
   hour: "numeric", minute: "2-digit", timeZoneName: "short" });
@@ -44,12 +42,21 @@ async function tailLines(file, bytes) {
 
 // `claude --version` from the binary the lanes run (they start `claude` from the user's PATH: Homebrew's). Also the signals
 // check's version trigger (signalcheck.js).
-function claudeVersion(bins = CLAUDE_CANDIDATES, env = process.env) {
+function claudeVersion(bins = require("./claudebin").claudeBins(), env = process.env) {
   const bin = findBin(bins, "claude", { env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
   if (!bin) return Promise.resolve(null);
   return new Promise((resolve) => {
     execFile(bin, ["--version"], { timeout: 10000, maxBuffer: 1 << 16 }, (err, stdout) => resolve(err ? null : SC.parseVersion(stdout)));
   });
+}
+
+// The newest stable Claude Code (a public URL; nothing about this Mac is sent). null when offline or odd.
+const NEWEST_URL = "https://downloads.claude.ai/claude-code-releases/stable";
+async function newestVersion(url = NEWEST_URL) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    return r.ok ? SC.parseVersion((await r.text()).slice(0, 200)) : null;
+  } catch { return null; }
 }
 
 // The self-check code this app runs: a hash of its two files, read once at load (an install replaces the app; the
@@ -66,7 +73,7 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 
 // deps: { store, codeId? (tests; default CODE_ID), lanes() → [{ key, pid, sessionId, transcriptPath, panes: [pane ids] }] (running agents only),
 //         tracked() → [transcript paths the app has open], onChange(), home?, now?, log?, version?() (tests),
-//         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()) }
+//         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()), install?() (claudebin.js install shape) }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
   const log = d.log || ((m) => console.log("selfcheck: " + m));
@@ -76,6 +83,9 @@ function createSelfCheck(d) {
 
   const codeId = d.codeId || CODE_ID;
   const installedVersion = () => (d.version ? d.version() : claudeVersion(d.claudeBins));
+
+  // Whether this Mac's Claude Code updates itself (claudebin.js); tests that stub the version pass none.
+  const installOf = () => { if (d.install) return d.install(); if (d.version) return null; try { return require("./claudebin").install(); } catch { return null; } };
 
   async function readJson(file) { try { return parse(await fs.promises.readFile(file, "utf8")); } catch { return null; } }
 
@@ -88,6 +98,12 @@ function createSelfCheck(d) {
     // 1. version
     const version = await installedVersion();
     checks.push(SC.versionCheck(version, sessions.map((s) => s && s.version), w));
+    const newest = await (d.newest ? d.newest() : newestVersion());
+    checks.push(SC.currentCheck(version, newest, sessions.map((s) => s && s.version), w, installOf()));
+    // The field report's evidence logs (main.js): counts only, never the saved screens.
+    const daySince = start - SC.EVENTS_WINDOW_MS;
+    const logCount = async (name) => { try { return SC.countSince(await tailLines(path.join(home, ".control-room", name), 1 << 20), daySince); } catch { return 0; } };
+    checks.push(SC.heldSendsCheck(await logCount("phantom-holds.log")), SC.cantReadCheck(await logCount("cant-read.log")));
 
     // 2. hook wiring (settings read, never written)
     const settingsFile = path.join(home, ".claude", "settings.json");   // no file at all = no hooks yet (a new Mac), not "could not be read"
@@ -212,4 +228,4 @@ function createSelfCheck(d) {
   };
 }
 
-module.exports = { createSelfCheck, claudeVersion, LAUNCH_DELAY_MS };
+module.exports = { createSelfCheck, claudeVersion, newestVersion, LAUNCH_DELAY_MS };

@@ -5,7 +5,10 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 
 ## How it behaves
 
-- **Read once, when Control Room starts.** A change does nothing until a restart. Ask before restarting.
+- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends` and `fish` take effect at once.
+  Any other key needs a restart: Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
+  When the user asked you for the change, you may restart Control Room yourself (quit it and open it again); otherwise
+  leave the Restart button to them.
 - **A missing or wrong value turns its part off, silently.** It is never guessed and nothing warns. So after every
   change: read the file back, restart, and look for the part.
 - **A file that is not valid JSON counts as empty**: every part goes off at once. Back it up before each edit and

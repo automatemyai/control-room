@@ -421,10 +421,11 @@ function ntListHtml() {
   const now = Date.now(), ids = new Set(v.mine.map((i) => i.id));
   nt.gone = nt.gone.filter((g) => g.until > now && !ids.has(g.id));
   const goneAt = (id) => nt.gone.filter((g) => (ids.has(g.before) ? g.before : "") === id).map(ntGoneHtml).join("");
-  h += `<div class="nt-lab">MY NOTES</div>` + v.mine.map((i) => goneAt(i.id) + ntSlipHtml(i)).join("") + goneAt("") +
+  // "Yours" only when lane notes sit above it: alone, the Notes header already says whose they are (his 12-08).
+  h += (laneCount ? `<div class="nt-lab">Yours</div>` : "") + v.mine.map((i) => goneAt(i.id) + ntSlipHtml(i)).join("") + goneAt("") +
     (v.mine.length || nt.gone.length ? "" : `<div class="nt-empty">Nothing jotted.</div>`);
   if (v.history.length) {
-    h += `<div class="nt-lab"><button type="button" data-nt="old" aria-expanded="${nt.showOld}">${nt.showOld ? "▾" : "▸"} HISTORY · ${v.history.length}</button>${nt.showOld ? '<span class="nt-keep">kept 30 days</span>' : ""}</div>`;
+    h += `<div class="nt-lab"><button type="button" data-nt="old" aria-expanded="${nt.showOld}">${nt.showOld ? "▾" : "▸"} Done · ${v.history.length}</button>${nt.showOld ? '<span class="nt-keep">kept 30 days</span>' : ""}</div>`;
     if (nt.showOld) h += v.history.map(ntSlipHtml).join("");
   }
   return h;

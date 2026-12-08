@@ -294,7 +294,7 @@ test("no path reaches a page: main rewrites before keeping an item; the page fil
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
   const main = read("main/main.js");
   // The swap is the first thing done to an item (before the flush watch, search, previews, drafts and the send).
-  const i = main.indexOf("item.text = chatFiles.rewrite(item.text)");
+  const i = main.indexOf("item.text = chatFiles.rewrite(item.text, item.cwd)");
   assert.ok(i > 0);
   for (const later of ["flushWatch.item(key, item)", "chat.item(key, item)", "added.push(item)"]) assert.ok(main.indexOf(later, i) > i, later);
   // The doors take ids: the preload and the phone routes name no path argument for files.

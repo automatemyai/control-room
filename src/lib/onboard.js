@@ -168,4 +168,29 @@ function withKeeper(config) {
 // The page shows until the config names a keeper.
 const needsOnboarding = (config) => !(config && typeof config.keeper === "string" && config.keeper);
 
-module.exports = { hooksPointAt, runsFromTempPlace, keeperClaudeMd, LISTEN_EVENTS, KEEPER_KEY, TRUST_KEYS, trustKeys, isInputScreen, shq, nodeCmd, fillSnippet, mergeHooks, isTrustScreen, keeperPrompt, agentLaunch, agentPath, keeperLaunch, KEEPER_DIR, withKeeper, needsOnboarding };
+// Claude Code's binaries, in the order to look (signalcheck findBin, then PATH). The self-updating copy Anthropic's
+// installer puts at ~/.local/bin/claude goes first only when ~/.claude.json says that is how it was installed
+// (installMethod "native"): a Mac with both runs the npm copy until the switch, and the stale native one never wins.
+function claudeBins(home, claudeJson) {
+  const native = `${home}/.local/bin/claude`;
+  const usual = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", native, `${home}/.claude/local/claude`];
+  return claudeJson && claudeJson.installMethod === "native" ? [native, ...usual.filter((p) => p !== native)] : usual;
+}
+
+// Whether the found Claude Code keeps itself up to date (field report 2026-12-08: a stale copy stopped lanes with
+// "too old"). realBin: the found binary with links followed (null: none); claudeJson: ~/.claude.json's install keys;
+// env: the app's. → { ok, why: null | "missing" | "npm" | "off" | "other" }. npm: installed with npm (updates only by
+// hand); off: updates turned off (DISABLE_AUTOUPDATER, or autoUpdates false on a copy that is not the protected native one);
+// other: anything else that is not the native install (a Homebrew cask, a copy put there by hand).
+function installState({ realBin, claudeJson, env, home }) {
+  const j = claudeJson || {};
+  if (!realBin) return { ok: false, why: "missing" };
+  if (/\/node_modules\/@anthropic-ai\/claude-code\//.test(realBin)) return { ok: false, why: "npm" };
+  const native = j.installMethod === "native" || (!!home && realBin.startsWith(`${home}/.local/share/claude/`));
+  if (!native) return { ok: false, why: "other" };
+  if (env && env.DISABLE_AUTOUPDATER) return { ok: false, why: "off" };
+  if (j.autoUpdates === false && !j.autoUpdatesProtectedForNative) return { ok: false, why: "off" };
+  return { ok: true, why: null };
+}
+
+module.exports = { claudeBins, installState, hooksPointAt, runsFromTempPlace, keeperClaudeMd, LISTEN_EVENTS, KEEPER_KEY, TRUST_KEYS, trustKeys, isInputScreen, shq, nodeCmd, fillSnippet, mergeHooks, isTrustScreen, keeperPrompt, agentLaunch, agentPath, keeperLaunch, KEEPER_DIR, withKeeper, needsOnboarding };

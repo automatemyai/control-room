@@ -47,6 +47,8 @@ const MAX_REPLY = 200;
 // names in config `launchMarks` (laneMarks). $7 those names, unset first so none is inherited from whatever started tmux.
 // A project's hooks may name an agent by such a marker, not its session id, so without it a Run in that agent's chat
 // was nobody (ruled 2026-11-20: a lend from a lane session refused).
+// $8 the hand-run pipe ("" when none; handrun.js): opened as fd 3 for the command, `$8.open` touched so the app closes
+// its ends; closed again once the command ends. Only a pipe: anything else there is ignored, and the run has no fd 3.
 // trap: Stop's C-c ends the command, not this wrapper, so the exit code is still written.
 // After the command the window only SHOWS its output: `cat > /dev/null` swallows anything typed there. It never
 // ends in an interactive shell, which would run a Reply line still queued in the terminal as a command nobody
@@ -57,8 +59,10 @@ const WRAPPER = [
   'unset TMUX TMUX_PANE; [ -n "$4" ] && export TMUX_PANE="$4"',
   'unset CLAUDE_CODE_SESSION_ID; [ -n "$5" ] && export CLAUDE_CODE_SESSION_ID="$5"',
   '[ -n "$7" ] && unset ${=7}; [ -n "$6" ] && export ${=6}',
+  'exec 3<&-; [ -n "$8" ] && [ -p "$8" ] && exec 3<"$8" && : > "$8.open"',
   `${SHELL} -l "$1"`,
   'echo $? >> "$2"',
+  "exec 3<&-",
   "stty -echo 2>/dev/null",
   "exec cat > /dev/null",
 ].join("\n");
@@ -71,7 +75,7 @@ const newId = (now = Date.now()) => now.toString(36) + Math.random().toString(36
 function files(dir, id) {
   if (!validId(id)) throw new Error("Bad run id.");
   const f = (ext) => path.join(dir, `${id}.${ext}`);
-  return { sh: f("sh"), exit: f("exit"), log: f("log"), go: f("go"), json: f("json"), steps: f("steps") };
+  return { sh: f("sh"), exit: f("exit"), log: f("log"), go: f("go"), json: f("json"), steps: f("steps"), hand: f("hand") };
 }
 
 // "Run all": the commands of one reply, in order, in ONE window, stopping at the first failure. Each command's text sits
@@ -99,10 +103,10 @@ const MARK_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const markNames = (names) => (Array.isArray(names) ? names.filter((k) => typeof k === "string" && MARK_NAME.test(k)) : []);
 const laneMarks = (env, names) => (env && typeof env === "object" ? markNames(names).filter((k) => typeof env[k] === "string" && /^[\w.-]{1,40}$/.test(env[k]))
   .map((k) => `${k}=${env[k]}`).join(" ") : "");
-function windowArgs({ id, cwd, dir, create, pane = null, session = null, env = null, marks = [] }) {
+function windowArgs({ id, cwd, dir, create, pane = null, session = null, env = null, marks = [], hand = false }) {
   const p = files(dir, id);
   const where = create ? ["new-session", "-d", "-s", RUN_SESSION, "-x", "200", "-y", "50"] : ["new-window", "-d", "-t", `=${RUN_SESSION}:`];
-  return [...where, "-n", `run-${id}`, "-c", String(cwd).replace(/#/g, "##"), "--", SHELL, "-l", "-c", WRAPPER, `crrun-${id}`, p.sh, p.exit, p.go, validPane(pane) ? pane : "", validSession(session) ? session : "", laneMarks(env, marks), markNames(marks).join(" ")];
+  return [...where, "-n", `run-${id}`, "-c", String(cwd).replace(/#/g, "##"), "--", SHELL, "-l", "-c", WRAPPER, `crrun-${id}`, p.sh, p.exit, p.go, validPane(pane) ? pane : "", validSession(session) ? session : "", laneMarks(env, marks), markNames(marks).join(" "), hand ? p.hand : ""];
 }
 
 // tmux pipe-pane runs its argument through sh: only our own log path, quoted.
@@ -114,6 +118,20 @@ function terminalScript(id, tmuxBin) {
   if (!/^[\w ./-]+$/.test(tmuxBin)) throw new Error("Bad tmux path.");
   const bin = tmuxBin.includes(" ") ? `'${tmuxBin}'` : tmuxBin; // the tmux inside the app: "Control Room.app"
   return ["-e", 'tell application "Terminal"', "-e", `do script "exec ${bin} -L ${RUN_SOCKET} attach-session -t '${target(id)}'"`, "-e", "activate", "-e", "end tell"];
+}
+
+// Terminal.app showing a LANE's window, for a prompt Control Room can't read (the field report of 2026-12-08: an
+// AskUserQuestion dialog sat unanswered). A grouped session of its own (new-session -t), so the window it selects is
+// never the current window of any other view of the lanes' session; it goes when Terminal closes (destroy-unattached).
+// The user's click only. Lanes run on tmux's default server: no -L.
+function laneTerminalScript(session, key, tmuxBin) {
+  if (!/^[\w.-]{1,60}$/.test(String(session))) throw new Error("Bad session name.");
+  if (!/^[\w.-]{1,40}$/.test(String(key))) throw new Error("Bad lane name.");
+  if (!/^[\w ./-]+$/.test(tmuxBin)) throw new Error("Bad tmux path.");
+  const bin = tmuxBin.includes(" ") ? `'${tmuxBin}'` : tmuxBin;
+  return ["-e", 'tell application "Terminal"', "-e",
+    `do script "exec ${bin} new-session -t '=${session}' \\\\; select-window -t ':=${key}' \\\\; set-option destroy-unattached on"`,
+    "-e", "activate", "-e", "end tell"];
 }
 
 // A saved record, or null when anything is off. endedAt / seenAttachedAt (cleanup's clock) only when saved.
@@ -131,7 +149,7 @@ function parseRecord(text) {
 const RECORD_KEYS = ["id", "key", "lane", "cwd", "startedAt", "head", "steps", "endedAt", "seenAttachedAt"];
 const recordJson = (rec) => JSON.stringify(Object.fromEntries(RECORD_KEYS.filter((k) => rec[k] !== undefined).map((k) => [k, rec[k]])));
 
-// "Waiting for input?": a running command with no new output (the log file untouched) for 2 minutes. Only a hint:
+// waiting: a running command with no new output (the log file untouched) for 2 minutes. Drawn nowhere (runcard.js, 12-08):
 // nothing ever stops a run for it.
 const waitingForInput = (r, now) => !!r && r.status === "running" && Number.isFinite(r.lastOutputAt) && now - r.lastOutputAt >= WAIT_MS;
 
@@ -192,8 +210,10 @@ const defaultStty = (tty) => new Promise((res, rej) => execFile("/bin/stty", ["-
 class Runner {
   // run(args) → Promise<stdout> runs tmux; dir: where the run files live.
   // marks: config launchMarks, the env names a run carries over from its lane's launch (WRAPPER's $6/$7).
-  constructor({ run, dir = path.join(os.homedir(), ".control-room", "runs"), now = Date.now, stty = defaultStty, marks = [] }) {
+  // handRun: handrun.js, so a run started with `hand` (the user's Run click) carries its one-time token on fd 3.
+  constructor({ run, dir = path.join(os.homedir(), ".control-room", "runs"), now = Date.now, stty = defaultStty, marks = [], handRun = null }) {
     this.marks = markNames(marks);
+    this.handRun = handRun;
     this.run = (args) => run(["-L", RUN_SOCKET, ...args]); // never the default server
     this.stty = stty; // (tty path) -> Promise<`stty -a` text>
     this.dir = dir;
@@ -240,14 +260,14 @@ class Runner {
 
   // steps (Run all): 2+ commands run in order in one window, stopping at the first failure; else command.
   // pane: the lane's tmux pane on cc (the wrapper's $4). session: the lane's Claude session id (its $5). env: the lane's
-  // launch env (its $6, laneMarks).
-  start({ key, lane, cwd, command, steps, pane, session, env }) {
-    const p = this.chain.then(() => this.startNow({ key, lane, cwd, command, steps, pane, session, env }));
+  // launch env (its $6, laneMarks). hand: the user's own Run click (run-actions.js), so the run gets a hand-run token.
+  start({ key, lane, cwd, command, steps, pane, session, env, hand }) {
+    const p = this.chain.then(() => this.startNow({ key, lane, cwd, command, steps, pane, session, env, hand }));
     this.chain = p.catch(() => {});
     return p;
   }
 
-  async startNow({ key, lane, cwd, command, steps, pane, session, env }) {
+  async startNow({ key, lane, cwd, command, steps, pane, session, env, hand }) {
     const batch = Array.isArray(steps) ? steps.map((c) => String(c ?? "").replace(/\s+$/, "")) : null;
     if (batch && (batch.length < 2 || batch.length > MAX_STEPS || batch.some((c) => !c.trim()))) throw new Error("Nothing to run.");
     const text = batch ? batch.join("\n") : String(command ?? "");
@@ -265,14 +285,22 @@ class Runner {
     fs.writeFileSync(p.exit, "", { mode: 0o600, flag: "wx" }); // the wrapper appends; created here so it is 0600
     fs.writeFileSync(p.json, JSON.stringify(rec), { mode: 0o600, flag: "wx" });
     const create = !(await this.sessionExists());
-    await this.run(windowArgs({ id, cwd, dir: this.dir, create, pane, session, env, marks: this.marks }));
+    // The token's pipe exists before the window does; one that can't be made: the run starts without it (refused by any
+    // runner that wants it, as before this existed).
+    let offer = null, token = null;
+    if (hand === true && this.handRun) {
+      token = this.handRun.mint(id);
+      try { offer = this.handRun.offer(p.hand, token); } catch { this.handRun.drop(token); token = null; }
+    }
+    try { await this.run(windowArgs({ id, cwd, dir: this.dir, create, pane, session, env, marks: this.marks, hand: !!offer })); }
+    catch (err) { if (offer) { offer.close(); this.handRun.drop(token); } throw err; }
     if (create) { try { await this.run(["set-option", "-t", `=${RUN_SESSION}`, "history-limit", "50000"]); } catch { /* the first window keeps tmux's default */ } }
     // The wrapper starts the command on the go file, or after 3 s without it. A log pipe that fails: the window is
     // killed first, so nothing ran and a retry cannot run it twice; a window that will not die runs, tracked, unlogged.
     try { await this.run(pipeArgs(id, this.dir)); } catch (err) {
       let killed = false;
       try { await this.run(["kill-window", "-t", target(id)]); killed = true; } catch { /* it runs after all, below */ }
-      if (killed) { try { fs.unlinkSync(p.json); } catch { /* gone */ } throw new Error("Not started: its output log could not be opened (" + String(err && err.message || err) + ")."); }
+      if (killed) { if (offer) { offer.close(); this.handRun.drop(token); } try { fs.unlinkSync(p.json); } catch { /* gone */ } throw new Error("Not started: its output log could not be opened (" + String(err && err.message || err) + ")."); }
     }
     fs.writeFileSync(p.go, "", { mode: 0o600 });
     this.runs.set(id, rec);
@@ -411,5 +439,5 @@ class Runner {
   }
 }
 
-module.exports = { Runner, WRAPPER, batchScript, windowArgs, laneMarks, pipeArgs, terminalScript, parseRecord, parseExit, files, validId, target, stripAnsi, shq,
+module.exports = { Runner, WRAPPER, batchScript, windowArgs, laneMarks, pipeArgs, terminalScript, laneTerminalScript, parseRecord, parseExit, files, validId, target, stripAnsi, shq,
   waitingForInput, secretPrompt, echoOff, cleanupDue, pruneSelect, replyArgs, WAIT_MS, KEEP_MS, MAX_REPLY };

@@ -118,28 +118,32 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     apply() {
       if (pending) return { ok: true, kind: "relaunch", already: true };
       const k = kind();
-      if (k === "relaunch") {
-        pending = true;
-        // 1. the veil painted (or the wait ran out), 2. it stays up shownMinMs, 3. only then save and exit (relaunch).
-        let done = false;
-        const go = () => {
-          if (done) return; done = true; onShown = null;
-          const started = now();
-          const exit = () => {
-            let b = false;
-            try { b = !!busy(); } catch { /* unknown: go */ }
-            if (b && now() - started < BUSY_MAX_MS) { timers.setTimeout(exit, BUSY_POLL_MS); return; }
-            saveHandoff(handoffFile, outgoing); relaunch();
-          };
-          timers.setTimeout(exit, shownMinMs);
-        };
-        onShown = go;
-        timers.setTimeout(go, shownWaitMs);
-        try { onRelaunching(); } catch { /* no window: the wait runs out and the relaunch still goes */ }
-        return { ok: true, kind: k };
-      }
+      if (k === "relaunch") return self.restart();
       if (k === "reload") { windowStamp = installed; reloadWindow(); onChange(); return { ok: true, kind: k }; }
       return { ok: false, error: "Nothing new to load." };
+    },
+    // The same relaunch with nothing new installed: "Settings changed" → Restart (SPEC "Settings take effect"). Veil,
+    // handoff and single-flight exactly as an update's.
+    restart() {
+      if (pending) return { ok: true, kind: "relaunch", already: true };
+      pending = true;
+      // 1. the veil painted (or the wait ran out), 2. it stays up shownMinMs, 3. only then save and exit (relaunch).
+      let done = false;
+      const go = () => {
+        if (done) return; done = true; onShown = null;
+        const started = now();
+        const exit = () => {
+          let b = false;
+          try { b = !!busy(); } catch { /* unknown: go */ }
+          if (b && now() - started < BUSY_MAX_MS) { timers.setTimeout(exit, BUSY_POLL_MS); return; }
+          saveHandoff(handoffFile, outgoing); relaunch();
+        };
+        timers.setTimeout(exit, shownMinMs);
+      };
+      onShown = go;
+      timers.setTimeout(go, shownWaitMs);
+      try { onRelaunching(); } catch { /* no window: the wait runs out and the relaunch still goes */ }
+      return { ok: true, kind: "relaunch" };
     },
     // The window painted "Updating…" (cr:update-shown) during a relaunch: the exit may follow.
     // It may carry the view to hand over (lib/viewcarry.js pack, checked again here).
@@ -174,6 +178,7 @@ function registerUpdateIpc(ipc, updates, { fromApp, onSettled = () => {} }) {
   ipc.handle("cr:update-handoff", (e) => (fromApp(e) ? updates.takeHandoff() : null));
   ipc.on("cr:update-settled", (e) => { if (fromApp(e)) onSettled(); });
   ipc.handle("cr:update-apply", (e) => (fromApp(e) ? updates.apply() : { ok: false, error: "Not from the app window." }));
+  ipc.handle("cr:settings-restart", (e) => (fromApp(e) ? updates.restart() : { ok: false, error: "Not from the app window." }));
   ipc.handle("cr:update-fetch", (e) => (fromApp(e) ? updates.fetch() : { ok: false, error: "Not from the app window." }));
   ipc.on("cr:update-dismiss", (e, id) => { if (fromApp(e)) updates.dismiss(id); });
 }

@@ -84,6 +84,8 @@ contextBridge.exposeInMainWorld("cr", {
   onboardSignInCode: (code) => ipcRenderer.invoke("cr:onboard-signin-code", code),
   onboardSignInCancel: () => ipcRenderer.invoke("cr:onboard-signin-cancel"),
   onboardHooks: () => ipcRenderer.invoke("cr:onboard-hooks"),
+  onboardFolders: () => ipcRenderer.invoke("cr:onboard-folders"),
+  onboardFolderSettings: () => ipcRenderer.invoke("cr:onboard-folder-settings"),
   onboardStart: () => ipcRenderer.invoke("cr:onboard-start"),
   onboardTrust: () => ipcRenderer.invoke("cr:onboard-trust"),
   // The Start card of an offline agent with a folder: the app window only, each the user's click.
@@ -149,6 +151,7 @@ contextBridge.exposeInMainWorld("cr", {
   runOutput: (id) => ipcRenderer.invoke("cr:run-output", id),
   runStop: (id) => ipcRenderer.invoke("cr:run-stop", id),
   runOpen: (id) => ipcRenderer.invoke("cr:run-open", id),
+  laneOpen: (key) => ipcRenderer.invoke("cr:lane-open", key),
   runReply: (id, text, secret) => ipcRenderer.invoke("cr:run-reply", id, text, secret === true),
   runSentFull: (id) => ipcRenderer.invoke("cr:run-sent-full", id),
   copy: (text) => ipcRenderer.invoke("cr:copy", text),
@@ -226,9 +229,12 @@ contextBridge.exposeInMainWorld("cr", {
   selfCheckDetails: () => ipcRenderer.invoke("cr:selfcheck-details"),
   selfCheckRun: () => ipcRenderer.invoke("cr:selfcheck-run"),
   selfCheckDismiss: (runId) => ipcRenderer.send("cr:selfcheck-dismiss", runId),
+  // The "Claude Code up to date" card's button: "switch" (the installer, up to 10 min) | "restart" (idle lanes) → { ok, note }.
+  claudeAct: (act) => ipcRenderer.invoke("cr:claude-act", act),
   // Updates (SPEC "Updates"): the rail pill's "Update" click (main reloads the window or relaunches the app, as needed)
   // and its × for that build (id).
   updateApply: () => ipcRenderer.invoke("cr:update-apply"),
+  settingsRestart: () => ipcRenderer.invoke("cr:settings-restart"),
   updateDismiss: (id) => ipcRenderer.send("cr:update-dismiss", id),
   // "Update available" (a copy built from the shared repo): pull, install, rebuild; "New version ready" follows.
   updateFetch: () => ipcRenderer.invoke("cr:update-fetch"),

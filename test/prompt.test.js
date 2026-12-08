@@ -33,6 +33,24 @@ test("a card that pushed the box below the pane (2.1.322, screen ends in the box
   assert.equal(inputBox(screen("some chat", "", `──── H: Control Room ${"─".repeat(40)}`)).card, undefined);
 });
 
+// Field report 2026-12-08: an idle lane whose last reply only MENTIONED prompt words held a send indefinitely. Prompt words,
+// a quoted "❯ 1. Yes", and a sentence holding digit keys above an empty box are never a card or a dialog.
+test("a reply that only mentions prompt words leaves the empty box found (no phantom card)", () => {
+  const phantom = screen(
+    "⏺ Restarting now. If a 'Switch model?' question appears, answer Yes. It looks like:",
+    "  Do you want to proceed?",
+    "  ❯ 1. Yes",
+    "    2. No",
+    "  and the feedback card says 1 to review · 2 to send · 0 to dismiss when it comes up.",
+    "",
+    "✻ Worked for 12s",
+    "",
+    RULE, `${E}[39m❯ `, RULE, "  ⏵⏵ auto mode on (shift+tab to cycle)");
+  assert.deepEqual(inputBox(phantom), { found: true, empty: true, text: "", typed: "", rows: 1 });
+  const keysLast = screen("⏺ Pick one: 1 to review · 2 to send · 0 to dismiss", "", RULE, `${E}[39m❯ `, RULE);
+  assert.equal(inputBox(keysLast).found, true);
+});
+
 test("a dim placeholder counts as empty", () => {
   assert.equal(inputBox(placeholder).empty, true);
   assert.equal(inputBox(placeholder).found, true);

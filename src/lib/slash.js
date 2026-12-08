@@ -34,7 +34,14 @@ function insertCommand(text, name) {
   return "/" + name + " " + rest;
 }
 
-const api = { slashQuery, filterCommands, insertCommand };
+// Enter on the highlighted row when the draft already IS that command ("/clear" with clear highlighted): send it as
+// typed, instead of filling "/clear " and waiting for a second Enter (field report 12-08: /clear took 2–3 Enters).
+// An arrowed-to row, a partial word, or Tab still fills the draft.
+function sendsAsTyped(query, picked) {
+  return !!picked && String(query ?? "").toLowerCase() === String(picked.name || "").toLowerCase();
+}
+
+const api = { slashQuery, filterCommands, insertCommand, sendsAsTyped };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSlash = api;
 }

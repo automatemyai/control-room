@@ -1,0 +1,40 @@
+ ▝▝   ▝▝   /…/42967d17-74f0-4e4f-9413-95fb7510a984/scratchpad/hd
+
+
+❯ Run exactly this one Bash command, verbatim, as a single Bash call: cd build/s342 && python3 - <<'E'
+  import json
+  rows = [1, 2, 3]
+
+  for r in rows:
+      print(json.dumps({'r': r}))
+  E
+
+⏺ Running the Python loop that prints JSON rows from build/s342
+  ⎿  $ cd build/s342 && python3 - <<'E'
+     import json
+     rows = [1, 2, 3]
+     for r in rows:
+     print(json.dumps({'r': r}))
+     E
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Run the Python loop that prints JSON rows from build/s342
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ cd build/s342 && python3 - <<'E'
+ │ import json
+ │ rows = [1, 2, 3]
+ │
+ │ for r in rows:
+ │     print(json.dumps({'r': r}))
+ │ E
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Contains brace with quote character (expansion obfuscation)
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ Esc to cancel · Tab to amend

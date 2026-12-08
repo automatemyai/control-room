@@ -13,10 +13,11 @@ const STEP_MARK = /^── (\d{1,2}) of (\d{1,2}) ──$/;
 const stepMark = (i, n) => `── ${i} of ${n} ──`;
 
 // A run's status in words: running → "Running…", exit 0 → "Done", else "Failed (exit N)"; the window gone with no exit
-// code → "Window closed". cls: the chip's tone.
+// code → "Window closed". cls: the chip's tone. A run that is merely silent stays "Running…" (his 12-08 report via E: a
+// 7-minute quiet step read "Waiting for input?" and looked like it wanted something); only a secret prompt says more.
 function runStatusOf(run) {
   if (!run) return { cls: "", text: "" };
-  if (run.status === "running") return run.secret ? { cls: "wait", text: "Needs your password" } : run.waiting ? { cls: "wait", text: "Waiting for input?" } : { cls: "live", text: "Running…" };
+  if (run.status === "running") return run.secret ? { cls: "wait", text: "Needs your password" } : { cls: "live", text: "Running…" };
   if (run.status === "done") return run.exit === 0 ? { cls: "ok", text: "Done" } : { cls: "bad", text: `Failed (exit ${run.exit})` };
   return { cls: "", text: "Window closed" };
 }
@@ -161,7 +162,8 @@ const YN = /\s*(\[(y\/n|yes\/no)\]|\((y\/n|yes\/no)\))\s*[:?]?\s*$/i;
 const QUIET_MS = 3000;
 const lastLine = (text) => { const ls = String(text ?? "").split("\n").filter((l) => l.trim()); return ls.length ? ls[ls.length - 1].trim() : ""; };
 
-// While a run runs, does it need his answer? run: { status, secret, waiting } (main's) · text: its output so far ·
+// While a run runs, does it need his answer? Only a secret prompt or a question-shaped last line; silence alone never
+// opens the box (his 12-08 report via E). run: { status, secret } (main's) · text: its output so far ·
 // quietMs: how long the output has not changed. → null, { kind: "secret", heading }, or { kind: "yn" | "other", heading,
 // yes?, no? } (yes / no: what the Yes / No buttons type).
 function askOf(run, text, quietMs = 0) {
@@ -169,8 +171,8 @@ function askOf(run, text, quietMs = 0) {
   const line = lastLine(text);
   if (run.secret) return { kind: "secret", heading: !line || /^(\[sudo\] )?password( for [^:]*)?:$/i.test(line) ? "Mac password" : line };
   const q = /[?:]$/.test(line) || YN.test(line);
-  if (!((q && quietMs >= QUIET_MS) || run.waiting)) return null;
-  const yn = line.match(YN), heading = (yn ? line.slice(0, yn.index) : line).trim() || "Waiting for input";
+  if (!q || quietMs < QUIET_MS) return null;
+  const yn = line.match(YN), heading = (yn ? line.slice(0, yn.index) : line).trim();
   if (!yn) return { kind: "other", heading };
   const yes = /yes/i.test(yn[1]);
   return { kind: "yn", heading, yes: yes ? "yes" : "y", no: yes ? "no" : "n" };

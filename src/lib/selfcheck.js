@@ -100,6 +100,49 @@ function versionCheck(version, laneVersions = [], w = null) {
   return check("version", "Claude Code version", "pass", other.length ? `${version} installed; ${wordsOf(w).many} still run ${other.join(", ")} until they restart` : version);
 }
 
+// -1 / 0 / 1 for two "x.y.z" versions (a missing part counts 0; anything unparsable compares equal).
+function compareVersions(a, b) {
+  const pa = String(a || "").split(/[-+]/)[0].split(".").map(Number), pb = String(b || "").split(/[-+]/)[0].split(".").map(Number);
+  if ([...pa, ...pb].some((n) => !Number.isFinite(n))) return 0;
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
+
+// Field report 2026-12-08: a stale Claude Code made lanes fail with "version too old". version: installed (null: unknown);
+// newest: the stable release (downloads.claude.ai …/stable; null: offline); laneVersions: the running lanes' own.
+// inst: claudebin.js install() { ok, why } (null: not known). A fail carries `act`, its card's one button: "switch" when
+// this Mac runs a copy that never updates itself (npm or other; the first-open page's same installer), else "restart"
+// when lanes still run an older binary (idle ones restart on the click). Updates turned off: no button (a setting).
+function currentCheck(version, newest, laneVersions = [], w = null, inst = null) {
+  const name = "Claude Code up to date";
+  if (!version || !newest) return check("version-current", name, "unknown", !version ? "no installed version" : "the newest version could not be fetched");
+  const older = laneVersions.filter((v) => typeof v === "string" && v && compareVersions(v, newest) < 0).length;
+  const lanes = older ? `; ${plural(older, wordsOf(w).one, wordsOf(w).many)} on an older version: restart when idle` : "";
+  const how = inst && !inst.ok && inst.why ? `; install: ${inst.why}` : "";
+  const stale = compareVersions(version, newest) < 0;
+  if (!stale && !older) return check("version-current", name, "pass", `installed ${version} · newest ${newest}${how}`);
+  const c = check("version-current", name, "fail", `installed ${version} · newest ${newest}${lanes}${how}`);
+  if (stale && inst && !inst.ok && (inst.why === "npm" || inst.why === "other")) c.act = "switch";
+  else if (older) c.act = "restart";
+  return c;
+}
+
+// phantom-holds.log and cant-read.log lines ("<ISO time> <lane> …"; phantom entries span lines, only their head starts
+// with a time) → how many fall within the last 24 h.
+function countSince(lines, since) {
+  let n = 0;
+  for (const l of lines || []) { const m = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) \S+/.exec(l); if (m && Date.parse(m[1]) >= since) n++; }
+  return n;
+}
+const CANT_READ_MAX = 5; // a few a day are dialogs this app does not read yet; more is a break
+
+function heldSendsCheck(n) {
+  return check("held-sends", "No send held by an unseen question", n ? "fail" : "pass", n ? `${plural(n, "hold")} in 24 h with no card; screens saved in ~/.control-room/phantom-holds.log` : "none in 24 h");
+}
+function cantReadCheck(n) {
+  return check("cant-read", "Questions read as cards", n >= CANT_READ_MAX ? "fail" : "pass", `${plural(n, "question")} the app couldn't read in 24 h`);
+}
+
 // ---------- 2. hook wiring ----------
 
 // A group with no matcher (or "*") runs on every tool; "A|B" runs on each one named.
@@ -339,6 +382,6 @@ function noticeText(view) {
 
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
-  nextRun, parseVersion, versionCheck, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
+  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
   newScan, scanRow, transcriptChecks, sessionStatusCheck, summarize, noticeText,
 };

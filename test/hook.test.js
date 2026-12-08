@@ -93,6 +93,15 @@ test("StopFailure keeps `error` and a plan-limit yes/no, never the notice text",
   assert.equal(ev("API Error: Server is temporarily limiting requests (not your usage limit) · per-minute").plan_limit, false);
 });
 
+test("StopFailure: a too-old Claude Code keeps only the version it names, never the text", () => {
+  const ev = (msg) => JSON.parse(runHook(JSON.stringify({ hook_event_name: "StopFailure", session_id: "s1", error: "invalid_request", last_assistant_message: msg })).lines[0]);
+  const old = ev('API Error: 400 {"error":{"type":"invalid_request_error","error_code":"claude_code_version_too_old","message":"Please update to 2.1.330 or later"}}');
+  assert.equal(old.too_old, "2.1.330");
+  assert.ok(!JSON.stringify(old).includes("Please update"));
+  assert.equal(ev("API Error: 400 claude_code_version_too_old").too_old, true);
+  assert.equal(ev("API Error: 500 server error").too_old, undefined);
+});
+
 test("Stop keeps which sign-off the reply ended on, never the reply", () => {
   const ev = (msg) => JSON.parse(runHook(JSON.stringify({ hook_event_name: "Stop", session_id: "s1", last_assistant_message: msg })).lines[0]);
   assert.equal(ev("Done: made-up work.\n\nReady to compact.").signoff, "compact");

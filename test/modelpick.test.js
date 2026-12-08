@@ -50,6 +50,7 @@ test("settle: a failure keeps its words for a while; no answer at all fails", ()
   assert.deepEqual(bad.result, { ok: false, at: t0 + 10, error: "lane stayed busy" });
   assert.equal(M.settle(bad, null, null, t0 + 10 + M.ERR_SHOW_MS + 1), null);
   assert.match(M.settle(pick, null, null, t0 + M.GIVE_UP_MS + 1).result.error, /never answered/);
+  assert.match(M.settle({ ...pick, self: true }, null, null, t0 + M.GIVE_UP_MS + 1).result.error, /never went idle/);
 });
 
 test("modelPickShown: what the label says", () => {
@@ -72,9 +73,9 @@ test("wantsNudge: only a fresh, unanswered pick hurries the watchdog", () => {
   assert.equal(M.wantsNudge({ a: { want: "fable", file: "a.json", requestedAt: t - M.NUDGE_FOR_MS }, b: { want: "opus", file: "b.json", requestedAt: t - 1 } }, t), true);
 });
 
-test("no restarter (no watchdogDir): the snapshot says so and neither door offers the model menu", () => {
+test("no watchdogDir: Control Room restarts the lane itself (selfSwitch); only while it starts does neither door offer the menu", () => {
   const src = (rel) => fs.readFileSync(path.join(__dirname, "../src", rel), "utf8");
-  assert.match(src("main/main.js"), /modelSwitch: !!MODEL_REQ_DIR,/);
+  assert.match(src("main/main.js"), /modelSwitch: !!\(MODEL_REQ_DIR \|\| selfSwitch\), restarts: !!MODEL_REQ_DIR,/);
   assert.match(src("renderer/app.js"), /modelSwitch = s\.modelSwitch !== false;/);
   const comp = src("renderer/compose.js");
   assert.match(comp, /if \(!modelSwitch\) return; menuEl &&/);
@@ -82,7 +83,7 @@ test("no restarter (no watchdogDir): the snapshot says so and neither door offer
   assert.doesNotMatch(comp, /the lane restarts on it/);
   assert.match(comp, /the \$\{esc\(CRUi\.agentWords\(groupNames\)\.one\)\} restarts on it when idle/);
   assert.match(src("phone/phone.js"), /modelSwitch \? plusRow\(`data-pm-model data-ps-open="model"`/);
-  assert.match(U.MODEL_FIXED, /^The model this agent runs on\. Nothing on this Mac restarts an agent/);
+  assert.match(U.MODEL_FIXED, /^The model this agent runs on\. It can be switched once Control Room has started/);
 });
 
 test("each ok switch is logged once per lane and shows as a note line 'Switched to Fable' at its time", () => {

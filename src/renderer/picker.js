@@ -265,6 +265,10 @@ document.addEventListener("keydown", (e) => {
     drawSlash();
     return;
   }
+  // The Mac only: the phone's Enter is a new line, so a pick there always fills the draft.
+  if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !window.CR_PHONE && CRSlash.sendsAsTyped(slash.q, slash.list[slash.sel])) {
+    closeSlash(); return; // the composer's own Enter sends the draft
+  }
   if ((e.key === "Enter" && !e.shiftKey && !e.metaKey) || (e.key === "Tab" && !e.shiftKey)) {
     e.preventDefault(); e.stopImmediatePropagation();
     pickSlash(slash.list[slash.sel].name);

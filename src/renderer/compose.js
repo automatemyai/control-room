@@ -30,7 +30,7 @@ function modeButton(k) {
 // lane to go idle and restarts it, then what the lane reports. A failure shows once in the note above the draft.
 const modelShown = (k) => CRUi.modelPickShown(rec(k).modelPick, rec(k).model);
 const modelText = (k) => { const v = modelShown(k); return v.switching ? `Switching to ${v.label}…` : modelLabel(rec(k).model); };
-// With nothing on this Mac to restart an agent (snapshot modelSwitch false: no watchdogDir) the button only names the model: no menu.
+// With no way to carry a pick out (snapshot modelSwitch false: still starting) the button only names the model: no menu.
 const modelBtnAttrs = () => modelSwitch ? `title="Model: pick one and the ${esc(CRUi.agentWords(groupNames).one)} restarts on it when idle" aria-haspopup="menu"`
   : `title="${esc(CRUi.MODEL_FIXED)}" data-model-fixed`;
 const pickErrSaid = {};
@@ -125,6 +125,7 @@ function drawSend(k) {
 function compMsgHtml(k) {
   const d = draft(k);
   if (!d.msg) return "";
+  if (!d.clear && d.msg === heldNote(k) && !promptOpen(k) && typeof termButton === "function" && termButton(k)) return `<span>${esc(d.msg)}</span>${termButton(k)}`;
   return d.clear ? `<span>${esc(d.msg)}</span><button class="comp-clear" data-clear-box="${esc(k)}">Clear the box</button>` : esc(d.msg);
 }
 
@@ -387,14 +388,14 @@ function pressSend(k, meta) {
 }
 
 async function toggleMode(btn) {
-  const k = btn.dataset.mode;
+  const k = btn.dataset.mode || btn.dataset.rowmode;
   if (modeSw[k] && modeSw[k].want) return; // one switch at a time
   modeSw[k] = CRUi.modeSwitch(modeSw[k], { type: "pick", from: shownMode(k).mode });
-  refreshComposerLabels(k);
+  refreshComposerLabels(k); renderRail(); // the row's mode mark shows "Switching…" too
   const r = await window.cr.setMode(k, modeSw[k].want);
   modeSw[k] = CRUi.modeSwitch(modeSw[k], { type: "done", r, now: Date.now() });
   say(k, r.ok ? "" : r.error);
-  refreshComposerLabels(k);
+  refreshComposerLabels(k); renderRail();
 }
 
 // Each file shows in the tray the moment it is pasted or dropped (its picture read locally), marked uploading until the
@@ -461,6 +462,8 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("click", (e) => {
   const send = e.target.closest?.("[data-send]"); if (send) { pressSend(send.dataset.send, e.metaKey); return; }
   const clr = e.target.closest?.("[data-clear-box]"); if (clr) { e.stopPropagation(); clearLaneBox(clr.dataset.clearBox); return; }
+  const term = e.target.closest?.("[data-lane-open]");
+  if (term) { e.stopPropagation(); const k = term.dataset.laneOpen; window.cr.laneOpen(k).then((r) => { if (r && !r.ok) say(k, "Could not open Terminal: " + r.error); }); return; }
   const lockbar = e.target.closest?.(".lock-slot .lockbar"); if (lockbar) { lockbar.parentElement.classList.toggle("full"); return; }
   const plus = e.target.closest?.("[data-plus]");
   if (plus) { e.stopPropagation(); paneFocus(plus.dataset.plus); menuEl?.dataset.plusFor === plus.dataset.plus ? closeMenu() : showPlusMenu(plus, plus.dataset.plus); return; }
@@ -479,6 +482,8 @@ document.addEventListener("click", (e) => {
   // outside-click check would read as a tap outside and close the sheet. Outside taps and Esc still close it.
   const mdl = e.target.closest?.("button[data-model]");
   if (mdl) { e.stopPropagation(); if (!modelSwitch) return; menuEl && !menuEl.dataset.plusFor && menuEl.querySelector("[data-pick-model]") ? closeMenu() : showModelMenu(mdl, mdl.dataset.model); return; }
+  // The row's mode mark (app.js rowModeHtml): flips the mode and never opens the lane under it.
+  const rm = e.target.closest?.("[data-rowmode]"); if (rm) { e.stopPropagation(); e.preventDefault(); toggleMode(rm); return; }
   const mode = e.target.closest?.("[data-mode]"); if (mode) { if (mode.closest(".menu")) e.stopPropagation(); toggleMode(mode); return; }
 }, true);
 

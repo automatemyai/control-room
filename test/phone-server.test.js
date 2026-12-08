@@ -522,7 +522,7 @@ test("the phone's email Send and Discard need the signed-in session and checked 
 });
 
 test("the phone cannot reach the Mac's Run door, Open in Terminal, the Mac's file picker, paths, the clipboard, pairing, or the Mac's settings", async (t) => {
-  for (const name of ["runPrepare", "runStart", "runOpen", "copy", "pickFiles", "attachPath", "pairPhone", "forgetPhones", "focus", "selfCheckRun", "selfCheckDetails", "robotLogs", "accountPrepare", "accountSwitch", "accountArmFlush"]) {
+  for (const name of ["runPrepare", "runStart", "runOpen", "laneOpen", "copy", "pickFiles", "attachPath", "pairPhone", "forgetPhones", "focus", "selfCheckRun", "selfCheckDetails", "robotLogs", "accountPrepare", "accountSwitch", "accountArmFlush"]) {
     assert.ok(!(name in ROUTES), name);
   }
   const d = bothDoors();

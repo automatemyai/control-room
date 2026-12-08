@@ -22,18 +22,55 @@ const updPlan = () => (window.CR_PHONE ? CRUpdatePlan.phonePlan(update, UPD_SERV
 // phoneOutcome): the bar gives way to one line asking for a restart by hand.
 let updRestart = false;
 
+// "Settings changed" (SPEC "Settings take effect"): snapshot.settingsRestart counts saves of config.json that changed
+// a startup-only key; × hides that count until the next such save. updLater: the build whose "New version ready"
+// dialog the user put off (Later / Esc): it stays a pill.
+let updSettings = 0, updSettingsHidden = 0, updLater = null;
+let updWord = "Updating"; // the veil's verb: "Restarting" for a settings restart
+
 // The update bar (#updbar, pinned under the usage meters on both doors, its own slim style; never in #notice):
 // "New version ready" left, the filled Update button right, then ×. CRUpdatePlan.updateBar decides what shows.
 function updateBarHtml() {
-  const b = CRUpdatePlan.updateBar({ update, plan: updPlan(), phone: !!window.CR_PHONE, dismissedId: window.CR_PHONE ? updGet() : null, restart: updRestart });
+  const b = updBarNow();
   if (!b) return "";
-  const go = b.go === "fetch" ? `<button type="button" class="ub-go" data-upd-go="fetch" title="Get the new version and build it (the app keeps running)">Update</button>`
+  const go = b.go === "settings" ? `<button type="button" class="ub-go" data-upd-go="settings" title="Restart Control Room to use the new settings (drafts are kept)">Restart</button>`
+    : b.go === "fetch" ? `<button type="button" class="ub-go" data-upd-go="fetch" title="Get the new version and build it (the app keeps running)">Update</button>`
     : b.go ? `<button type="button" class="ub-go" data-upd-go title="Load the new version (drafts are kept)">Update</button>` : "";
-  const x = b.x === "restart" ? `<button type="button" class="ub-x" data-upd-restart-x aria-label="Hide">×</button>`
+  const x = b.x === "settings" ? `<button type="button" class="ub-x" data-upd-settings-x aria-label="Hide until settings change again">×</button>`
+    : b.x === "restart" ? `<button type="button" class="ub-x" data-upd-restart-x aria-label="Hide">×</button>`
     : b.x ? `<button type="button" class="ub-x" data-upd-x="${esc(b.x === "fetch" ? b.id : b.go)}" aria-label="Hide until the next version">×</button>` : "";
   return `<div class="ub" role="status"><span class="ub-text">${esc(b.text)}</span>${go}${x}</div>`;
 }
+const updBarNow = () => CRUpdatePlan.updateBar({ update, plan: updPlan(), phone: !!window.CR_PHONE, dismissedId: window.CR_PHONE ? updGet() : null,
+  restart: updRestart, settings: updSettings, settingsHidden: updSettingsHidden });
+
+// "New version ready" and "Settings changed" first open as a centred dialog (Mac, once each; CRUpdatePlan.updateModal):
+// Update / Restart, or Later / Esc, which leaves the bar's pill.
+function renderUpdateModal() {
+  const id = updBusy ? null : CRUpdatePlan.updateModal({ bar: updBarNow(), phone: !!window.CR_PHONE, laterId: updLater });
+  let m = document.getElementById("upd-modal");
+  if (!id) { if (m) m.remove(); return; }
+  if (m && m.dataset.id === id) return;
+  if (!m) { m = document.createElement("div"); m.id = "upd-modal"; document.body.appendChild(m); }
+  m.dataset.id = id;
+  const set = id.startsWith("settings:");
+  const title = set ? "Settings changed" : "New version ready";
+  const sub = set ? "Restart Control Room to use them. Your drafts are kept." : "Control Room restarts in a moment. Your drafts are kept.";
+  const go = set ? `<button type="button" class="ub-go um-go" data-upd-go="settings" title="Restart Control Room to use the new settings (drafts are kept)">Restart</button>`
+    : `<button type="button" class="ub-go um-go" data-upd-go title="Load the new version (drafts are kept)">Update</button>`;
+  m.innerHTML = `<div class="um-veil" data-upd-later></div><div class="um-card" role="dialog" aria-modal="true" aria-labelledby="um-t">` +
+    `<div class="um-t" id="um-t">${title}</div><div class="um-sub">${sub}</div>` +
+    `<div class="um-acts"><button type="button" class="um-later" data-upd-later>Later</button>${go}</div></div>`;
+  const btn = m.querySelector(".um-go"); if (btn) btn.focus();
+}
+document.addEventListener("keydown", (e) => {
+  const m = document.getElementById("upd-modal");
+  if (e.key !== "Escape" || !m) return;
+  e.preventDefault(); e.stopPropagation(); updLater = m.dataset.id; renderUpdateModal();
+}, true);
+
 function renderUpdateBar() {
+  renderUpdateModal();
   const el = document.getElementById("updbar");
   if (!el) return;
   const html = updateBarHtml();
@@ -80,7 +117,7 @@ function updVeil(state = "updating", message = "", instant = false) {
     : state === "error"
       ? `<div class="upd-title">Couldn't update</div><div class="upd-sub">${esc(message || "The Mac didn't answer.")}</div>` +
         `<button type="button" class="upd-act" data-upd-close>Close</button>`
-      : `<div class="upd-title">Updating Control Room…</div><div class="upd-sub">Your drafts are kept.</div>`;
+      : `<div class="upd-title">${updWord} Control Room…</div><div class="upd-sub">Your drafts are kept.</div>`;
   v.dataset.state = state;
   const html = `<div class="upd-card">${state === "updating" ? updSceneHtml() : ""}${body}</div>`;
   if (v.dataset.html !== state) { v.dataset.html = state; v.innerHTML = html; } // a redraw would restart the pulse
@@ -199,6 +236,8 @@ async function updAskMac() {
 document.addEventListener("click", (e) => {
   if (e.target.closest?.("[data-upd-retry]")) { updVeil("updating"); if (updWaiter) updWaiter.retry(); return; }
   if (e.target.closest?.("[data-upd-close]")) { updVeilOff(); if (updWaiter) updWaiter.stop(); if (window.crConn && window.crConn.state().mode === "restarting") window.crConn.restarting(false); return; }
+  if (e.target.closest?.("[data-upd-later]")) { e.stopPropagation(); const m = document.getElementById("upd-modal"); if (m) updLater = m.dataset.id; renderUpdateModal(); return; }
+  if (e.target.closest?.("[data-upd-settings-x]")) { e.stopPropagation(); updSettingsHidden = updSettings; renderNotice(); return; }
   if (e.target.closest?.("[data-upd-restart-x]")) { e.stopPropagation(); updRestart = false; renderNotice(); return; }
   const x = e.target.closest?.("[data-upd-x]");
   if (x) {
@@ -216,7 +255,9 @@ document.addEventListener("click", (e) => {
   if (!go || go.disabled || e.detail < 1) return; // The user's click or tap only
   e.stopPropagation();
   if (go.dataset.updGo === "fetch") { updFetch(); return; }
+  if (go.dataset.updGo === "settings") { updSettingsGo(); renderUpdateModal(); return; }
   updGo();
+  renderUpdateModal(); // updGo is busy now: the dialog gives way to the veil
 });
 
 // "Update available" (the shared copy): main pulls and rebuilds in the background; the bar follows its state
@@ -228,4 +269,21 @@ async function updFetch() {
   try { r = await window.cr.updateFetch(); } catch { r = null; }
   if (r && /no such call/i.test(String(r.error || ""))) { updNeedsRestart(); return; }
   if (!r || !r.ok) { if (update && update.source) update = { ...update, source: { ...update.source, state: "failed", error: (r && r.error) || "The Mac didn't answer." } }; renderNotice(); }
+}
+
+// "Settings changed" → Restart: the same relaunch as an update (main updates.js restart), under "Restarting Control
+// Room…". A main without the call (it predates this code) → the restart-by-hand line.
+async function updSettingsGo() {
+  if (updBusy) return;
+  if (!window.cr || typeof window.cr.settingsRestart !== "function" || typeof window.cr.onUpdating !== "function") { updNeedsRestart(); return; }
+  updBusy = true; updWord = "Restarting";
+  renderUpdateModal();
+  await updShown();
+  await updWait(UPD_CALM_MS);
+  updStash(); updMarkFade();
+  updAck = CRUpdatePlan.createAckWatch({ onMissing: () => { updWord = "Updating"; updNeedsRestart(); } });
+  updAck.start();
+  let r = null;
+  try { r = await window.cr.settingsRestart(); } catch { r = null; }
+  if (!r || !r.ok) { updAck.ack(); updWord = "Updating"; updNeedsRestart(); }
 }

@@ -229,7 +229,7 @@ test("a run reads the real files' shapes, stores one result, and changes no file
   const before = snapshotTree(home);
   const store = memStore(), logs = [];
   let pushes = 0;
-  const sc = createSelfCheck({ store, home, lanes, tracked: () => [], onChange: () => { pushes++; }, version: async () => "2.1.285", log: (m) => logs.push(m) });
+  const sc = createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => { pushes++; }, version: async () => "2.1.285", log: (m) => logs.push(m) });
   const [a, b] = [sc.run("manual"), sc.run("manual")];
   assert.equal(a, b, "one run at a time: the second ask gets the same run");
   assert.equal(sc.view().running, true);
@@ -258,7 +258,7 @@ test("a fail shows the banner until he dismisses that run; the next run's fail s
   const { home, lanes } = fakeHome(t, { statusValue: "thinking", hooks: false });
   const store = memStore();
   let n = 0;
-  const sc = createSelfCheck({ store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.290", log: () => {}, now: () => Date.now() + n++ });
+  const sc = createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.290", log: () => {}, now: () => Date.now() + n++ });
   const r = await sc.run("weekly");
   assert.equal(r.failed, 2);
   assert.equal(r.setup, 1);
@@ -279,7 +279,7 @@ test("at launch it runs only when the installed version differs from the last ch
   const { home, lanes } = fakeHome(t);
   let version = "2.1.285", runs = 0;
   const store = memStore();
-  const sc = createSelfCheck({ store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => version, log: () => { runs++; } });
+  const sc = createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => version, log: () => { runs++; } });
   await sc.launch();
   assert.equal(runs, 1, "never checked: runs");
   await sc.launch();
@@ -294,7 +294,7 @@ test("at launch a result from other self-check code runs again (an Update with a
   const { home, lanes } = fakeHome(t);
   const store = memStore();
   let runs = 0;
-  const mk = (codeId) => createSelfCheck({ store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => { runs++; }, codeId });
+  const mk = (codeId) => createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => { runs++; }, codeId });
   await mk("old").launch();
   assert.equal(runs, 1);
   assert.equal(store.data.selfcheck.codeId, "old");
@@ -308,7 +308,7 @@ test("at launch a result from other self-check code runs again (an Update with a
 test("the weekly run is due-based: it fires once at or after Monday 3:30 AM Central, then waits a week", async (t) => {
   const { home, lanes } = fakeHome(t);
   let clock = Z("2026-11-05T14:28:00Z"), runs = 0;
-  const sc = createSelfCheck({ store: memStore(), home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.285",
+  const sc = createSelfCheck({ newest: async () => null, store: memStore(), home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.285",
     log: () => { runs++; }, now: () => clock });
   assert.equal(sc.due, Z("2026-11-09T09:30:00Z"));
   assert.equal(sc.tick(), false);
@@ -324,7 +324,7 @@ test("opening the panel asks the signals check to freshen with the last installe
   const { home, lanes } = fakeHome(t);
   const asked = [];
   const signals = { running: false, run() {}, check: () => null, result: () => ({ at: 7 }), freshen: (v) => { asked.push(v); return false; } };
-  const sc = createSelfCheck({ store: memStore(), home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.285", log: () => {}, signals });
+  const sc = createSelfCheck({ newest: async () => null, store: memStore(), home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.285", log: () => {}, signals });
   await sc.run("launch");
   sc.details();
   assert.deepEqual(asked, [], "details() alone (Robots) never starts a run");
@@ -391,9 +391,42 @@ test("a Mac that was never set up reads as setup, not a break: one item, its own
   // A home with no ~/.claude/settings.json at all (a new Mac): the same, never "could not be read".
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "cr-sc-new-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const sc = createSelfCheck({ store: memStore(), home, lanes: () => [], tracked: () => [], onChange: () => {}, version: async () => "2.1.290", log: () => {} });
+  const sc = createSelfCheck({ newest: async () => null, store: memStore(), home, lanes: () => [], tracked: () => [], onChange: () => {}, version: async () => "2.1.290", log: () => {} });
   const r = await sc.run("launch");
   assert.equal(r.checks.find((c) => c.id === "hooks").setup, true);
   assert.equal(r.failed, 1);
   assert.equal(sc.view().notice, SETUP);
+});
+
+test("Claude Code up to date: older than the newest stable fails with both numbers; lanes on an older one say restart when idle", () => {
+  assert.equal(SC.compareVersions("2.1.322", "2.1.332"), -1);
+  assert.equal(SC.compareVersions("2.1.332", "2.1.332"), 0);
+  assert.equal(SC.compareVersions("2.2.0", "2.1.339"), 1);
+  assert.equal(SC.currentCheck("2.1.332", null).result, "unknown", "offline is never a fail");
+  const stale = SC.currentCheck("2.1.322", "2.1.332", ["2.1.322"]);
+  assert.equal(stale.result, "fail");
+  assert.match(stale.reason, /installed 2\.1\.322 · newest 2\.1\.332; 1 agent on an older version: restart when idle/);
+  assert.equal(SC.currentCheck("2.1.339", "2.1.332", ["2.1.339"]).result, "pass", "newer than stable passes");
+  assert.equal(SC.currentCheck("2.1.339", "2.1.332", ["2.1.283"]).result, "fail", "a lane still on an old binary needs a restart");
+});
+
+test("held sends and can't-read questions count the last 24 h of their logs, never the saved screens", () => {
+  const now = Date.parse("2026-12-08T16:00:00Z"), since = now - SC.EVENTS_WINDOW_MS;
+  const lines = ["2026-12-07T15:00:00.000Z h needs-you 200s, no card, box false", "│ 1 to approve · 2 to deny", "---",
+    "2026-12-08T15:00:00.000Z c needs-you 190s, no card, box false", "some screen line 2026-12-08T15:00:00.000Z x", "---"];
+  assert.equal(SC.countSince(lines, since), 1, "only heads count, only within 24 h");
+  assert.equal(SC.heldSendsCheck(0).result, "pass");
+  assert.equal(SC.heldSendsCheck(1).result, "fail");
+  assert.equal(SC.cantReadCheck(4).result, "pass");
+  assert.equal(SC.cantReadCheck(5).result, "fail");
+});
+
+test("Claude Code up to date: the card's button is switch for a copy that never updates itself, restart for old lanes", () => {
+  assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "npm" }).act, "switch");
+  assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "other" }).act, "switch");
+  assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "off" }).act, undefined, "updates off: a setting, no button");
+  assert.equal(SC.currentCheck("2.1.322", "2.1.332", ["2.1.322"], null, { ok: true, why: null }).act, "restart");
+  assert.equal(SC.currentCheck("2.1.332", "2.1.332", ["2.1.283"], null, { ok: false, why: "npm" }).act, "restart", "current binary: only the lanes need it");
+  assert.equal(SC.currentCheck("2.1.332", "2.1.332", ["2.1.332"]).act, undefined);
+  assert.match(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "npm" }).reason, /install: npm$/);
 });

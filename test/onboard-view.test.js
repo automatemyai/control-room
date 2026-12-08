@@ -15,7 +15,7 @@ function make() {
   const handlers = {}, calls = [];
   const door = (name) => async (...a) => { calls.push([name, ...a]); return { ok: true }; };
   const cr = Object.fromEntries(["onboardInstall", "onboardSignIn", "onboardSignInCode", "onboardSignInCancel", "onboardHooks",
-    "onboardStart", "onboardTrust"].map((n) => [n, door(n)]));
+    "onboardFolders", "onboardFolderSettings", "onboardStart", "onboardTrust"].map((n) => [n, door(n)]));
   const ctx = { esc, panes: [1], renderStage() {}, window: { cr }, JSON,
     document: { querySelector: () => null, addEventListener: (n, f) => { (handlers[n] = handlers[n] || []).push(f); } } };
   vm.createContext(ctx);
@@ -87,8 +87,38 @@ test("trust phase names the folder (escaped) and offers Yes; the error line is e
   assert.ok(h.includes('<div class="ob-err">no &lt;b&gt;</div>'));
 });
 
+test("folders: Allow until asked; a no names the folder and offers Settings and Check again; all yes is a tick", () => {
+  const { html } = make();
+  const h = html(BASE);
+  assert.ok(has(h, "data-ob-folders") && h.includes("Desktop, Documents and Downloads"));
+  assert.ok(html({ ...BASE, phase: "folders" }).includes("Waiting for macOS"));
+  const no = html({ ...BASE, folders: { desktop: false, documents: true, downloads: false } });
+  assert.ok(no.includes("macOS said no to Desktop, Downloads.") && has(no, "data-ob-folder-settings") && has(no, "data-ob-folders"));
+  const yes = html({ ...BASE, folders: { desktop: true, documents: true, downloads: true } });
+  assert.ok(!yes.includes("data-ob-folders") && /ob-done[^]*Let your agents open your folders/.test(yes));
+});
+
+test("Start does not wait for the folders row", () => {
+  const { html } = make();
+  assert.ok(has(html({ ...BASE, claude: true, signedIn: true, hooksWired: true, folders: { desktop: false } }), "data-ob-start"));
+});
+
 test("each button calls its own door", () => {
   const { click, calls } = make();
-  for (const a of ["data-ob-install", "data-ob-signin", "data-ob-cancel", "data-ob-hooks", "data-ob-start", "data-ob-trust"]) click(a);
-  assert.deepEqual(calls.map((c) => c[0]), ["onboardInstall", "onboardSignIn", "onboardSignInCancel", "onboardHooks", "onboardStart", "onboardTrust"]);
+  for (const a of ["data-ob-install", "data-ob-signin", "data-ob-cancel", "data-ob-hooks", "data-ob-folders", "data-ob-folder-settings", "data-ob-start", "data-ob-trust"]) click(a);
+  assert.deepEqual(calls.map((c) => c[0]), ["onboardInstall", "onboardSignIn", "onboardSignInCancel", "onboardHooks", "onboardFolders", "onboardFolderSettings", "onboardStart", "onboardTrust"]);
+});
+
+test("a copy that doesn't update itself: row 1 offers the switch (same installer door), title says up to date", () => {
+  const { html, click, calls } = make();
+  const h = html({ ...BASE, claude: "/opt/homebrew/bin/claude", selfUpdating: false, updateWhy: "npm" });
+  assert.ok(h.includes("Switch to the self-updating version"));
+  assert.ok(h.includes("doesn&#39;t update itself") || h.includes("doesn't update itself"));
+  assert.ok(h.includes("Claude Code installed and keeping itself up to date"));
+  assert.ok(!/ob-row ob-done[^]*?keeping itself up to date/.test(h.split("Signed in")[0]));
+  assert.ok(html({ ...BASE, claude: "/x", selfUpdating: false, updateWhy: "off" }).includes("updates are turned off"));
+  click("data-ob-install");
+  assert.equal(calls[0][0], "onboardInstall");
+  const ok = html({ ...BASE, claude: "/x", selfUpdating: true });
+  assert.ok(!ok.includes("data-ob-install"));
 });

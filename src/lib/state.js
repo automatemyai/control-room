@@ -306,7 +306,8 @@ function applyEvent(rec, ev, ctx = {}) {
       if (ev.agent_id || !ownSession(prev, ev, ctx)) break;
       const done = prev.status === "working" || prev.status === "needs";
       next = { ...prev, status: done ? "read" : prev.status, needsKind: null, needsAgent: null, ask: null, lastTool: null, since: at,
-        failure: { at, type: hookWord(extraOf(ev).error ?? extraOf(ev).error_type), plan: typeof ev.plan_limit === "boolean" ? ev.plan_limit : null } };
+        failure: { at, type: hookWord(extraOf(ev).error ?? extraOf(ev).error_type), plan: typeof ev.plan_limit === "boolean" ? ev.plan_limit : null,
+          ...(ev.too_old === true || (typeof ev.too_old === "string" && /^\d+\.\d+\.\d+$/.test(ev.too_old)) ? { tooOld: ev.too_old } : {}) } };
       break;
     }
     case "PreToolUse": {
@@ -574,6 +575,7 @@ function hookLimit(r) {
 function failureWords(r) {
   const f = r && r.failure;
   if (!f || isLimitFailure(f)) return null;
+  if (f.tooOld) return "Stopped: Claude Code too old" + (typeof f.tooOld === "string" ? ` (needs ${f.tooOld})` : "") + ". Update it, then restart";
   return "Stopped: " + (FAILURE_WORDS[f.type] || "error");
 }
 
@@ -589,9 +591,13 @@ function compactingNow(r, now = Date.now()) {
 // up to ENDED_GRACE_MS while the pane still reads claude (the process exits just after the hook). Past that, or after a
 // SessionStart, the pane wins: a SessionEnd never outlives a live process, and kill -9 / a crash send none at all.
 const ENDED_GRACE_MS = 10 * 1000;
+// A /clear or /resume ends one session and starts the next in the SAME process: never offline between the two (field
+// report 12-08: the Start card flashed during a /clear's redraw, until its SessionStart landed).
+const ENDS_IN_PLACE = new Set(["clear", "resume"]);
 function laneRunning(r, paneRunning, now = Date.now()) {
   if (!paneRunning) return false;
   const e = r && r.ended;
+  if (e && ENDS_IN_PLACE.has(e.reason)) return true;
   return !(e && Number.isFinite(e.at) && now - e.at < ENDED_GRACE_MS && now >= e.at);
 }
 

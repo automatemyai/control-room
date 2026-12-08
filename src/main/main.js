@@ -64,7 +64,7 @@ const { PaneLocks } = require("./panelock");
 const { fromAppWindow } = require("./guard");
 const { clampBounds } = require("../lib/bounds");
 const { badgeCount, badgeText } = require("../lib/ui");
-const { parseDialog, cardFor, cardNote, promptWatch, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
+const { parseDialog, cardFor, cardNote, promptWatch, phantomHold, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
 const { inputBox, modeFromScreen } = require("../lib/prompt");
 const { registerActions } = require("./actions");
 const { startPermit } = require("./permit");
@@ -84,6 +84,7 @@ const { createPhoneDoor } = require("./phone/door");
 const { createAlertWatch } = require("./alertwatch");
 const { createChatTools } = require("./chattools");
 const CONFIG = require("./config"); // The user's private settings (main/config.js)
+let settingsRestart = 0; // how many saves changed a startup-only setting since this app started ("Settings changed" pill)
 require("../lib/aquarium").setAssign(CONFIG.fish()); // the creature per agent, for main's own mail tank and the mail sidebar's page
 const { createDeepLinks, isBuiltApp } = require("./deeplinks");
 
@@ -128,9 +129,9 @@ const KEYS = new Set(AGENTS.map((a) => a.key));
 const LEAD = ADDON_ON.has("integrator") ? require("../addons/integrator/main").leadKey(CONFIG.config(), AGENTS) : null;
 const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lane letters
 const Themes = require("../lib/themes");
-const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, layout: null, phoneServer: [true, false],
+const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, railShut: [true, false], layout: null, phoneServer: [true, false],
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
-  notesOpen: [true, false], sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"] };
+  notesOpen: [true, false], notesWidth: null, paneWeights: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"] };
 
 // Light or dark for the whole window (vibrancy and the page's prefers-color-scheme follow it): a dark-only theme
 // forces dark, else the user's Appearance setting. The dev snapshot's CR_SNAPSHOT_THEME wins there.
@@ -205,6 +206,8 @@ let agentSteps = null;             // the desk's and thread agents' steps and co
 let sideChat = null;                // the Inbox pane's read-only Sidebar chat section (sidechat.js)
 let started = false;                // the window may be made (whenReady's setup is done)
 let selfCheck = null;               // the self-check of Claude Code's signals (selfcheck.js)
+let selfSwitch = null;              // no lanes watchdog: the model switch's own restarter { tick(), result(key) } (whenReady)
+let claudeAct = null;               // the self-check card's Switch / Restart idle buttons (claudeact.js), set at whenReady
 let robots = null;                  // The user's Mac automations, read only (robots.js)
 let signalCheck = null;             // Claude Code's hook signals re-measured on a mock API (signalcheck.js)
 let laptop = null;                  // Open on laptop: the user's laptop opens a link over SSH (laptop.js)
@@ -421,7 +424,7 @@ async function readPast(p) {
   const out = [];
   for (const item of parseLines(lines, {})) {
     if (PAST_SKIP.has(item.kind)) continue;
-    if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text);
+    if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text, item.cwd);
     else if (item.kind === "user") item.text = chatFiles.rewriteHis(item.text);
     out.push(item);
   }
@@ -534,7 +537,7 @@ async function pollTranscripts() {
     for (const item of parseLines(lines, t.ctx)) {
       item.seq = ++itemSeq;
       // Files in chat: [file:<path>] lines at a reply's end become [cr-file:<id>] here, first, so no path is ever kept or sent.
-      if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text);
+      if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text, item.cwd);
       else if (item.kind === "user") item.text = chatFiles.rewriteHis(item.text); /* his attachments' paths, the same way */ else if (item.kind === "note" && item.limit && item.limit.scope === "model") { item.limit = { ...item.limit, model: modelName(t.model || laneModel(key)) }; item.text = noticeText(item.limit); } // a model limit names the model of the lane's last real reply ("Fable limit reached")
       if (flushWatch) flushWatch.item(key, item); // kept apart from items[], which drops all but the last 1000
       if (chat) chat.item(key, item);
@@ -629,6 +632,7 @@ function refreshLimit() {
 // as soon as its screen shows no dialog, and needs-you itself once the input box has shown for a second
 // (lib/dialog.js promptWatch): it never outlives the prompt on screen.
 const promptGoneSince = {};          // key -> when the input box was first seen while in needs-you
+const phantomLogged = {};            // key -> the needs-you (since) already written to phantom-holds.log
 function clearNeedsNow(key, status) {
   const r = records[key];
   if (!r || r.status !== "needs") return;
@@ -700,6 +704,11 @@ async function pollDialogs() {
         const w = promptWatch(promptGoneSince[key] ?? null, { needsAt: r.since, box: screen !== null && inputBox(screen).found, now: Date.now() });
         promptGoneSince[key] = w.since;
         if (w.clear && !(permit && permit.cardOf(key))) { delete promptGoneSince[key]; card = null; clearNeedsNow(key, laneStatus(key) === "busy" ? "working" : "read"); }
+        else if (screen !== null && phantomHold({ needsAt: r.since, now: Date.now(), card: card || (permit && permit.cardOf(key)), loggedAt: phantomLogged[key] })) {
+          phantomLogged[key] = r.since;
+          const tail = screen.split("\n").slice(-40).join("\n");
+          try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "phantom-holds.log"), `${new Date().toISOString()} ${key} needs-you ${Math.round((Date.now() - r.since) / 1000)}s, no card, box ${inputBox(screen).found}\n${tail}\n---\n`, { mode: 0o600 }); } catch { /* evidence only */ }
+        }
       }
     } else { delete promptGoneSince[key]; if (!isRunning(key)) delete screenModes[key]; }
     // A hook card outranks the screen's: the screen read keeps only its countdown (blockIn). Its connection, not the
@@ -711,6 +720,10 @@ async function pollDialogs() {
     }
     card = stampBlock(card, dialogs[key] || null, Date.now());
     if (JSON.stringify(card) !== JSON.stringify(dialogs[key] || null)) {
+      // A new "can't read" card: one line (time, lane, never the screen) for the self-check's daily count.
+      if (card && card.kind === "unknown" && !(dialogs[key] && dialogs[key].kind === "unknown")) {
+        try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "cant-read.log"), `${new Date().toISOString()} ${key}\n`, { mode: 0o600 }); } catch { /* count only */ }
+      }
       if (card) dialogs[key] = card; else delete dialogs[key];
       dirty = true;
     }
@@ -758,12 +771,13 @@ function pollModelPicks() {
   const picks = store.get("modelPicks") || {}, now = Date.now();
   let changed = false;
   for (const [key, p] of Object.entries(picks)) {
-    const next = modelPick.settle(p, p.result ? null : (MODEL_RES_DIR ? modelPick.readResult(MODEL_RES_DIR, p.file) : null), laneModel(key), now);
+    const next = modelPick.settle(p, p.result ? null : p.self ? (selfSwitch && selfSwitch.result(key)) || null : (MODEL_RES_DIR ? modelPick.readResult(MODEL_RES_DIR, p.file) : null), laneModel(key), now);
     if (JSON.stringify(next) === JSON.stringify(p)) continue;
     if (next) picks[key] = next; else delete picks[key];
     changed = true;
   }
   if (changed) { store.set("modelPicks", picks); dirty = true; }
+  if (selfSwitch) selfSwitch.tick();
   // Each lane's newest ok switch, whoever asked for it, becomes a note line in its chat (modelpick.js logSwitch).
   if (!MODEL_RES_DIR) return;
   const logs = store.get("modelSwitches") || {};
@@ -780,11 +794,19 @@ function pollModelPicks() {
 // The user's pick (either door): the request file for the watchdog. Refused when the session's name is unknown (the watchdog
 // finds the lane by it) or the lane already runs that model with nothing pending.
 function requestModel(key, model) {
-  if (!MODEL_REQ_DIR) throw new Error("The model switch is not set up (watchdogDir in Control Room's config).");
+  if (!MODEL_REQ_DIR && !selfSwitch) throw new Error("Control Room is still starting.");
   if (!modelPick.isPick(model)) throw new Error("Pick Opus, Fable or Sonnet.");
   const info = sessionInfo.get(key) || {}, picks = store.get("modelPicks") || {};
-  if (!info.name) throw new Error("This lane's session name is not known yet. Try again in a minute.");
   if (!picks[key] && modelFamily(laneModel(key)) === model) throw new Error("Already on that model.");
+  if (!MODEL_REQ_DIR) { // no lanes watchdog: Control Room restarts the lane itself once it is idle (selfSwitch)
+    if (!info.sessionId) throw new Error("This lane's session is not known yet. Try again in a minute.");
+    picks[key] = { want: model, file: null, requestedAt: Date.now(), self: true };
+    store.set("modelPicks", picks);
+    schedulePush();
+    selfSwitch.tick();
+    return {};
+  }
+  if (!info.name) throw new Error("This lane's session name is not known yet. Try again in a minute.");
   const { file, requestedAt } = modelPick.writeRequest(MODEL_REQ_DIR, { name: info.name, sessionId: info.sessionId || null, model });
   picks[key] = { want: model, file, requestedAt };
   store.set("modelPicks", picks);
@@ -883,7 +905,7 @@ function snapshot() {
       start: (agentStart && agentStart.view(a.key)) || null, // { phase, error, folder }: the Start card's, only for a row with a folder
     };
   }
-  return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!MODEL_REQ_DIR, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
+  return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!(MODEL_REQ_DIR || selfSwitch), restarts: !!MODEL_REQ_DIR, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
     flush: flushWatch ? flushWatch.view() : null, mail: mailWatch ? mailWatch.view() : null,
     weather: weatherWatch ? weatherWatch.view() : null, // { at, sky, rain, storm, wind }: the aquarium's weather at the user's station
     desk: desk ? desk.view() : { set: false }, // never the token
@@ -891,7 +913,7 @@ function snapshot() {
     deskAgents: deskAgents ? deskAgents.view() : null, // { desk, working, waiting } counts (+ model labels, context %): never an id or a subject
     mailOnScreen: mailOnScreen ? mailOnScreen.present() : false, // the Mac only: a bool, never a window title
     sideTank: sideTank ? sideTank.view() : null,
-    selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null,
+    selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null, settingsRestart,
     addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only: the page loads each one's renderer (renderer/addons.js)
     robots: robots ? robots.view() : null, // counts only: the menu row's badge and the gear's dot
     browsers: browsers ? browsers.view() : [], // who holds a browser and its tab's host: never a URL or a frame
@@ -961,6 +983,7 @@ const stateApi = createStateApi({
   get inboxRules() { return inboxRules; },
   get inboxSteps() { return agentSteps; },
   get selfCheck() { return selfCheck; },
+  claudeAct: (act) => (claudeAct ? claudeAct(act) : { ok: false, error: "Control Room is still starting." }),
   get robots() { return robots; },
   fed, notes,
   sendToLane: (key, text, button) => (actionsApi ? actionsApi.send(key, text, { button }) : { ok: false, error: "Control Room is still starting." }),
@@ -1048,9 +1071,16 @@ function createWindow() {
   if (!devSnapshot.snapshotMode()) {
     win.once("ready-to-show", () => win.show());
     win.webContents.once("did-finish-load", () => showBackstop(win)); // ready-to-show never came (11-13): show anyway
-    const keep = () => { if (win && !win.isDestroyed() && !win.isFullScreen() && !win.isMinimized()) store.set("bounds", win.getNormalBounds()); };
-    win.on("resize", keep);
-    win.on("move", keep);
+    // Size and place survive a restart (the keeper restarts for a setting change), and full screen does too, as
+    // Apple's own apps do (2026-12-08): quit full screen, open full screen. Zoom is only a size, kept as one.
+    const keep = () => {
+      if (!win || win.isDestroyed() || win.isMinimized()) return;
+      store.set("fullScreen", win.isFullScreen());
+      if (!win.isFullScreen()) store.set("bounds", win.getNormalBounds());
+    };
+    for (const ev of ["resize", "move", "enter-full-screen", "leave-full-screen"]) win.on(ev, keep);
+    win.on("close", () => { keep(); store.flush(); });
+    if (store.get("fullScreen") === true) win.once("ready-to-show", () => { if (win && !win.isDestroyed()) win.setFullScreen(true); });
   }
   // The tank's doorway follows this window the instant it moves (SPEC item 7 "Where the windows are").
   const tank = () => { if (sideTank) sideTank.refresh(); };
@@ -1117,7 +1147,7 @@ app.whenReady().then(async () => {
     return new Response(body, { status: 200, headers: s.headers });
   });
   const defaultsMuted = Object.fromEntries(AGENTS.map((a) => [a.key, DEFAULT_MUTED.includes(a.key)]));
-  store = new Store(app.getPath("userData"), { muted: defaultsMuted, agents: {}, eventsOffset: null, broadcasts: [], settings: { theme: "studio", railWidth: 272 }, bounds: null, flushWaits: {} });
+  store = new Store(app.getPath("userData"), { muted: defaultsMuted, agents: {}, eventsOffset: null, broadcasts: [], settings: { theme: "studio", railWidth: 272 }, bounds: null, fullScreen: false, flushWaits: {} });
   for (const [k, rec] of Object.entries(store.get("agents") || {})) if (validKey(k)) records[k] = { ...initialRecord(), ...rec };
   // Chips saved before only reply-wanted asks counted (2026-11-04) were mostly FYIs: drop them once.
   if (store.get("waitRule") !== 2) { for (const k of Object.keys(records)) records[k] = { ...records[k], waitingOn: {} }; store.set("agents", records); store.set("waitRule", 2); }
@@ -1219,6 +1249,68 @@ app.whenReady().then(async () => {
     reveal: (p) => shell.showItemInFolder(p), owners: { keys: AGENTS.map((a) => a.key), keeper: CONFIG.keeper() } });
 
   const paneLocks = new PaneLocks(); // one typer per pane: a send and a dialog answer never interleave
+  const laneIdleNow = (key) => { const st = records[key] && records[key].status; return laneStatus(key) === "idle" && st !== "working" && st !== "needs"; };
+  // The model switch without a lanes watchdog (SPEC "Model switch"): a waiting pick restarts its lane on its own session
+  // with --model once the lane is idle (claudeact.js restartOne, the pane's typing lock); a busy lane waits. The result
+  // feeds modelPick.settle like the watchdog's file, and an ok one is logged as the chat's "Switched to …" line.
+  if (!MODEL_REQ_DIR && !devSnapshot.snapshotMode()) {
+    const results = {}, running = new Set();
+    selfSwitch = {
+      result: (key) => results[key] || null,
+      tick() {
+        const picks = store.get("modelPicks") || {};
+        for (const [key, p] of Object.entries(picks)) {
+          if (!p || !p.self || p.result || running.has(key) || !isRunning(key) || !laneIdleNow(key)) continue;
+          if (results[key] && Date.parse(results[key].at) >= p.requestedAt) continue;
+          const s = sessionInfo.get(key) || {}, t = tmuxAgents.get(key);
+          running.add(key);
+          const CA = require("./claudeact"), claude = require("./claudebin").findClaude();
+          const lane = { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd };
+          (claude ? paneLocks.with(key, "model", () => CA.restartOne(lane, claude, { tmux: (args) => runTmux(args), now: Date.now,
+            sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }, ["--model", p.want]), (what) => new Error(`busy (${what})`))
+            : Promise.reject(new Error("Claude Code isn't found.")))
+            .then(() => {
+              results[key] = { model: p.want, ok: true, at: new Date().toISOString() };
+              const logs = store.get("modelSwitches") || {};
+              logs[key] = modelPick.logSwitch(logs[key], results[key]);
+              store.set("modelSwitches", logs);
+            })
+            .catch((e) => { results[key] = { model: p.want, ok: false, at: new Date().toISOString(), error: `Couldn't restart it: ${String((e && e.message) || e)}` }; })
+            .finally(() => { running.delete(key); dirty = true; schedulePush(); });
+        }
+      },
+    };
+  }
+  // The "Claude Code up to date" card's buttons (claudeact.js), the user's click only; the self-check runs again after.
+  let acting = false;
+  claudeAct = async (act) => {
+    if (act !== "switch" && act !== "restart") return { ok: false, error: "Unknown action." };
+    if (acting) return { ok: false, error: "Wait for the step that's running." };
+    acting = true;
+    const CA = require("./claudeact"), CB = require("./claudebin");
+    try {
+      if (act === "switch") {
+        const r = await CA.switchInstall({ install: () => CB.install(),
+          run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20 },
+            (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))) }, require("./onboard").INSTALL_CMD);
+        return { ok: r.ok, note: r.ok ? "Switched: Claude Code now keeps itself up to date. Restart idle lanes to use it." : r.error };
+      }
+      const newest = await require("./selfcheck").newestVersion();
+      const lanes = await Promise.all([...sessionInfo].filter(([key]) => isRunning(key)).map(async ([key, s]) => {
+        let version = null;
+        try { version = JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).version || null; } catch { version = null; }
+        const t = tmuxAgents.get(key);
+        return { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, version, idle: laneIdleNow(key) };
+      }));
+      const r = await CA.restartIdle(lanes, newest, CB.findClaude(), { tmux: (args) => runTmux(args), now: Date.now,
+        sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+        lock: (key, fn) => paneLocks.with(key, "restart", fn, (what) => new Error(`busy (${what})`)) });
+      return { ok: !r.error && !r.failed.length, note: CA.restartWords(r, CONFIG.groupNames()) };
+    } finally {
+      acting = false;
+      selfCheck.run("manual").catch(() => {});
+    }
+  };
   const composer = new Composer({ run: runTmux, session: SESSION, busy: (key) => laneStatus(key), locks: paneLocks,
     stopLog: path.join(os.homedir(), ".control-room", "composer-stops.log"),
     // The feedback-draft card sends no hook, so nothing else marks the lane needs-you: without this the user's held message
@@ -1284,8 +1376,11 @@ app.whenReady().then(async () => {
 
   // Run and Copy: commands the user approved run in session crrun on the app's own tmux server (-L crrun); records from earlier launches are read back.
   // Cleanup (finished windows after 15 min unattached, old files) runs now and every minute; it never starts tmux (run-actions.js startRuns).
+  // The Run click's one-time token (handrun.js): a project's runner redeems it on ~/.control-room/hand-run.sock. Never in the dev snapshot.
+  const handRun = devSnapshot.snapshotMode() ? null : require("./handrun").createHandRun();
+  if (handRun) { try { const hr = handRun.serve(); hr.server.on("error", (e) => console.error("hand-run:", e.message)); app.on("will-quit", () => { hr.close(); }); } catch (e) { console.error("hand-run:", e.message); } }
   const runs = startRuns({
-    run: runTmux, fromApp: (e) => fromAppWindow(e, win), validKey, tmuxBin, clipboard,
+    run: runTmux, handRun, fromApp: (e) => fromAppWindow(e, win), validKey, tmuxBin, clipboard, session: SESSION,
     cwdOf: (key) => (sessionInfo.get(key) || {}).cwd || null,
     paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null, // a run acts as in the lane's pane (runner.js WRAPPER)
     sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null, // and as that lane's session: its held browser lets it in
@@ -1314,6 +1409,16 @@ app.whenReady().then(async () => {
   const shotsApi = shots.phoneApi; // phone only: no IPC door
   registerUpdateIpc(ipcMain, updates, { fromApp: (e) => fromAppWindow(e, win),
     onSettled: () => { if (win && !win.isDestroyed()) win.setBackgroundColor("#00000000"); } });
+  // Live settings (SPEC "Settings take effect"): a saved config.json is read again; its live keys show on the next push,
+  // any other changed key raises "Settings changed" → Restart (the same relaunch as an update). Never in the dev snapshot.
+  if (!devSnapshot.snapshotMode()) {
+    CONFIG.watchConfig((old, next) => {
+      const ch = require("../lib/configlive").configChange(old, next);
+      if (ch.live.includes("fish")) require("../lib/aquarium").setAssign(CONFIG.fish());
+      if (ch.restart.length) settingsRestart += 1;
+      if (ch.live.length || ch.restart.length) schedulePush();
+    });
+  }
 
   // One table of functions for both doors (phone/routes.js picks the ones the phone may call). Never in the dev snapshot.
   // The user's own mail sidebar: on the mail sidebar's page with its key, no Mac powers.
@@ -1421,10 +1526,9 @@ app.whenReady().then(async () => {
 
   // The Start card (agentstart.js): the user's click starts an offline agent in its roster folder.
   if (!devSnapshot.snapshotMode()) {
-    const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
     agentStart = require("./agentstart").createAgentStart({ roster: AGENTS, keeper: CONFIG.keeper(), home: os.homedir(),
       appDir: path.join(__dirname, "..", ".."), session: SESSION, tmux: runTmux, isRunning,
-      findClaude: () => require("../lib/signalcheck").findBin(accountIo.CLAUDE_BINS, "claude", { env: process.env, isFile }), envPath: process.env.PATH,
+      findClaude: () => require("./claudebin").findClaude(), envPath: process.env.PATH,
       isDir: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
       hasHistory: (cwd) => { try { return fs.readdirSync(path.join(os.homedir(), ".claude", "projects", projectDirName(cwd))).some((f) => f.endsWith(".jsonl")); } catch { return false; } },
       onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
@@ -1445,16 +1549,16 @@ app.whenReady().then(async () => {
 
   // The first-open page (SPEC "First open"): only while the config names no keeper; each step runs on the user's click.
   if (!devSnapshot.snapshotMode() && require("../lib/onboard").needsOnboarding(CONFIG.config())) {
-    const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
     onboard = require("./onboard").createOnboard({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), execPath: process.execPath,
       configFile: CONFIG.FILE, tmuxBin: tmuxFound || null, intel: process.arch === "x64", session: SESSION,
-      findClaude: () => require("../lib/signalcheck").findBin(accountIo.CLAUDE_BINS, "claude", { env: process.env, isFile }), envPath: process.env.PATH,
+      findClaude: () => require("./claudebin").findClaude(), install: () => require("./claudebin").install(), envPath: process.env.PATH,
       signedIn: accountIo.signedIn, startLogin: accountIo.startLogin, files: accountIo.files,
       run: (bin, args, opts = {}) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout || 5000, maxBuffer: 8 << 20, env: opts.path ? { ...process.env, PATH: opts.path } : undefined },
         (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))),
       exists: fs.existsSync, mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
       hookWired: (s) => require("../lib/selfcheck").hookWiringCheck(s).result === "pass",
-      relaunch: () => relaunchApp(), onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+      relaunch: () => relaunchApp(), onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      readDir: (p) => fs.promises.readdir(p), openSettings: (u) => { shell.openExternal(u).catch(() => {}); } });
     onboard.refresh().catch(() => {});
   }
 

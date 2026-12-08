@@ -102,9 +102,28 @@ function modeSwitch(sw, ev) {
 // → { mode, switching }: what the mode button (desktop) or the sheet's Mode row (phone) shows.
 const modeShown = (sw, laneMode) => ({ mode: (sw && sw.mode) || laneMode || null, switching: !!(sw && sw.want) });
 
+// The mode badge on every lane row, both doors (the owner, 2026-12-08: "make it visible which lanes stop to
+// ask"). asks: the lane stops for his OK before some action; icon names a util.js ICON. A click flips it on the same path
+// as the composer's Mode button (nextMode). No mode read yet → null (no badge, never a guess).
+const ROW_MODES = {
+  auto: { icon: "auto", asks: false, says: "works without stopping to ask" },
+  bypassPermissions: { icon: "auto", asks: false, says: "never stops to ask" },
+  acceptEdits: { icon: "edits", asks: true, says: "edits files on its own, stops to ask before commands" },
+  default: { icon: "ask", asks: true, says: "stops to ask before edits and commands" },
+  plan: { icon: "ask", asks: true, says: "plans only; changes nothing until you approve" },
+};
+function rowModeBadge(shown, labels) {
+  const v = shown || {};
+  if (v.switching) return { icon: "", asks: false, cls: "switching", tip: "Switching…" };
+  const m = ROW_MODES[v.mode];
+  if (!m) return null;
+  const name = (labels && labels[v.mode]) || v.mode, to = (labels && labels[nextMode(v.mode)]) || nextMode(v.mode);
+  return { icon: m.icon, asks: m.asks, cls: m.asks ? "asks" : "free", tip: `${name}: ${m.says}. Click to switch to ${to}.` };
+}
+
 // The model picker, both doors (SPEC "Model switch"; ruled 2026-11-12). Main writes a request the lanes watchdog
 // runs when the lane is idle (a restart with --model); the label then follows what the lane itself reports.
-const MODEL_FIXED = "The model this agent runs on. Nothing on this Mac restarts an agent, so it cannot be switched from here."; // no watchdogDir
+const MODEL_FIXED = "The model this agent runs on. It can be switched once Control Room has started."; // snapshot modelSwitch false
 const MODEL_PICKS = [{ alias: "opus", label: "Opus" }, { alias: "fable", label: "Fable" }, { alias: "sonnet", label: "Sonnet" }];
 // A model id or display name ("claude-fable-5-1", "Opus 5.5") → its family ("fable"), or null.
 const modelFamily = (m) => { const x = String(m || "").toLowerCase().match(/(opus|fable|sonnet|haiku)/); return x ? x[1] : null; };
@@ -213,7 +232,7 @@ const sendRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent: ${name 
 
 const api = { phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
-  nextMode, modeSwitch, modeShown, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
+  nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRUi = api;
 }

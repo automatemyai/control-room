@@ -37,7 +37,11 @@ function fakeTmux({ dialog = false, typed = "", onType = null, onKey = null, hei
     }
     if (cmd === "send-keys") {
       const key = args[args.length - 1];
-      if (args.includes("-H")) { const hex = args.slice(args.indexOf("-H") + 1).map((h) => String.fromCharCode(parseInt(h, 16))).join(""); if (s.dialog) s.intoDialog = (s.intoDialog || "") + hex; else s.typed += hex; }
+      if (args.includes("-H") && args.slice(args.indexOf("-H") + 1).join(" ") === "1b 5b 32 30 31 7e") { // paste-end: closes a stuck paste, else nothing
+        s.pasteEnds = (s.pasteEnds || 0) + 1; if (s.stuck != null) { s.typed += s.stuck; s.stuck = null; }
+      }
+      else if (s.stuck != null && !s.dialog && (args.includes("-l") || key === "Enter" || key === "C-j")) s.stuck += args.includes("-l") ? key : "\n"; // swallowed by the open paste
+      else if (args.includes("-H")) { const hex = args.slice(args.indexOf("-H") + 1).map((h) => String.fromCharCode(parseInt(h, 16))).join(""); if (s.dialog) s.intoDialog = (s.intoDialog || "") + hex; else s.typed += hex; }
       else if (args.includes("-l")) { if (s.dialog) s.intoDialog = (s.intoDialog || "") + key; else s.typed += key; s.chunks++; if (onType) onType(s); }
       else if (key === "C-j") s.typed += "\n";
       else if (key === "BSpace") {
@@ -72,7 +76,24 @@ test("a stopped send leaves one line of lengths in the stop log, never the text"
 
 const PAST_LAG = 101;
 const make = (s) => new Composer({ run: s.run, sleep: async () => {} });
-const keysSent = (s) => s.calls.filter((c) => c[0] === "send-keys");
+const isPasteEnd = (c) => c[0] === "send-keys" && c.includes("-H") && c.slice(c.indexOf("-H") + 1).join(" ") === "1b 5b 32 30 31 7e";
+const keysSent = (s) => s.calls.filter((c) => c[0] === "send-keys" && !isPasteEnd(c)); // the paste-end has its own test
+
+// Field report 2026-12-08: a pane left in paste mode swallowed every key, Enter too, and long sends broke.
+test("a pane stuck in paste mode is closed first (one paste-end), its swallowed text cleared, then the message sent", async () => {
+  const s = fakeTmux();
+  s.stuck = "chunk one of an earlier paste";
+  assert.deepEqual(await make(s).sendText("E", "Match October"), { ok: true });
+  assert.deepEqual(s.submitted, ["Match October"]);
+  assert.equal(s.pasteEnds, 1);
+  const clean = fakeTmux();
+  await make(clean).sendText("E", "hi");
+  assert.equal(clean.pasteEnds, 1, "harmless on a clean box, so always sent once");
+  assert.ok(clean.calls.findIndex(isPasteEnd) > clean.calls.findIndex((c) => c[0] === "capture-pane"), "only after the box was read");
+  const d = fakeTmux({ dialog: true });
+  await assert.rejects(make(d).sendText("E", "hi"));
+  assert.equal(d.pasteEnds || 0, 0, "never into a dialog");
+});
 
 test("an idle prompt gets the literal text, then Enter; panes are named, never %ids", async () => {
   const s = fakeTmux();

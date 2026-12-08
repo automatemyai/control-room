@@ -86,13 +86,22 @@ test("the first state opens the panel from the saved setting and shows one quiet
   assert.deepEqual([els.notes.hidden, els["nt-toggle"].hidden, els["nt-toggle"].ariaPressed, els["nt-count"].textContent, els["nt-count"].hidden], [false, false, "true", "", true]);
   assert.equal(els["nt-toggle"].title, "Sidebar · 3 notes open (⌘J)");
   assert.deepEqual([els.app.classList.on.has("nt-shut"), "shut" in els.notes.dataset], [false, false]);
-  assert.match(els["nt-list"].innerHTML, /MY NOTES/);
+  assert.match(els["nt-list"].innerHTML, />Yours</);
   const closed = make(VIEW);
   closed.ctx.ntTake({ notes: { mine: 0, lanes: 0 }, settings: {} });
   assert.deepEqual([closed.els.notes.hidden, closed.els["nt-toggle"].hidden, closed.els["nt-toggle"].ariaPressed, closed.els["nt-count"].hidden], [false, false, "false", true]);
   // Shut, the sidebar is its own slim strip holding the button: never hidden, never over a pane's header.
   assert.deepEqual([closed.els.app.classList.on.has("nt-shut"), closed.els.app.classList.on.has("nt-open"), closed.els.notes.dataset.shut], [true, false, ""]);
   assert.equal(closed.els["nt-toggle"].title, "Sidebar (⌘J)");
+});
+
+test("no lane notes: no \"Yours\" label (the Notes header already says it); finished notes fold as \"Done\"", async () => {
+  const { ctx, els } = make(() => ({ ...VIEW(), lanes: [], counts: { mine: 2, lanes: 0 } }));
+  ctx.ntTake({ notes: { mine: 2, lanes: 0 }, settings: { notesOpen: true } });
+  await tick();
+  const h = els["nt-list"].innerHTML;
+  assert.ok(!h.includes(">Yours<") && !h.includes("MY NOTES") && !h.includes("HISTORY"));
+  assert.ok(h.includes("Done · 1"));
 });
 
 test("the list: store text is escaped, long notes clamp, lanes and History stay folded until opened", async () => {
@@ -107,12 +116,12 @@ test("the list: store text is escaped, long notes clamp, lanes and History stay 
   assert.equal((h.match(/class="nt-more" data-nt="sheet"/g) || []).length, 2);
   assert.ok(h.includes("nt-clamp") && !h.includes("Show more"));
   assert.ok(h.includes("From lanes") && !h.includes("Pick up the lockbox"));
-  assert.ok(h.includes("HISTORY · 1") && !h.includes("old one"));
+  assert.ok(h.includes("Done · 1") && !h.includes("old one"));
   click({ nt: "lanes" }); click({ nt: "old" });
   h = els["nt-list"].innerHTML;
   assert.ok(h.includes("Pick up the lockbox") && h.includes("&lt;i&gt;why&lt;/i&gt;"));
   assert.ok(h.includes("old one") && h.includes("Sent to E · 3:10 PM") && h.includes("kept 30 days"));
-  assert.ok(!/nt-lane[^]*data-nt="tick"[^]*MY NOTES/.test(h), "a lane item has no tick");
+  assert.ok(!/nt-lane[^]*data-nt="tick"[^]*>Yours</.test(h), "a lane item has no tick");
   // The ⋯ opens the sheet: the facts, who wrote it down and when (Central); the veil or the grabber closes it.
   assert.equal(ctx.ntSheetUp(), false);
   click({ nt: "sheet", id: "n1" });
@@ -209,7 +218,7 @@ test("the phone: the saved setting never opens it, the button opens the Notes sc
   assert.deepEqual(shown, [false]);
   ctx.ntSet(true);                                       // what phone.js's showNotes does
   await tick();
-  assert.match(els["nt-list"].innerHTML, /MY NOTES/);
+  assert.match(els["nt-list"].innerHTML, />Yours</);
   assert.match(box("n1").textContent, /Dana/);
   assert.equal(els.notes.hidden, false);
   assert.equal(els["nt-toggle"].hidden, false);

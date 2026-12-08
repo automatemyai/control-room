@@ -5,6 +5,7 @@
 // implementation of any of them.
 
 const { markRead: markReadRecord, markUnread: markUnreadRecord, snooze: snoozeRecord, canSnooze } = require("../lib/state");
+const Sizes = require("../lib/sizes");
 
 const NO_DESK = Object.freeze({ ok: false, error: "The desk is not set up on the Mac." });
 const NOT_APP = Object.freeze({ ok: false, error: "Not from the app window." });
@@ -185,6 +186,8 @@ function createStateApi(d) {
     // the banner's ×, either door, for that run only.
     selfCheckDetails: () => (d.selfCheck ? (d.selfCheck.open ? d.selfCheck.open() : d.selfCheck.details()) : { running: false, result: null }),
     selfCheckRun: async () => (d.selfCheck ? { ok: true, result: await d.selfCheck.run("manual") } : { ok: false, error: "The self-check is off." }),
+    // The "Claude Code up to date" card's button (the app window only): "switch" | "restart" → { ok, note }.
+    claudeAct: async (act) => (d.claudeAct ? d.claudeAct(String(act || "").slice(0, 10)) : { ok: false, error: "The self-check is off." }),
     selfCheckDismiss(runId) { if (d.selfCheck && Number.isFinite(runId)) d.selfCheck.dismiss(runId); },
     // Robots (SPEC "Robots"): the user's Mac automations, read only, both doors; asked when the panel opens.
     robots: async () => (d.robots ? d.robots.list() : { at: Date.now(), robots: [] }),
@@ -366,6 +369,8 @@ function createStateApi(d) {
     onboardSignInCode: async (code) => (d.onboard ? d.onboard.signInCode(typeof code === "string" ? code.slice(0, 1000) : "") : NO_ONBOARD),
     onboardSignInCancel: async () => (d.onboard ? d.onboard.signInCancel() : NO_ONBOARD),
     onboardHooks: async () => (d.onboard ? d.onboard.wireHooks() : NO_ONBOARD),
+    onboardFolders: async () => (d.onboard ? d.onboard.askFolders() : NO_ONBOARD),
+    onboardFolderSettings: async () => (d.onboard ? d.onboard.openFolderSettings() : NO_ONBOARD),
     onboardStart: async () => (d.onboard ? d.onboard.startKeeper() : NO_ONBOARD),
     onboardTrust: async () => (d.onboard ? d.onboard.trustYes() : NO_ONBOARD),
     // The Start card (SPEC "Start button"), the app window only, each the user's click: start an offline agent in its
@@ -432,7 +437,9 @@ function createStateApi(d) {
       if (!Object.prototype.hasOwnProperty.call(d.settings, name)) return;
       const allowed = d.settings[name];
       if (allowed && !allowed.includes(value)) return;
-      if (name === "railWidth" && !(Number.isFinite(value) && value >= 220 && value <= 420)) return;
+      if (name === "railWidth" && !Sizes.validRail(value)) return;   // CRSizes (lib/sizes.js)
+      if (name === "notesWidth" && !Sizes.validSide(value)) return;
+      if (name === "paneWeights") { if (!Sizes.validWeights(value, d.validKey)) return; value = { ...value }; }
       if (name === "sideSplit" && !(Number.isFinite(value) && value >= 0.2 && value <= 0.8)) return;   // CRShots.SPLIT_MIN / SPLIT_MAX
       if (name === "layout") {
         const ok = value && typeof value === "object" && Array.isArray(value.panes) && value.panes.length <= 4 &&
@@ -517,6 +524,8 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:onboard-signin-code", (e, code) => (app(e) ? api.onboardSignInCode(code) : NOT_APP));
   ipc.handle("cr:onboard-signin-cancel", (e) => (app(e) ? api.onboardSignInCancel() : NOT_APP));
   ipc.handle("cr:onboard-hooks", (e) => (app(e) ? api.onboardHooks() : NOT_APP));
+  ipc.handle("cr:onboard-folders", (e) => (app(e) ? api.onboardFolders() : NOT_APP));
+  ipc.handle("cr:onboard-folder-settings", (e) => (app(e) ? api.onboardFolderSettings() : NOT_APP));
   ipc.handle("cr:onboard-start", (e) => (app(e) ? api.onboardStart() : NOT_APP));
   ipc.handle("cr:onboard-trust", (e) => (app(e) ? api.onboardTrust() : NOT_APP));
   ipc.handle("cr:agent-start", (e, key) => (app(e) ? api.agentStart(key) : NOT_APP));
@@ -551,6 +560,7 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:sidebar-chat", (e, id) => (app(e) ? api.sidebarChat(id) : NOT_APP));
   ipc.handle("cr:selfcheck-details", (e) => (app(e) ? api.selfCheckDetails() : NOT_APP));
   ipc.handle("cr:selfcheck-run", (e) => (app(e) ? api.selfCheckRun() : NOT_APP));
+  ipc.handle("cr:claude-act", (e, act) => (app(e) ? api.claudeAct(act) : NOT_APP));
   ipc.on("cr:selfcheck-dismiss", (_e, runId) => api.selfCheckDismiss(runId));
   ipc.on("cr:focus", (_e, key) => api.focus(key));
   ipc.on("cr:activity", () => api.activity());

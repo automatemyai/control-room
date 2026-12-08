@@ -68,7 +68,11 @@ function createChatFiles(deps = {}) {
   }
 
   // A reply's text with its trailing [file:<path>] lines swapped for [cr-file:<id>]; anything else unchanged.
-  const rewrite = (text) => (typeof text === "string" && text.includes("[file:") ? CF.swapFiles(text, (p) => `[cr-file:${register(p)}]`) : text);
+  // Then its inline pictures (CF.swapImages): a relative path is read against cwd, the folder the agent ran in.
+  const rewrite = (text, cwd) => {
+    const t = typeof text === "string" && text.includes("[file:") ? CF.swapFiles(text, (p) => `[cr-file:${register(p)}]`) : text;
+    return typeof t === "string" && t.includes("![") ? CF.swapImages(t, register, { cwd, home }) : t;
+  };
 
   // His own attachments (SPEC "Files in chat" › His attachments): a path counts only inside the composer's uploads
   // folder, written whole (no quotes, no "." or ".." segment). idFor: its id, or null for any other path.

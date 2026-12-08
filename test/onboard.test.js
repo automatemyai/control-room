@@ -128,3 +128,24 @@ test("the keeper joins the roster once and becomes the keeper; the page shows un
   assert.ok(!O.needsOnboarding(c));
   assert.equal(O.withKeeper({ keeper: "H" }).keeper, "H");
 });
+
+test("claudeBins: the native copy leads only when ~/.claude.json says it is the installed one", () => {
+  const H = "/Users/x";
+  assert.equal(O.claudeBins(H, null)[0], "/opt/homebrew/bin/claude");
+  assert.equal(O.claudeBins(H, { installMethod: "global" })[0], "/opt/homebrew/bin/claude");
+  const n = O.claudeBins(H, { installMethod: "native" });
+  assert.equal(n[0], `${H}/.local/bin/claude`);
+  assert.equal(n.filter((p) => p === `${H}/.local/bin/claude`).length, 1);
+});
+
+test("installState: npm, off, other and the self-updating native copy (field report 2026-12-08)", () => {
+  const H = "/Users/x", NPM = "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe", NAT = `${H}/.local/share/claude/versions/2.1.339`;
+  assert.deepEqual(O.installState({ realBin: null, home: H }), { ok: false, why: "missing" });
+  assert.equal(O.installState({ realBin: NPM, claudeJson: { installMethod: "native" }, home: H }).why, "npm");
+  assert.equal(O.installState({ realBin: "/opt/homebrew/Caskroom/claude-code/2.1/claude", claudeJson: { installMethod: "global" }, home: H }).why, "other");
+  assert.deepEqual(O.installState({ realBin: NAT, claudeJson: { installMethod: "native" }, home: H }), { ok: true, why: null });
+  assert.deepEqual(O.installState({ realBin: NAT, claudeJson: {}, home: H }), { ok: true, why: null });
+  assert.equal(O.installState({ realBin: NAT, claudeJson: { installMethod: "native", autoUpdates: false }, home: H }).why, "off");
+  assert.equal(O.installState({ realBin: NAT, claudeJson: { installMethod: "native", autoUpdates: false, autoUpdatesProtectedForNative: true }, home: H }).ok, true);
+  assert.equal(O.installState({ realBin: NAT, claudeJson: { installMethod: "native" }, env: { DISABLE_AUTOUPDATER: "1" }, home: H }).why, "off");
+});

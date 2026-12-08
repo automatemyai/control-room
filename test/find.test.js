@@ -130,7 +130,7 @@ test("an empty chat: an agent that is not running says so, and how it starts whe
   assert.equal(ui.emptyChat({ transcript: false, running: true }, null), "This chat appears after the agent's next turn.");
   assert.equal(ui.emptyChat({ transcript: false, running: false, restarts: true }, { one: "lane", many: "lanes" }), "This lane isn't running. Its chat appears once it starts.");
   assert.equal(ui.emptyChat({ transcript: false, running: false, restarts: false }, null), "This agent isn't running. Ask your keeper to start it.");
-  assert.match(read("renderer/chat.js"), /esc\(CRUi\.emptyChat\(\{ transcript: !!rec\(k\)\.transcriptPath, running: !!rec\(k\)\.running, restarts: typeof modelSwitch === "undefined" \|\| modelSwitch \}/);
+  assert.match(read("renderer/chat.js"), /esc\(CRUi\.emptyChat\(\{ transcript: !!rec\(k\)\.transcriptPath, running: !!rec\(k\)\.running, restarts: typeof lanesRestart === "undefined" \|\| lanesRestart \}/);
 });
 
 test("a held message that meets an agent that is not running: the line names it and says it still waits", () => {
