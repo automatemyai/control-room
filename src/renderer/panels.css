@@ -98,8 +98,31 @@ button.rn-text:hover { text-decoration: underline; }
 .phone .rn-act { font-size: 15px; padding: 0 14px; }
 .phone .rn-sub { min-height: 44px; padding: 0 14px 10px; }
 
-/* Self-check (selfcheck.js): the rail notice (an .rn) and the details dialog (Mac Settings). */
-.sc-text { font: inherit; color: inherit; background: none; border: 0; }
+/* Self-check (selfcheck.js): the rail's banner and the details dialog (Mac Settings; read only on the phone).
+   The banner is a card like the Inbox's (his 2026-12-08: the amber text box looked unfinished and did nothing on a tap):
+   an amber shield tile, a title and one line, a chevron; the whole card opens the details, × dismisses that run. */
+.sc-card { display: flex; align-items: center; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 .5px var(--line-strong); min-width: 0; }
+.sc-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 4px 7px 8px; font: inherit; color: var(--fg);
+  background: none; border: 0; border-radius: 10px; text-align: left; cursor: pointer; }
+.sc-open:hover { background: var(--hover); }
+.sc-icon { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--orange-ink); background: var(--orange-soft); }
+.sc-icon svg { width: 16px; height: 16px; }
+.sc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sc-t b { font-size: 12.5px; line-height: 17px; font-weight: 600; }
+.sc-s { font-size: 11px; line-height: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-chev { flex: none; color: var(--faint-text); }
+.sc-x { flex: none; align-self: stretch; min-width: 28px; font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; padding: 0 4px; cursor: pointer; border-radius: 10px; }
+.sc-x:hover { color: var(--fg); }
+.phone .sc-card { border-radius: 16px; }
+.phone .sc-open { gap: 14px; padding: 14px 6px 14px 14px; border-radius: 16px; }
+.phone .sc-open:hover { background: none; }
+.phone .sc-open:active { background: var(--hover); }
+.phone .sc-icon { width: 44px; height: 44px; border-radius: 12px; }
+.phone .sc-icon svg { width: 22px; height: 22px; }
+.phone .sc-t { gap: 2px; }
+.phone .sc-t b { font-size: 17px; line-height: 22px; }
+.phone .sc-s { font-size: 14px; line-height: 19px; white-space: normal; }
+.phone .sc-x { min-width: 44px; font-size: 20px; }
 /* The details dialog (lib/selfcheckview.js, ruled 2026-11-06 8:34 AM CST): a summary with a big status icon, problem
    cards, the passing checks folded into one row, raw detail only behind "Details". Status colours as Robots: mint
    working, red needs a look, blue checking, grey not checked. Buttons in a card reuse Robots' .rb-act. */

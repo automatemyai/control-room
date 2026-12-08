@@ -153,3 +153,39 @@ test("dropInvisible strips direction marks around a copied phone number, keeps e
   assert.equal(dropInvisible("\u{1F468}\u200d\u{1F469}"), "\u{1F468}\u200d\u{1F469}");
   assert.equal(dropInvisible(null), "");
 });
+
+// Measured 2026-12-08, Claude Code 2.1.337 on a scratch 80×24 pane: past its cap the box's top rule reads "↑ N more" and
+// no row has the ❯. Read as no box, every long send stopped as "a prompt opened".
+test("a 2.1.337 box scrolled past its cap (↑ N more, no ❯) is found, scrolled, and its rows counted", () => {
+  const arrowBox = screen("                                                         ctrl+g to edit in Vim",
+    `─── ↑ 1 more ${"─".repeat(67)}`,
+    "  musically and patiently into a small pane, wrapping over several rows so the",
+    "  box grows to its cap and starts to scroll. This is a long paragraph written",
+    "  to test how the composer types", "", "", RULE, "  Opus 5.5", "  ⏵⏵ auto mode on (shift+tab to cycle)");
+  const b = inputBox(arrowBox);
+  assert.equal(b.found, true);
+  assert.equal(b.scrolled, true);
+  assert.equal(b.rows, 5);
+  assert.equal(b.typed, "musicallyandpatientlyintoasmallpane,wrappingoverseveralrowssotheboxgrowstoitscapandstartstoscroll.Thisisalongparagraphwrittentotesthowthecomposertypes");
+  assert.ok(mayScroll(b, null), "scrolled whatever the cap");
+  assert.ok(ourPart(b.typed, "A long paragraph typed musically and patiently into a small pane, wrapping over several rows so the box grows to its cap and starts to scroll. This is a long paragraph written to test how the composer types", true));
+  // an old transcript ❯ above does not win over the scrolled box below it
+  const withHistory = arrowBox.replace("ctrl+g", "❯ an earlier message\n ctrl+g");
+  assert.equal(inputBox(withHistory).typed, b.typed);
+  // the ❯ row under a scrolled rule (cursor moved up) is still the box
+  assert.equal(inputBox(screen(`─── ↑ 2 more ${"─".repeat(60)}`, `${E}[39m❯ hello`, RULE, "  footer")).typed, "hello");
+});
+
+// Claude Code 2.1.337 adds "[Image #1]" at the box's start once an image path is typed (scratch pane, 2026-12-08): not ours,
+// so left out of typed, but a box holding only the chip is not empty.
+test("inputBox leaves Claude Code's image chips out of typed", () => {
+  const withPath = screen("", RULE, `${E}[39m❯ [Image #1] Testing`, "  /tmp/x.png", RULE, "  ⏵⏵ auto mode on (shift+tab to cycle)");
+  const b = inputBox(withPath);
+  assert.equal(b.typed, "Testing/tmp/x.png");
+  assert.equal(b.empty, false);
+  assert.equal(b.chips, true);
+  const only = inputBox(screen("", RULE, `${E}[39m❯ [Image #2]`, RULE, "  ⏵⏵ auto mode on (shift+tab to cycle)"));
+  assert.equal(only.typed, "");
+  assert.equal(only.empty, false);
+  assert.ok(ourPart(b.typed, "Testing\n\n/tmp/x.png", false));
+});

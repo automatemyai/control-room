@@ -2,7 +2,8 @@
 // Dev snapshot of the Self-check panel (CR_SNAPSHOT_SELFCHECK=1 with CR_SNAPSHOT): MADE-UP checks only, drawn through
 // showSelfCheck(fake), which never asks main and never runs a check. Nothing is clicked but the panel's own folds and
 // Details. Shots, light and dark: all passing (folded, then unfolded), one problem (with its Details open), checking;
-// then the same at phone width with the phone's class on the page (an approximation: the phone has no Self-check page).
+// then the same at phone width with the phone's class on the page (an approximation of the phone). First the rail banner
+// and the panel read only, as the phone opens it.
 
 const MIN = 60000;
 
@@ -36,7 +37,13 @@ async function runSelfCheckSteps({ win, wait, shot: rawShot, errors }) {
   const js = (code) => win.webContents.executeJavaScript(code + "; true");
   const open = (opts, ui = "") => js(`closeOverlay(); closeMenu(); showSelfCheck(${JSON.stringify(fakeDetails(Date.now(), opts))}); ${ui} scDraw()`);
   const fixUi = `scUi.fixes = { "control-room.signals": { busy: false, text: "Have Researcher fix it" } };`;
+  // The rail's banner card (made-up numbers), then the panel read only, as the phone opens it.
+  const banner = `selfCheck = { runId: 1, at: Date.now(), version: "2.1.337", failed: 1, setup: 0, dismissed: false, running: false,
+    notice: "Self-check: 1 thing needs a look after Claude Code 2.1.337. Settings › Self-check for details." }; renderNotice()`;
   const steps = async (suffix) => {
+    // A state push redraws the rail from the real snapshot, so the made-up banner is put back just before the shot.
+    await js(`closeOverlay(); ${banner}`); await wait(300); await js(banner); await rawShot(`selfcheck-banner${suffix}.png`);
+    await open({ problem: true }, "scUi.readOnly = true;"); await wait(600); await shot(`selfcheck-readonly${suffix}.png`);
     await open({}); await wait(700); await shot(`selfcheck-allpass${suffix}.png`);
     await open({}, "scUi.passOpen = true;"); await wait(600); await shot(`selfcheck-allpass-open${suffix}.png`);
     await open({ problem: true }, fixUi); await wait(600); await shot(`selfcheck-problem${suffix}.png`);

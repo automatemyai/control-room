@@ -131,8 +131,10 @@ const keeperPrompt = (appDir) => `Read ${appDir}/src/keeper/README.md in full, t
 // One agent's tmux launch: a new session (or a window in the agents' session when it exists) named by its key, in its
 // own folder, running claude by its absolute path: --continue when the folder has a past chat, else a first prompt
 // when given. → tmux argument list.
-function agentLaunch({ claude, key, session, exists, cwd, resume, prompt }) {
-  const cmd = resume ? `${shq(claude)} --continue` : prompt ? `${shq(claude)} ${shq(prompt)}` : shq(claude);
+// name: the roster's session name (agents.js sessionName), passed as --name so listings and the Claude app show it.
+function agentLaunch({ claude, key, session, exists, cwd, resume, prompt, name }) {
+  const bin = name ? `${shq(claude)} --name ${shq(name)}` : shq(claude);
+  const cmd = resume ? `${bin} --continue` : prompt ? `${bin} ${shq(prompt)}` : bin;
   return exists
     ? ["new-window", "-d", "-t", `=${session}:`, "-n", key, "-c", cwd, cmd]
     : ["new-session", "-d", "-s", session, "-n", key, "-c", cwd, cmd];
@@ -148,8 +150,8 @@ function agentPath({ claude, home, envPath }) {
 }
 
 // The keeper's first launch (the first-open page's Start).
-const keeperLaunch = ({ claude, appDir, session, exists, cwd }) =>
-  agentLaunch({ claude, key: KEEPER_KEY, session, exists, cwd, prompt: keeperPrompt(appDir) });
+const keeperLaunch = ({ claude, appDir, session, exists, cwd, name = "Keeper" }) =>
+  agentLaunch({ claude, key: KEEPER_KEY, session, exists, cwd, prompt: keeperPrompt(appDir), name });
 
 // Where the keeper lives, as its roster row names it: under home, so the row means the same on any Mac.
 const KEEPER_DIR = "~/.control-room/keeper";

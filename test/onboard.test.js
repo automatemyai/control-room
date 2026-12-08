@@ -101,7 +101,7 @@ test("the trust screen is known by its two lines; Yes is Down then Enter", () =>
 test("the keeper starts by claude's absolute path, its prompt one shell word, in a new session or a window", () => {
   const args = O.keeperLaunch({ claude: "/home/a b/.local/bin/claude", appDir: DIR, session: "cc", exists: false, cwd: "/home/a b/.control-room/keeper" });
   assert.deepEqual(args.slice(0, 8), ["new-session", "-d", "-s", "cc", "-n", "keeper", "-c", "/home/a b/.control-room/keeper"]);
-  assert.equal(args[8], `'/home/a b/.local/bin/claude' 'Read ${DIR}/src/keeper/README.md in full, then greet me and ask what I'\\''d like to set up first.'`);
+  assert.equal(args[8], `'/home/a b/.local/bin/claude' --name Keeper 'Read ${DIR}/src/keeper/README.md in full, then greet me and ask what I'\\''d like to set up first.'`);
   assert.deepEqual(O.keeperLaunch({ claude: "/c", appDir: DIR, session: "cc", exists: true, cwd: "/k" }).slice(0, 4), ["new-window", "-d", "-t", "=cc:"]);
 });
 
@@ -148,4 +148,11 @@ test("installState: npm, off, other and the self-updating native copy (field rep
   assert.equal(O.installState({ realBin: NAT, claudeJson: { installMethod: "native", autoUpdates: false }, home: H }).why, "off");
   assert.equal(O.installState({ realBin: NAT, claudeJson: { installMethod: "native", autoUpdates: false, autoUpdatesProtectedForNative: true }, home: H }).ok, true);
   assert.equal(O.installState({ realBin: NAT, claudeJson: { installMethod: "native" }, env: { DISABLE_AUTOUPDATER: "1" }, home: H }).why, "off");
+});
+
+test("an agent's Start passes its session name as --name, quoted, before --continue or its prompt", () => {
+  const base = { claude: "/a b/claude", key: "site", session: "cc", exists: true, cwd: "/p q", name: "Lucy's Site" };
+  assert.equal(O.agentLaunch({ ...base, resume: true })[8], "'/a b/claude' --name 'Lucy'\\''s Site' --continue");
+  assert.equal(O.agentLaunch({ ...base, prompt: "hi" })[8], "'/a b/claude' --name 'Lucy'\\''s Site' hi");
+  assert.match(O.keeperLaunch({ claude: "/c", appDir: "/A", session: "cc", exists: true, cwd: "/k" })[8], /^\/c --name Keeper 'Read /);
 });

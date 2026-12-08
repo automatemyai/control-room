@@ -172,6 +172,7 @@ test("transcript shapes: no rows at all is unknown, not fail; sidechain rows are
 test("session status files: busy, idle and shell are known; anything else or no field fails", () => {
   assert.deepEqual(SC.sessionStatusCheck(["busy", "idle", "idle", "shell"]), { id: "session-status", name: "Session status files", result: "pass", reason: "4 files: busy, idle, shell" });
   assert.equal(SC.sessionStatusCheck([]).result, "unknown");
+  assert.equal(SC.sessionStatusCheck(["idle", "waiting"]).result, "pass"); // a dialog open (2026-12-08)
   const r = SC.sessionStatusCheck(["idle", "running", undefined]);
   assert.equal(r.result, "fail");
   assert.match(r.reason, /1 without a status field; new value running/);
@@ -408,6 +409,11 @@ test("Claude Code up to date: older than the newest stable fails with both numbe
   assert.match(stale.reason, /installed 2\.1\.322 · newest 2\.1\.332; 1 agent on an older version: restart when idle/);
   assert.equal(SC.currentCheck("2.1.339", "2.1.332", ["2.1.339"]).result, "pass", "newer than stable passes");
   assert.equal(SC.currentCheck("2.1.339", "2.1.332", ["2.1.283"]).result, "fail", "a lane still on an old binary needs a restart");
+  // 12-08: installed ahead of stable read "newest 2.1.332"; a lane on stable is still behind what a restart gives it
+  const ahead = SC.currentCheck("2.1.337", "2.1.332", ["2.1.332", "2.1.337"]);
+  assert.equal(ahead.result, "fail");
+  assert.match(ahead.reason, /^installed 2\.1\.337 \(newer than stable 2\.1\.332\); 1 /);
+  assert.equal(ahead.act, "restart");
 });
 
 test("held sends and can't-read questions count the last 24 h of their logs, never the saved screens", () => {

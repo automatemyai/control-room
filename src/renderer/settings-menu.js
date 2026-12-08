@@ -34,6 +34,7 @@ const SM_TILE = {
   sidetank: ["blue", '<path d="M3 12c3-4 6-4 9 0s6 4 9 0"/><path d="M3 17c3-4 6-4 9 0s6 4 9 0"/><circle cx="7" cy="7" r="2"/>'],
   phone: ["mint", '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'],
   laptop: ["grey", '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>'],
+  folders: ["blue", '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
   selfcheck: ["grey", '<path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/>'],
 };
 const SM_CHEV = '<svg class="sm-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>';

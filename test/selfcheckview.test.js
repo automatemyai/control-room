@@ -40,8 +40,8 @@ test("order: problems first, each group keeping its own order", () => {
 test("every check the app produces has a plain name and a meaning in the one table", () => {
   const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
     ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false),
-    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0)].map((c) => c.id);
-  assert.equal(ids.length, 17);
+    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null)].map((c) => c.id);
+  assert.equal(ids.length, 18);
   for (const id of ids) {
     const p = V.PLAIN[id];
     assert.ok(p && p.name && p.bad, `plain words for ${id}`);
@@ -168,4 +168,26 @@ test("the up-to-date card draws its own button: switch, or restart idle in the t
   assert.match(re, /data-sk-act="restart">Restart idle lanes</);
   assert.match(V.bodyHtml(V.model(d("restart"), NOW), { acting: "restart" }), /data-sk-act="restart" disabled>Restarting…</);
   assert.doesNotMatch(V.bodyHtml(V.model(d("bogus"), NOW), {}), /data-sk-act/);
+});
+
+test("the rail banner's words: a title and one line, setup words when every fail is setup, none when dismissed", () => {
+  const v = { runId: 1, failed: 1, setup: 0, version: "2.1.337", dismissed: false, notice: SC.noticeText({ failed: 1, version: "2.1.337" }) };
+  assert.deepEqual(V.banner(v), { title: "Self-check: 1 thing needs a look", sub: "After Claude Code 2.1.337" });
+  assert.equal(V.banner({ ...v, failed: 3, notice: "x" }).title, "Self-check: 3 things need a look");
+  assert.deepEqual(V.banner({ ...v, failed: 2, setup: 2, notice: "x" }), { title: "Setup isn't finished", sub: "Claude Code isn't reporting to this app yet" });
+  assert.equal(V.banner({ ...v, dismissed: true }), null);
+  assert.equal(V.banner({ ...v, failed: 0, notice: "" }), null);
+  assert.equal(V.banner(null), null);
+});
+
+test("read only (the phone): the same cards and passing list, no Run, fix, switch or Check now button; says where they are", () => {
+  const m = V.model(details([fail("hooks"), fail("version-current"), pass("events")]), NOW);
+  const full = V.bodyHtml(m, { fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } });
+  assert.match(full, /data-sc-run/);
+  const ro = V.bodyHtml(m, { readOnly: true, fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } });
+  assert.doesNotMatch(ro, /data-sc-run|data-sk-fix|data-sk-act|sk-acts/);
+  assert.match(ro, /data-run-cancel/);
+  assert.match(ro, /open Settings › Self-check on the Mac/);
+  assert.match(ro, /sk-card/);
+  assert.match(ro, /data-sk-pass/);
 });

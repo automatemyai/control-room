@@ -557,6 +557,7 @@ function sizePanes() {
 function takeState(s) {
   roster = s.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a]));
   agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; lanesRestart = s.restarts !== false; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
+  faSnap = s.folders || null; // Settings › Folder access (selfcheck.js)
   selfCheck = s.selfcheck || null; update = s.update || null; updSettings = Number(s.settingsRestart) || 0;
   aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s);
   if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only

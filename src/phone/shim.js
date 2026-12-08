@@ -613,7 +613,8 @@
     inboxAnswer: (id, choice, skip) => call("inboxAnswer", [id, choice, skip || []]),
     inboxAct: (id, action) => call("inboxAct", [id, action]),
     onDeepLink: () => {}, // the phone reads its own #open= (links.js); controlroom:// is the Mac's
-    // The self-check: its banner's × only; the details and a run live in the Mac's Settings.
+    // The self-check: its banner's tap (the stored result, read only) and ×; a run and the fixes live in the Mac's Settings.
+    selfCheckView: () => call("selfCheckView", []),
     selfCheckDetails: notHere,
     selfCheckRun: notHere,
     claudeAct: notHere,

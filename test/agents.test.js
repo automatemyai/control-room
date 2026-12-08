@@ -102,3 +102,10 @@ test("a pane runs Claude Code: npm's claude or claude.exe, or the native install
   for (const c of ["claude", "claude.exe", "2.1.283", " 2.1.322 "]) assert.equal(looksLikeClaude(c), true, c);
   for (const c of ["zsh", "-zsh", "node", "2.1", "v2.1.283", "", null]) assert.equal(looksLikeClaude(c), false, String(c));
 });
+
+test("sessionName: '<letter>: <name>' like the watchdog's names, else the name", () => {
+  const { sessionName } = require("../src/lib/agents");
+  assert.equal(sessionName({ key: "b", letter: "B", name: "Platform & Invoicing" }), "B: Platform & Invoicing");
+  assert.equal(sessionName({ key: "hymnal", letter: "", name: "Hymnal" }), "Hymnal");
+  assert.equal(sessionName(undefined), "");
+});

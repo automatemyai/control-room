@@ -73,7 +73,8 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 
 // deps: { store, codeId? (tests; default CODE_ID), lanes() → [{ key, pid, sessionId, transcriptPath, panes: [pane ids] }] (running agents only),
 //         tracked() → [transcript paths the app has open], onChange(), home?, now?, log?, version?() (tests),
-//         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()), install?() (claudebin.js install shape) }
+//         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()), install?() (claudebin.js install shape),
+//         folderAccess?() → the stored folder answer (lib/folders.js) }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
   const log = d.log || ((m) => console.log("selfcheck: " + m));
@@ -154,6 +155,8 @@ function createSelfCheck(d) {
 
     // 5. session status files
     checks.push(SC.sessionStatusCheck(sessions.filter(Boolean).map((s) => s.status), w));
+    // 6. folder access: the stored answer of the user's last click (never a read here)
+    if (d.folderAccess) checks.push(SC.folderAccessCheck(d.folderAccess()));
 
     const sum = SC.summarize(checks);
     const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ms: now() - start, ...sum, checks };
@@ -200,7 +203,8 @@ function createSelfCheck(d) {
     // The snapshot's part: the banner's numbers only (the details come from details()).
     view() {
       const r = d.store.get("selfcheck") || null;
-      const v = r ? { runId: r.runId, at: r.at, version: r.version || null, failed: r.failed || 0, setup: r.setup || 0, dismissed: d.store.get("selfcheckDismissed") === r.runId }
+      const v = r ? { runId: r.runId, at: r.at, version: r.version || null, failed: r.failed || 0, setup: r.setup || 0,
+          folders: (r.checks || []).some((c) => c.id === "folders" && c.result === "fail"), dismissed: d.store.get("selfcheckDismissed") === r.runId }
         : { runId: null, at: null, version: null, failed: 0, setup: 0, dismissed: false };
       const sig = d.signals ? d.signals.check() : null;
       return { ...v, running: !!inflight, notice: SC.noticeText(v), signalsFailed: !!(sig && sig.result === "fail") };

@@ -44,6 +44,11 @@ const { agents: AGENTS, defaultMuted: DEFAULT_MUTED, parsePaneList, keyFromAddre
   createRoster(require("./config").rosterRows());
 const { initialRecord, applyEvent, applyCompacted, applyPeerAsk, applyPeerNotes, applyHisMessage, applyPeerDone, doneAtOf, setLastTool, replyLine, lookingAt, limitPaused, hookLimit, laneRunning, applyLaneSession, applyIdleSession, applyStopped, adoptVerdict, wakeSnooze } = require("../lib/state");
 const { stepLimit, noticeText, modelName } = require("../lib/limits");
+const FA = require("../lib/folders");
+// Folder access (SPEC "Folder access"): the answer of the user's last folder click, kept for the self-check card and
+// Settings. Only a click reads a folder (askFoldersNow); nothing on a timer does.
+const saveFolders = (folders) => { if (store) store.set("folderAccess", { at: Date.now(), folders }); schedulePush(); };
+const askFoldersNow = async () => { const got = await FA.askFolders((p) => fs.promises.readdir(p), os.homedir()); saveFolders(got); return got; };
 const { parseLines } = require("../lib/transcript");
 const { fold } = require("../lib/fold");
 const { sessionsByKey, keyFromSessionName, sessionStatus, trustedStatus, projectDirName, pidsFromSessionFiles, mergeSockMaps, needsPs } = require("../lib/sessions");
@@ -538,7 +543,7 @@ async function pollTranscripts() {
       item.seq = ++itemSeq;
       // Files in chat: [file:<path>] lines at a reply's end become [cr-file:<id>] here, first, so no path is ever kept or sent.
       if (item.kind === "assistant") item.text = chatFiles.rewrite(item.text, item.cwd);
-      else if (item.kind === "user") item.text = chatFiles.rewriteHis(item.text); /* his attachments' paths, the same way */ else if (item.kind === "note" && item.limit && item.limit.scope === "model") { item.limit = { ...item.limit, model: modelName(t.model || laneModel(key)) }; item.text = noticeText(item.limit); } // a model limit names the model of the lane's last real reply ("Fable limit reached")
+      else if (item.kind === "user" || item.kind === "echo") item.text = chatFiles.rewriteHis(item.text); /* his attachments' paths, the same way */ else if (item.kind === "note" && item.limit && item.limit.scope === "model") { item.limit = { ...item.limit, model: modelName(t.model || laneModel(key)) }; item.text = noticeText(item.limit); } // a model limit names the model of the lane's last real reply ("Fable limit reached")
       if (flushWatch) flushWatch.item(key, item); // kept apart from items[], which drops all but the last 1000
       if (chat) chat.item(key, item);
       if (applySubItem(t.subs, item)) dirty = true;
@@ -913,6 +918,7 @@ function snapshot() {
     deskAgents: deskAgents ? deskAgents.view() : null, // { desk, working, waiting } counts (+ model labels, context %): never an id or a subject
     mailOnScreen: mailOnScreen ? mailOnScreen.present() : false, // the Mac only: a bool, never a window title
     sideTank: sideTank ? sideTank.view() : null,
+    folders: { state: FA.stateOf(store.get("folderAccess")), blocked: FA.names((store.get("folderAccess") || {}).folders, false) }, // Settings › Folder access: names only
     selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null, settingsRestart,
     addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only: the page loads each one's renderer (renderer/addons.js)
     robots: robots ? robots.view() : null, // counts only: the menu row's badge and the gear's dot
@@ -1237,7 +1243,7 @@ app.whenReady().then(async () => {
     lanes: () => [...sessionInfo].filter(([key]) => isRunning(key)).map(([key, s]) => ({ key, pid: s.pid, sessionId: s.sessionId,
       transcriptPath: path.join(PROJECTS_DIR, projectDirName(s.cwd), `${s.sessionId}.jsonl`),
       panes: [...paneToKey].filter(([, k]) => k === key).map(([p]) => p) })),
-    tracked: () => Object.values(transcripts).map((t) => t.path) });
+    tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null });
   // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).
   // "Have X fix it" sends through the composer's own send (actionsApi, made below; called only later) and never opens the chat.
   if (ADDON_ON.has("robots")) robots = require("../addons/robots/main").createRobots({ store, onChange: schedulePush,
@@ -1248,6 +1254,8 @@ app.whenReady().then(async () => {
       lane: (key) => (validKey(key) && isRunning(key) && records[key] ? { status: records[key].status, since: records[key].since } : null) },
     reveal: (p) => shell.showItemInFolder(p), owners: { keys: AGENTS.map((a) => a.key), keeper: CONFIG.keeper() } });
 
+  // A restart re-applies the roster's session name (agents.js sessionName) as --name.
+  const rosterSessionName = (key) => require("../lib/agents").sessionName(AGENTS.find((x) => x.key === key)) || null;
   const paneLocks = new PaneLocks(); // one typer per pane: a send and a dialog answer never interleave
   const laneIdleNow = (key) => { const st = records[key] && records[key].status; return laneStatus(key) === "idle" && st !== "working" && st !== "needs"; };
   // The model switch without a lanes watchdog (SPEC "Model switch"): a waiting pick restarts its lane on its own session
@@ -1265,7 +1273,7 @@ app.whenReady().then(async () => {
           const s = sessionInfo.get(key) || {}, t = tmuxAgents.get(key);
           running.add(key);
           const CA = require("./claudeact"), claude = require("./claudebin").findClaude();
-          const lane = { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd };
+          const lane = { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, name: rosterSessionName(key) };
           (claude ? paneLocks.with(key, "model", () => CA.restartOne(lane, claude, { tmux: (args) => runTmux(args), now: Date.now,
             sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }, ["--model", p.want]), (what) => new Error(`busy (${what})`))
             : Promise.reject(new Error("Claude Code isn't found.")))
@@ -1284,23 +1292,32 @@ app.whenReady().then(async () => {
   // The "Claude Code up to date" card's buttons (claudeact.js), the user's click only; the self-check runs again after.
   let acting = false;
   claudeAct = async (act) => {
-    if (act !== "switch" && act !== "restart") return { ok: false, error: "Unknown action." };
+    if (!["switch", "restart", "folders", "fsettings"].includes(act)) return { ok: false, error: "Unknown action." };
     if (acting) return { ok: false, error: "Wait for the step that's running." };
     acting = true;
     const CA = require("./claudeact"), CB = require("./claudebin");
     try {
+      // The folder card (SPEC "Folder access"): the macOS asks, one folder at a time, now that the user is here.
+      if (act === "fsettings") { shell.openExternal(FA.FOLDER_SETTINGS).catch(() => {}); return { ok: true, note: "Turn on each folder for Control Room under Files and Folders, then Run again." }; }
+      if (act === "folders") {
+        const got = await askFoldersNow();
+        const no = FA.names(got, false);
+        return { ok: !no.length, note: no.length ? `macOS said no to ${no.join(", ")}. Open System Settings to turn them on.` : "Allowed. Your agents can open Desktop, Documents and Downloads." };
+      }
       if (act === "switch") {
         const r = await CA.switchInstall({ install: () => CB.install(),
           run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20 },
             (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))) }, require("./onboard").INSTALL_CMD);
         return { ok: r.ok, note: r.ok ? "Switched: Claude Code now keeps itself up to date. Restart idle lanes to use it." : r.error };
       }
-      const newest = await require("./selfcheck").newestVersion();
+      // A lane restarts onto what is installed, which can run ahead of stable (npm: 2.1.337 vs 2.1.332, 12-08): the newer.
+      const MS = require("./selfcheck"), stable = await MS.newestVersion(), installed = await Promise.resolve(MS.claudeVersion()).catch(() => null);
+      const newest = stable && installed && require("../lib/selfcheck").compareVersions(installed, stable) > 0 ? installed : stable;
       const lanes = await Promise.all([...sessionInfo].filter(([key]) => isRunning(key)).map(async ([key, s]) => {
         let version = null;
         try { version = JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).version || null; } catch { version = null; }
         const t = tmuxAgents.get(key);
-        return { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, version, idle: laneIdleNow(key) };
+        return { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, version, idle: laneIdleNow(key), name: rosterSessionName(key) };
       }));
       const r = await CA.restartIdle(lanes, newest, CB.findClaude(), { tmux: (args) => runTmux(args), now: Date.now,
         sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
@@ -1558,7 +1575,7 @@ app.whenReady().then(async () => {
       exists: fs.existsSync, mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
       hookWired: (s) => require("../lib/selfcheck").hookWiringCheck(s).result === "pass",
       relaunch: () => relaunchApp(), onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-      readDir: (p) => fs.promises.readdir(p), openSettings: (u) => { shell.openExternal(u).catch(() => {}); } });
+      readDir: (p) => fs.promises.readdir(p), openSettings: (u) => { shell.openExternal(u).catch(() => {}); }, saveFolders });
     onboard.refresh().catch(() => {});
   }
 

@@ -215,3 +215,31 @@ test("a script-sent mid-turn message (no name, no wrapper; C's lane_asks) is nam
   assert.equal(b.text, "Message from Desk agent");
   assert.equal(c.text, "Message from another agent"); assert.equal(c.body, "Something else entirely.");
 });
+
+// The keeper's 2.1.332 field sample (12-08): a mid-turn send written only as an api-request-blob user row, wrapped.
+test("a wrapped mid-turn message (api-request-blob) ends the dimmed send; with its queued_command twin it shows once", () => {
+  const { fold } = require("../src/lib/fold");
+  const HEAD = "The user sent a new message while you were working:\n";
+  const TAIL = "\n\nThis is how Claude Code surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.";
+  const blob = (text, hash = "ffc99bfc1222a549d79726b1") => JSON.stringify({ type: "api-request-blob", sessionId: "s", hash, message: { role: "user", content: [
+    { tool_use_id: "toolu_1", type: "tool_result", content: "❯ ran", is_error: false }, { type: "text", text: HEAD + text + TAIL }] } });
+  const twin = (text) => JSON.stringify({ type: "attachment", uuid: "u9", timestamp: "2026-12-08T18:00:00.000Z",
+    attachment: { type: "queued_command", commandMode: "prompt", prompt: text, origin: { kind: "human" } } });
+  const msg = "Keeper still says waiting on me to answer it";
+  const pending = [{ text: msg, at: Date.parse("2026-12-08T17:59:58.000Z") }];
+  const his = (blocks) => blocks.filter((b) => b.type === "user").map((b) => [b.text, !!b.queued, !!b.midTurn]);
+
+  const alone = parseLines([blob(msg)]);
+  assert.deepEqual(alone.map((i) => [i.kind, i.text]), [["echo", msg]]);
+  assert.deepEqual(his(fold(alone, { working: true, pending })), [[msg, false, true]]); // arrived: no dimmed copy
+
+  const both = parseLines([twin(msg), blob(msg)]);
+  assert.deepEqual(his(fold(both, { working: true, pending })), [[msg, false, true]]); // the twin's bubble, once
+
+  // the same "yes" twice: the earlier, idle one is not the echo's twin
+  const idle = JSON.stringify({ type: "user", uuid: "u1", timestamp: "2026-12-08T17:50:00.000Z", message: { role: "user", content: "yes" } });
+  assert.deepEqual(his(fold(parseLines([idle, blob("yes")]), { working: true })).map((x) => x[0]), ["yes", "yes"]);
+
+  // a peer's or a task's wrapped message is never his bubble
+  assert.deepEqual(parseLines([blob('<cross-session-message from="uds:x">hi</cross-session-message>'), blob("<task-notification>x</task-notification>")]), []);
+});

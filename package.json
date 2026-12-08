@@ -1,6 +1,6 @@
 {
   "name": "control-room",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Mac desktop sidebar of your Claude Code agents running in tmux, with live states and read-only chats.",
   "main": "src/main/main.js",

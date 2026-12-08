@@ -15,6 +15,8 @@ const { compareVersions } = require("../lib/selfcheck");
 
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const EXIT_WAIT_MS = 30 * 1000, POLL_MS = 500;
+const EXIT_DIALOG = /Exit and stop tasks/;
+const BG_WORK = "background work running";
 const tail = (s, n = 6) => String(s || "").trim().split("\n").slice(-n).join("\n");
 
 // deps: { run(bin, args, opts) → Promise<stdout> (rejects with .stdout/.stderr), install() → { bin, ok, why } }
@@ -28,7 +30,7 @@ async function switchInstall(d, cmd) {
   return { ok: true, out: tail(out) };
 }
 
-// lanes: [{ key, pane, sessionId, cwd, version, idle }] (running lanes). newest: the stable version. claude: the binary.
+// lanes: [{ key, pane, sessionId, cwd, version, idle, name? }] (name: its roster session name, re-applied as --name) (running lanes). newest: the stable version. claude: the binary.
 // deps: { tmux(args) → Promise<stdout>, sleep(ms), now(), lock(key, fn) → Promise (the pane's typing lock; throws if held) }
 // → { restarted: [keys], skipped: [{ key, why }], failed: [{ key, why }] }
 async function restartIdle(lanes, newest, claude, d) {
@@ -39,7 +41,7 @@ async function restartIdle(lanes, newest, claude, d) {
     if (!l.idle) { out.skipped.push({ key: l.key, why: "busy" }); continue; }
     if (!/^%\d+$/.test(String(l.pane || "")) || !/^[0-9a-f-]{36}$/i.test(String(l.sessionId || ""))) { out.failed.push({ key: l.key, why: "no pane or session" }); continue; }
     try { await d.lock(l.key, () => restartOne(l, claude, d)); out.restarted.push(l.key); }
-    catch (e) { out.failed.push({ key: l.key, why: String((e && e.message) || e) }); }
+    catch (e) { const why = String((e && e.message) || e); (why === BG_WORK ? out.skipped : out.failed).push({ key: l.key, why }); }
   }
   return out;
 }
@@ -55,20 +57,34 @@ async function waitFor(d, test) {
 // extra: more flags for the resume line (the model switch's ["--model", alias] when nothing else on this Mac restarts lanes).
 async function restartOne(l, claude, d, extra = []) {
   if (!/^%\d+$/.test(String(l.pane || "")) || !/^[0-9a-f-]{36}$/i.test(String(l.sessionId || ""))) throw new Error("no pane or session");
-  const line = [shq(claude), "--resume", l.sessionId, ...extra.map(shq)].join(" ");
+  const line = [shq(claude), "--resume", l.sessionId, ...(l.name ? ["--name", l.name] : []).map(shq), ...extra.map(shq)].join(" ");
   const start = await show(d, l.pane, "#{pane_start_command}");
   const direct = start.trim() !== "";
   if (direct) await d.tmux(["set-option", "-p", "-t", l.pane, "remain-on-exit", "on"]);
   await d.tmux(["send-keys", "-t", l.pane, "-l", "/exit"]);
   await d.tmux(["send-keys", "-t", l.pane, "Enter"]);
+  // A lane with background work (a scheduled task, a shell) answers /exit with "Background work is running … 1. Exit
+  // and stop tasks / 2. Stay" (12-08: Mail's reply watch; the dialog was left open and the account switch could not
+  // ask it). Stopping the user's tasks is not a restart's call: Esc ("Stay"), and the lane is reported, untouched.
+  let kept = false;
+  const stayed = async () => {
+    if (kept) return true;
+    const scr = await d.tmux(["capture-pane", "-p", "-t", l.pane]).catch(() => "");
+    if (!EXIT_DIALOG.test(String(scr || ""))) return false;
+    await d.tmux(["send-keys", "-t", l.pane, "Escape"]);
+    return (kept = true);
+  };
+  const unpin = () => (direct ? d.tmux(["set-option", "-p", "-u", "-t", l.pane, "remain-on-exit"]).catch(() => {}) : null);
   if (direct) {
-    const dead = await waitFor(d, async () => (await show(d, l.pane, "#{pane_dead}")).trim() === "1");
-    if (!dead) { await d.tmux(["set-option", "-p", "-u", "-t", l.pane, "remain-on-exit"]).catch(() => {}); throw new Error("it didn't exit"); }
+    const dead = await waitFor(d, async () => (await stayed()) || (await show(d, l.pane, "#{pane_dead}")).trim() === "1");
+    if (kept) { await unpin(); throw new Error(BG_WORK); }
+    if (!dead) { await unpin(); throw new Error("it didn't exit"); }
     await d.tmux(["respawn-pane", "-t", l.pane, "-c", l.cwd, line]);
     await d.tmux(["set-option", "-p", "-u", "-t", l.pane, "remain-on-exit"]).catch(() => {});
     return;
   }
-  const back = await waitFor(d, async () => !looksLikeClaude(await show(d, l.pane, "#{pane_current_command}")));
+  const back = await waitFor(d, async () => (await stayed()) || !looksLikeClaude(await show(d, l.pane, "#{pane_current_command}")));
+  if (kept) throw new Error(BG_WORK);
   if (!back) throw new Error("it didn't exit");
   await d.tmux(["send-keys", "-t", l.pane, "-l", line]);
   await d.tmux(["send-keys", "-t", l.pane, "Enter"]);
@@ -80,7 +96,9 @@ function restartWords(r, w) {
   const one = (w && w.one) || "agent", many = (w && w.many) || "agents", n = (k) => `${k} ${k === 1 ? one : many}`;
   const parts = [];
   if (r.restarted.length) parts.push(`Restarted ${n(r.restarted.length)}`);
-  if (r.skipped.length) parts.push(`${r.skipped.length} busy, skipped: try again when idle`);
+  const bg = r.skipped.filter((x) => x.why === BG_WORK).length, busy = r.skipped.length - bg;
+  if (busy) parts.push(`${busy} busy, skipped: try again when idle`);
+  if (bg) parts.push(`${bg} running background work, left as is`);
   if (r.failed.length) parts.push(`${r.failed.length} couldn't restart (${r.failed.map((f) => f.key).join(", ")})`);
   return parts.join(" · ") || `No ${many} on an older version`;
 }

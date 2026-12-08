@@ -6,14 +6,11 @@ const drafts = {}; // key -> { text, files: [{ name, path, src? }], sending, msg
 
 const draft = (k) => (drafts[k] ||= { text: "", files: [], sending: false, msg: "" });
 
-// A file still on its way to the Mac (f.uploading) shows at once, dimmed under a spinner, so a paste never looks ignored
-// (his 12-04, "no indication something is attempting to upload"); Send waits for it (sendDraft).
+// A file still on its way to the Mac (f.uploading) shows at once, dimmed under a spinner (CRUi.attChip, shared with the
+// mail sidebar), so a paste never looks ignored (his 12-04, "no indication something is attempting to upload"); Send
+// waits for it (sendDraft).
 function attItem(f, k, i) {
-  const x = `<button class="att-x" data-unattach="${esc(k)}" data-i="${i}" title="Remove">${ICON.close}</button>`;
-  const up = f.uploading ? `<span class="att-up" role="status" aria-label="Adding ${esc(f.name)}"><span class="spin"></span></span>` : "";
-  const tip = f.uploading ? "Adding…" : f.path;
-  return f.src ? `<span class="att${f.uploading ? " uploading" : ""}"><img src="${f.src}" alt="${esc(f.name)}" title="${esc(tip)}">${up}${x}</span>`
-    : `<span class="att file${f.uploading ? " uploading" : ""}" title="${esc(tip)}">${f.uploading ? '<span class="spin"></span>' : ICON.doc}<span class="att-name">${esc(f.uploading ? `Adding ${f.name}…` : f.name)}</span>${x}</span>`;
+  return CRUi.attChip(f, `<button class="att-x" data-unattach="${esc(k)}" data-i="${i}" title="Remove">${ICON.close}</button>`, ICON.doc, esc);
 }
 
 // The mode switch per lane (CRUi.modeSwitch): "Switching…" until main reads the new mode off the footer, then that mode.
@@ -508,9 +505,9 @@ document.addEventListener("dragover", (e) => {
   const pane = e.target.closest?.(".pane");
   if (pane && !dragId && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); pane.classList.add("drop-file"); }
 });
-document.addEventListener("dragleave", (e) => { const p = e.target.closest?.(".pane"); if (p && !p.contains(e.relatedTarget)) p.classList.remove("drop-file"); });
+document.addEventListener("dragleave", (e) => { const p = e.target.closest?.(".pane"); if (p && !p.contains(e.relatedTarget)) p.classList.remove("drop-file", "drop-note"); });
 document.addEventListener("drop", (e) => {
-  document.querySelectorAll(".drop-file").forEach((p) => p.classList.remove("drop-file"));
+  document.querySelectorAll(".drop-file").forEach((p) => p.classList.remove("drop-file", "drop-note"));
   const pane = e.target.closest?.(".pane");
   if (pane && !dragId && e.dataTransfer?.files?.length) { e.preventDefault(); attachFiles(pane.dataset.pane, e.dataTransfer.files); }
 });

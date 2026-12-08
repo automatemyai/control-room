@@ -55,8 +55,10 @@ const SUBMIT_WAIT_MS = 3000; // after Enter, the box must empty within this (202
 // A pane left in paste mode (a paste-start marker with no end, from whatever typed into it before: field report
 // 2026-12-08, a keeper's lane): every key after it is swallowed into the unfinished paste, Enter too, and the lane looks
 // idle with an empty box. One paste-end sequence (ESC [201~) closes it and the swallowed text appears in the box; on a
-// box not in paste mode it does nothing (both measured 2026-12-08 on a scratch pane, Claude Code 2.1.283). Sent once
-// per send, only after the box is on screen (no dialog), before the box is judged empty.
+// box not in paste mode it does nothing (both measured 2026-12-08 on a scratch pane, Claude Code 2.1.283). But on 2.1.337 a
+// paste-end on a box NOT in paste mode pastes the clipboard's picture as "[Image #N]" (measured 2026-12-08 2:11 PM CST,
+// scratch pane: "abc" → "abc[Image #1]"): sent before every send, it glued his clipboard screenshot to each message and
+// broke its send. So it is never sent: a stuck paste now stops the send as "input box changed" (nothing glued, nothing sent).
 const PASTE_END = ["1b", "5b", "32", "30", "31", "7e"];
 const graphemesOf = (s) => Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (g) => g.segment);
 
@@ -120,6 +122,10 @@ class Composer {
     const line = `${new Date().toISOString()} ${lag ? "lag" : "other"} rows ${b.rows} cap ${view.cap} tallest ${view.tallest} box ${b.typed.length} ours ${ours.length} same ${same} reads ${reads}\n`;
     if (this.stopLog) try { require("fs").appendFileSync(this.stopLog, line, { mode: 0o600 }); } catch { /* best effort */ }
   }
+  notePrompt(typed, view, reads, card) {
+    const line = `${new Date().toISOString()} prompt${card ? " card" : ""} cap ${view.cap} tallest ${view.tallest} ours ${typed.replace(/\s+/g, "").length} reads ${reads}\n`;
+    if (this.stopLog) try { require("fs").appendFileSync(this.stopLog, line, { mode: 0o600 }); } catch { /* best effort */ }
+  }
   noteStop(kind, ms) {
     if (this.stopLog) try { require("fs").appendFileSync(this.stopLog, `${new Date().toISOString()} stop-${kind} ms ${ms}\n`, { mode: 0o600 }); } catch { /* best effort */ }
   }
@@ -128,10 +134,17 @@ class Composer {
   // our text: that start, unchanged for CLIP_SETTLE_MS, counts; the rest cannot be read (ruled 2026-11-10 9:39 PM CST,
   // H's run note: "box 65 ours 74", the 9 missing characters on the box's hidden second row).
   async stillOurs(key, typed, view) {
-    let held = null, heldAt = 0;
+    let held = null, heldAt = 0, gone = 0;
     for (let i = 0; ; i++) {
       const b = await this.box(key);
-      if (!b.found) return "prompt";
+      // No box: a digit card stops at once; otherwise re-read for SETTLE_MS, sending nothing, so one frame caught
+      // mid-redraw is not "a prompt opened" (field report 2026-12-08). Logged like a changed box: lengths only.
+      if (!b.found) {
+        if (b.card || ++gone * DRAW_PAUSE_MS >= SETTLE_MS) { this.notePrompt(typed, view, i + 1, !!b.card); return "prompt"; }
+        await this.sleep(DRAW_PAUSE_MS);
+        continue;
+      }
+      gone = 0;
       const at = ourPart(b.typed, typed, mayScroll(b, view.cap, view.tallest, rowsAtLeast(typed, view.width)), Infinity, b.rows);
       if (at && at.k === typed.length) { view.tallest = Math.max(view.tallest, b.rows); return null; }
       if (at && b.clipped && at.m > 0) {
@@ -150,10 +163,15 @@ class Composer {
   // → { cleared, ours }: ours, the box showed only our text at the last read. Keeps this.ours[key] at what is left.
   async erase(key, text, cap, width = null) {
     const t = this.target(key), nonSpace = (s) => s.replace(/\s+/g, "").length;
-    let left = null, prev = text, tallest = 0, waits = 0, ours = false;
+    let left = null, prev = text, tallest = 0, waits = 0, ours = false, gone = 0;
     for (;;) {
       const b = await this.box(key);
-      if (!b.found) break;
+      if (!b.found) { // as stillOurs: a card stops at once, a missing box is re-read for SETTLE_MS first (no key meanwhile)
+        if (b.card || ++gone * DRAW_PAUSE_MS >= SETTLE_MS) break;
+        await this.sleep(DRAW_PAUSE_MS);
+        continue;
+      }
+      gone = 0;
       if (!tallest) tallest = b.rows; // a box only shrinks while we erase: one shorter than at the start is not scrolled
       const at = ourPart(b.typed, text, mayScroll(b, cap, tallest, rowsAtLeast(left ?? text, width)), nonSpace(prev), b.rows);
       if (!at) { ours = false; break; }
@@ -286,7 +304,7 @@ class Composer {
         if (++blind > BACK_OUT_BLIND) break;
       } else blind = 0;
       waits = 0; prev = sig;
-      const n = Math.min(ERASE_BATCH, b.typed.length);
+      const n = Math.min(ERASE_BATCH, b.typed.length || 1); // a box holding only an image chip: one key at a time
       await press(n); keys += n;
       await this.sleep(DRAW_PAUSE_MS);
     }
@@ -341,8 +359,6 @@ class Composer {
     return this.exclusive(key, async () => {
       if (opts.interrupt) await this.interrupt(key);
       let before = await this.readyBox(key); // first: it may set the window's size back (fitWindow)
-      await this.run(["send-keys", "-t", this.target(key), "-H", ...PASTE_END]);
-      before = await this.readyBox(key); // text a stuck paste swallowed shows now: cleared below like any other
       const view = { cap: await this.capOf(key), width: await this.widthOf(key), tallest: 0 };
       if (!before.empty) {
         // Our own earlier send's leftovers on a working agent (the box shows what we typed, or the start of it): refused,

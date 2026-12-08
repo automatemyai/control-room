@@ -199,6 +199,25 @@ function clearAfterCommand(blocks) {
   return out;
 }
 
+// An "echo" (lib/transcript.js echoItems) is his mid-turn message as the model saw it. Where Claude Code also wrote the
+// queued_command twin (2.1.322: the item just before), the twin is his bubble and the echo is dropped; with no twin
+// nearby it becomes his mid-turn bubble, so the app's dimmed send finds its arrival. Paired by nearness, never by text
+// alone: the same short "yes" sent twice is two messages.
+const ECHO_NEAR = 8;
+function echoesAsHis(items) {
+  if (!items.some((it) => it && it.kind === "echo")) return items;
+  const used = new Set();
+  return items.flatMap((it, i) => {
+    if (!it || it.kind !== "echo") return [it];
+    const k = hisKey(it.text);
+    for (let d = 1; d <= ECHO_NEAR; d++) for (const j of [i - d, i + d]) {
+      const x = items[j];
+      if (x && x.kind === "user" && x.midTurn && !used.has(j) && hisKey(x.text) === k) { used.add(j); return []; }
+    }
+    return [{ ...it, kind: "user", midTurn: true }];
+  });
+}
+
 function fold(items, opts = {}) {
   const blocks = [];
   let steps = null;
@@ -206,7 +225,8 @@ function fold(items, opts = {}) {
   for (const it of items || []) if (it && it.kind === "result" && it.toolId) { done.add(it.toolId); if (it.error) failed.add(it.toolId); }
   let lastTs = 0, running = null;
   const asked = new Map(); // peer key → ms of the first ask still waiting on it
-  (items || []).forEach((it, n) => {
+  items = echoesAsHis(items || []);
+  items.forEach((it, n) => {
     if (!it || typeof it !== "object") return;
     if (it.ts) lastTs = it.ts;
     if (it.kind === "result" || it.kind === "taskdone") return;

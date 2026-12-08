@@ -29,6 +29,11 @@ function parseRoster(rows) {
   return out;
 }
 
+// The name a roster row gives its Claude Code session (`claude --name`): what agent listings and the Claude app show
+// in place of Claude Code's own auto-name. "<letter>: <name>" like the lanes watchdog's --remote-control names, else
+// the name. Measured 12-08 on 2.1.337: it survives /clear, and --name on a --resume replaces the session's name.
+const sessionName = (a) => (a ? (a.letter ? `${a.letter}: ${a.name}` : a.name || a.key || "") : "");
+
 // session | pane id | pane pid | window | title (free text, may hold "|") | command
 const PANE_FORMAT = "#{session_name}|#{pane_id}|#{pane_pid}|#{window_name}|#{pane_title}|#{pane_current_command}";
 // `ps -A -o pid=,ppid=` → Map(pid -> key). Peer addresses look like `uds:/tmp/cc-socks/<pid>.sock`, where pid
@@ -142,4 +147,4 @@ function looksLikeClaude(command) {
   return /claude/i.test(c) || /^\d+\.\d+\.\d+$/.test(c);
 }
 
-module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };
+module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, sessionName, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };

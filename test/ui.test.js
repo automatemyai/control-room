@@ -205,3 +205,13 @@ test("Row mode mark: which lanes stop to ask, a switch in flight, no mark before
   assert.equal(U.rowModeBadge({ mode: "somethingNew" }, L), null, "an unknown mode shows no mark rather than a guess");
   assert.equal(U.rowModeBadge(null, L), null);
 });
+
+test("attChip: a file on its way shows at once, dimmed under a spinner; done, its name or picture (Mac chat and mail sidebar alike)", () => {
+  const { attChip } = require("../src/lib/ui.js");
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const pic = attChip({ name: "a.png", src: "data:image/png;base64,x", uploading: true }, "<X>", "<D>", esc);
+  assert.match(pic, /^<span class="att uploading"><img src="data:image\/png;base64,x" alt="a.png" title="Adding…"><span class="att-up" role="status" aria-label="Adding a.png"><span class="spin"><\/span><\/span><X><\/span>$/);
+  assert.equal(attChip({ name: "b.pdf", uploading: true }, "<X>", "<D>", esc), '<span class="att file uploading" title="Adding…"><span class="spin"></span><span class="att-name">Adding b.pdf…</span><X></span>');
+  assert.equal(attChip({ name: "b.pdf", path: "/u/b.pdf" }, "<X>", "<D>", esc), '<span class="att file" title="/u/b.pdf"><D><span class="att-name">b.pdf</span><X></span>');
+  assert.equal(attChip({ name: "b.pdf" }, "<X>", "<D>", esc), '<span class="att file" title="b.pdf"><D><span class="att-name">b.pdf</span><X></span>');
+});

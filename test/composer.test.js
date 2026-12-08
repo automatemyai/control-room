@@ -12,7 +12,8 @@ const FOOT = { auto: "⏵⏵ auto mode on", default: "⏸ manual mode on", accep
 // rows, scrolled to the cursor with ❯ on the first row shown, as Claude Code does (prompt.js boxCap). width: rows wrap.
 // above: lines drawn above the box (a busy lane's spinner). onKey: after every Backspace. clip: only the box's first
 // `clip` rows are on screen, no bottom rule or footer (a tall card above pushed them below the pane).
-function fakeTmux({ dialog = false, typed = "", onType = null, onKey = null, height = null, cap = null, width = null, above = [], clip = 0 } = {}) {
+// arrow: a scrolled box draws as 2.1.337 does: "─── ↑ N more ───" for its top rule and no ❯ on any row.
+function fakeTmux({ dialog = false, typed = "", onType = null, onKey = null, height = null, cap = null, width = null, above = [], clip = 0, arrow = false } = {}) {
   // stale: { left, text } shows `text` in the box for the next `left` reads (a screen lagging the keys).
   const s = { dialog, typed, mode: "auto", calls: [], submitted: [], chunks: 0, stale: null, backspaces: 0 };
   const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -29,7 +30,11 @@ function fakeTmux({ dialog = false, typed = "", onType = null, onKey = null, hei
         for (let i = 0; i < line.length; i += width) rows.push(line.slice(i, i + width));
       }
       const most = s.squeeze || cap;
-      if (most && rows.length > most) rows = rows.slice(-most);
+      if (most && rows.length > most) {
+        const hidden = rows.length - most;
+        rows = rows.slice(-most);
+        if (arrow) return [...above, `─── ↑ ${hidden} more ${RULE}`, ...rows.map((l) => "  " + l), RULE, "  " + FOOT[s.mode], ""].join("\n");
+      }
       if (clip) rows = rows.slice(0, clip);
       const [first, ...more] = rows;
       if (clip) return [...above, RULE, "\x1b[39m❯ " + first, ...more.map((l) => "  " + l), ""].join("\n");
@@ -80,19 +85,17 @@ const isPasteEnd = (c) => c[0] === "send-keys" && c.includes("-H") && c.slice(c.
 const keysSent = (s) => s.calls.filter((c) => c[0] === "send-keys" && !isPasteEnd(c)); // the paste-end has its own test
 
 // Field report 2026-12-08: a pane left in paste mode swallowed every key, Enter too, and long sends broke.
-test("a pane stuck in paste mode is closed first (one paste-end), its swallowed text cleared, then the message sent", async () => {
+// Claude Code 2.1.337 pastes the clipboard's picture on a paste-end (2026-12-08 2:11 PM CST): it is never sent; a pane stuck
+// in paste mode stops the send instead of having it glued to a picture.
+test("no paste-end is ever sent; a pane stuck in paste mode stops the send", async () => {
   const s = fakeTmux();
   s.stuck = "chunk one of an earlier paste";
-  assert.deepEqual(await make(s).sendText("E", "Match October"), { ok: true });
-  assert.deepEqual(s.submitted, ["Match October"]);
-  assert.equal(s.pasteEnds, 1);
+  await assert.rejects(make(s).sendText("E", "Match October"));
+  assert.deepEqual(s.submitted, []);
   const clean = fakeTmux();
   await make(clean).sendText("E", "hi");
-  assert.equal(clean.pasteEnds, 1, "harmless on a clean box, so always sent once");
-  assert.ok(clean.calls.findIndex(isPasteEnd) > clean.calls.findIndex((c) => c[0] === "capture-pane"), "only after the box was read");
-  const d = fakeTmux({ dialog: true });
-  await assert.rejects(make(d).sendText("E", "hi"));
-  assert.equal(d.pasteEnds || 0, 0, "never into a dialog");
+  assert.equal(s.pasteEnds || 0, 0);
+  assert.equal(clean.pasteEnds || 0, 0);
 });
 
 test("an idle prompt gets the literal text, then Enter; panes are named, never %ids", async () => {
@@ -565,4 +568,39 @@ test("a window is never resized while a terminal is attached or when tmux gives 
   await assert.rejects(make(real).sendText("A", "hello"), /prompt or menu is open/);
   assert.equal(real.calls.filter((c) => c[0] === "resize-window").length, 1);
   assert.equal(keysSent(real).length, 0);
+});
+
+// Field report 2026-12-08: on 2.1.337 a box past its cap shows "↑ N more" in its top rule and no ❯, and every long send
+// stopped there as "a prompt opened" (1,655 characters stopped at ~340; reproduced 3 of 3 on a scratch 80×24 pane).
+test("a long message past the box's cap on 2.1.337 (↑ N more, no ❯) is typed whole and sent", async () => {
+  const s = fakeTmux({ height: 24, cap: 7, width: 76, arrow: true });
+  const long = ("A paragraph long enough to wrap several rows in a narrow pane and push the box past its cap. ".repeat(4) + "\n\n").repeat(4).trim();
+  assert.deepEqual(await make(s).sendText("A", long), { ok: true });
+  assert.deepEqual(s.submitted, [long]);
+});
+
+test("a scrolled 2.1.337 box left by a stopped send is taken back whole by Clear the box", async () => {
+  const s = fakeTmux({ height: 24, cap: 7, width: 76, arrow: true });
+  s.dropEnter = true;
+  const c = make(s), long = "words that wrap across many rows of the box ".repeat(30).trim();
+  await assert.rejects(c.sendText("A", long), /Enter did not take/);
+  assert.deepEqual(await c.clearBox("A"), { ok: true });
+  assert.equal(s.typed, "");
+  assert.equal(s.ctrlc || 0, 0, "ours: Backspace only");
+});
+
+test("a box missing for one read is re-read, not a prompt; one that stays gone stops the send and logs a prompt line", async () => {
+  const s = fakeTmux();
+  let blink = 0;
+  const real = s.run;
+  s.run = async (args) => (args[0] === "capture-pane" && s.chunks === 2 && blink++ < 3 ? "redrawing\n" : real(args));
+  const text = "secret words ".repeat(10);
+  assert.deepEqual(await make(s).sendText("A", text), { ok: true });
+  assert.deepEqual(s.submitted, [text.trim()]);
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cr-stops-")), "composer-stops.log");
+  const g = fakeTmux({ onType: (st) => { if (st.chunks === 2) st.dialog = true; } });
+  await assert.rejects(new Composer({ run: g.run, sleep: async () => {}, stopLog: log }).sendText("A", text), /prompt opened/);
+  assert.equal(g.intoDialog, undefined, "no key while it waited, none into the prompt");
+  assert.match(fs.readFileSync(log, "utf8"), /^\S+ prompt cap \S+ tallest \d+ ours \d+ reads \d+\n$/);
 });

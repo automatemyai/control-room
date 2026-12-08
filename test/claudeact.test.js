@@ -69,3 +69,29 @@ test("model switch without a watchdog: the resume line carries --model; a lane w
   assert.deepEqual(typed, ["/exit", `/Users/x/.local/bin/claude --resume ${SID} --model opus`]);
   await assert.rejects(CA.restartOne({ key: "k", pane: "%4", sessionId: "" }, "/c", fakeTmux().deps), /no pane or session/);
 });
+
+// 12-08: Mail had a scheduled task; /exit opened "Background work is running … Exit and stop tasks / Stay" and the
+// restart left it open, so the account switch could not ask the lane. Now: Esc ("Stay"), reported, nothing stopped.
+test("restart: a lane whose /exit asks to stop background work is left as is (Esc), never told to stop its tasks", async () => {
+  for (const start of ["", "claude"]) {
+    const f = fakeTmux({ start, afterExit: "2.1.322" });
+    const base = f.deps.tmux;
+    f.deps.tmux = async (args) => (args[0] === "capture-pane" && f.calls.some((c) => c.includes("/exit"))
+      ? (f.calls.push(args), "Background work is running\n ❯ 1. Exit and stop tasks\n   2. Stay\n Enter to confirm · Esc to cancel")
+      : base(args));
+    const r = await CA.restartIdle([{ key: "c", pane: "%4", sessionId: SID, cwd: "/w", version: "2.1.322", idle: true }], "2.1.332", "claude", f.deps);
+    assert.deepEqual(r.skipped, [{ key: "c", why: "background work running" }]);
+    assert.deepEqual([r.restarted, r.failed], [[], []]);
+    const keys = f.calls.filter((c) => c[0] === "send-keys").map((c) => c[c.length - 1]);
+    assert.deepEqual(keys, ["/exit", "Enter", "Escape"], "Esc once; Enter never answers the dialog");
+    assert.ok(!f.calls.some((c) => c[0] === "respawn-pane"));
+    assert.equal(CA.restartWords(r, { one: "lane", many: "lanes" }), "1 running background work, left as is");
+  }
+});
+
+test("restart re-applies the roster's session name as --name, before any extra flags", async () => {
+  const f = fakeTmux();
+  await CA.restartOne({ key: "k", pane: "%4", sessionId: SID, cwd: "/w", name: "B: Platform & Invoicing" }, "/c", f.deps, ["--model", "opus"]);
+  const typed = f.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1]);
+  assert.equal(typed[1], `/c --resume ${SID} --name 'B: Platform & Invoicing' --model opus`);
+});

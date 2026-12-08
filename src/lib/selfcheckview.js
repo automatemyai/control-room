@@ -29,15 +29,21 @@ const PLAIN = {
   "task-notification": { name: "Helpers finishing", bad: "The app may not show when {a}'s helper finishes." },
   peer: { name: "Messages between {s}", bad: "A message one {one} sends another may show without who sent it." },
   "idle-notice": { name: "{One}-idle notices", bad: "Notices that {a} went quiet may not say which {one}." },
+  folders: { name: "{S} can open your folders", bad: "macOS asks before {a} reads Desktop, Documents or Downloads, and {a} waits on that ask until someone answers it on this Mac's screen. Allow them once here.",
+    fixRobot: null }, // only the user can answer macOS: no "Have X fix it"
   "session-status": { name: "Busy or idle status", bad: "{A} may show as busy when it is idle, or the other way round." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";
 // A card's own button (scvModel rows' `act`); the first-open page's switch says the same words.
 const ACT_SWITCH = "Switch to the self-updating version", ACT_RESTART = "Restart idle {s}";
+const ACT_LABEL = { folders: "Allow folders", fsettings: "Open System Settings" };
+const ACT_BUSY = { switch: "Installing…", restart: "Restarting…", folders: "Click Allow on each ask…", fsettings: "Opening…" };
+const ACT_OK = new Set(["switch", "restart", "folders", "fsettings"]);
 // The chip's word and tone, in the app's status colours (Robots: mint OK, red Failed, blue Running).
 const WORD = { pass: "Working", fail: "Needs a look", setup: "Not set up", unknown: "Not checked", running: "Checking…" };
 const SCHEDULE = "Runs Mondays 3:30 AM and after Claude Code updates";
 const PRIVACY = "Reads shapes and counts only, never message text.";
+const MAC_ONLY = "To run it again or fix a problem, open Settings › Self-check on the Mac.";
 
 // The table's words for an agent ({a} {A} {s} {S} {one} {One}) filled from config groupNames' one / many (w; unset = agent / agents).
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -48,7 +54,7 @@ function worded(text, w) {
 }
 const plainOf = (c, w) => {
   const p = PLAIN[c && c.id] || {};
-  return { name: p.name ? worded(p.name, w) : (c && c.name) || "Check", bad: c && c.setup && p.setup ? worded(p.setup, w) : p.bad ? worded(p.bad, w) : "This no longer looks the way the app expects.", fixRobot: p.fixRobot || "control-room.selfcheck" };
+  return { name: p.name ? worded(p.name, w) : (c && c.name) || "Check", bad: c && c.setup && p.setup ? worded(p.setup, w) : p.bad ? worded(p.bad, w) : "This no longer looks the way the app expects.", fixRobot: "fixRobot" in p ? p.fixRobot : "control-room.selfcheck" };
 };
 
 // Problems first (in their own order), then the rest in theirs.
@@ -96,7 +102,7 @@ function scvModel(d, now, w) {
   const s = scvSummary(ran ? checks : null, running);
   // Never run: only a row that says why (the signals row held for sign-in carries a note). Its bare placeholder drew
   // "No checks passing yet · 1 with nothing to check yet" under "Not checked yet", which told a first-time user nothing.
-  const rows = scvOrder(ran ? checks : checks.filter((c) => c.note)).map((c) => ({ id: c.id, result: c.result, detail: String(c.reason || ""), ...(c.setup ? { setup: true } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(c.act === "switch" || c.act === "restart" ? { act: c.act } : {}), ...plainOf(c, w) }));
+  const rows = scvOrder(ran ? checks : checks.filter((c) => c.note)).map((c) => ({ id: c.id, result: c.result, detail: String(c.reason || ""), ...(c.setup ? { setup: true } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(ACT_OK.has(c.act) ? { act: c.act } : {}), ...plainOf(c, w) }));
   return { ...s, checked: at ? scvCheckedWords(at, now) : "", version: (r && r.version) || null, running,
     problems: rows.filter((c) => c.result === "fail"), rest: rows.filter((c) => c.result !== "fail"),
     passing: rows.filter((c) => c.result === "pass").length, unchecked: rows.filter((c) => c.result === "unknown").length };
@@ -132,16 +138,17 @@ function scvBodyHtml(m, ui = {}) {
     const acts = [];
     // Its own fix (version-current): switch to the self-updating copy, or restart the idle lanes on an older one.
     if (c.act) {
-      const busy = ui.acting === c.act, label = busy ? (c.act === "switch" ? "Installing…" : "Restarting…") : c.act === "switch" ? ACT_SWITCH : worded(ACT_RESTART, ui.words);
+      const busy = ui.acting === c.act, label = busy ? ACT_BUSY[c.act] : c.act === "switch" ? ACT_SWITCH : ACT_LABEL[c.act] || worded(ACT_RESTART, ui.words);
       acts.push(`<button type="button" class="rb-act rb-primary" data-sk-act="${esc(c.act)}"${busy || ui.acting ? " disabled" : ""}>${esc(label)}</button>`);
     }
     if (fix && fix.busy) acts.push(`<button type="button" class="rb-act" disabled>${esc(fix.text)}</button>`);
     else if (fix) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-fix="${esc(c.fixRobot)}">${esc(fix.text)}</button>`);
     acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Run again"}</button>`);
+    if (ui.readOnly) acts.length = 0; // the phone: what each check found, no button (running and fixing stay the Mac's)
     // While a run goes, last run's problem reads "Checking…", not a fail the user must act on (it may already be fixed).
     const chip = m.running ? `<span class="sk-chip sk-running">${WORD.running}</span>` : `<span class="sk-chip sk-fail">${c.setup ? WORD.setup : WORD.fail}</span>`;
     html += `<div class="sk-card${m.running ? " sk-card-running" : ""}"><div class="sk-card-h">${chip}<b class="sk-name">${esc(c.name)}</b></div>` +
-      `<p class="sk-means">${esc(c.bad)}</p><div class="sk-acts">${acts.join("")}</div>` +
+      `<p class="sk-means">${esc(c.bad)}</p>${acts.length ? `<div class="sk-acts">${acts.join("")}</div>` : ""}` +
       (notes[c.id] || notes[c.fixRobot] ? `<p class="sk-note">${esc(notes[c.id] || notes[c.fixRobot])}</p>` : "") + detailHtml(c, open.has(c.id)) + `</div>`;
   }
   if (m.rest.length) {
@@ -160,17 +167,26 @@ function scvBodyHtml(m, ui = {}) {
     }
     html += `</div>`;
   }
-  html += `</div><div class="sk-foot"><div>${SCHEDULE}</div><div>${PRIVACY}</div></div>`;
-  html += `<div class="confirm-actions"><button class="btn" data-run-cancel>Close</button>` +
-    `<button class="btn primary" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check now"}</button></div>`;
+  html += `</div><div class="sk-foot"><div>${SCHEDULE}</div><div>${PRIVACY}</div>${ui.readOnly ? `<div>${MAC_ONLY}</div>` : ""}</div>`;
+  html += `<div class="confirm-actions"><button class="btn${ui.readOnly ? " primary" : ""}" data-run-cancel>Close</button>` +
+    (ui.readOnly ? "" : `<button class="btn primary" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check now"}</button>`) + `</div>`;
   return html;
 }
 
 // The Settings row's value and the rail banner's count word: "1 needs a look" / "2 need a look".
 const needsWords = (n) => (n ? `${n} need${n === 1 ? "s" : ""} a look` : "");
 
+// The rail banner as a card (both doors, his 2026-12-08: the plain amber text box "looks unfinished" and could not be
+// tapped): a title and one line under it, from the snapshot's numbers (main's selfcheck view()); null when no banner.
+function scvBanner(v) {
+  if (!v || !v.notice || v.dismissed || !v.failed) return null;
+  if (v.setup && v.setup === v.failed) return { title: "Setup isn't finished", sub: "Claude Code isn't reporting to this app yet" };
+  if (v.folders && v.failed === 1) return { title: "Let your agents open your folders", sub: "So macOS never stops them mid-work" };
+  return { title: `Self-check: ${v.failed === 1 ? "1 thing needs" : `${v.failed} things need`} a look`, sub: `After Claude Code ${v.version || "(version unknown)"}` };
+}
+
 const api = { PLAIN, worded, SCHEDULE, order: scvOrder, summary: scvSummary, checkedWords: scvCheckedWords,
-  model: scvModel, bodyHtml: scvBodyHtml, needsWords };
+  model: scvModel, bodyHtml: scvBodyHtml, needsWords, banner: scvBanner };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSelfCheckView = api;
 }

@@ -8,7 +8,8 @@
 // path|null, install?() → { ok, why } (claudebin.js: whether that copy updates itself; absent: taken as yes), signedIn() → Promise<true|false|null>, startLogin(dir), run(bin, args, opts) → Promise<stdout>,
 // files: { read, writeAtomic }, exists(p), mkdir(p), hookWired(settings) → bool (the file-name check; this module adds
 // that every hook path is this app's), relaunch(), onChange(), now(), sleep(ms), readDir(p) → Promise (fs.promises.readdir:
-// off the main thread, since macOS holds the read while its "would like to access" ask is up), openSettings(url) }
+// off the main thread, since macOS holds the read while its "would like to access" ask is up), openSettings(url),
+// saveFolders?(folders) (main keeps the answer for the self-check and Settings) }
 
 const path = require("path");
 const OB = require("../lib/onboard");
@@ -16,10 +17,9 @@ const OB = require("../lib/onboard");
 const INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash";
 const TRUST_WAIT_MS = 20000;
 const BUSY = new Set(["installing", "signin-start", "signin-open", "signin-check", "hooks", "folders", "starting", "trusting", "saving"]);
-// The agents run under Control Room (tmux is its child), so macOS charges their reads of these folders to the app and
-// asks mid-work. Reading each one here, on the user's click, brings those asks forward to the setup page.
-const FOLDERS = [["desktop", "Desktop"], ["documents", "Documents"], ["downloads", "Downloads"]];
-const FOLDER_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders";
+// The folder asks brought forward to the setup page (lib/folders.js; Settings and the self-check card share it).
+const FA = require("../lib/folders");
+const FOLDER_SETTINGS = FA.FOLDER_SETTINGS;
 const fail = (error) => ({ ok: false, error });
 
 function createOnboard(d) {
@@ -148,11 +148,8 @@ function createOnboard(d) {
   async function askFolders() {
     if (busy()) return fail("Wait for the step that's running.");
     set("folders");
-    for (const [key, name] of FOLDERS) {
-      folders[key] = await d.readDir(path.join(d.home, name)).then(() => true,
-        (e) => (e && e.code === "ENOENT" ? true : e && (e.code === "EPERM" || e.code === "EACCES") ? false : null));
-      changed();
-    }
+    const got = await FA.askFolders(d.readDir, d.home, (key, v) => { folders[key] = v; changed(); });
+    if (d.saveFolders) d.saveFolders(got);
     set("idle");
     return { ok: true };
   }

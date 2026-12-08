@@ -52,7 +52,8 @@ const KNOWN_NOTIFICATIONS = new Set(["permission_prompt", "elicitation_dialog", 
 const KNOWN_MODES = new Set(["auto", "acceptEdits", "plan", "default", "bypassPermissions"]);
 // ~/.claude/sessions/<pid>.json status. "shell" (measured 2026-11-05 on 2.1.285: idle with a background shell
 // running) reads as not busy, as the app already treats it.
-const KNOWN_STATUSES = new Set(["busy", "idle", "shell"]);
+// "waiting" (seen 2026-12-08, with waitingFor "dialog open"): a dialog is open; every reader treats non-"idle" as busy.
+const KNOWN_STATUSES = new Set(["busy", "idle", "shell", "waiting"]);
 const PEER_TAG = "<cross-session-message";
 const IDLE_NOTICE = "[Cross-session idle notice]";
 const IDLE_NAME = /^\s*\[Cross-session idle notice\]\s*"([^"]*)"/;
@@ -116,12 +117,17 @@ function compareVersions(a, b) {
 function currentCheck(version, newest, laneVersions = [], w = null, inst = null) {
   const name = "Claude Code up to date";
   if (!version || !newest) return check("version-current", name, "unknown", !version ? "no installed version" : "the newest version could not be fetched");
-  const older = laneVersions.filter((v) => typeof v === "string" && v && compareVersions(v, newest) < 0).length;
+  // An npm install can run ahead of the stable channel (12-08: installed 2.1.337, stable 2.1.332), and the card then
+  // read "newest 2.1.332". A lane is behind when it runs older than what a restart would give it: the newer of the two.
+  const ahead = compareVersions(version, newest) > 0;
+  const target = ahead ? version : newest;
+  const older = laneVersions.filter((v) => typeof v === "string" && v && compareVersions(v, target) < 0).length;
   const lanes = older ? `; ${plural(older, wordsOf(w).one, wordsOf(w).many)} on an older version: restart when idle` : "";
   const how = inst && !inst.ok && inst.why ? `; install: ${inst.why}` : "";
   const stale = compareVersions(version, newest) < 0;
-  if (!stale && !older) return check("version-current", name, "pass", `installed ${version} · newest ${newest}${how}`);
-  const c = check("version-current", name, "fail", `installed ${version} · newest ${newest}${lanes}${how}`);
+  const head = ahead ? `installed ${version} (newer than stable ${newest})` : `installed ${version} · newest ${newest}`;
+  if (!stale && !older) return check("version-current", name, "pass", `${head}${how}`);
+  const c = check("version-current", name, "fail", `${head}${lanes}${how}`);
   if (stale && inst && !inst.ok && (inst.why === "npm" || inst.why === "other")) c.act = "switch";
   else if (older) c.act = "restart";
   return c;
@@ -364,6 +370,18 @@ function sessionStatusCheck(statuses, w = null) {
   return check("session-status", name, "pass", `${plural(statuses.length, "file")}: ${seen.join(", ")}`);
 }
 
+// ---------- folder access ----------
+
+// The answer the user's last folder click stored (lib/folders.js; { at, folders } | null). Judged from that store only:
+// the self-check never reads a folder itself, since an unattended read raises the very ask this guards against.
+// act "folders" (ask now) or "fsettings" (open System Settings): the card's own button.
+function folderAccessCheck(stored) {
+  const FA = require("./folders"), st = FA.stateOf(stored), name = "Agents can open your folders";
+  if (st === "allowed") return check("folders", name, "pass", "Desktop, Documents and Downloads opened");
+  if (st === "blocked") return { ...check("folders", name, "fail", `macOS said no: ${FA.names(stored.folders, false).join(", ")}`), act: "fsettings" };
+  return { ...check("folders", name, "fail", "not asked yet on this Mac"), act: "folders" };
+}
+
 // ---------- result ----------
 
 // → { failed, unknown, passed, setup } (setup: how many of the fails are "never set up", not a break)
@@ -372,16 +390,18 @@ function summarize(checks) {
   return { failed: n("fail"), unknown: n("unknown"), passed: n("pass"), setup: (checks || []).filter((c) => c.result === "fail" && c.setup).length };
 }
 
+const FOLDERS_NOTICE = "Let your agents open your folders, so macOS never stops them mid-work. Settings › Folder access.";
 const SETUP_NOTICE = "Setup isn't finished: Claude Code isn't reporting to this app yet. Settings › Self-check for details.";
 // The rail's banner while a run has fails and the user has not dismissed it; "" otherwise.
 function noticeText(view) {
   if (!view || !view.failed || view.dismissed) return "";
   if (view.setup && view.setup === view.failed) return SETUP_NOTICE;
+  if (view.folders && view.failed === 1) return FOLDERS_NOTICE;
   return `Self-check: ${view.failed === 1 ? "1 thing needs" : view.failed + " things need"} a look after Claude Code ${view.version || "(version unknown)"}. Settings › Self-check for details.`;
 }
 
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
   nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, summarize, noticeText,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, summarize, noticeText,
 };

@@ -185,6 +185,8 @@ function createStateApi(d) {
     // The self-check (SPEC "Self-check"). Details and a run: Settings on the Mac only (the app window's door). Dismiss:
     // the banner's ×, either door, for that run only.
     selfCheckDetails: () => (d.selfCheck ? (d.selfCheck.open ? d.selfCheck.open() : d.selfCheck.details()) : { running: false, result: null }),
+    // The phone's read-only panel (the banner's tap, his 2026-12-08): what is stored, starting nothing (no freshen).
+    selfCheckView: () => (d.selfCheck ? d.selfCheck.details() : { running: false, result: null }),
     selfCheckRun: async () => (d.selfCheck ? { ok: true, result: await d.selfCheck.run("manual") } : { ok: false, error: "The self-check is off." }),
     // The "Claude Code up to date" card's button (the app window only): "switch" | "restart" → { ok, note }.
     claudeAct: async (act) => (d.claudeAct ? d.claudeAct(String(act || "").slice(0, 10)) : { ok: false, error: "The self-check is off." }),
@@ -559,6 +561,7 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   }
   ipc.handle("cr:sidebar-chat", (e, id) => (app(e) ? api.sidebarChat(id) : NOT_APP));
   ipc.handle("cr:selfcheck-details", (e) => (app(e) ? api.selfCheckDetails() : NOT_APP));
+  ipc.handle("cr:selfcheck-view", () => api.selfCheckView());
   ipc.handle("cr:selfcheck-run", (e) => (app(e) ? api.selfCheckRun() : NOT_APP));
   ipc.handle("cr:claude-act", (e, act) => (app(e) ? api.claudeAct(act) : NOT_APP));
   ipc.on("cr:selfcheck-dismiss", (_e, runId) => api.selfCheckDismiss(runId));

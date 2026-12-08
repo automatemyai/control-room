@@ -64,7 +64,7 @@ document.addEventListener("dragover", (e) => {
   if (ld.key) ldStop();
   // A note over an open pane: that pane's lane takes it (files already drop there: compose.js).
   const pane = kind === "note" && e.target.closest?.(".pane[data-pane]");
-  if (pane) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; pane.classList.add("drop-file"); }
+  if (pane) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; pane.classList.add("drop-file", "drop-note"); }
 });
 document.addEventListener("dragleave", (e) => {
   const row = ldRow(e.target);
@@ -85,7 +85,7 @@ document.addEventListener("drop", (e) => {
   const pane = kind === "note" && e.target.closest?.(".pane[data-pane]");
   if (pane) {
     e.preventDefault(); e.stopPropagation();
-    pane.classList.remove("drop-file");
+    pane.classList.remove("drop-file", "drop-note");
     if (typeof ntSend === "function") ntSend(e.dataTransfer.getData(LD_NOTE), pane.dataset.pane);
   }
 }, true);

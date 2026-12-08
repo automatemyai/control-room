@@ -152,7 +152,9 @@ const ROUTES = {
   phoneUpdateApply: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : null) },
   phoneUpdateStatus: { phoneOnly: true, passive: true, args: () => [] },
   phoneUpdateFetch: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : null) },
-  // The self-check banner's × (the details and a run are the Mac's Settings only).
+  // The self-check banner: its tap reads the stored result (read only, starts nothing), its × dismisses that run. A run,
+  // a fix and the switch/restart buttons are the Mac's Settings only.
+  selfCheckView: { channel: "cr:selfcheck-view", args: () => [] },
   selfCheckDismiss: { channel: "cr:selfcheck-dismiss", oneWay: true, args: (l) => (Number.isFinite(l[0]) ? [l[0]] : null) },
   pushKey: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : typeof l[0] === "string" ? [l[0]] : null) },
   pushSubscribe: { phoneOnly: true, maxBody: 8 << 10, args: (l) => (l[0] && typeof l[0] === "object" ? [l[0]] : null) },

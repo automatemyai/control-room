@@ -227,6 +227,7 @@ contextBridge.exposeInMainWorld("cr", {
   // The self-check (SPEC "Self-check"): details → { running, result: { atCentral, version, checks: [{ name, result,
   // reason }] } | null } and a run, from Settings only; dismiss hides the banner for that run (runId).
   selfCheckDetails: () => ipcRenderer.invoke("cr:selfcheck-details"),
+  selfCheckView: () => ipcRenderer.invoke("cr:selfcheck-view"), // the phone's read-only panel's read (both doors reach it)
   selfCheckRun: () => ipcRenderer.invoke("cr:selfcheck-run"),
   selfCheckDismiss: (runId) => ipcRenderer.send("cr:selfcheck-dismiss", runId),
   // The "Claude Code up to date" card's button: "switch" (the installer, up to 10 min) | "restart" (idle lanes) → { ok, note }.

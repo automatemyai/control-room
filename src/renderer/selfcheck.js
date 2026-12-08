@@ -1,7 +1,7 @@
 "use strict";
 // Self-check (SPEC "Self-check"): the rail's notice on both doors, and on the Mac the Settings row that opens the
 // details and runs one. Main does the checking (src/main/selfcheck.js) and sends the snapshot only the banner's
-// numbers and words (`selfcheck`); the details come from selfCheckDetails, never on the phone. The banner shows while
+// numbers and words (`selfcheck`); the details come from selfCheckDetails (the phone: selfCheckView, read only). The banner shows while
 // the last run has a fail and the user has not dismissed that run; × hides it for that run, on both doors.
 
 let selfCheck = null; // snapshot.selfcheck: { runId, at, version, failed, dismissed, running, notice }
@@ -19,16 +19,23 @@ function modeNoteHtml() {
     `${window.CR_PHONE ? "Tap" : "Click"} a mark to switch that lane.</span><button type="button" class="rn-x" data-mn-x aria-label="Got it">×</button></div></div>`;
 }
 
+const SC_SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="M12 8.5v4"/><path d="M12 15.6h.01"/></svg>';
+
 function renderNotice() {
   if (typeof renderUpdateBar === "function") renderUpdateBar();
   const el = document.getElementById("notice");
   if (!el) return;
   const tmux = tmuxOk ? "" : `<div class="rn"><div class="rn-row"><span class="rn-text">tmux is not answering, so no agent shows as running.</span></div></div>`;
-  const sc = selfCheck && selfCheck.notice && !selfCheck.dismissed ? selfCheck : null;
-  const text = sc ? (window.CR_PHONE ? `<span class="sc-text rn-text">${esc(sc.notice)}</span>`
-    : `<button type="button" class="sc-text rn-text" data-sc-open title="Open the self-check">${esc(sc.notice)}</button>`) : "";
+  // The self-check banner, a card like the Inbox's (his 2026-12-08): an amber shield tile, the title and one line, a
+  // chevron; a click or tap opens the details (the Mac's full panel; the phone's read-only one), × dismisses that run.
+  const b = selfCheck ? window.CRSelfCheckView.banner(selfCheck) : null;
+  const card = b ? `<div class="sc-card" role="status"><button type="button" class="sc-open" data-sc-open aria-label="${esc(selfCheck.notice)}">` +
+    `<span class="sc-icon">${SC_SHIELD}</span><span class="sc-t"><b>${esc(b.title)}</b><span class="sc-s">${esc(b.sub)}</span></span>` +
+    `<svg class="sc-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></button>` +
+    `<button type="button" class="sc-x" data-sc-dismiss="${selfCheck.runId}" aria-label="Dismiss this self-check notice">×</button></div>` : "";
   const acct = typeof accountNoticeHtml === "function" ? accountNoticeHtml() : ""; // the account switch (account.js)
-  const html = tmux + acct + modeNoteHtml() + (sc ? `<div class="rn rn-bad sc-banner" role="status"><div class="rn-row">${text}<button type="button" class="sc-x rn-x" data-sc-dismiss="${sc.runId}" aria-label="Dismiss this self-check notice">×</button></div></div>` : "");
+  const html = tmux + acct + modeNoteHtml() + card;
   // Compared with what was last written, not the live DOM: spinners carry a phase the page adds (util.js), and a
   // rebuild while the user's pointer is down would swallow the click.
   if (el.dataset.key !== html) {
@@ -44,7 +51,7 @@ function renderNotice() {
 // status icon, problems first as cards (plain name, what it means, the action), passing checks folded into one row,
 // and the raw detail only behind "Details". The words and markup are lib/selfcheckview.js (tested); this file keeps the
 // open/fold state, follows a run, and asks Robots for each problem's "Have X fix it" (its robot's own button).
-const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, acting: null, words: null };
+const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, acting: null, words: null, readOnly: false };
 let scData = null, scEl = null;
 
 function scDraw() {
@@ -88,26 +95,37 @@ async function scFix(id) {
 
 // The "Claude Code up to date" card's own button (main/claudeact.js): switch to the self-updating copy, or restart the
 // idle lanes still on an older one. Its result is the card's note; main runs the self-check again after.
+// The folder card's buttons (Allow folders, Open System Settings) go the same way; their note lands on that card.
 async function scAct(act, follow) {
   if (scUi.acting || typeof window.cr.claudeAct !== "function") return;
-  scUi.acting = act; delete scUi.note["version-current"]; scDraw();
+  const card = act === "folders" || act === "fsettings" ? "folders" : "version-current";
+  scUi.acting = act; delete scUi.note[card]; scDraw();
   let r = null;
   try { r = await window.cr.claudeAct(act); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
   scUi.acting = null;
-  scUi.note["version-current"] = (r && (r.note || r.error)) || "The Mac did not answer.";
+  scUi.note[card] = (r && (r.note || r.error)) || "The Mac did not answer.";
   scDraw();
   await new Promise((res) => setTimeout(res, 300));
   await follow();
 }
 
-// Opens the panel; `fake` (the dev snapshot only) draws those details and never asks main.
-async function showSelfCheck(fake) {
+// Opens the panel; `fake` (the dev snapshot only) draws those details and never asks main. On the phone it is read
+// only (his 2026-12-08: the banner must open something): what each check found, from selfCheckView (main's details(),
+// which starts nothing), with no Run, fix or switch button; those stay in the Mac's Settings.
+// thenAct (Settings › Folder access): a card button pressed once the panel has loaded.
+async function showSelfCheck(fake, thenAct = null) {
   scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.acting = null; scData = fake || null;
+  scUi.readOnly = !!window.CR_PHONE;
   const el = openOverlay(`<div class="run-title"><b>Self-check</b></div><div class="sk-body" data-sc-body><div class="run-quiet">Loading…</div></div>`, null, "Self-check");
   el.querySelector(".run-dlg").classList.add("sk-dlg");
   scEl = el;
   if (fake) { scDraw(); return el; }
-  const load = async () => { let d = null; try { d = await window.cr.selfCheckDetails(); } catch { d = null; } scData = d; await scReadFixes(); scDraw(); return d; };
+  const read = () => (scUi.readOnly ? window.cr.selfCheckView() : window.cr.selfCheckDetails());
+  const load = async () => {
+    let d = null; try { d = await read(); } catch { d = null; }
+    if (d && d.ok === false) d = null; // a refusal is not a result
+    scData = d; if (!scUi.readOnly) await scReadFixes(); scDraw(); return d;
+  };
   // A run going (the weekly one, a click, a stale signals result, or the signals check's child): follow it to its end.
   const follow = async () => { let d = await load(); while (d && (d.running || d.signalsRunning) && el.isConnected) { await new Promise((r) => setTimeout(r, 2000)); d = await load(); } };
   el.onclick = async (e) => {
@@ -127,6 +145,7 @@ async function showSelfCheck(fake) {
     await new Promise((r) => setTimeout(r, 300));
     await follow();
   };
+  if (thenAct && !scUi.readOnly) { await load(); await scAct(thenAct, follow); return el; }
   await follow();
   return el;
 }
@@ -145,7 +164,7 @@ document.addEventListener("click", (e) => {
     renderNotice();
     return;
   }
-  if (!window.CR_PHONE && e.target.closest?.("[data-sc-open]")) { e.stopPropagation(); closeMenu(); showSelfCheck(); }
+  if (e.target.closest?.("[data-sc-open]")) { e.stopPropagation(); closeMenu(); showSelfCheck(); }
 });
 
 // Settings → Self-check, on the Mac only (settings-menu.js); its document click handler above opens it.
@@ -155,3 +174,18 @@ settingsSection({ id: "selfcheck", label: "Self-check", go: "data-sc-open",
   value: scChanged,
   html: () => (window.CR_PHONE ? "" : smRow("data-sc-open", "Self-check…", scChanged(),
     "Whether Claude Code's signals still look as this app expects")) });
+
+// Settings › Folder access (SPEC "Folder access"), on the Mac only: any copy, set up or not, opens the self-check panel
+// and presses the folder card's own button there (Allow folders, or Open System Settings after a no), so the macOS asks
+// come while the user is looking and the answer lands on that card. Already allowed: the panel only. The row's word is
+// the snapshot's `folders` (names only).
+let faSnap = null;
+const faValue = () => (!faSnap ? "" : faSnap.state === "allowed" ? "Allowed" : faSnap.state === "blocked" ? "Blocked" : "Not asked");
+settingsSection({ id: "folders", label: "Folder access", go: "data-fa-go", value: faValue,
+  html: () => (window.CR_PHONE ? "" : smRow("data-fa-go", "Folder access", faValue(), "Let your agents open Desktop, Documents and Downloads")) });
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.("[data-fa-go]") || window.CR_PHONE) return;
+  e.stopPropagation(); closeMenu();
+  const st = faSnap && faSnap.state;
+  showSelfCheck(null, st === "allowed" ? null : st === "blocked" ? "fsettings" : "folders");
+});

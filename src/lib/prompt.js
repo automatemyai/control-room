@@ -42,6 +42,9 @@ function typedChars(line) {
 
 const isFullRule = (p) => /^\s*─{8,}\s*$/.test(p);
 const isTopRule = (p) => /^\s*─{4,}/.test(p);
+// A box scrolled past its height cap: the top rule names the rows above ("─── ↑ 1 more ───"), the bottom one the rows below.
+const IMAGE_CHIP = /\[Image#\d+\]/g; // whitespace already gone from what it is matched against
+const SCROLLED_TOP = /^\s*─+\s*↑\s*\d+\s+more\b.*─\s*$/, SCROLLED_END = /^\s*─+\s*↓\s*\d+\s+more\b.*─\s*$/;
 
 const CARD_ROWS = 8, DIGIT_CARD = /\b\d\s+to\s+\S+.*·.*\b\d\s+to\s+\S+/;
 // The keys line of a framed card, read from its inner lines joined (the line wraps on an 80-column pane): two or more
@@ -115,17 +118,32 @@ function inputBox(screen) {
   if (cardAt(p)) return { ...none, card: true };
   let i = -1;
   for (let k = p.length - 1; k >= 0; k--) if (p[k].trimStart().startsWith("❯")) { i = k; break; }
-  if (i < 1 || !isTopRule(p[i - 1])) return none;
+  // A scrolled box (2.1.337, measured 2026-12-08 on a scratch 80×24 pane): its top rule reads "─── ↑ 1 more ───" and
+  // NO row has the ❯ (it scrolled off with the first line). Before, every long send stopped here as "a prompt opened"
+  // (field report 2026-12-08: 1,655 characters stopped at ~340, the box's 7-row cap; 3 of 3 on the scratch pane).
+  let s = -1;
+  for (let k = p.length - 1; k > i; k--) if (SCROLLED_TOP.test(p[k])) { s = k; break; }
+  let top, first;
+  if (s >= 0) { top = s; first = ""; }
+  else if (i >= 1 && (isTopRule(p[i - 1]) || SCROLLED_TOP.test(p[i - 1]))) { top = i - 1; first = raw[i].slice(raw[i].indexOf("❯") + 1); }
+  else return none;
+  const from = s >= 0 ? s + 1 : i + 1; // the rows after the ❯ row (or after the scrolled rule: all of them)
   let j = -1;
-  for (let k = i + 1; k < p.length; k++) if (isFullRule(p[k])) { j = k; break; }
+  for (let k = from; k < p.length; k++) if (isFullRule(p[k]) || SCROLLED_END.test(p[k])) { j = k; break; }
   // Clipped: something tall above the box (Claude Code's "Bug report drafted" card, measured on H's 24-row pane
   // 2026-11-10) pushes its bottom rule and footer below the pane's last row. The box then runs to the screen's end.
   if (j < 0) j = p.length;
   if (p.length - 1 - j > FOOTER_MAX) return none;
-  const first = raw[i].slice(raw[i].indexOf("❯") + 1);
-  const typed = typedChars(first) + p.slice(i + 1, j).join("").replace(/\s+/g, "");
-  const text = [plain(first).trim(), ...p.slice(i + 1, j).map((l) => l.trim())].join("\n").trim();
-  return { found: true, empty: typed === "", text: typed === "" ? "" : text, typed, rows: j - i, ...(j === p.length ? { clipped: true } : {}) };
+  // An image chip ("[Image #1]") is Claude Code's, not typed: 2.1.337 adds one, at the box's start, as soon as an image
+  // file's path is typed (measured 2026-12-08 on a scratch pane: "Testing\n\n<path>.png" → "[Image #1] Testing" + the
+  // path). Read as ours-plus-other, it stopped every send carrying a picture ("box = ours + 9", the stop log). Left out
+  // of typed; a box holding only chips is still not empty (a send clears it first).
+  const all = typedChars(first) + p.slice(from, j).join("").replace(/\s+/g, "");
+  const typed = all.replace(IMAGE_CHIP, "");
+  const text = [plain(first).trim(), ...p.slice(from, j).map((l) => l.trim())].join("\n").trim();
+  return { found: true, empty: all === "", text: all === "" ? "" : text, typed, rows: j - top - 1,
+    ...(all !== typed ? { chips: true } : {}),
+    ...(j === p.length ? { clipped: true } : {}), ...(SCROLLED_TOP.test(p[top]) ? { scrolled: true } : {}) };
 }
 
 // The digit card inputBox refuses (its `card`), read for the app's own card: → { lines[], options[{n, word} | {esc, word}] }
@@ -167,7 +185,7 @@ function rowsAtLeast(text, width) {
 // least BOX_MIN_ROWS rows and no shorter than the tallest it has been during this send (`tallest`).
 function mayScroll(box, cap, tallest = 0, need = 0) {
   if (!box || !box.found) return false;
-  if (need > box.rows) return true;
+  if (box.scrolled || need > box.rows) return true;
   if (cap) return box.rows >= cap;
   return box.rows >= BOX_MIN_ROWS && box.rows >= tallest;
 }

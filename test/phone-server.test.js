@@ -433,7 +433,7 @@ const SAMPLE = {
   deskStatus: [], deskSetLink: ["https://app.example.test/triage-sidebar?token=x"], deskClear: [],
   sidebarChat: ["5f0c2a9e-1b3d-4c5e-8f70-9a1b2c3d4e5f"],
   fileInfo: ["0123456789abcdef0123456789abcdef"], fileText: ["0123456789abcdef0123456789abcdef"],
-  selfCheckDismiss: [1762353000000],
+  selfCheckDismiss: [1762353000000], selfCheckView: [],
   aquariumFed: [], aquariumEat: [{ A: 2 }],
   notes: [], noteAdd: ["Call Dana"], noteEdit: ["n1", "Call Dana back"], noteTick: ["n1"], noteDelete: ["n1"], notePutBack: ["n1"], noteRemove: ["n1"], noteWhen: ["n1", "2026-11-23"], noteFor: ["n1", "A"], noteSend: ["n1", "A"], noteDone: ["n1", "Mailed it"],
   inboxDesk: [], inboxNext: [], inboxDrafts: [], inboxList: [], inboxBatch: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxPeek: ["0a1b2c3d-1111-4222-8333-444455556666"],

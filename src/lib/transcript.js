@@ -347,6 +347,7 @@ function rowItems(o) {
     return out;
   }
   if (o.type === "attachment" && o.attachment && o.attachment.type === "queued_command") return queuedItems(o.attachment);
+  if (o.type === "api-request-blob") return echoItems(o);
   return []; // other attachments, system, summary, file-history-*, and every type not known yet
 }
 
@@ -362,6 +363,30 @@ function queuedItems(a) {
   return [];
 }
 
+// The same mid-turn message as the model saw it: an api-request-blob user row (no timestamp, no uuid) whose text block
+// wraps it as MIDTURN_HEAD + message + a fixed explanation. 2.1.322 also writes the queued_command twin just before it
+// (measured 12-08); a keeper's 2.1.332 transcript showed only this row, so the app's send stayed dimmed "pending" for
+// 10 minutes. An "echo" item: lib/fold.js shows it only when no twin sits beside it. Other readers ignore the kind.
+const MIDTURN_HEAD = "The user sent a new message while you were working:\n";
+const MIDTURN_TAIL = "\n\nThis is how Claude Code surfaces messages the user sends mid-turn";
+function echoItems(o) {
+  const msg = o.message;
+  if (!msg || msg.role !== "user" || !Array.isArray(msg.content)) return [];
+  const out = [];
+  msg.content.forEach((b, n) => {
+    if (!b || b.type !== "text" || typeof b.text !== "string" || !b.text.startsWith(MIDTURN_HEAD)) return;
+    let body = b.text.slice(MIDTURN_HEAD.length);
+    const end = body.lastIndexOf(MIDTURN_TAIL);
+    if (end >= 0) body = body.slice(0, end);
+    if (body.trimStart().startsWith("<")) return; // a peer's or a task's message, never his
+    for (const it of userText(body, 0)) {
+      if (it.kind !== "user") continue;
+      out.push({ ...it, kind: "echo", ...(typeof o.hash === "string" ? { id: "echo:" + o.hash.slice(0, 16) + ":" + n } : {}) });
+    }
+  });
+  return out;
+}
+
 function parseRow(line) {
   if (typeof line !== "string" || !line.trim()) return null;
   let o;
@@ -369,7 +394,7 @@ function parseRow(line) {
   return o && typeof o === "object" && !Array.isArray(o) ? o : null;
 }
 
-const RENDERED = new Set(["user", "assistant", "tool", "thinking", "note", "result"]);
+const RENDERED = new Set(["user", "assistant", "tool", "thinking", "note", "result", "echo"]);
 
 function stamp(items, o) {
   const ts = Date.parse(o.timestamp);

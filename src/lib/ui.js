@@ -230,7 +230,17 @@ const NOT_RUNNING = "That agent is not running.";
 const heldRefusal = (error, name) => (error === NOT_RUNNING ? `Held message not sent: ${name || "this agent"} isn't running. It is still waiting.` : "Held message not sent: " + error);
 const sendRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent: ${name || "this agent"} isn't running. Your message is still here.` : error);
 
-const api = { phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, plusModeRows, sendOrStop,
+// One attached file in a composer's tray, the same in the Mac chats and the mail sidebar (his 12-08: "behave
+// identically"). A file still on its way shows at once, its picture dimmed under a spinner (a non-picture: a spinner and
+// "Adding <name>…"), so a paste or drop never looks ignored (his 12-04). x = the caller's remove button; doc = its icon.
+function attChip(f, x, doc, esc) {
+  const up = f.uploading ? `<span class="att-up" role="status" aria-label="Adding ${esc(f.name)}"><span class="spin"></span></span>` : "";
+  const tip = f.uploading ? "Adding…" : (f.path || f.name);
+  return f.src ? `<span class="att${f.uploading ? " uploading" : ""}"><img src="${f.src}" alt="${esc(f.name)}" title="${esc(tip)}">${up}${x}</span>`
+    : `<span class="att file${f.uploading ? " uploading" : ""}" title="${esc(tip)}">${f.uploading ? '<span class="spin"></span>' : doc}<span class="att-name">${esc(f.uploading ? `Adding ${f.name}…` : f.name)}</span>${x}</span>`;
+}
+
+const api = { attChip, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
   nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
