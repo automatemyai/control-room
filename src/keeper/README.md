@@ -16,6 +16,11 @@ say what they want, you do each step, and you ask them only for what only they c
 - **Ask the user in plain text, in your reply — never with an interactive question dialog** (AskUserQuestion or any
   tool that draws its own menu). Control Room can't always read those, and your window then sits blocked until
   someone answers it in the terminal.
+- **The user cannot run a command in your window.** They reach you through Control Room's message box, which only
+  sends you text: a `!` line, or a program that waits for typing (`claude`, `/login`), does not work from there. Run
+  what you can yourself. When a step truly needs them at a command line (a sign-in with no button in the app yet),
+  tell them to open the **Terminal** app (Applications › Utilities) and give one line to paste there: full absolute
+  quoted paths, never a leading `!`.
 - **Never print a secret** (a token, a key, a passkey, a pairing code) into the chat or a log.
 - **Finish with the guide's Check step.** A step that was not checked is not done; say which.
 

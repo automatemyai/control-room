@@ -60,11 +60,14 @@ If they still want it: after the swap, restart each agent yourself, with their y
 ## Steps
 
 1. **The main sign-in.** Run `claude auth status --json`. `loggedIn` true and an `email` = done. Otherwise ask the
-   user to run `claude` in a terminal, type `/login` and finish in their browser; then run the status again.
+   user to open the Terminal app and paste `claude auth login --claudeai` (it opens their browser; README › the user
+   cannot run a command in your window); then run the status again.
 2. **A second account, only on their ask.** Agree on a folder under `~/.control-room/` (for example
    `~/.control-room/claude-second`), and write its full absolute path, not `~`. Create it.
-3. Ask the user to run, in a terminal, `CLAUDE_CONFIG_DIR=<that folder> claude`, type `/login`, and sign in with
-   the OTHER account. Their main sign-in is not touched by this.
+3. Ask the user to open the Terminal app and paste one line,
+   `CLAUDE_CONFIG_DIR="<that folder>" claude auth login --claudeai --email <the other account>`, then sign in with
+   that account in the browser it opens (if the Terminal asks for a code, paste the one the page shows). Their main sign-in is not touched by this. Then
+   `CLAUDE_CONFIG_DIR="<that folder>" claude auth status --json` must name that account.
 4. Back up `~/.control-room/config.json`, add the folder to `parkedDirs` (a list), read it back.
 5. With their yes, restart Control Room.
 

@@ -164,7 +164,7 @@ function accountNoticeHtml() {
     out += acctModelHtml(mb);
   } else if (!(sw && acctActive(sw)) && v.suggest) {
     // Never a switch to an account near its own limit without saying so (main drops it at 99%+).
-    const room = acctRoom(v.suggest.target), warn = room && room.level !== "ok";
+    const room = acctRoom(v.suggest.target), warn = !!room && room.level === "warn";
     const text = warn ? v.suggest.text.replace(/\?$/, " anyway?") : v.suggest.text;
     const arm = acctOffered() ? `<button type="button" class="rn-sub" data-acct-arm="${esc(v.suggest.target)}">Switch when the flush ends</button>` : "";
     out += `<div class="rn" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-open="${esc(v.suggest.target)}">${esc(text)}</button>` +
@@ -307,7 +307,7 @@ function acctAccountsHtml(v, sw) {
   const busy = !!(sw && acctActive(sw)) || !!v.armed;
   return `<div class="acct-accs">${(v.accounts || []).map((a) => {
     // Near its own limit the button says "Switch anyway" and the card says why (CRAcct.roomOf); the choice stays the user's.
-    const room = a.live ? null : CRAcct.roomOf(a.short, a.reading), warn = !!room && room.level !== "ok";
+    const room = a.live ? null : CRAcct.roomOf(a.short, a.reading), warn = !!room && (room.level === "warn" || room.level === "none");
     const btns = a.live || busy ? "" : (warn ? `<div class="acct-warn acct-room">${esc(room.line)}</div>` : "") + `<div class="acct-acc-b">` +
       (acctOffered() ? `<button type="button" class="btn" data-acct-arm="${esc(a.email)}" title="Asks the lanes once the flush is done (every lane cleared), then switches when all are ready">Switch when the flush ends</button>` : "") +
       `<button type="button" class="btn primary" data-acct-confirm="${esc(a.email)}">${warn ? "Switch anyway" : `Switch to ${esc(a.short)}`}</button></div>`;
@@ -330,7 +330,7 @@ const ACCT_ARROW = '<svg class="acct-arrow" width="14" height="14" viewBox="0 0 
 // The confirm step (ruled 2:07 PM CST 11-19: less jargon, less copy; the modal closes when the switch starts and the
 // rail card carries on): from → to chips with each one's week, one sentence, the lanes' note folded away.
 function acctConfirmHtml(v, to, err) {
-  const room = acctRoom(to.email), roomWarn = room && room.level !== "ok" ? `<div class="run-risk warn">${esc(room.line)}</div>` : "";
+  const room = acctRoom(to.email), roomWarn = room && (room.level === "warn" || room.level === "none") ? `<div class="run-risk warn">${esc(room.line)}</div>` : "";
   const chips = `<div class="acct-from-to">${acctChip(v.liveShort, v.live)}${ACCT_ARROW}${acctChip(to.short, to.email)}</div>`;
   const phone = !!window.CR_PHONE;
   let line, note = "";

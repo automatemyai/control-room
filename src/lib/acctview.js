@@ -224,7 +224,8 @@ function whenText(t, now = Date.now(), withDay = false) {
 
 // How much room an account has, from its last kept reading (r: readingOf's { session, week }; a window that reset since
 // reads 0%). Any window at ROOM_NONE% or more: none (no switch offered, just the fact); at ROOM_WARN% or more: warn
-// ("Switch anyway" and the fact); no reading at all: unknown ("Switch anyway", no numbers). The fuller window is named.
+// ("Switch anyway" and the fact); no reading at all: unknown (a plain switch, no warning: a new account has no
+// reading and is not short of room, ruled 2026-12-09 3:08 PM CST). The fuller window is named.
 // → { level: ok | warn | none | unknown, nums: "margaret@: week 96%, session 0%", line: "margaret@ is at 96% for the week, resets Tue 6:00 AM" }
 const ROOM_WARN = 90, ROOM_NONE = 99;
 function roomOf(short, r, now = Date.now()) {
@@ -249,7 +250,7 @@ function limitBanner(limit, accounts, now = Date.now()) {
   const other = (accounts || []).find((a) => a && !a.live) || null;
   if (!other) return { text, nums: "", button: null, warn: "", target: null, level: null };
   const room = roomOf(other.short, other.reading, now);
-  const button = room.level === "none" ? null : room.level === "ok" ? `Switch to ${other.short}` : "Switch anyway";
+  const button = room.level === "none" ? null : room.level === "warn" ? "Switch anyway" : `Switch to ${other.short}`;
   return { text, nums: room.nums, button, warn: room.line, target: other.email, level: room.level };
 }
 
@@ -284,7 +285,7 @@ function modelBanner(ml, accounts, words, now = Date.now()) {
   const other = (accounts || []).find((a) => a && !a.live) || null;
   if (!other) return out;
   const room = roomOf(other.short, other.reading, now);
-  return { ...out, button: room.level === "none" ? null : `Switch to ${other.short}${room.level === "ok" ? "" : " anyway"}`, target: other.email, warn: room.line, level: room.level };
+  return { ...out, button: room.level === "none" ? null : `Switch to ${other.short}${room.level === "warn" ? " anyway" : ""}`, target: other.email, warn: room.line, level: room.level };
 }
 
 // "Switch when the flush ends" is offered while a flush runs and no switch is underway or armed.

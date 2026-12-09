@@ -136,7 +136,7 @@ test("banner: the fact always; the other account's numbers; its switch only with
   b = V.limitBanner({ scope: "week", resetsAt: Date.parse("2026-11-12T01:00:00Z") }, accts(reading(0, 20)), AT);
   assert.equal(b.text, "Weekly limit reached · week resets Wed 7:00 PM");
   assert.equal(V.limitBanner(null, accts(reading(0, 20)), AT), null);
-  assert.equal(V.limitBanner(lim, accts(null), AT).button, "Switch anyway", "no reading for it: its room is unknown");
+  assert.equal(V.limitBanner(lim, accts(null), AT).button, "Switch to work@", "no reading for it: a plain switch, no anyway");
 });
 
 // ---------- switching at the limit: no note ----------

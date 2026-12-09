@@ -35,10 +35,17 @@ it: lean start never replaces a project's own profile.
 4. Back up `~/.control-room/config.json`, set `"leanStart": { "on": true }` (with `mockups` from step 3), read it back.
    New launches pick it up; running agents switch when idle (the restarter) or at their next restart.
 5. **The 60-day deny list.** Run `node <source folder>/src/bin/lean-unused.js` (about a minute; reads tool names
-   only). It prints which connector tools were offered and never called in 60 days.
-   - `"short": true` (the transcripts reach back fewer than 60 days): build nothing. Claude Code deletes transcripts
-     older than `cleanupPeriodDays` in `~/.claude/settings.json` (30 when unset). Offer once to set it to 90 (their
-     file: show the line, back up, apply on their yes, read back); run this step again once 60 days have built up.
+   only). It prints which connector tools were offered and never called in 60 days, and the Mac's
+   `cleanupPeriodDays`.
+   - **Keep 90 days of transcripts**, whatever else it says: Claude Code deletes transcripts older than
+     `cleanupPeriodDays` in `~/.claude/settings.json` (30 when unset), so on fewer than 90 a later re-run comes up
+     short. When it is unset or under 90, offer once, in plain words: "keep 90 days of your Claude history so this
+     check can see 60 days back". Their file, so on their yes only: check free disk space first (`df -h ~`; tell them
+     the size of `~/.claude/projects` and that it will grow, roughly by what its last 14 days took per two weeks),
+     copy `settings.json` to a dated backup beside it, set `cleanupPeriodDays: 90` with every other key kept, read the
+     value back and diff against the backup (only that line may differ). A "no" is final; never offer again.
+   - `"short": true` (the transcripts reach back fewer than 60 days): build nothing; run this step again once 60
+     days have built up.
    - Otherwise show the user its `groups`: one line per connector, "whole" or how many of its tools go. The list is
      a suggestion and the user decides. Before they answer, tell them about any connector they likely still need
      although unused: one a project's plan names as a next step (check each project's own docs), their mockups
