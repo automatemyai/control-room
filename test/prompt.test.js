@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { inputBox, modeFromScreen, keystrokesFor, dropInvisible, boxCap, mayScroll, ourPart } = require("../src/lib/prompt");
+const { inputBox, tailOurs, modeFromScreen, keystrokesFor, dropInvisible, boxCap, mayScroll, ourPart } = require("../src/lib/prompt");
 
 // Shapes measured from real Claude Code 2.1.285 screens via `tmux capture-pane -p -e` (text invented).
 const RULE = "─".repeat(80);
@@ -176,6 +176,36 @@ test("a 2.1.337 box scrolled past its cap (↑ N more, no ❯) is found, scrolle
   assert.equal(inputBox(screen(`─── ↑ 2 more ${"─".repeat(60)}`, `${E}[39m❯ hello`, RULE, "  footer")).typed, "hello");
 });
 
+// H's pane 2026-12-09 10:23 AM CST: a pasted capture carried a "  ❯ /rename …" line. Typed text, not the box's ❯: the box
+// must still be found (scrolled or not), or every send of it stops as "a prompt".
+test("a typed line starting with ❯ is the box's text, not its prompt marker", () => {
+  const scrolled = screen("some reply text",
+    `─── ↑ 14 more ${"─".repeat(66)}`,
+    "  The hand capture, taken before the dialog was touched:", "",
+    "  ❯ /rename Lucy Baptist Website", RULE, "  Opus 5.5 · 27% context", "  ⏵⏵ auto mode on (shift+tab to cycle)");
+  const b = inputBox(scrolled);
+  assert.equal(b.found, true);
+  assert.equal(b.scrolled, true);
+  assert.equal(b.typed, "Thehandcapture,takenbeforethedialogwastouched:❯/renameLucyBaptistWebsite");
+  const plainBox = screen("", RULE, `${E}[39m❯ look at this:`, "  ❯ /rename X", RULE, "  footer");
+  assert.equal(inputBox(plainBox).typed, "lookatthis:❯/renameX");
+  // a pasted dialog (indented rule, tabs, "❯ 1." option) inside a scrolled box is still the box's text
+  const pasted = inputBox(screen(`─── ↑ 9 more ${"─".repeat(60)}`, "  " + "─".repeat(76), "    Ask  Color   Size   Submit", "",
+    "    Which color?", "    ❯ 1. Blue", RULE, "  footer"));
+  assert.equal(pasted.found, true);
+  assert.ok(pasted.typed.endsWith("Whichcolor?❯1.Blue"));
+  // a ❯ row with no rule above it and a full rule further up (a dialog's option) is still no box
+  assert.equal(inputBox(screen(RULE, " Bash command", "  ls", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel")).found, false);
+});
+
+test("an indented rule typed into the box is text, not the box's bottom", () => {
+  const b = inputBox(screen(`─── ↑ 24 more ${"─".repeat(40)} H ─`, "    any simple content.", "    ⎿  3 skills available", "",
+    "  ──────────────────", "  /exit", RULE, "  Opus 5.5 · 44% context", "  ⏵⏵ auto mode on (shift+tab to cycle)"));
+  assert.equal(b.found, true);
+  assert.equal(b.rows, 5);
+  assert.ok(b.typed.endsWith("──────────────────/exit"));
+});
+
 // Claude Code 2.1.337 adds "[Image #1]" at the box's start once an image path is typed (scratch pane, 2026-12-08): not ours,
 // so left out of typed, but a box holding only the chip is not empty.
 test("inputBox leaves Claude Code's image chips out of typed", () => {
@@ -188,4 +218,23 @@ test("inputBox leaves Claude Code's image chips out of typed", () => {
   assert.equal(only.typed, "");
   assert.equal(only.empty, false);
   assert.ok(ourPart(b.typed, "Testing\n\n/tmp/x.png", false));
+});
+
+test("#4 (watchdog twin): a colour code after the ❯ is not part of the text", () => {
+  assert.equal(inputBox(screen(RULE, `${E}[39m❯ ${E}[39mhalf-typed line`, RULE, "  ⏵⏵ auto mode on")).text, "half-typed line");
+});
+
+test("text we typed is our box whatever it quotes: a pasted dialog under the box's rules reads as ours (tailOurs)", () => {
+  const typed = "Look at this:\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. No\n/exit";
+  // A scrolled box drawn with no ❯ and no count: inputBox finds no box, the quoted "❯ 1. Yes" looks like a dialog.
+  const s = screen("history", RULE, "    Do you want to proceed?", "    ❯ 1. Yes", "      2. No", "  /exit", RULE, "  ⏵⏵ auto mode on");
+  assert.equal(inputBox(s).found, false);
+  assert.deepEqual(tailOurs(s, typed), { rows: 4, m: "Doyouwanttoproceed?❯1.Yes2.No/exit".length });
+  // A real dialog draws no bottom rule under its rows: never ours, even when our text ends with its words.
+  const dialog = screen(RULE, " Do you want to proceed?", " ❯ 1. Yes", "   2. No");
+  assert.equal(tailOurs(dialog, "Do you want to proceed?\n❯ 1. Yes\n2. No"), null);
+  // Other text at the end, a short match, or nothing typed: not ours.
+  assert.equal(tailOurs(s, typed + " more"), null);
+  assert.equal(tailOurs(screen(RULE, "  /exit", RULE, "  ⏵⏵ auto mode on"), "a long message that ends in /exit"), null);
+  assert.equal(tailOurs(s, ""), null);
 });

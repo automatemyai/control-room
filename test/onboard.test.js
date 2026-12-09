@@ -171,3 +171,14 @@ test("self-clear advice hook: a user wired before it gets cr-context added once,
   const again = O.mergeHooks(settings, O.fillSnippet(SNIPPET, { node, crDir: DIR }), listen);
   assert.ok(!again.added.includes("UserPromptSubmit") && !again.added.includes("PostToolUse"));
 });
+
+test("launchLine: env markers through /usr/bin/env, then claude, --name, --settings; settingsArgv fills {KEY} upper case", () => {
+  assert.equal(O.launchLine({ claude: "/a b/claude", name: "Desk", env: { DESK_MARK: "1" }, settings: "/h/p q.json" }),
+    "/usr/bin/env DESK_MARK=1 '/a b/claude' --name Desk --settings '/h/p q.json'");
+  assert.equal(O.launchLine({ claude: "/c", env: { "X Y": "1", Z: "a;b" } }), "/c", "a name or value that is not a plain word never reaches the line");
+  assert.deepEqual(O.settingsArgv(["node", "/s/p.mjs", "--path", "{KEY}"], "Fixer"), ["node", "/s/p.mjs", "--path", "FIXER"]);
+  assert.equal(O.settingsArgv(null, "a"), null);
+  assert.equal(O.agentLaunch({ claude: "/c", key: "a", session: "cc", exists: true, cwd: "/w", resume: true, env: { M: "1" }, settings: "/s.json" })[8],
+    "/usr/bin/env M=1 /c --settings /s.json --continue");
+  assert.match(O.keeperLaunch({ claude: "/c", appDir: "/A", session: "cc", exists: true, cwd: "/k", settings: "/s.json" })[8], /^\/c --name Keeper --settings \/s\.json 'Read /);
+});

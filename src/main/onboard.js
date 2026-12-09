@@ -177,7 +177,9 @@ function createOnboard(d) {
       const exists = await tmux(["has-session", "-t", `=${d.session}`]).then(() => true, () => false);
       // A second click reuses the keeper's window instead of opening another one under the same name.
       const windows = exists ? String(await tmux(["list-windows", "-t", `=${d.session}`, "-F", "#{window_name}"]).catch(() => "")).split("\n") : [];
-      if (!windows.includes(OB.KEEPER_KEY)) await tmux(OB.keeperLaunch({ claude, appDir: d.appDir, session: d.session, exists, cwd: keeperDir }), { path: OB.agentPath({ claude, home: d.home, envPath: d.envPath }) });
+      // The keeper's row's launch profile (main/launchprofile.js), when the config gives it one.
+      const launch = !windows.includes(OB.KEEPER_KEY) && d.launchOf ? await d.launchOf(OB.KEEPER_KEY).catch(() => ({})) : {};
+      if (!windows.includes(OB.KEEPER_KEY)) await tmux(OB.keeperLaunch({ claude, appDir: d.appDir, session: d.session, exists, cwd: keeperDir, ...launch }), { path: OB.agentPath({ claude, home: d.home, envPath: d.envPath }) });
     } catch (e) {
       set("idle", `The keeper didn't start (${String(e && e.message || e).slice(0, 120)}).`);
       return { ok: false, error };

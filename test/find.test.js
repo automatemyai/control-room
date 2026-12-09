@@ -117,11 +117,12 @@ test("Find's words for an agent follow config groupNames one / many; unset = age
 
 test("a send to an agent that is not running: the composer names it and says the draft was kept", () => {
   const ui = require(path.join(SRC, "lib", "ui.js"));
-  assert.equal(ui.sendRefusal("That agent is not running.", "Main"), "Not sent: Main isn't running. Your message is still here.");
-  assert.equal(ui.sendRefusal("That agent is not running.", ""), "Not sent: this agent isn't running. Your message is still here.");
-  assert.equal(ui.sendRefusal("A prompt or menu is open.", "Main"), "A prompt or menu is open.", "any other refusal passes through");
+  assert.equal(ui.sendRefusal("That agent is not running.", "Main"), "Not sent: Main isn't running.");
+  assert.equal(ui.sendRefusal("That agent is not running.", ""), "Not sent: this agent isn't running.");
+  assert.equal(ui.sendRefusal("A prompt or menu is open.", "Main"), "Not sent: A prompt or menu is open.", "any other refusal keeps main's words");
+  assert.equal(ui.sendRefusal("Not sent: the Mac is busy.", "Main"), "Not sent: the Mac is busy.", "never doubled");
   assert.ok(read("main/actions.js").includes(`throw new Error("${ui.NOT_RUNNING}")`), "main still refuses in the words the page translates");
-  assert.match(read("renderer/compose.js"), /msg: CRUi\.sendRefusal\(r\.error, shortName\(k\)\)/);
+  assert.match(read("renderer/compose.js"), /failed: CRUi\.sendRefusal\(r\.error, shortName\(k\)\)/);
 });
 
 test("an empty chat: an agent that is not running says so, and how it starts where nothing restarts it", () => {
@@ -135,10 +136,10 @@ test("an empty chat: an agent that is not running says so, and how it starts whe
 
 test("a held message that meets an agent that is not running: the line names it and says it still waits", () => {
   const ui = require(path.join(SRC, "lib", "ui.js"));
-  assert.equal(ui.heldRefusal("That agent is not running.", "Main"), "Held message not sent: Main isn't running. It is still waiting.");
-  assert.equal(ui.heldRefusal("That agent is not running.", ""), "Held message not sent: this agent isn't running. It is still waiting.");
-  assert.equal(ui.heldRefusal("Something else.", "Main"), "Held message not sent: Something else.", "any other refusal keeps main's words");
-  assert.match(read("renderer/compose.js"), /say\(k, CRUi\.heldRefusal\(r\.error, shortName\(k\)\), r\.clearable\)/);
+  assert.equal(ui.heldRefusal("That agent is not running.", "Main"), "Not sent yet: Main isn't running. Still waiting.");
+  assert.equal(ui.heldRefusal("That agent is not running.", ""), "Not sent yet: this agent isn't running. Still waiting.");
+  assert.equal(ui.heldRefusal("Something else.", "Main"), "Not sent yet: Something else.", "any other refusal keeps main's words");
+  assert.match(read("renderer/compose.js"), /err: CRUi\.heldRefusal\(r\.error, shortName\(k\)\), clearable: !!r\.clearable/);
 });
 
 test("the phone bar's first tab reads the agents heading, never a built-in team word", () => {

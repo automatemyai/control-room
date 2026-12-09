@@ -17,11 +17,14 @@ const path = require("path");
 const { ROUTES, MAX_JSON } = require("./routes");
 const { SHELL } = require("../../phone/sw.js");
 const CENTRAL = require("../../lib/central.js");
+const AppIcons = require("../../lib/appicons.js");
 
 const PORT = 4180;
 const HOST = "127.0.0.1";
 const COOKIE = "__Host-cr";
 const SRC = path.join(__dirname, "..", "..");
+const ICONS_DIR = path.join(SRC, "icons");
+const ICON_PATHS = { "/phone/icon-180.png": "phone-180.png", "/phone/icon-512.png": "phone-512.png" };
 const DIRS = { phone: path.join(SRC, "phone"), lib: path.join(SRC, "lib"), renderer: path.join(SRC, "renderer"), addons: path.join(SRC, "addons") };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".json": "application/json" };
@@ -48,7 +51,7 @@ function lastTry(l) {
   if (!l || typeof l !== "object") return "";
   const word = (v, re) => (typeof v === "string" && re.test(v) ? v : "-");
   const num = (v) => (Number.isFinite(v) && v >= 0 && v < 1e8 ? Math.round(v) : "-");
-  return `door=${word(l.door, /^(sheet|page)$/)} name=${word(l.name, /^[A-Za-z]{1,40}$/)} code=${word(l.code, /^[A-Z_]{1,60}$/)}`
+  return `door=${word(l.door, /^(sheet|page|pair)$/)} name=${word(l.name, /^[A-Za-z]{1,40}$/)} code=${word(l.code, /^[A-Z_]{1,60}$/)}`
     + ` promptMs=${num(l.ms)} optionsAgeMs=${num(l.age)} homeScreenApp=${l.app === true ? "yes" : l.app === false ? "no" : "-"}`
     + ` visible=${l.visible === true ? "yes" : l.visible === false ? "no" : "-"}`;
 }
@@ -75,7 +78,7 @@ function noteSignin(file, line) {
   } catch { /* best effort: the log never breaks a sign-in */ }
 }
 
-function createPhoneServer({ api, auth, build = () => null, mailDoor = null, files = null, shots = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "" }) {
+function createPhoneServer({ api, auth, build = () => null, mailDoor = null, files = null, shots = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null }) {
   const note = (line) => noteSignin(signinLog, line);
   const noteChat = (line) => noteSignin(chatLog, line);
   const clients = new Set(); // { res, sid, ping }
@@ -121,6 +124,8 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, fil
   function fileFor(p) {
     if (p === "/") return null;
     if (p === "/sw.js") return path.join(DIRS.phone, "sw.js"); // the alerts' service worker, scoped to the whole page
+    const icon = ICON_PATHS[p]; // the home-screen icon: this Mac's pick (SPEC "App icon"); the service worker's version follows the bytes
+    if (icon) { let id = null; try { id = appIcon(); } catch { /* the default */ } return path.join(ICONS_DIR, AppIcons.pick(id), icon); }
     let dir = DIRS.renderer, rel = p.slice(1);
     if (p.startsWith("/phone/")) { dir = DIRS.phone; rel = p.slice(7); }
     else if (p.startsWith("/lib/")) { dir = DIRS.lib; rel = p.slice(5); }
@@ -250,6 +255,11 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, fil
     if (!fromPage(req)) { fail(res, 403, "Not from the phone page."); return; }
     const body = await readJson(req, 64 << 10);
     const step = body && body.step;
+    if (kind === "register" && step === "report") {
+      const last = lastTry(body && body.last);
+      if (last) note("phone-reported " + last);
+      json(res, 200, { ok: true }); return;
+    }
     if (kind === "register" && step === "options") { json(res, 200, await auth.registerOptions(body)); return; }
     if (kind === "login" && step === "options") {
       const last = lastTry(body && body.last);

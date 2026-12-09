@@ -832,3 +832,25 @@ test("the sign-in page names the Mac from config macName, escaped; unset or bad 
   assert.match(fs.readFileSync(path.join(dir, "signin.html"), "utf8"), /<span class="si-sub"><\/span>/, "the page ships with no name of its own");
   assert.match(fs.readFileSync(path.join(dir, "signin.css"), "utf8"), /\.si-sub:empty \{ display: none; \}/);
 });
+
+test("a failed pairing is reported to the sign-in log at once; fixed fields only", async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(require("os").tmpdir(), "cr-signin-")), "phone-signin.log");
+  const auth = createAuth({ rpID: RP_ID, store: fakeStore(), webauthn: fakeWebauthn(), log: () => {} });
+  const server = createPhoneServer({ api: {}, auth, port: 0, log: () => {}, signinLog: file });
+  const { port } = await server.listen();
+  t.after(() => server.close());
+  const r = await request(port, "POST", "/auth/register", { headers: page, body: { step: "report", last: { door: "pair", name: "NotAllowedError", code: "", ms: 9000, age: 0, app: true, visible: false, message: "SECRET" } } });
+  assert.equal(r.status, 200);
+  assert.equal((await request(port, "POST", "/auth/register", { body: { step: "report", last: { door: "pair" } } })).status, 403, "only from the page");
+  const lines = fs.readFileSync(file, "utf8").trim().split("\n");
+  assert.equal(lines.length, 1, lines.join("|"));
+  assert.match(lines[0], /phone-reported door=pair name=NotAllowedError code=- promptMs=9000 optionsAgeMs=0 homeScreenApp=yes visible=no$/);
+  assert.doesNotMatch(lines[0], /SECRET/);
+});
+
+test("a phone's browser guides to the Home Screen app; only a deep link may sign in there", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "signin.html"), "utf8");
+  const js = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "signin.js"), "utf8");
+  assert.match(html, /<section id="home" hidden>[\s\S]*Add to Home Screen[\s\S]*id="anyway" hidden/);
+  assert.match(js, /if \(!standalone && \(ios \|\| android\)\) \{[\s\S]*\$\("anyway"\)\.hidden = !keepOpen\(\);[\s\S]*show\("home"\);\n  \} else \{\n    show\("signin"\);\n    prefetch\(\);/);
+});

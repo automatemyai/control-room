@@ -87,10 +87,16 @@ const noteIdle = (text) =>
   /^CURRENT TASK:\s*(none|nothing|idle|waiting|n\/a|no (open |current )?task)\b/i.test((String(text == null ? "" : text).split("\n")[0] || "").trim());
 
 // The note must exist, be written in this session (after its transcript began) and start CURRENT TASK:.
+// Size cap: the note is a forced read after every clear, so a long one undoes the lean start. Same cap and words as
+// the host project's lane-compact NOTE_CAP (characters as JS counts them); checked in preflight so the agent trims while its
+// turn is open.
+const NOTE_CAP = 4000;
 function noteProblem(text, mtimeMs, sessionStartMs = 0) {
   if (text == null) return "no handoff note";
   if (mtimeMs < sessionStartMs) return "handoff note not written in this session";
-  if (!String(text).split("\n")[0].startsWith("CURRENT TASK:")) return "handoff note line 1 does not start CURRENT TASK:";
+  text = String(text);
+  if (!text.split("\n")[0].startsWith("CURRENT TASK:")) return "handoff note line 1 does not start CURRENT TASK:";
+  if (text.length > NOTE_CAP) return `handoff note is ${text.length} chars, over the ${NOTE_CAP} cap: trim it (point at files, drop what is done)`;
   return null;
 }
 
@@ -189,6 +195,6 @@ const WAKE_LINE = "Cleared. Read your handoff note and continue.";
 
 module.exports = {
   DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, pidAlive,
+  NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx,
 };

@@ -67,8 +67,8 @@ test("the ring draws Clear and sends its notes message only where the project ha
 });
 
 test("clearNote: one plain sentence per outcome", () => {
-  assert.equal(clearNote("H Control Room", { code: 0, line: "CLEARED H a -> b, woken" }), "H Control Room cleared. It is reading its handoff note.");
-  assert.equal(clearNote("C Mail", { code: 0, line: "CLEARED C a -> b (idle note, not woken)" }), "C Mail cleared. No task in progress, so it stays idle.");
+  assert.equal(clearNote("H Control Room", { code: 0, line: "CLEARED H a -> b, woken" }), "", "a clean clear shows no note");
+  assert.equal(clearNote("C Mail", { code: 0, line: "CLEARED C a -> b (idle note, not woken)" }), "", "left idle: no note either");
   assert.equal(clearNote("H", { code: 0, line: "STARTED pid 9: runs once this turn ends; result in x.log" }), "Clear of H didn't finish: STARTED pid 9: runs once this turn ends; result in x.log", "a detached start is never 'cleared'");
   assert.equal(clearNote("H", { code: 65, line: "SKIP handoff note is older than 10 min" }), "Didn't clear H: handoff note is older than 10 min.");
   assert.equal(clearNote("H", { code: 1, line: "CLEARED H a -> b; NOT woken (pane never idle)" }), "H cleared, but the wake line didn't go in. Send it a message to start it.");

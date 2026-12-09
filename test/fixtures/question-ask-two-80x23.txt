@@ -1,0 +1,23 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Opus 5.5 · Claude Team
+ ▝▝   ▝▝   /private/tmp/h-q23-dir
+
+
+❯ Call AskUserQuestion once with two single-select questions: "Which color do
+  you prefer for this test?" (Red, Blue, Green) header Color, and "Which size?"
+  (Small, Large) header Size. Nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask  Color   Size   Submit
+
+  Which color do you prefer for this test?
+  ❯ 1. Red
+       Choose red.
+    2. Blue
+       Choose blue.
+    3. Green
+       Choose green.
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel

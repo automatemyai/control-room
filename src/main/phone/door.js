@@ -28,7 +28,7 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
     if (server || !auth || off) return;
     try {
       const { createPhoneServer } = require("./server");
-      const s = createPhoneServer({ api, auth, build, mailDoor, files, shots, macName,
+      const s = createPhoneServer({ api, auth, build, mailDoor, files, shots, macName, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
         signinLog: require("path").join(require("os").homedir(), ".control-room", "phone-signin.log"),
         chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log") });
       server = s;

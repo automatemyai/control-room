@@ -1,0 +1,428 @@
+"use strict";
+// The background restarter's plan (SPEC "Background restarter"), pure: one tick's state in, the next state and what to
+// do out. src/bin/restarter.js reads the Mac and carries the plan out. A launchd job the user turns on (onboarding or
+// Settings › Quit and restart) runs it every minute; Control Room itself never restarts an agent in the background.
+//
+// What it does, in order, each tick:
+//   - Quit and restart's two choices (lane-power.json): whenQuit "stop" and Control Room gone ≥ 2 min → /exit each idle
+//     agent whose box read empty this tick and the last (it comes back when Control Room does); afterRestart "wait" → after a new boot, nothing
+//     starts until Control Room has answered once.
+//   - The agents' tmux session gone (a restart, a power cut, tmux killed) → every agent it last saw comes back in its
+//     own window, resuming ITS session by id (never --continue: many agents share a folder); after a new boot each is
+//     then woken with one fixed line.
+//   - The signed-in account changed → each agent still on the old one restarts on the new one when idle with an empty
+//     box; three tries per agent per switch.
+//   - A turn cut off by the usage limit → one fixed line 2 minutes after the limit resets, idle with an empty box.
+//     One cut off on the old account when the switch restarts it is woken right after (that reset never comes).
+//   - An agent that had a Remote Control link and lost it (process ≥ 3 min old) → restarted with --remote-control.
+//   - Claude Code exited in a window still open (a shell there two ticks running) → started again in that window.
+//   - "Login successful. Press Enter" two ticks running → Enter (it finishes the user's own /login).
+//   - Claude Code signed out two ticks running → one Mac notification and restarter/signed-out.json (signedOutPlan);
+//     one "signed in again" notification when it clears.
+// "Restartable" = idle, and the box empty or holding one line unchanged since the last tick (that text is typed back,
+// unsent, after the restart). On an account switch only, a finished turn kept busy by a background shell or monitor
+// for 5 minutes is restarted too, its tasks stopped (else the switch strands it).
+// One agent's window closed while the session lives stays closed (the Start card brings it back by hand).
+// A wake is marked done only once it landed: each wake act carries `done` and the bin applies it (applyDone) when its
+// line was typed and sent; one that didn't land is tried again next tick. The limit's reset comes from the hook log's
+// cut-off event; with none (the hook failed), from the notice on screen in the latest turn (limitNotice).
+
+const { resetFromText } = require("./limits");
+
+const GRACE_MS = 2 * 60 * 1000;       // Control Room gone this long counts as quit (an Update reopens it inside it)
+const LIMIT_GRACE_MS = 2 * 60 * 1000; // past the limit's reset before the wake
+const TRIES = 3;
+const WOKE_KEEP_MS = 2 * 86400000;
+const RC_GRACE_MS = 3 * 60 * 1000;    // a new process has this long to connect Remote Control
+const BG_GRACE_MS = 5 * 60 * 1000;    // background-only busy this long on an account switch → restarted, tasks stopped
+const NOTICE_AHEAD_MS = 18 * 3600000; // a clock-only screen notice this far ahead of first sight passed already
+const CLOCK_ONLY = /^\d{1,2}(?::\d{2})?\s*[ap]\.?m\b/i;
+const SHELL_RETRY_MS = 10 * 60 * 1000; // one relaunch per window per session this often (a launch that dies at once)
+// A team of agents (inp.team, the integrator add-on): the boot wake round's clocks, and one profile relaunch per pane and
+// profile this often (a profile the relaunch cannot take never loops).
+const ROUND_LEAD_MS = 20 * 60 * 1000;  // the lead's boot wake waits for the others this long at most
+const ROUND_END_MS = 90 * 60 * 1000;   // the round closes: whoever wasn't woken is logged and dropped
+const PROFILE_RETRY_MS = 30 * 60 * 1000;
+
+const WAKE = Object.freeze({
+  reboot: "Your Mac restarted and you were started again. Pick up where you left off.",
+  limit: "Your usage limit has reset. Your last turn was cut off — continue where you stopped.",
+  limitSwitched: "Your last turn was cut off by the usage limit; you were moved to another account, so you can go on now — continue where you stopped.",
+  restarted: "You were started again. Pick up where you left off.",
+  profile: "You were started again on your new launch profile, as you asked. Pick up where you left off.",
+});
+// A team lead's line names why it was woken ({reason}).
+const REASON = Object.freeze({ reboot: "the Mac restarted", limit: "the usage limit reset", limitSwitched: "the account changed", restarted: "it was started again" });
+
+// The usage-limit notice in the session's LATEST turn (the lanes watchdog's reading): below the last prompt typed in,
+// above the input box; an older, answered one is not one. Plain screen text → its reset words ("11:50am") or null.
+const LIMIT_LINE = /hit your (?:[a-z]+ )?limit\s*·\s*resets\s+([^\n(]+?)\s*(?:\(([^)]+)\))?\s*$/im;
+function limitNotice(screen) {
+  const lines = String(screen || "").split("\n");
+  const box = lines.map((l) => /^❯/.test(l)).lastIndexOf(true);
+  if (box < 0) return null;
+  let start = 0;
+  for (let i = box - 1; i >= 0; i--) if (/^❯ ?\S/.test(lines[i])) { start = i; break; }
+  if (!start) start = Math.max(0, box - 25);
+  const m = lines.slice(start, box).join("\n").match(LIMIT_LINE);
+  return m ? m[1].trim() : null;
+}
+
+// A wake act's `done`, applied to the state once its line landed.
+function applyDone(st, done, now) {
+  if (!done || !st) return st;
+  if (done.woke) { st.woke = st.woke || {}; st.woke[done.woke] = now; }
+  if (done.wakeDue) { st.wakeDue = st.wakeDue || {}; delete st.wakeDue[done.wakeDue]; }
+  if (done.profWoke) { st.profWoke = st.profWoke || {}; st.profWoke[done.profWoke[0]] = done.profWoke[1]; }
+  return st;
+}
+
+// lane-power.json's text → { whenQuit: "keep"|"stop", afterRestart: "resume"|"wait" }; anything unknown = the default.
+function readPower(text) {
+  let j = null;
+  try { j = JSON.parse(String(text || "")); } catch { /* none or broken */ }
+  const o = j && typeof j === "object" ? j : {};
+  return { whenQuit: o.whenQuit === "stop" ? "stop" : "keep", afterRestart: o.afterRestart === "wait" ? "wait" : "resume" };
+}
+
+const SID = /^[0-9a-f-]{36}$/i;
+const cleanRow = (r) => ({ sessionId: r.sessionId, cwd: r.cwd, name: r.name || "", rc: !!r.rc, account: r.account || null, pid: r.pid || 0, ...(r.pane ? { pane: r.pane } : {}), ...(r.boxSum ? { boxSum: r.boxSum } : {}), ...(r.boxEmpty ? { empty: true } : {}) });
+// The box's text kept only as a fingerprint (the state file never holds what the user typed). FNV-1a, 32 bits.
+function sum(text) {
+  let h = 0x811c9dc5;
+  for (const ch of String(text)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16);
+}
+// An account before email+org ("a@b.c") and the same one now ("a@b.c|org"): not a switch.
+const sameAccount = (was, now) => was === now || (!String(was).includes("|") && String(now).startsWith(`${was}|`));
+
+// in: {
+//   now (ms), boot (the boot's id: kern.boottime seconds), crUp (Control Room answered), power (readPower),
+//   account: the signed-in email, or null (unknown: no switch is acted on),
+//   sessionUp: the agents' tmux session exists, windows: [the names of its windows],
+//   live: [{ key, pane, pid, sessionId, cwd, name, rc, idle, box, age, bgOnly, login }] — each roster agent whose window
+//     runs Claude Code (rc: its record has a Remote Control link; idle: its session file says idle; box: the input box's
+//     text, null when not on screen or not one plain line ({ empty: true } stands for box ""); age: ms since its process
+//     started, null unknown; bgOnly: busy only with background shells/monitors, box empty; login: the login-done screen;
+//     notice: limitNotice of its screen, or null),
+//   shells: [keys] — roster windows whose pane is at a shell (Claude Code exited there),
+//   turns: { sessionId: { event, ts, planLimit, resetsAt (ms | null) } } — each session's latest turn event,
+//   prev: the last tick's state (null: first run; the bin adds held[key] = pid when an agent kept its background work),
+//   team: null, or a team of agents (the integrator add-on, bin teamOf): { lead (key | null), lines: { lead, boot,
+//     profile } (each optional), drift (profile drift on), profileWakes: { NAME: { profile, wakePending, at } } }; with
+//     drift, each live agent may carry drift (why its launch differs from its profile now, or null) and wantId }
+// → { state, acts: [{ do: "launch"|"restart"|"exit"|"wake"|"enter", key, row?, line?, why, done?, then?, owe? }], log,
+//   mode } — the lead's acts last. A restart's `then` is typed once it is back; not landed → wakeDue[key] = owe.
+function plan(inp) {
+  const { now, boot, crUp, power, account, sessionUp } = inp;
+  const live = (inp.live || []).filter((a) => a && a.key && SID.test(String(a.sessionId || "")));
+  const turns = inp.turns || {};
+  const prev = inp.prev && typeof inp.prev === "object" ? inp.prev : null;
+  const newBoot = !!prev && prev.boot !== boot;
+  const team = inp.team && typeof inp.team === "object" ? inp.team : null;
+  const lead = (team && team.lead) || null, tl = (team && team.lines) || {};
+  // The line for one wake: the lead's own (naming why), the team's boot line, else the core line.
+  const lineFor = (key, kind, reason) => {
+    if (lead && key === lead && tl.lead) return tl.lead.replace("{reason}", reason || REASON[kind] || "it was started again");
+    if (kind === "reboot" && team && tl.boot) return tl.boot;
+    return WAKE[kind] || WAKE.reboot;
+  };
+  // First run ever counts Control Room as seen, so turning this on never holds a running Mac.
+  const st = {
+    boot,
+    crSeen: prev && !newBoot ? !!prev.crSeen : !prev,
+    absentSince: prev && !newBoot ? prev.absentSince || null : null,
+    rows: { ...((prev && prev.rows) || {}) },
+    stopped: [...((prev && prev.stopped) || [])],
+    tries: { ...((prev && prev.tries) || {}) },
+    woke: { ...((prev && prev.woke) || {}) },
+    wakeDue: { ...((prev && prev.wakeDue) || {}) },
+    held: { ...((prev && prev.held) || {}) }, // key -> pid: answered /exit with "background work is running" (kept)
+    rcTries: { ...((prev && prev.rcTries) || {}) }, // key -> { n, logged }: restarts for a lost link, reset once linked
+    bgSince: { ...((prev && prev.bgSince) || {}) }, // key -> ms: background-only busy since, during a switch
+    shellSeen: { ...((prev && prev.shellSeen) || {}) }, // key -> ms: its window seen at a shell
+    shellTried: { ...((prev && prev.shellTried) || {}) }, // key -> { sessionId, at }: last relaunch in its window
+    loginSeen: { ...((prev && prev.loginSeen) || {}) }, // key -> pid: the login-done screen seen last tick
+    noticeSeen: { ...((prev && prev.noticeSeen) || {}) }, // screen notice id -> ms first seen (its reset's anchor)
+    roundStart: prev && !newBoot ? prev.roundStart || null : null, // team: the boot wake round's start (ms)
+    // A reboot not yet answered by a relaunch pass (a hold carries it to the first run tick; the reboot test, 12-09).
+    bootDue: newBoot || !!(prev && prev.bootDue),
+    profTried: { ...((prev && prev.profTried) || {}) }, // team: key -> { pane, want, at }: last profile relaunch
+    profWoke: { ...((prev && prev.profWoke) || {}) }, // team: key -> the profile ask's `at` already answered
+    at: new Date(now).toISOString(),
+  };
+  const acts = [], log = [];
+  // The lead's acts after everyone else's (its restart, boot wake and limit wake come last).
+  const out = () => ({ state: st, acts: lead ? [...acts.filter((x) => x.key !== lead), ...acts.filter((x) => x.key === lead)] : acts, log, mode });
+  for (const [k, t] of Object.entries(st.profTried)) if (!(now - t.at < WOKE_KEEP_MS)) delete st.profTried[k];
+  if (crUp) { st.absentSince = null; st.crSeen = true; } else if (!st.absentSince) st.absentSince = now;
+  for (const [k, t] of Object.entries(st.woke)) if (!(now - t < WOKE_KEEP_MS)) delete st.woke[k];
+  for (const [k, t] of Object.entries(st.noticeSeen)) if (!(now - t < WOKE_KEEP_MS)) delete st.noticeSeen[k];
+
+  // The rows: every live agent, its account kept while its process lives (a new process started on the live one).
+  const liveBy = new Map(live.map((a) => [a.key, a]));
+  const boxOf = (a) => (a.box !== undefined ? a.box : a.empty ? "" : null);
+  const was = {};
+  for (const a of live) {
+    const old = st.rows[a.key];
+    was[a.key] = old || null;
+    const acct = old && old.pid === a.pid ? old.account || account : account;
+    const b = boxOf(a);
+    // rc sticks: an agent that once had a link is restarted with one (it loses it only by a drop).
+    st.rows[a.key] = cleanRow({ ...a, rc: !!a.rc || !!(old && old.rc), account: acct, boxSum: b ? sum(b) : null, boxEmpty: b === "" });
+  }
+  st.stopped = st.stopped.filter((k) => !liveBy.has(k) && st.rows[k]);
+  // A window gone while the session lives: closed by hand, so forgotten. One still open but not yet running Claude Code
+  // (just started, or Claude Code exited in a shell pane) keeps its row and any wake owed to it.
+  const windows = new Set(inp.windows || []);
+  // Not after a reboot: the restart closed every window, not his hand (another starter may have the session up first).
+  if (sessionUp && !st.bootDue) for (const k of Object.keys(st.rows)) if (!liveBy.has(k) && !windows.has(k) && !st.stopped.includes(k)) { delete st.rows[k]; delete st.wakeDue[k]; log.push(`${k}: not running and its window is closed; left closed`); }
+
+  let mode = "run";
+  if (!crUp && power.whenQuit === "stop") mode = now - st.absentSince >= GRACE_MS ? "stop" : "hold";
+  else if (power.afterRestart === "wait" && !st.crSeen) mode = "hold";
+
+  const ready = (a) => a.idle && boxOf(a) === "";
+  // Restartable: idle, the box empty or one line unchanged since the last tick (kept: typed back after).
+  const restartable = (a) => {
+    if (!a.idle) return false;
+    const b = boxOf(a);
+    if (b === "") return true;
+    const o = was[a.key];
+    return typeof b === "string" && !b.includes("\n") && !!o && o.pid === a.pid && o.boxSum === sum(b);
+  };
+  // wakeLead: a team's lead restarted for this is woken once it is back (an account switch, a lost link).
+  const restart = (a, why, more = {}) => {
+    const b = boxOf(a), { wakeLead, ...rest } = more;
+    const lw = wakeLead && lead && a.key === lead && !rest.then ? { then: lineFor(a.key, "restarted", why), done: { wakeDue: a.key }, owe: "restarted" } : {};
+    acts.push({ do: "restart", key: a.key, rc: !!st.rows[a.key].rc, why, ...(b ? { keep: b } : {}), ...lw, ...rest });
+  };
+  if (mode === "stop") {
+    // A team's lead stops only once every other agent is gone.
+    const others = live.filter((a) => a.key !== lead).length;
+    for (const a of live) {
+      if (lead && a.key === lead && others) continue;
+      // Its box read empty on the last tick too (same process): a half-typed line is never /exited over.
+      const o = was[a.key];
+      if (ready(a) && o && o.pid === a.pid && o.empty && st.held[a.key] !== a.pid) { acts.push({ do: "exit", key: a.key, why: "Control Room is closed" }); st.stopped.push(a.key); }
+    }
+    return out();
+  }
+  if (mode === "hold") return out();
+  st.held = {};
+
+  // After a reboot: every row it last saw is owed a wake; one with no process and no window is started again, and one
+  // already back (another starter got there first) or starting in its window is only woken. One line per row says which.
+  if (st.bootDue) {
+    st.bootDue = false;
+    const keys = Object.keys(st.rows);
+    for (const k of keys) {
+      const r = st.rows[k];
+      if (!r || !SID.test(String(r.sessionId || "")) || !r.cwd) { log.push(`${k}: after the restart, no session to resume; left out`); continue; }
+      st.wakeDue[k] = "reboot";
+      if (liveBy.has(k)) log.push(`${k}: already running after the restart; wake owed`);
+      else if (sessionUp && windows.has(k)) log.push(`${k}: its window is open after the restart, not running yet; wake owed`);
+      else acts.push({ do: "launch", key: k, row: r, why: "the Mac restarted" });
+    }
+    if (team && keys.length) st.roundStart = now;
+    st.stopped = [];
+    if (acts.length) return out();
+  }
+  // Back: the session gone (each row it last saw), or agents this stopped when Control Room quit.
+  const relaunch = !sessionUp ? Object.keys(st.rows) : st.stopped.slice();
+  for (const k of relaunch) {
+    const r = st.rows[k];
+    if (!r || !SID.test(String(r.sessionId || "")) || !r.cwd) continue;
+    acts.push({ do: "launch", key: k, row: r, why: !sessionUp ? "the agents' session was gone" : "Control Room is open again" });
+    // A team's lead started again after a crash (not a reboot, not Control Room's own stop) is woken.
+    if (!sessionUp && k === lead) st.wakeDue[k] = "restarted";
+  }
+  st.stopped = [];
+  if (relaunch.length) return out();
+
+  // A turn cut off by the usage limit: the hook log's event, else the notice on screen (anchored when first seen).
+  const cutOf = (a) => {
+    const ev = turns[a.sessionId];
+    if (ev && ev.event === "StopFailure" && ev.planLimit) return { id: `${a.sessionId}|${ev.ts}`, resetsAt: ev.resetsAt };
+    if (!a.notice) return null;
+    const id = `${a.sessionId}|screen|${a.pid}|${a.notice}`;
+    if (st.noticeSeen[id] === undefined) st.noticeSeen[id] = now;
+    const seen = st.noticeSeen[id];
+    let resetsAt = resetFromText(`resets ${a.notice}`, seen);
+    // A clock-only notice ("11pm") first seen after its reset reads as tomorrow's; a limit never resets more than
+    // NOTICE_AHEAD_MS out on a clock-only notice, so one that far ahead already passed (every fresh start sees this).
+    if (CLOCK_ONLY.test(a.notice) && Number.isFinite(resetsAt) && resetsAt - seen > NOTICE_AHEAD_MS) resetsAt -= 86400000;
+    return { id, resetsAt, screen: a.notice };
+  };
+  for (const k of Object.keys(st.bgSince)) if (!liveBy.has(k)) delete st.bgSince[k];
+  for (const k of Object.keys(st.loginSeen)) if (!liveBy.has(k) || !liveBy.get(k).login) delete st.loginSeen[k];
+  // A team: the agent's own profile ask not yet answered (profileWakes, its name matched case-ignored) → { profile, at }.
+  const asks = (team && team.profileWakes && typeof team.profileWakes === "object") ? team.profileWakes : {};
+  const profileAsk = (a) => {
+    const n = Object.keys(asks).find((x) => x.toLowerCase() === a.key.toLowerCase());
+    const o = n && asks[n];
+    if (!o || o.wakePending !== true || typeof o.at !== "string" || st.profWoke[a.key] === o.at) return null;
+    return { profile: typeof o.profile === "string" ? o.profile : "", at: o.at };
+  };
+  // A team's boot round closes at 90 minutes: whoever wasn't woken is named once, with why, and dropped.
+  const roundLeft = Object.keys(st.wakeDue).filter((k) => st.wakeDue[k] === "reboot");
+  if (team && st.roundStart && !roundLeft.length) st.roundStart = null;
+  else if (team && st.roundStart && now - st.roundStart >= ROUND_END_MS) {
+    const whyNot = (k) => {
+      const a = liveBy.get(k), r = st.rows[k];
+      if (!a) return "not running";
+      if (r && r.rc && !a.rc) return "not connected";
+      return !a.idle ? "busy" : "its box has text";
+    };
+    log.push(`boot wake round closed after 90 min; not woken: ${roundLeft.map((k) => `${k} (${whyNot(k)})`).join(", ")}`);
+    for (const k of roundLeft) delete st.wakeDue[k];
+    st.roundStart = null;
+  }
+  for (const a of live) {
+    const r = st.rows[a.key];
+    if (account && r.account && r.account !== account && sameAccount(r.account, account)) r.account = account;
+    // The login-done screen, two ticks running: Enter (only finishes the user's own /login).
+    if (a.login) {
+      if (st.loginSeen[a.key] === a.pid) { delete st.loginSeen[a.key]; acts.push({ do: "enter", key: a.key, why: "the login finished" }); }
+      else st.loginSeen[a.key] = a.pid;
+      continue;
+    }
+    // The account switch.
+    if (account && r.account && r.account !== account) {
+      const t = st.tries[a.key] && st.tries[a.key].to === account ? st.tries[a.key] : { to: account, n: 0 };
+      if (t.n >= TRIES) { if (!t.logged) { log.push(`${a.key}: ${TRIES} restarts didn't move it to the new account; left as is`); t.logged = true; } st.tries[a.key] = t; continue; }
+      let stopTasks = false;
+      if (!a.idle && a.bgOnly) {
+        if (st.bgSince[a.key] === undefined) st.bgSince[a.key] = now;
+        stopTasks = now - st.bgSince[a.key] >= BG_GRACE_MS;
+      } else delete st.bgSince[a.key];
+      if (restartable(a) || stopTasks) {
+        st.tries[a.key] = { to: account, n: t.n + 1 };
+        delete st.bgSince[a.key];
+        // Cut off by the old account's limit: woken right after (that reset is the old account's).
+        const cut = cutOf(a);
+        restart(a, stopTasks ? "the account changed; only background tasks kept it busy for 5 minutes (they were stopped)" : "the account changed",
+          { wakeLead: true, ...(stopTasks ? { stopTasks: true } : {}), ...(cut && !st.woke[cut.id] ? { then: lineFor(a.key, "limitSwitched"), done: { woke: cut.id }, owe: "limitSwitched" } : {}) });
+      }
+      continue;
+    }
+    delete st.bgSince[a.key];
+    if (st.tries[a.key] && st.tries[a.key].to === account) delete st.tries[a.key];
+    // A Remote Control link lost: restarted with one, three tries until it links again.
+    if (a.rc) delete st.rcTries[a.key];
+    else if (r.rc && Number.isFinite(a.age) && a.age >= RC_GRACE_MS) {
+      const t = st.rcTries[a.key] || { n: 0 };
+      if (t.n < TRIES) {
+        if (restartable(a)) { st.rcTries[a.key] = { n: t.n + 1 }; restart(a, "its Remote Control link dropped", { wakeLead: true }); }
+        continue;
+      }
+      if (!t.logged) { log.push(`${a.key}: ${TRIES} restarts didn't bring Remote Control back; left as is`); t.logged = true; st.rcTries[a.key] = t; }
+    }
+    // A team: a live agent whose launch differs from what its profile gives now → restarted onto it, once per pane and
+    // profile per 30 minutes; woken only when it asked for that profile itself (profileWakes, read-only).
+    const pw = profileAsk(a);
+    if (a.drift) {
+      const t = st.profTried[a.key];
+      const tried = t && t.pane === a.pane && t.want === (a.wantId || "") && now - t.at < PROFILE_RETRY_MS;
+      if (!tried && restartable(a)) {
+        st.profTried[a.key] = { pane: a.pane, want: a.wantId || "", at: now };
+        restart(a, `its launch profile changed (${a.drift})`, pw ? { then: (tl.profile || WAKE.profile).replace("{profile}", pw.profile), done: { profWoke: [a.key, pw.at] } } : {});
+        continue;
+      }
+    } else if (pw && team && team.drift) st.profWoke[a.key] = pw.at; // already on the profile asked for: nothing to wake
+    const cut = cutOf(a);
+    if (!ready(a)) continue;
+    // A wake owed: after a new boot, or a switched agent's wake that didn't land right after its restart.
+    const due = st.wakeDue[a.key];
+    if (due) {
+      // A team's boot round: a connected agent only (one that had a link), the lead after the others or 20 minutes.
+      if (due === "reboot" && team) {
+        if (r.rc && !a.rc) continue;
+        if (a.key === lead && now - (st.roundStart || 0) < ROUND_LEAD_MS && Object.entries(st.wakeDue).some(([k, v]) => k !== lead && v === "reboot")) continue;
+      }
+      const why = { limitSwitched: "its last turn was cut off and the account changed", restarted: "it was started again" }[due] || "the Mac restarted";
+      acts.push({ do: "wake", key: a.key, line: lineFor(a.key, due), why, done: { wakeDue: a.key } });
+      continue;
+    }
+    // The usage limit's reset.
+    if (!cut || st.woke[cut.id]) continue;
+    if (!Number.isFinite(cut.resetsAt)) {
+      st.woke[cut.id] = now;
+      log.push(`${a.key}: cut off by the usage limit with no reset time${cut.screen ? ` it can read ("${cut.screen}")` : ""}; not woken`);
+      continue;
+    }
+    if (now < cut.resetsAt + LIMIT_GRACE_MS) continue;
+    acts.push({ do: "wake", key: a.key, line: lineFor(a.key, "limit"), why: "the usage limit reset", done: { woke: cut.id } });
+  }
+  // Claude Code exited in a window still open: a shell there two ticks running → started again in that window, once per
+  // session per 10 minutes (a launch that dies at once never loops).
+  const shells = new Set(sessionUp ? inp.shells || [] : []);
+  for (const k of Object.keys(st.shellSeen)) if (!shells.has(k)) delete st.shellSeen[k];
+  for (const k of shells) {
+    const r = st.rows[k];
+    if (!r || liveBy.has(k) || !SID.test(String(r.sessionId || "")) || !r.cwd) continue;
+    if (st.shellSeen[k] === undefined) { st.shellSeen[k] = now; continue; }
+    const tr = st.shellTried[k];
+    if (tr && tr.sessionId === r.sessionId && now - tr.at < SHELL_RETRY_MS) continue;
+    st.shellTried[k] = { sessionId: r.sessionId, at: now };
+    delete st.shellSeen[k];
+    acts.push({ do: "launch", key: k, row: r, why: "Claude Code exited in its open window" });
+    if (k === lead) st.wakeDue[k] = "restarted";
+  }
+  for (const [k, tr] of Object.entries(st.shellTried)) if (!(now - tr.at < WOKE_KEEP_MS)) delete st.shellTried[k];
+  return out();
+}
+
+// The latest turn event per session from the hook log's lines (oldest first): a cut-off followed by a new prompt or a
+// finished turn is answered. → { sessionId: { event, ts, planLimit, transcript } }
+const TURN_EVENTS = new Set(["UserPromptSubmit", "Stop", "StopFailure"]);
+function turnEnds(lines) {
+  const last = {};
+  for (const l of lines || []) {
+    let e;
+    try { e = JSON.parse(l); } catch { continue; }
+    if (!e || !TURN_EVENTS.has(e.event) || typeof e.session_id !== "string") continue;
+    last[e.session_id] = { event: e.event, ts: e.ts, planLimit: e.plan_limit === true, transcript: typeof e.transcript_path === "string" ? e.transcript_path : null };
+  }
+  return last;
+}
+
+// The launchd job's plist. label: appId(cfg, "restarter"); exec: the app's binary; script: src/bin/restarter.js.
+// Signed out (the lanes watchdog's step 8, moved here): one tick's sign-in reading against the kept state → the state to
+// keep (null = signed in: the file goes) and the alert, if any. signedIn null = no answer (Claude Code missing, a
+// timeout): nothing changes, so a slow check never raises or clears an outage. "out" once, on the SIGNED_OUT_TICKS-th
+// failing tick running; "back" once, on the first good tick after an "out". State: { since, count, alertedAt } (ISO),
+// the watchdog's file shape (main/account-io.js signedOutFile reads both).
+const SIGNED_OUT_TICKS = 2;
+function signedOutPlan(prev, signedIn, nowMs) {
+  const p = prev && typeof prev === "object" ? prev : null;
+  if (signedIn === null || signedIn === undefined) return { state: p, alert: null };
+  if (signedIn) return { state: null, alert: p && p.alertedAt ? "back" : null };
+  const count = ((p && p.count) || 0) + 1;
+  const state = { since: (p && p.since) || new Date(nowMs).toISOString(), count, alertedAt: (p && p.alertedAt) || null };
+  if (count >= SIGNED_OUT_TICKS && !state.alertedAt) { state.alertedAt = new Date(nowMs).toISOString(); return { state, alert: "out" }; }
+  return { state, alert: null };
+}
+
+const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function plistXml({ label, exec, script, logFile }) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${xml(label)}</string>
+  <key>ProgramArguments</key>
+  <array><string>${xml(exec)}</string><string>${xml(script)}</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>ELECTRON_RUN_AS_NODE</key><string>1</string></dict>
+  <key>StartInterval</key><integer>60</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>${xml(logFile)}</string>
+  <key>StandardErrorPath</key><string>${xml(logFile)}</string>
+</dict>
+</plist>
+`;
+}
+
+module.exports = { plan, applyDone, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };

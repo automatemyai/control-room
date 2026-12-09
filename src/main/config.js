@@ -32,9 +32,22 @@
 //                    the names. Unset → none: core runs alone.
 //   launchMarks      env names a Run carries over from its agent's launch (the watchdog manifest's env), e.g. a marker
 //                    the project's hooks name an agent by. Unset → none.
+//   launchSettings   the command that prints one agent's --settings file, as an argv: "{KEY}" becomes its roster key in
+//                    upper case, e.g. ["node", "/path/profiles.mjs", "--path", "{KEY}"]. Empty output = no --settings; a
+//                    failure launches without one (logged). A row's own `settings` wins. Roster rows may also carry `env`
+//                    ({NAME: plain word}): markers every launch from here sets (SPEC "Start button" › Launch profile).
+//   leanStart        { on, enforce }: lean start (SPEC "Lean start"). on → an agent with no row `settings` and no
+//                    launchSettings launches with ~/.control-room/lean-settings.json; enforce (default on) → the
+//                    restarter puts a drifted agent back on it. Unset → off.
 //   selfTests        project scripts the Self-check runs with --self-test (SPEC "Self-check", Claude Code signals): paths
 //                    relative to `project`, e.g. ["scripts/watchdog.mjs"]; a red exit code fails the check. Unset → none.
 //   integrator       the integrator add-on's lead agent: a roster key (addons/integrator/main.js). Unset → no lead.
+//   restarterTeam    the background restarter's team jobs while the integrator add-on is on: { lines: { lead, boot,
+//                    profile }, registry, profileWakes } (addons/integrator/main.js teamFrom checks it; SPEC "Background
+//                    restarter" › A team of agents). Unset → the core lines, no registry, no profile wakes.
+//   restarterShadow  true: where watchdogDir is set, the background restarter's job runs anyway in plan-only mode (SPEC
+//                    "Background restarter" › Shadow run): it reads the Mac and logs what it WOULD do, driving nothing.
+//                    Anything else → no job beside the watchdog.
 //   keeper           the agent that keeps Control Room: a roster key. It owns Control Room's own robot rows (the
 //                    Self-check, Claude Code signals) and gets their "Have X fix it" asks. Unset → those rows have no owner.
 //   browsersDir      the folder the project's browser launcher registers its held Chromes in (<pid>-<login>.json each,
@@ -216,6 +229,7 @@ const uploadOrigin = () => httpsOrigin(config(), "uploadOrigin");
 const serverRobotsUrl = () => httpsUrl(config(), "serverRobotsUrl");
 const rosterRows = () => (Array.isArray(config().roster) ? config().roster : []);
 const watchdogDir = () => absPath(config(), "watchdogDir");
+const restarterShadow = () => config().restarterShadow === true;
 const browsersDir = () => absPath(config(), "browsersDir");
 const watchdogLogs = () => absPath(config(), "watchdogLogs");
 const watchdogJob = () => launchdLabel(config(), "watchdogJob");
@@ -251,6 +265,8 @@ const groupNames = () => ({ ...groupNamesFrom(config()), ...agentWordsFrom(confi
 const compactPrep = () => plainLine(config(), "compactPrep");
 // selfClear: { on, clearAt } (lib/selfclear.js settings; SPEC "Self-clear"). Unset = off.
 const selfClear = () => require("../lib/selfclear").settings(config());
+// leanStart: { on, enforce } (lib/leanstart.js settingsOf; SPEC "Lean start"). Unset = off.
+const leanStart = () => require("../lib/leanstart").settingsOf(config());
 // What the user calls this Mac (letters, digits, spaces, . ' -; at most 40), trimmed, else "".
 const macNameFrom = (c) => { const v = c && c.macName, t = typeof v === "string" ? v.trim() : ""; return /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$/u.test(t) ? t : ""; };
 const macName = () => macNameFrom(config());
@@ -283,6 +299,10 @@ function robotsCatalog(c) {
     runLogs: textMap(r.runLogs, id, (v) => Array.isArray(v) && v.length > 0 && v.length <= 8 && v.every(logPart)) };
 }
 const robots = () => robotsCatalog(config());
+// launchSettings: 1–8 strings, each one line, ≤1024 chars; anything else → none.
+const launchSettingsFrom = (c) => { const v = c && c.launchSettings; return Array.isArray(v) && v.length >= 1 && v.length <= 8
+  && v.every((a) => typeof a === "string" && a.length && a.length <= 1024 && !/[\0\r\n]/.test(a)) ? v.slice() : null; };
+const launchSettings = () => launchSettingsFrom(config());
 const launchMarks = () => (Array.isArray(config().launchMarks) ? config().launchMarks.filter((k) => typeof k === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k)) : []);
 // selfTests: up to 8 project-relative .js/.mjs paths, no "..", no leading "/"; anything else is dropped.
 const selfTestsFrom = (cfg) => (Array.isArray(cfg && cfg.selfTests) ? cfg.selfTests.filter((p) => typeof p === "string"
@@ -306,4 +326,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };
+module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };

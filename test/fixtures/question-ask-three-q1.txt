@@ -1,0 +1,23 @@
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Opus 5.5 · Claude Team
+ ▝▝   ▝▝   /private/tmp/h-q23-dir
+
+
+❯ /clear
+
+❯ Call AskUserQuestion with THREE questions: 1) single-select "Which fruit?"
+  header Fruit, Apple (A red fruit), Banana (A yellow fruit). 2) multiSelect
+  true "Which colors?" header Colors, Red (Warm), Green (Plant), Blue (Sky). 3)
+  single-select "Which size?" header Size, Small (Little), Large (Big).
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask  Fruit   Colors   Size   Submit
+
+  Which fruit?
+  ❯ 1. Apple
+       A red fruit
+    2. Banana
+       A yellow fruit
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel

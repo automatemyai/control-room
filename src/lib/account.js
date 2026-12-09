@@ -163,19 +163,23 @@ function laneProgress(lane, rec, liveEmail, target, { start = null, swapAt = 0 }
 
 const central = require("./central.js").time;
 
-// Why a lane has not come back yet, as far as the files say. wd: { at (ms the watchdog last wrote its manifest) }, or { none: true } while the config names no watchdog.
+// Why a lane has not come back yet, as far as the files say. wd: { at (ms the watchdog last wrote its manifest) }, or { none: true } while the config names no watchdog
+// and the background restarter is off; { at?, restarter: true } when it is on (its last tick; its words, and its place in Settings).
 const WATCHDOG_LATE_MS = 3 * 60 * 1000;
 // w: config groupNames' one / many, the app's word for an agent (unset = agent / agents).
 const wordsOf = (w) => { const one = (w && w.one) || "agent"; return { one, many: (w && w.many) || "agents", a: (/^[aeiou]/i.test(one) ? "an " : "a ") + one }; };
 function notBackWhy({ rec, wd, logLine, now, bg = 0, w = null }) {
   const { one, a } = wordsOf(w);
   if (wd && wd.none) return "Nothing on this Mac restarts an agent. Restart it yourself to move it to the new account."; // no watchdogDir in config
+  const rs = !!(wd && wd.restarter), who = rs ? "the restarter" : "the watchdog";
+  if (rs && !wd.at) return "The background restarter has no record of a run. Turn it off and on again in Settings › Quit and restart.";
+  if (rs && now - wd.at > WATCHDOG_LATE_MS) return `The background restarter hasn't run since ${central(wd.at)}. Turn it off and on again in Settings › Quit and restart.`;
   if (!wd || !wd.at) return `The ${one} watchdog has no record of a run. Is it loaded? (Settings › Robots)`;
   if (now - wd.at > WATCHDOG_LATE_MS) return `The ${one} watchdog hasn't run since ${central(wd.at)}. Is it loaded? (Settings › Robots)`;
-  if (bg > 0) return `Background task running: the watchdog restarts it once ${bg === 1 ? "the task ends" : `its ${bg} tasks end`}.`;
-  if (logLine) return `Watchdog: ${logLine}`;
-  if (rec && rec.status === "busy") return `Still busy: the watchdog restarts ${a} only once it is idle.`;
-  return `Waiting on the watchdog: it restarts ${a} once it is idle with an empty prompt.`;
+  if (bg > 0) return `Background task running: ${who} restarts it once ${bg === 1 ? "the task ends" : `its ${bg} tasks end`}.`;
+  if (logLine && !rs) return `Watchdog: ${logLine}`;
+  if (rec && rec.status === "busy") return `Still busy: ${who} restarts ${a} only once it is idle.`;
+  return `Waiting on ${who}: it restarts ${a} once it is idle with an empty prompt.`;
 }
 
 // ---------- usage per account (the user, 2026-11-05: the meters showed the old account's readings after a switch) ----------

@@ -41,6 +41,7 @@
   const why = (e) => (e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out. Try again." : String(e && e.message || e));
 
   function show(which) {
+    $("home").hidden = which !== "home";
     $("signin").hidden = which !== "signin";
     $("pair").hidden = which !== "pair";
     regOpts = null; $("pairgo").textContent = "Check code";
@@ -51,6 +52,9 @@
   let lastTry = null;
   const tried = (e, t0, age) => { lastTry = { door: "page", name: String(e && e.name || ""), code: String(e && e.code || ""), ms: Date.now() - t0, age,
     app: navigator.standalone === true || matchMedia("(display-mode: standalone)").matches, visible: document.visibilityState === "visible" }; };
+  // A failed pairing is told to the Mac's sign-in log at once (no options request follows it reliably).
+  const reportPair = () => { if (!lastTry) return; lastTry.door = "pair"; const last = lastTry; lastTry = null;
+    post("/auth/register", { step: "report", last }).catch(() => {}); };
   const optionsBody = () => { const b = { step: "options" }; if (lastTry) { b.last = lastTry; lastTry = null; } return b; };
 
   // Sign-in options are fetched ahead of the tap and kept fresh (the Mac's challenge lives 2 minutes).
@@ -84,8 +88,9 @@
         btn.textContent = "Pair with Face ID"; say("Code accepted. Tap Pair with Face ID.");
         return;
       }
-      const o = regOpts; regOpts = null;
-      const response = await startRegistration({ optionsJSON: o });
+      const o = regOpts, t0 = Date.now(); regOpts = null;
+      let response;
+      try { response = await startRegistration({ optionsJSON: o }); } catch (e) { tried(e, t0, 0); reportPair(); throw e; }
       await post("/auth/register", { step: "verify", response });
       location.replace("/" + keepOpen());
     } catch (e) { regOpts = null; btn.textContent = "Check code"; say(why(e)); } finally { btn.disabled = false; }
@@ -96,7 +101,19 @@
   $("topair").addEventListener("click", () => { show("pair"); say(""); $("code").focus(); });
   $("tosignin").addEventListener("click", () => { show("signin"); say(""); prefetch(); });
   $("code").addEventListener("input", () => { regOpts = null; $("pairgo").textContent = "Check code"; });
-  show("signin");
-  prefetch();
+  // 2026-12-09: a phone's browser guides to the Home Screen app instead of signing in (the browser keeps
+  // its own session, apart from the app's). Only a deep link (a mail button opens the browser) may still sign in here.
+  const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(navigator.userAgent);
+  if (!standalone && (ios || android)) {
+    if (android) { $("home-1").textContent = "Tap the ⋮ menu"; $("home-2").textContent = "Tap Add to Home screen (or Install app)"; }
+    $("anyway").hidden = !keepOpen();
+    $("anyway").addEventListener("click", () => { show("signin"); say(""); prefetch(); });
+    show("home");
+  } else {
+    show("signin");
+    prefetch();
+  }
   setInterval(() => { if (!$("signin").hidden && document.visibilityState === "visible") prefetch(); }, 90000);
 })();

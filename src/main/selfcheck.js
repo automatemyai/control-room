@@ -75,7 +75,8 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 // deps: { store, codeId? (tests; default CODE_ID), lanes() → [{ key, pid, sessionId, transcriptPath, panes: [pane ids] }] (running agents only),
 //         tracked() → [transcript paths the app has open], onChange(), home?, now?, log?, version?() (tests),
 //         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()), install?() (claudebin.js install shape),
-//         folderAccess?() → the stored folder answer (lib/folders.js), keeper?() → the keeper's roster key or null }
+//         folderAccess?() → the stored folder answer (lib/folders.js), keeper?() → the keeper's roster key or null,
+//         startReads?() → [{ name, list }] (lib/startread.js, per agent) }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
   const log = d.log || ((m) => console.log("selfcheck: " + m));
@@ -158,6 +159,8 @@ function createSelfCheck(d) {
     checks.push(SC.sessionStatusCheck(sessions.filter(Boolean).map((s) => s.status), w));
     // 6. folder access: the stored answer of the user's last click (never a read here)
     if (d.folderAccess) checks.push(SC.folderAccessCheck(d.folderAccess()));
+    // 7. start-read meter: the stored starts (main.js), numbers only
+    if (d.startReads) checks.push(SC.startReadCheck(d.startReads(), start, w));
 
     const sum = SC.summarize(checks);
     const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ms: now() - start, ...sum, checks };

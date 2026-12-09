@@ -30,7 +30,7 @@ function sendNow(list, id, sending, { prompt = false } = {}) {
   if (!entry || typing(entry)) return { error: ALREADY };
   if (!mayPush(entry)) return { list: all, entry };
   const next = { ...entry, after: 0 };
-  for (const f of ["whenFree", "now", "afterPrompt"]) delete next[f];
+  for (const f of ["whenFree", "now", "afterPrompt", "failed", "err", "clearable"]) delete next[f]; // a Retry starts clean
   Object.assign(next, prompt ? { afterPrompt: true } : { now: true });
   const rest = all.filter((h) => h !== entry);
   return { list: [...rest.filter(typing), next, ...rest.filter((h) => !typing(h))], entry: next };

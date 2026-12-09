@@ -139,6 +139,20 @@ function readAnswers(rows) {
   return answers;
 }
 
+// The "Ask" layout's review rows: "Fruit:   Mango please" (header, colon, answer). A row with no "Header:" carries on the
+// answer above it (a long typed answer's wrap, unmeasured).
+function readHeaderAnswers(rows) {
+  const answers = [];
+  for (const raw of rows) {
+    const l = raw.trim();
+    if (!l) continue;
+    const m = l.match(/^([^:]{1,40}):\s+(.*)$/);
+    if (m && !/^\s{4,}/.test(raw)) answers.push({ header: m[1].trim(), answer: m[2].trim() });
+    else if (answers.length) answers[answers.length - 1].answer += " " + l;
+  }
+  return answers;
+}
+
 // A review taller than the pane: no top rule. From the bottom: the options, "Ready to submit your answers?", then the
 // pairs on screen. cut: the heading is off screen, so answers may be only the last ones.
 function readCutReview(lines) {
@@ -249,12 +263,22 @@ function parseOne(screen) {
   const footer = body[body.length - 1].trim();
   const head = (body.find((l) => l.trim()) || "").trim();
 
-  const tabsM = head.match(/^←\s+(.*?)\s*→$/);
-  const single = /^[☐☒]\s+\S/.test(head);
+  // 2.1.339 (H's scratch pane 2026-12-09, any pane size; fixtures question-ask-*): the head is "Ask  Fruit   Size   Submit"
+  // (tabs; the open one is drawn reversed, which capture-pane -p drops; an answered one gains " ✔") or "Ask · Fruit" (one
+  // question, multiSelect too). The review lists "Header:  answer" rows with no heading. Keys are unchanged.
+  const askM = head.match(/^Ask\s{2,}(\S.*)$/);
+  const tabsM = head.match(/^←\s+(.*?)\s*→$/) || askM;
+  const single = /^[☐☒]\s+\S/.test(head) || /^Ask · \S/.test(head);
+  const layout = askM || /^Ask · \S/.test(head) ? { layout: "ask" } : {};
   if (tabsM || single) {
     const tabs = tabsM ? tabsM[1].split(/\s{2,}/).map((t) => t.trim()).filter(Boolean) : null;
     const rest = body.slice(body.findIndex((l) => l.trim()) + 1);
     const lead = rest.findIndex((l) => l.trim());
+    if (askM && lead >= 0 && !OPTION.test(rest[lead])) {
+      const oi = rest.findIndex((l) => OPTION.test(l));
+      const opts = oi < 0 ? [] : readOptions(rest, oi).opts.map((o) => ({ n: o.n, label: o.text }));
+      if (opts.length && opts[0].label === "Submit answers") return { kind: "review", ...layout, tabs, answers: readHeaderAnswers(rest.slice(lead, oi)), options: opts };
+    }
     if (lead >= 0 && rest[lead].trim() === "Review your answers") {
       const answers = readAnswers(rest.slice(lead + 1));
       const oi = rest.findIndex((l) => OPTION.test(l));
@@ -264,10 +288,13 @@ function parseOne(screen) {
     const oi = rest.findIndex((l) => OPTION.test(l));
     if (oi < 0) return { kind: "unknown" };
     const question = rest.slice(0, oi).map(unbar).filter(Boolean).join(" ");
-    const { opts } = readOptions(rest, oi);
+    const { opts, end } = readOptions(rest, oi);
     const multi = opts.some((o) => o.checked !== null);
     const options = opts.map((o) => ({ n: o.n, label: o.text, description: o.more.join(" "), checked: o.checked }));
-    return { kind: "question", tabs, question, options, multi };
+    // A lone multiSelect question in the "Ask" layout: Right moves ❯ onto its "Submit" row, whose Enter sends the answers
+    // with no review (fixture question-ask-multi-submit).
+    const onSubmit = layout.layout && multi && /^\s*❯\s+Submit\s*$/.test(rest[end] || "") ? { onSubmit: true } : {};
+    return { kind: "question", ...layout, tabs, question, options, multi, ...onSubmit };
   }
 
   if (/Esc to cancel/.test(footer) && firstOpt > start && !/Enter to select/.test(footer)) {
@@ -285,7 +312,10 @@ function parseOne(screen) {
     if (!headed) {
       // Cut through the body: answer only with every option on screen (1 first, nothing but the footer after
       // them) and Claude Code's own question; the title is the description line above "requires approval".
-      const after = body.slice(readOptions(body, at).end).filter((l) => l.trim());
+      // 2.1.3xx draws " ↑ 28 more lines" between the last option and the footer when the dialog's TOP is scrolled
+      // off (lane A's pane 2026-12-09 9:30 AM CST, fixture permission-bash-more-lines): it hides the command, never an
+      // option, so it is skipped. A "↓" line (options below the fold) is not, and stays unknown.
+      const after = body.slice(readOptions(body, at).end).filter((l) => l.trim() && !/^\s*↑ \d+ more lines?\s*$/.test(l));
       if (opts[0].n !== 1 || after.length !== 1 || !/^Do you want/.test(prompt)) return { kind: "unknown" };
       const rest = before.slice(0, filled[filled.length - 1]);
       const ruleAt = rest.map((l) => /^\s*╌+\s*$/.test(l)).lastIndexOf(true);
@@ -353,7 +383,7 @@ function fingerprint(d) {
     case "question": return ["Q", d.cut ? "cut " + d.tabbed + " " + d.lead : "", (d.tabs || []).join("|"), d.question,
       ...d.options.map((o) => o.n + ". " + (o.checked === null ? "" : o.checked ? "[x] " : "[ ] ") + o.label + " — " + o.description)].join("\n");
     case "menu": return ["M", d.title, ...d.body, ...d.options.map((o) => o.label + " — " + o.hint)].join("\n");
-    case "review": return ["R", d.cut ? "cut" : "", d.tabs.join("|"), ...d.answers.map((a) => a.question + " → " + a.answer)].join("\n");
+    case "review": return ["R", d.cut ? "cut" : "", d.tabs.join("|"), ...d.answers.map((a) => (a.question ?? a.header + ":") + " → " + a.answer)].join("\n");
     default: return "";
   }
 }
@@ -417,7 +447,7 @@ function screenShows(d, q, { fresh = false, ask = null } = {}) {
 function tabsFit(d, ask) {
   if (!d || !ask) return false;
   if (d.cut) return d.tabbed === ask.length > 1 && !ask.some((q) => q.multiSelect);
-  if (ask.length === 1 && !ask[0].multiSelect) return d.tabs === null;
+  if (ask.length === 1 && (!ask[0].multiSelect || d.layout === "ask")) return d.tabs === null;
   return Array.isArray(d.tabs) && d.tabs.length === ask.length + 1 && /Submit$/.test(d.tabs[d.tabs.length - 1]);
 }
 
@@ -479,7 +509,9 @@ function reviewMatches(d, plan) {
   if (!d || d.kind !== "review") return false;
   const n = d.answers.length;
   if (d.cut ? n < 1 || n > plan.steps.length : n !== plan.steps.length) return false;
-  const ok = plan.steps.slice(-n).every((s, i) => squash(d.answers[i].question) === squash(s.q.question) && squash(d.answers[i].answer) === squash(s.answer));
+  // The "Ask" layout names each answer by its header, not its question.
+  const ok = plan.steps.slice(-n).every((s, i) => (d.answers[i].header !== undefined ? squash(d.answers[i].header) === squash(s.q.header)
+    : squash(d.answers[i].question) === squash(s.q.question)) && squash(d.answers[i].answer) === squash(s.answer));
   return ok && d.options.some((o) => o.n === 1 && o.label === "Submit answers");
 }
 
@@ -573,7 +605,7 @@ function cardFor(d, rawAsk) {
   // card, so both doors, the freeze and a typed digit work as for any prompt. Cancel declines the whole ask: "Dismiss".
   if (d.kind === "review") {
     const submit = d.options.some((o) => o.n === 1 && o.label === "Submit answers");
-    const code = d.answers.flatMap((a) => [a.question, "→ " + a.answer]);
+    const code = d.answers.flatMap((a) => [a.question ?? a.header, "→ " + a.answer]);
     const choices = d.options.map((o) => (o.n === 1 && submit ? { n: 1, role: "allow", text: "Submit answers", full: "Send these answers to the agent", scope: "" }
       : /^Cancel$/.test(o.label) ? { n: o.n, role: "deny", text: "Dismiss", full: "Close the questions without answering. The agent is told you declined.", scope: "" }
       : { n: o.n, role: "other", text: o.label, full: o.label, scope: "" }));
@@ -619,4 +651,14 @@ function phantomHead({ at, key, r, now, box }) {
     + `, kind ${word(r.needsKind)}, agent ${word(r.needsAgent)}, tool ${word(r.needsTool)}, ask ${r.ask ? "yes" : "no"}, last ${word(r.lastTool)}`;
 }
 
-module.exports = { phantomHold, phantomHead, PHANTOM_MS, chromeRefusal, CHROME_REFUSED, stampBlock, blockSeconds, cardNote, promptWatch, permissionView, cardFor, tabsFit, parseDialog, fingerprint, askFromInput, screenShows, supported, planAnswers, planRefusal, reviewMatches, otherShows, tickedMatches, squash };
+// A "can't read" card's evidence (field report 2026-12-09: two laptop misses, screen never kept, cause unmeasured):
+// one entry per new card in cant-read-screens.log (cant-read.log stays one count line each). The head names the lane,
+// the pane's size and Claude Code's version; the whole visible pane follows. Local file, mode 600, never sent anywhere.
+const CANT_READ_SCREENS_MAX = 1 << 20; // past 1 MB the log stops growing; the count line is still written
+function cantReadEntry({ at, key, size, version, screen }) {
+  const word = (v) => (v == null || v === "" ? "-" : String(v).replace(/\s+/g, "_").slice(0, 40));
+  const body = String(screen ?? "").replace(/\n+$/, "");
+  return `${new Date(at).toISOString()} ${key} can't read, pane ${word(size)}, claude ${word(version)}\n${body}\n---\n`;
+}
+
+module.exports = { cantReadEntry, CANT_READ_SCREENS_MAX, phantomHold, phantomHead, PHANTOM_MS, chromeRefusal, CHROME_REFUSED, stampBlock, blockSeconds, cardNote, promptWatch, permissionView, cardFor, tabsFit, parseDialog, fingerprint, askFromInput, screenShows, supported, planAnswers, planRefusal, reviewMatches, otherShows, tickedMatches, squash };

@@ -8,7 +8,7 @@
 // A send that stops partway takes back what its own keys typed, by Backspace alone (never Esc or Ctrl+C, which stop a
 // busy lane's turn), re-reading the box between keys; what it cannot take back it remembers, for "Clear the box".
 
-const { inputBox, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn } = require("../lib/prompt");
+const { inputBox, tailOurs, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn } = require("../lib/prompt");
 const { PaneLocks } = require("./panelock");
 const Button = require("../lib/buttontag");
 
@@ -90,7 +90,7 @@ class Composer {
 
   async box(key) {
     const screen = await this.run(["capture-pane", "-p", "-e", "-t", this.target(key)]);
-    return { ...inputBox(screen), mode: modeFromScreen(screen) };
+    return { ...inputBox(screen), mode: modeFromScreen(screen), screen };
   }
 
   // The box's height cap for this pane (prompt.js boxCap); null when tmux does not say.
@@ -142,6 +142,8 @@ class Composer {
       // No box: a digit card stops at once; otherwise re-read for SETTLE_MS, sending nothing, so one frame caught
       // mid-redraw is not "a prompt opened" (field report 2026-12-08). Logged like a changed box: lengths only.
       if (!b.found) {
+        // The screen's last box rows are the end of what we typed: our box, whatever the text quotes (prompt.js tailOurs).
+        if (!b.card && tailOurs(b.screen, typed)) { gone = 0; return null; }
         if (b.card || ++gone * DRAW_PAUSE_MS >= SETTLE_MS) { this.notePrompt(typed, view, i + 1, !!b.card); return "prompt"; }
         await this.sleep(DRAW_PAUSE_MS);
         continue;
@@ -418,6 +420,7 @@ class Composer {
       // empties or leaves the screen; still our text after SUBMIT_WAIT_MS = not sent, kept clearable.
       for (let i = 0; ; i++) {
         const b = await this.box(key);
+        if (!b.found && !b.card && tailOurs(b.screen, typed)) { if (i * DRAW_PAUSE_MS >= SUBMIT_WAIT_MS) throw new SendError(NOT_SUBMITTED, { clearable: true }); await this.sleep(DRAW_PAUSE_MS); continue; }
         if (!b.found || b.empty) break;
         if (!ourPart(b.typed, typed, mayScroll(b, view.cap, view.tallest, rowsAtLeast(typed, view.width)), Infinity, b.rows)) break;
         if (i * DRAW_PAUSE_MS >= SUBMIT_WAIT_MS) throw new SendError(NOT_SUBMITTED, { clearable: true });

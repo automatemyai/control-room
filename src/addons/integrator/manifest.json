@@ -1,5 +1,9 @@
 {
   "name": "integrator",
-  "needs": ["integrator"],
-  "settings": []
+  "needs": [
+    "integrator"
+  ],
+  "settings": [
+    "restarterTeam"
+  ]
 }

@@ -15,6 +15,7 @@
 
 const START_WAIT_MS = 180000;
 const STARTING_STALE_MS = 3 * 60 * 1000;
+const SICK_RESTART_MS = 10 * 60 * 1000;
 const IDLE_MS = 30 * 60 * 1000;
 const IN_USE_MS = 5 * 60 * 1000;   // used this recently → "In use"; after → "Idle 12m" (his 12-07: "Used 0m ago" said nothing)
 const TERM_WAIT_MS = 15000;
@@ -68,6 +69,7 @@ function createDevServers(d) {
   const statePath = (id) => `${d.stateDir}/${id}.json`;
   const logPath = (id) => `${d.stateDir}/${id}.log`;
   const startingPath = (id) => `${d.stateDir}/${id}.starting`;
+  const sickPath = (id) => `${d.stateDir}/${id}.sick`; // when up last restarted it for a 5xx (ms)
   const json = (text) => { try { const v = JSON.parse(text); return v && typeof v === "object" ? v : null; } catch { return null; } };
   const livePid = (v) => (v && Number.isInteger(v.pid) && v.pid > 0 && d.alive(v.pid) ? v.pid : null);
   const busy = {}; // id -> "starting" | "stopping" | "waiting" (this process only)
@@ -108,6 +110,19 @@ function createDevServers(d) {
     if (!s) return { ok: false, line: `No dev server named ${id}.` };
     const st = status(id);
     if (st.running) {
+      // Alive but broken (B's report 2026-12-09 11:39 AM CST: every page 500, Turbopack "Failed to write app endpoint …
+      // No such file or directory", and `up` said running): readyPath answering 5xx → stop and start it again, at most
+      // once per SICK_RESTART_MS. A page a lane broke stays 500 after the restart: then said, never restarted in a loop.
+      const code = await d.httpStatus(`http://127.0.0.1:${st.port}${s.readyPath}`).catch(() => 0);
+      if (code >= 500) {
+        const last = Number(d.read(sickPath(id))) || 0;
+        if (d.now() - last < SICK_RESTART_MS) return { ok: false, line: `${s.name} is running but ${s.readyPath} answers ${code}, also after a restart ${ago(d.now() - last)} ago${lastLogLine(id)}.` };
+        d.write(sickPath(id), String(d.now()));
+        const down = await stop(id, { wait: true });
+        if (!down.ok) return { ok: false, line: `${s.name} answers ${code} on ${s.readyPath} and couldn't be restarted: ${down.line}` };
+        const r = await start(id);
+        return r.ok ? { ...r, line: `restarted: it answered ${code} · ${r.line.replace(/^started: /, "")}` } : r;
+      }
       if (st.ours) { const o = readState(id); if (o) writeState(id, { ...o, lastUsed: d.now() }); }
       const how = st.ours ? `running ${ago(d.now() - st.startedAt)}` : "running (an agent started it, not Control Room)";
       return { ok: true, already: true, line: `up: ${s.name} · ${url(s, st)} · ${how}` };

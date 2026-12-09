@@ -196,3 +196,22 @@ test("a lane stopped at a model's limit takes no send (his, a robot fix, a note)
   assert.match(r.error, /stopped at its Fable limit, so nothing was sent\. Move it to Opus first: \+ then Model/);
   assert.deepEqual(sent, []);
 });
+
+// The lanes watchdog's 2026-12-01 case: a weekly limit written at 11:48 PM Central says "6am" — the next morning, 6 h
+// ahead, not this morning (which woke H too early there). A clock-only reset is the first such time after the notice.
+test("a clock-only reset is the first such time after the notice was written", () => {
+  const at = Date.parse("2026-12-02T05:48:00Z"); // Tue Dec 1, 11:48 PM CST
+  assert.equal(new Date(Lim.resetFromText("You've hit your weekly limit · resets 6am (America/Chicago)", at)).toISOString(), "2026-12-02T12:00:00.000Z");
+  // The notice's own minute is the next day's.
+  const noon = Date.parse("2026-12-02T18:00:00Z"); // 12:00 PM CST
+  assert.equal(new Date(Lim.resetFromText("resets 12pm", noon)).toISOString(), "2026-12-03T18:00:00.000Z");
+});
+
+test("resetFromText: month-dated resets name that day (Central); Jan read in Dec is next year", () => {
+  const dec = Date.parse("2026-12-08T18:00:00Z");
+  assert.equal(new Date(Lim.resetFromText("resets Dec 10, 9am", dec)).toISOString(), "2026-12-10T15:00:00.000Z");
+  assert.equal(new Date(Lim.resetFromText("You've hit your weekly limit · resets Jan 2, 4:30pm (America/Chicago)", dec)).toISOString(), "2027-01-02T22:30:00.000Z");
+  // Summer (CDT): Oct 20, 9am = 14:00Z.
+  assert.equal(new Date(Lim.resetFromText("resets Oct 20 at 9am", Date.parse("2026-10-01T12:00:00Z"))).toISOString(), "2026-10-20T14:00:00.000Z");
+  assert.equal(Lim.resetFromText("resets Oct 20, 9am", NaN), null);
+});

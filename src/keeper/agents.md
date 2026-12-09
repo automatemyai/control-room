@@ -84,3 +84,7 @@ tmux does not survive a restart: every window is gone and every row is offline. 
 (the user clicks the keeper's first; it makes the `cc` session). From a shell, the first window back needs `tmux new-session -d -s cc -n <key> -c <folder>`, the rest steps 3 and 4. Each agent starts
 a new conversation unless you start it with `claude --continue`. The app sends the user here: an offline agent's
 empty chat tells them to say “start my agents”.
+
+If the user turned on **Restart agents in the background** (Settings › Quit and restart), the agents come back on
+their own within a minute or two after the restart, each resuming its own conversation, and are told once to pick up
+where they left off. Its log is `~/.control-room/restarter/log.txt`. Start agents by hand only if it is off.

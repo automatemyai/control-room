@@ -642,3 +642,13 @@ test("a box missing for one read is re-read, not a prompt; one that stays gone s
   assert.equal(g.intoDialog, undefined, "no key while it waited, none into the prompt");
   assert.match(fs.readFileSync(log, "utf8"), /^\S+ prompt cap \S+ tallest \d+ ours \d+ reads \d+\n$/);
 });
+
+test("a box that holds a pasted dialog and reads as no box is still ours: the send goes, nothing reaches a dialog", async () => {
+  const msg = Array.from({ length: 6 }, (_, i) => `context line ${i} of the capture`).join("\n") + "\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n/exit";
+  const s = fakeTmux({ height: 24, cap: 7 });
+  const run = s.run;
+  // A box scrolled past its cap drawn with no ❯ and no count: prompt.js inputBox finds no box (the quoted ❯ 1. Yes).
+  s.run = async (args) => { const out = await run(args); return args[0] === "capture-pane" && s.typed.split("\n").length > 7 ? out.replace(/\x1b\[39m❯\s/u, "  ") : out; };
+  await make(s).sendText("A", msg);
+  assert.deepEqual(s.submitted, [msg]);
+});

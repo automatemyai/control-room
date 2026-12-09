@@ -1,0 +1,27 @@
+{
+  "includeGitInstructions": false,
+  "skillOverrides": {
+    "dataviz": "off",
+    "claude-approvals": "off",
+    "keybindings-help": "off",
+    "fewer-permission-prompts": "off",
+    "simplify": "off",
+    "security-review": "off",
+    "init": "off",
+    "anthropic-skills:built-in-browser": "off",
+    "anthropic-skills:chrome-browser": "off",
+    "anthropic-skills:computer-use": "off",
+    "anthropic-skills:deep-research": "off",
+    "anthropic-skills:docs": "off",
+    "anthropic-skills:docx": "off",
+    "code-review": "name-only",
+    "run": "name-only",
+    "plugin-authoring": "name-only",
+    "anthropic-skills:google-workspace": "name-only"
+  },
+  "env": {
+    "CLAUDE_CODE_DISABLE_CFC_PROMPT": "1",
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
+    "CLAUDE_CODE_DISABLE_SHIP": "1"
+  }
+}

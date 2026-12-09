@@ -32,6 +32,7 @@ const PLAIN = {
   folders: { name: "{S} can open your folders", bad: "macOS asks before {a} reads Desktop, Documents or Downloads, and {a} waits on that ask until someone answers it on this Mac's screen. Allow them once here.",
     fixRobot: null }, // only the user can answer macOS: no "Have X fix it"
   "session-status": { name: "Busy or idle status", bad: "{A} may show as busy when it is idle, or the other way round." },
+  "start-read": { name: "Fresh starts stay light", bad: "{A} now starts noticeably bigger than it did this week, so every start and clear costs more. Usually a file it reads at start has grown." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";
 // A card's own button (scvModel rows' `act`); the first-open page's switch says the same words.

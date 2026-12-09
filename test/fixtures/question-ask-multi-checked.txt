@@ -1,0 +1,24 @@
+
+
+⏺ You picked Apple.
+
+✻ Brewed for 2s · done 11:21 AM
+
+❯ Call AskUserQuestion with ONE multiSelect question (multiSelect true) "Which
+  colors for the test?" header Colors, options Red (Warm color), Green (Plant
+  color), Blue (Sky color).
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Colors
+
+  Which colors for the test?
+  ❯ 1. [✔] Red
+           Warm color
+    2. [ ] Green
+           Plant color
+    3. [ ] Blue
+           Sky color
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · Space to toggle · Esc to cancel

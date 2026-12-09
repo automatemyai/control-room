@@ -1,0 +1,342 @@
+"use strict";
+// The background restarter's tick (src/bin/restarter.js) with a fake Mac.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const B = require("../src/bin/restarter");
+const R = require("../src/lib/restarter");
+const { createRoster } = require("../src/lib/agents");
+
+const SID = "11111111-1111-1111-1111-111111111111";
+const KEEP = { whenQuit: "keep", afterRestart: "resume" };
+const T0 = Date.parse("2026-12-09T03:00:00Z");
+const EMPTY_BOX = "────────────\n❯ \n────────────\n  ⏵⏵ auto mode on";
+
+function fakeMac(o = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rs-"));
+  const calls = [];
+  // The box: what was typed and not yet sent (o.stuck: Enter never sends; o.deaf: typed keys never arrive).
+  let buf = "";
+  // The clock moves only when the code sleeps, so a wait for a box that never comes ends at its deadline.
+  let clock = o.now || T0;
+  const d = {
+    tmux: async (args, opts) => {
+      calls.push({ args, path: opts && opts.path });
+      if (args[0] === "has-session") { if (!o.up) throw new Error("no session"); return ""; }
+      if (args[0] === "list-windows") return (o.windows || []).join("\n");
+      if (args[0] === "capture-pane") return o.screen || EMPTY_BOX.replace("❯\u00a0", `❯\u00a0${buf}`);
+      if (args[0] === "send-keys") {
+        const k = args[args.length - 1];
+        if (args.includes("-l")) { if (!o.deaf) buf += k; } else if (k === "C-u" || (k === "Enter" && !o.stuck)) buf = "";
+        if (o.onKeys) o.onKeys(args);
+        return "";
+      }
+      if (args[0] === "display-message") return o.cmd || "zsh";
+      return "";
+    },
+    session: "cc", roster: createRoster([{ key: "a", letter: "A", name: "Alpha", env: { LANE: "a" } }]), claude: "/bin/claude",
+    profile: { of: async (row) => (row.env ? { env: row.env } : {}) }, restartOne: async (...a) => { calls.push({ restart: a }); },
+    now: () => clock, sleep: async (ms) => { clock += ms || 0; }, statePath: path.join(dir, "state.json"), logPath: path.join(dir, "log.txt"),
+    read: async () => ({ now: o.now || T0, boot: o.boot || 1, crUp: true, power: KEEP, account: o.account || "x@y.z", sessionUp: !!o.up, live: o.live || [], turns: {} }),
+  };
+  if (o.prev) fs.writeFileSync(d.statePath, JSON.stringify(o.prev));
+  return { d, calls, dir };
+}
+const live = (o = {}) => ({ key: "a", pane: "%3", pid: 100, sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, idle: true, empty: true, ...o });
+
+test("bootOf, accountOf", () => {
+  assert.equal(B.bootOf("{ sec = 1765160000, usec = 1 } Mon Dec  8 08:00:00 2026"), 1765160000);
+  assert.equal(B.bootOf(""), null);
+  assert.equal(B.accountOf('{"oauthAccount":{"emailAddress":"a@b.c"}}'), "a@b.c");
+  assert.equal(B.accountOf("{"), null);
+});
+
+test("resetFromTranscript: the last limit notice, unless a prompt came after it", () => {
+  const notice = JSON.stringify({ type: "assistant", isApiErrorMessage: true, error: "rate_limit", timestamp: "2026-12-09T02:00:00Z",
+    quotaLimits: { status: "rejected", resetsAt: 1765249200, rateLimitType: "five_hour" }, message: { content: [{ type: "text", text: "You've hit your session limit" }] } });
+  assert.equal(B.resetFromTranscript([notice]), 1765249200 * 1000);
+  assert.equal(B.resetFromTranscript([notice, JSON.stringify({ type: "user", message: { content: "go" } })]), null);
+});
+
+test("takeLock: one at a time; a stale lock is taken over", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rs-"));
+  const rel = B.takeLock(dir, Date.now());
+  assert.ok(rel);
+  assert.equal(B.takeLock(dir, Date.now()), null);
+  assert.ok(B.takeLock(dir, Date.now() + 6 * 60 * 1000));
+  rel();
+});
+
+test("the session gone after a reboot: a new session resuming its id with its profile, then one wake line", async () => {
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: true, account: "x@y.z", pid: 100 } } };
+  const m = fakeMac({ prev, boot: 2, up: false });
+  const r = await B.tick(m.d);
+  const ns = m.calls.find((c) => c.args && c.args[0] === "new-session");
+  assert.ok(ns, JSON.stringify(m.calls));
+  const line = ns.args[ns.args.length - 1];
+  assert.match(line, /^\/usr\/bin\/env LANE=a \/bin\/claude --name 'A: Alpha' --resume 11111111-1111-1111-1111-111111111111 --remote-control 'A: Alpha'$/);
+  assert.match(ns.path, /\/bin\b/);
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /a: started again/);
+  // Next tick: it is live, idle and empty → the reboot wake line, typed once.
+  const st = JSON.parse(fs.readFileSync(m.d.statePath, "utf8"));
+  assert.equal(st.wakeDue.a, "reboot");
+  const m2 = fakeMac({ prev: st, boot: 2, up: true, live: [live({ pid: 200 })] });
+  await B.tick(m2.d);
+  const typed = m2.calls.filter((c) => c.args && c.args[0] === "send-keys" && c.args.includes("-l")).map((c) => c.args[c.args.length - 1]);
+  assert.deepEqual(typed, [R.WAKE.reboot]);
+  assert.equal(r.mode, "run");
+});
+
+test("an open shell window gets the line typed; one still running claude is left alone", async () => {
+  const prev = { boot: 1, crSeen: true, stopped: ["a"], rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "x@y.z", pid: 100 } } };
+  const m = fakeMac({ prev, up: true, windows: ["a"], cmd: "zsh" });
+  await B.tick(m.d);
+  assert.ok(m.calls.some((c) => c.args && c.args[0] === "send-keys" && /--resume/.test(c.args[c.args.length - 1])));
+  const m2 = fakeMac({ prev, up: true, windows: ["a"], cmd: "2.1.340" });
+  await B.tick(m2.d);
+  assert.ok(!m2.calls.some((c) => c.args && c.args[0] === "send-keys"));
+  assert.match(fs.readFileSync(m2.d.logPath, "utf8"), /not started/);
+});
+
+test("an account switch hands restartOne its profile and --remote-control when it had one", async () => {
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: true, account: "old@y.z", pid: 100 } } };
+  const m = fakeMac({ prev, up: true, account: "new@y.z", live: [live({ rc: true })] });
+  await B.tick(m.d);
+  const r = m.calls.find((c) => c.restart);
+  assert.equal(r.restart[0].name, "A: Alpha");
+  assert.deepEqual(r.restart[0].env, { LANE: "a" });
+  assert.deepEqual(r.restart[3], ["--remote-control", "A: Alpha"]);
+});
+
+test("a wake skips a box that filled since the read", async () => {
+  const prev = { boot: 2, crSeen: true, wakeDue: { a: "reboot" }, rows: {} };
+  const m = fakeMac({ prev, boot: 2, up: true, live: [live()], screen: "────────────\n❯ hello\n────────────\n" });
+  await B.tick(m.d);
+  assert.ok(!m.calls.some((c) => c.args && c.args[0] === "send-keys"));
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /not woken/);
+});
+
+test("capLog: a log over 256 KB keeps its newer half from a line start; a small one is left alone", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rs-cap-")), f = path.join(dir, "launchd.log");
+  fs.writeFileSync(f, "short\n");
+  B.capLog(f);
+  assert.equal(fs.readFileSync(f, "utf8"), "short\n");
+  const line = "x".repeat(99) + "\n";
+  fs.writeFileSync(f, line.repeat(3000) + "LAST\n");
+  B.capLog(f);
+  const after = fs.readFileSync(f, "utf8");
+  assert.ok(after.length <= 128 * 1024 && after.length > 100 * 1024);
+  assert.ok(after.endsWith("LAST\n") && after.startsWith("x".repeat(99) + "\n"));
+  B.capLog(path.join(dir, "none.log")); // no file: nothing thrown
+});
+
+test("accountOf: email|organization; email alone when no organization", () => {
+  assert.equal(B.accountOf('{"oauthAccount":{"emailAddress":"a@b.c","organizationUuid":"o-1"}}'), "a@b.c|o-1");
+  assert.equal(B.accountOf('{"oauthAccount":{"emailAddress":"a@b.c"}}'), "a@b.c");
+});
+
+test("boxOf and bgOnlyScreen read the box and the footer as the watchdog did", () => {
+  assert.equal(B.boxOf({ found: true, empty: true, text: "", rows: 1 }), "");
+  assert.equal(B.boxOf({ found: true, empty: false, text: "half", rows: 1 }), "half");
+  assert.equal(B.boxOf({ found: true, empty: false, text: "a\nb", rows: 2 }), null);
+  assert.equal(B.boxOf({ found: true, empty: false, text: "x", rows: 1, chips: true }), null);
+  assert.equal(B.boxOf({ found: false }), null);
+  assert.equal(B.boxOf({ found: false, card: true }), null);
+  assert.equal(B.bgOnlyScreen("❯ \n  ⏵⏵ auto mode on · 1 shell · ⧉ 4", ""), true);
+  assert.equal(B.bgOnlyScreen("❯ \n  Opus 5.5 · 11% context\n  ⏵⏵ auto mode on · 1 monitor", ""), true);
+  assert.equal(B.bgOnlyScreen("✻ Working… (esc to interrupt)\n  ⏵⏵ auto mode on · 1 shell", ""), false);
+  assert.equal(B.bgOnlyScreen("❯ \n  ⏵⏵ auto mode on · 2 shells", "his text"), false);
+  assert.equal(B.bgOnlyScreen("❯ \n  ⏵⏵ auto mode on (shift+tab to cycle)", ""), false);
+  assert.ok(B.LOGIN_DONE.test("Login successful. Press Enter to continue…"));
+});
+
+test("a restart with kept text: C-u first, then after Claude Code is back the text typed with no Enter", async () => {
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "old@y.z", pid: 100, boxSum: R.sum("half") } } };
+  const m = fakeMac({ prev, up: true, account: "new@y.z", live: [live({ box: "half", empty: false })], cmd: "2.1.340" });
+  await B.tick(m.d);
+  const i = m.calls.findIndex((c) => c.restart);
+  assert.ok(i > 0, JSON.stringify(m.calls));
+  const before = m.calls.slice(0, i).filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]);
+  assert.deepEqual(before, ["C-u"]);
+  const after = m.calls.slice(i).filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args.slice(-2));
+  assert.deepEqual(after, [["-l", "half"]], "typed back, never sent");
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /typed back unsent/);
+});
+
+test("a cut-off agent moved to the new account is woken once its box is back", async () => {
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "old@y.z", pid: 100 } } };
+  const m = fakeMac({ prev, up: true, account: "new@y.z", live: [live()], cmd: "2.1.340" });
+  m.d.read = async () => ({ now: T0, boot: 1, crUp: true, power: KEEP, account: "new@y.z", sessionUp: true, live: [live()],
+    turns: { [SID]: { event: "StopFailure", ts: "t", planLimit: true, resetsAt: T0 + 3600000 } } });
+  await B.tick(m.d);
+  const typed = m.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]);
+  assert.deepEqual(typed, [R.WAKE.limitSwitched, "Enter"]);
+});
+
+test("the login-done screen: Enter is pressed in its pane", async () => {
+  const prev = { boot: 1, crSeen: true, loginSeen: { a: 100 }, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "x@y.z", pid: 100 } } };
+  const m = fakeMac({ prev, up: true, live: [live({ idle: false, login: true })] });
+  await B.tick(m.d);
+  assert.deepEqual(m.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args), [["send-keys", "-t", "%3", "Enter"]]);
+});
+
+test("restartOne gets stopTasks for a background-only agent on a switch", async () => {
+  const prev = { boot: 1, crSeen: true, bgSince: { a: T0 - R.BG_GRACE_MS }, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "old@y.z", pid: 100 } } };
+  const m = fakeMac({ prev, up: true, account: "new@y.z", live: [live({ idle: false, bgOnly: true, box: "" })] });
+  await B.tick(m.d);
+  assert.equal(m.calls.find((c) => c.restart).restart[0].stopTasks, true);
+});
+
+test("signedOutPlan: alert once on the second failing tick, once when it clears; a blip or no answer says nothing", () => {
+  const t0 = Date.parse("2026-12-09T04:00:00Z");
+  const s1 = R.signedOutPlan(null, false, t0);
+  assert.deepEqual(s1, { state: { since: new Date(t0).toISOString(), count: 1, alertedAt: null }, alert: null });
+  const s2 = R.signedOutPlan(s1.state, false, t0 + 60000);
+  assert.equal(s2.alert, "out");
+  assert.equal(s2.state.alertedAt, new Date(t0 + 60000).toISOString());
+  assert.equal(s2.state.since, s1.state.since);
+  const s3 = R.signedOutPlan(s2.state, false, t0 + 120000);
+  assert.equal(s3.alert, null, "one alert per outage");
+  assert.equal(s3.state.count, 3);
+  assert.deepEqual(R.signedOutPlan(s3.state, null, t0 + 180000), { state: s3.state, alert: null }, "no answer: nothing changes");
+  assert.deepEqual(R.signedOutPlan(null, null, t0), { state: null, alert: null });
+  assert.deepEqual(R.signedOutPlan(s3.state, true, t0 + 180000), { state: null, alert: "back" });
+  assert.deepEqual(R.signedOutPlan(s1.state, true, t0 + 60000), { state: null, alert: null }, "a one-tick blip says nothing");
+  assert.deepEqual(R.signedOutPlan(null, true, t0), { state: null, alert: null });
+});
+
+function signedOutMac(readings) {
+  const m = fakeMac({ up: true });
+  const notes = [];
+  let i = 0, now = T0;
+  m.d.signedOutPath = path.join(m.dir, "signed-out.json");
+  m.d.notify = async (title, body) => { notes.push([title, body]); return true; };
+  m.d.now = () => now;
+  const inner = m.d.read;
+  m.d.read = async (d) => ({ ...(await inner(d)), now, signedIn: readings[i++] });
+  return { ...m, notes, step: async () => { await B.tick(m.d); now += 60000; } };
+}
+
+test("tick: signed out two ticks → one notification and the file in the watchdog's shape; signed in → file gone, one note", async () => {
+  const m = signedOutMac([false, false, false, null, true, true]);
+  await m.step();
+  assert.equal(m.notes.length, 0);
+  assert.equal(JSON.parse(fs.readFileSync(m.d.signedOutPath, "utf8")).alertedAt, null);
+  await m.step();
+  assert.deepEqual(m.notes, [[B.SIGNED_OUT_TITLE, B.SIGNED_OUT_BODY]]);
+  const f = JSON.parse(fs.readFileSync(m.d.signedOutPath, "utf8"));
+  assert.deepEqual(Object.keys(f).sort(), ["alertedAt", "count", "since"]);
+  assert.equal(f.since, new Date(T0).toISOString());
+  await m.step(); await m.step(); // still out, then no answer
+  assert.equal(m.notes.length, 1);
+  assert.ok(fs.existsSync(m.d.signedOutPath));
+  await m.step();
+  assert.equal(fs.existsSync(m.d.signedOutPath), false);
+  assert.deepEqual(m.notes[1], [B.SIGNED_IN_TITLE, "Signed out for 4 min. The agents can work again."]);
+  await m.step();
+  assert.equal(m.notes.length, 2);
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /signed out since .*notified[\s\S]*signed in again after 4 min; notified/);
+});
+
+test("tick: the file the restarter writes is what Control Room's reader takes as an outage", async () => {
+  const m = signedOutMac([false, false]);
+  await m.step(); await m.step();
+  const io = require("../src/main/account-io");
+  const o = io.signedOutFile(m.d.signedOutPath);
+  assert.equal(o.since, T0);
+  assert.equal(o.alertedAt, new Date(T0 + 60000).toISOString());
+});
+
+test("signedOutPath: the watchdog's file where watchdogDir is set; else the restarter's only while it is on", () => {
+  const io = require("../src/main/account-io");
+  const CONFIG = require("../src/main/config");
+  if (CONFIG.watchdogDir()) { assert.equal(io.signedOutPath(true), path.join(CONFIG.watchdogDir(), "signed-out.json")); return; }
+  assert.equal(io.signedOutPath(false), "");
+  assert.equal(io.signedOutPath(true), path.join(os.homedir(), ".control-room", "restarter", "signed-out.json"));
+  assert.equal(io.signedOutFile(""), null);
+});
+
+// Stage 3b.
+
+test("authAccountOf: email|orgId from claude auth status; signed out or unreadable → null", () => {
+  assert.equal(B.authAccountOf('{"loggedIn":true,"email":"a@b.c","orgId":"o-1"}'), "a@b.c|o-1");
+  assert.equal(B.authAccountOf('{"loggedIn":true,"email":"a@b.c"}'), "a@b.c");
+  assert.equal(B.authAccountOf('{"loggedIn":false,"email":"a@b.c","orgId":"o"}'), null);
+  assert.equal(B.authAccountOf("nope"), null);
+});
+
+const keysTyped = (calls) => calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => (c.args.includes("-l") ? c.args[c.args.length - 1] : `<${c.args[c.args.length - 1]}>`));
+
+test("typeLine: landed when the box empties after Enter; Enter twice then C-u when it won't; nothing typed over text", async () => {
+  const ok = fakeMac({ up: true });
+  assert.equal(await B.typeLine(ok.d, "%3", "go"), "landed");
+  assert.deepEqual(keysTyped(ok.calls), ["go", "<Enter>"]);
+  const stuck = fakeMac({ up: true, stuck: true });
+  assert.equal(await B.typeLine(stuck.d, "%3", "go"), "missed");
+  assert.deepEqual(keysTyped(stuck.calls), ["go", "<Enter>", "<Enter>", "<C-u>"]);
+  const deaf = fakeMac({ up: true, deaf: true });
+  assert.equal(await B.typeLine(deaf.d, "%3", "go"), "missed");
+  assert.deepEqual(keysTyped(deaf.calls), ["go"], "keys never arrived: no Enter into an empty box");
+  const his = fakeMac({ up: true, screen: "────────────\n❯ his\n────────────\n" });
+  assert.equal(await B.typeLine(his.d, "%3", "go"), "busy");
+  assert.deepEqual(keysTyped(his.calls), []);
+});
+
+test("tick: a reboot wake that didn't land stays owed; the next tick's lands and clears it", async () => {
+  const prev = { boot: 2, crSeen: true, wakeDue: { a: "reboot" }, rows: {} };
+  const m = fakeMac({ prev, boot: 2, up: true, live: [live()], stuck: true });
+  await B.tick(m.d);
+  let st = JSON.parse(fs.readFileSync(m.d.statePath, "utf8"));
+  assert.equal(st.wakeDue.a, "reboot");
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /didn't land; tried again next tick/);
+  const m2 = fakeMac({ prev: st, boot: 2, up: true, live: [live()] });
+  await B.tick(m2.d);
+  st = JSON.parse(fs.readFileSync(m2.d.statePath, "utf8"));
+  assert.equal(st.wakeDue.a, undefined);
+});
+
+test("tick: a switched cut-off agent whose wake didn't land is owed a limitSwitched wake", async () => {
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "old@y.z", pid: 100 } } };
+  const m = fakeMac({ prev, up: true, account: "new@y.z", live: [live()], cmd: "2.1.340", stuck: true });
+  m.d.read = async () => ({ now: T0, boot: 1, crUp: true, power: KEEP, account: "new@y.z", sessionUp: true, live: [live()],
+    turns: { [SID]: { event: "StopFailure", ts: "t", planLimit: true, resetsAt: T0 + 3600000 } } });
+  await B.tick(m.d);
+  const st = JSON.parse(fs.readFileSync(m.d.statePath, "utf8"));
+  assert.equal(st.wakeDue.a, "limitSwitched");
+  assert.ok(st.woke[`${SID}|t`], "the old account's reset never wakes it too");
+});
+
+test("tick: restarts run together, the team's lead last", async () => {
+  const SID2 = "22222222-2222-2222-2222-222222222222", SID3 = "33333333-3333-3333-3333-333333333333";
+  const row = (sid, pid) => ({ sessionId: sid, cwd: os.tmpdir(), name: "", rc: false, account: "old@y.z", pid });
+  const prev = { boot: 1, crSeen: true, rows: { a: row(SID, 100), b: row(SID2, 101), lead: row(SID3, 102) } };
+  const ag = [live(), live({ key: "b", pane: "%4", pid: 101, sessionId: SID2 }), live({ key: "lead", pane: "%5", pid: 102, sessionId: SID3 })];
+  const m = fakeMac({ prev, up: true, account: "new@y.z", live: ag });
+  m.d.read = async () => ({ now: T0, boot: 1, crUp: true, power: KEEP, account: "new@y.z", sessionUp: true, live: ag, turns: {}, team: { lead: "lead" } });
+  const events = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  m.d.restartOne = async (a) => {
+    events.push(`start:${a.key}`);
+    if (a.key === "a") await gate; // a is slow: b must start before a ends
+    if (a.key === "b") release();
+    events.push(`end:${a.key}`);
+  };
+  await B.tick(m.d);
+  assert.deepEqual(events.slice(0, 2).sort(), ["start:a", "start:b"]);
+  assert.deepEqual(events.slice(-2), ["start:lead", "end:lead"]);
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /a: restarted[\s\S]*b: restarted[\s\S]*lead: restarted/);
+});
+
+test("#29 bgOnlyScreen: a monitor mid-turn is never background-only", () => {
+  assert.equal(B.bgOnlyScreen("✻ Working… (esc to interrupt)\n  ⏵⏵ auto mode on · 2 monitors", ""), false);
+});
+
+test("#51 resetFromTranscript: two notices, the last wins", () => {
+  const n = (sec) => JSON.stringify({ type: "assistant", isApiErrorMessage: true, error: "rate_limit", timestamp: "2026-12-09T02:00:00Z",
+    quotaLimits: { status: "rejected", resetsAt: sec, rateLimitType: "five_hour" }, message: { content: [{ type: "text", text: "You've hit your session limit" }] } });
+  assert.equal(B.resetFromTranscript([n(1765249200), n(1765260000)]), 1765260000 * 1000);
+});

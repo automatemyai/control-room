@@ -39,8 +39,11 @@ restarted, and Control Room never restarts an agent. It only watches for each on
 as back when all three are true: it runs as a new process, Remote Control is on for it, and Claude Code reports the
 new account.
 
-The app ships nothing that does the restarting. (Its first user runs a separate program for that; the `watchdog…`
-config keys only let Control Room read that program's files.) Without those keys an agent that is not back after five
+With **Restart agents in the background** on (Settings › Quit and restart, or the setup page's "Bring agents back on
+their own"), that job restarts each agent on the new account once it is idle with an empty prompt, Remote Control on
+if it had it, and the rest of this section does not apply; offer to turn it on first. With it off, nothing restarts
+an agent. (Its first user runs a separate program for that; the `watchdog…` config keys only let Control Room read
+that program's files.) Without those keys and with it off, an agent that is not back after five
 minutes shows "Nothing on this Mac restarts an agent. Restart it yourself to move it to the new account." So on
 this Mac, after a swap:
 

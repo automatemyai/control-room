@@ -74,8 +74,8 @@ function blockHtml(b) {
       const ht = CRFiles.hisTail(b.text);
       // A waiting message (caption, Send now) keeps its words in .me-text with or without files, so the caption and
       // Send now always sit under the bubble, right-aligned (his 4:45 PM CST 12-04: inside on text-only, outside with files).
-      const waits = !!(b.held || b.after || b.hid);
-      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? fcHisInner(ht.text ? md(ht.text, true) : "", ht.items) : waits ? `<div class="me-text">${md(b.text, true)}</div>` : md(b.text, true)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
+      const waits = !!(b.held || b.after || b.hid || b.fail);
+      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? fcHisInner(ht.text ? md(ht.text, true) : "", ht.items) : waits ? `<div class="me-text">${md(b.text, true)}</div>` : md(b.text, true)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.fail ? `<span class="heldfail" role="alert">${esc(b.fail)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
     }
     case "text": { // a reply ending [email-draft <mail>:<id>]: that line hidden, the email card in its place (emaildraft.js)
       // A trailing block of [cr-file:<id>] / [<mail>-thread:<uuid>] lines: hidden, file cards and thread chips after (files.js).
@@ -168,7 +168,8 @@ function logHtml(k, keepTop = false) {
   // The top of everything remembered (no older session left on the Mac): said once, quietly, above a chat with earlier sessions.
   const start = !more && !rec(k).olderMore && !(window.crHasOlder && window.crHasOlder(k)) && list.some((it) => it.divider)
     ? `<div class="note">Start of saved history</div>` : "";
-  return start + blocks.slice(from).map((b, i) => blockHtml(b).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("");
+  const fail = ringFail[k] ? `<div class="note ringfail" role="alert" data-bid="ringfail">${esc(ringFail[k])}</div>` : "";
+  return start + blocks.slice(from).map((b, i) => blockHtml(b).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("") + fail;
 }
 
 // How many of the newest blocks each log draws (CRUi.LOG_PAGE when it opens), and whether older ones are left out.
@@ -207,6 +208,15 @@ async function fetchOlder(k) {
   return !!(r && r.more);
 }
 
+// A failure of the ring's clear or compact (compact.js, compose.js compactGate): one quiet red line at the chat's end,
+// where its Cleared bar would have come (his 12-09). Gone on the next ring click or send.
+const ringFail = {};
+function ringSay(k, msg) {
+  if ((ringFail[k] || "") === (msg || "")) return;
+  ringFail[k] = msg || "";
+  renderLog(k, msg ? { forceBottom: true } : {});
+}
+
 // Messages sent from this app, shown at once until the transcript has them (10 minutes at most).
 const sentPending = {}; // key -> [{ text, at }]
 // button: a button's send (CRButton.of): it waits as the quiet line it becomes, not as a bubble.
@@ -218,7 +228,9 @@ function removePending(k, e) { sentPending[k] = (sentPending[k] || []).filter((p
 const held = {}; // key -> [{ id, text, after, whenFree?, whenBack?, now?, afterPrompt?, note?, draft? }] (draft: the text and attachments it came from)
 // Each carries its caption, so a held bubble never looks already sent, and its id (hid) for its × (compose.js unhold).
 let heldSeq = 0;
-function heldFor(k) { return (held[k] || []).map((h) => ({ text: h.text, at: Infinity, held: heldCaption(k, h), hid: (h.id ||= "h" + (++heldSeq)) })); }
+// fail: the red line under it (his 12-09: a failure shows on the thing that failed): a refused send's why, or why a
+// held one did not go yet.
+function heldFor(k) { return (held[k] || []).map((h) => ({ text: h.text, at: Infinity, held: h.failed ? "" : heldCaption(k, h), fail: h.failed || h.err || "", hid: (h.id ||= "h" + (++heldSeq)) })); }
 // Pull back a waiting message (ruled 2026-11-05): a small × always shown on the bubble's top-right corner.
 function heldX(hid) {
   const ring = Object.values(held).flatMap((list) => list || []).find((h) => h.id === hid && h.note);
@@ -226,15 +238,22 @@ function heldX(hid) {
   return `<button class="held-x" data-unhold="${esc(hid)}" title="${tip}" aria-label="${tip}">${ICON.close}</button>`;
 }
 // Send now (ruled 2026-11-20): a waiting message goes at once from its own bubble, no trip through the draft.
+// A refused send's button is Retry (same path); one whose send left text in the lane's box also gets "Clear its box",
+// which spins while main clears it. One held on a prompt this app can't read gets Open in Terminal (Mac only).
 function heldNow(hid) {
-  const h = Object.values(held).flatMap((list) => list || []).find((x) => x.id === hid);
-  return CRHeld.mayPush(h) ? `<button class="held-now" data-sendnow="${esc(hid)}" title="Send it now, without waiting">Send now</button>` : "";
+  const k = Object.keys(held).find((key) => (held[key] || []).some((x) => x.id === hid));
+  const h = k ? held[k].find((x) => x.id === hid) : null;
+  const busy = k && draft(k).clearing;
+  const clear = h && h.clearable ? `<button class="held-now" data-clear-box="${esc(k)}"${busy ? ' aria-busy="true" disabled' : ""}>${busy ? '<span class="spin" aria-hidden="true"></span>Clearing' : "Clear its box"}</button>` : "";
+  const term = h && h.afterPrompt && !promptOpen(k) && typeof termButton === "function" ? termButton(k).replace('class="comp-clear"', 'class="held-now"') : "";
+  const now = CRHeld.mayPush(h) ? `<button class="held-now" data-sendnow="${esc(hid)}" title="${h.failed ? "Try sending it again" : "Send it now, without waiting"}"${clear ? " disabled" : ""}>${h.failed ? "Retry" : "Send now"}</button>` : "";
+  return clear || term ? `<span class="held-acts">${term}${clear}${now}</span>` : now;
 }
 function heldCaption(k, h) {
   const name = byKey[k]?.name || k;
   if (h.note) return h.clear ? "Waiting · clears after 'Ready to clear.'" : "Waiting · sends after 'Ready to compact.'";
   if (h.whenBack) return "Waiting · sends when the Mac is back";
-  if (h.afterPrompt) return `Waiting · sends when you answer ${name}`;
+  if (h.afterPrompt) return promptOpen(k) ? `Waiting · sends when you answer ${name}` : `Waiting · answer ${name}'s prompt in Terminal`;
   if (h.now) return `Sending to ${name}…`;
   return h.whenFree ? `Waiting · sends when ${name} is free` : `Waiting · sends when ${name} finishes`;
 }

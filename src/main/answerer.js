@@ -127,7 +127,14 @@ class Answerer {
         }
         d = await this.read(key);
       }
-      if (plan.review) {
+      // 2.1.339's lone multiSelect question has no review: Right put ❯ on its Submit row; Enter sends, only while the
+      // same question still shows exactly the planned ticks (lib/dialog.js onSubmit).
+      if (plan.review && ask.length === 1 && d && d.kind === "question" && d.layout === "ask") {
+        const s = plan.steps[0];
+        if (!d.onSubmit || !tickedMatches(d, s.confirm.ticked) || !screenShows(d, s.q, { ask })) throw new AnswerError(PARTWAY);
+        await this.keys(key, [{ key: "Enter" }]);
+        d = await this.read(key);
+      } else if (plan.review) {
         if (!reviewMatches(d, plan)) throw new AnswerError(PARTWAY);
         await this.keys(key, [{ literal: "1" }]);
         d = await this.read(key);

@@ -18,6 +18,8 @@ function ctxButton(k) {
   const ctx = rec(k).ctx;
   if (!ctx || typeof ctx.pct !== "number") return "";
   const b = CRUsage.ctxBar(ctx);
+  // While main clears it, the ring is a plain spinner on the button that started it (his 12-09: progress on the button).
+  if (clearingLane[k]) return `<button class="ctx-btn is-busy" data-compact="${esc(k)}" title="Clearing…" aria-label="Clearing" aria-busy="true" disabled><span class="spin" aria-hidden="true"></span></button>`;
   const tip = `${b ? b.text : Math.round(ctx.pct) + "% of context used"} · click to ${rec(k).canClear ? "clear or compact" : "compact"}`;
   return `<button class="ctx-btn" data-compact="${esc(k)}" title="${esc(tip)}" aria-haspopup="dialog">${ctxHtml(ctx, false, null)}</button>`;
 }
@@ -96,25 +98,25 @@ function showCompactConfirm(btn, k, loaded = false) {
 // the confirm was open sends nothing.
 async function compactNow(k) {
   const why = compactBlocked(k);
-  if (why) { say(k, why); return; }
-  if (!readyNow(k)) { say(k, `Not compacted: ${shortName(k)} did something after its sign-off. Click the ring again.`); return; }
+  if (why) { ringSay(k, why); return; }
+  if (!readyNow(k)) { ringSay(k, `Not compacted: ${shortName(k)} did something after its sign-off. Click the ring again.`); return; }
   const r = await window.cr.send(k, "/compact");
-  if (!r.ok) { say(k, "Not compacted: " + r.error); return; }
+  if (!r.ok) { ringSay(k, "Not compacted: " + r.error); return; }
   addPending(k, "/compact");
-  say(k, "");
+  ringSay(k, "");
   renderLog(k, { forceBottom: true });
 }
 
 async function runCompact(k) {
   const why = compactBlocked(k);
-  if (why) { say(k, why); return; }
+  if (why) { ringSay(k, why); return; }
   const after = Date.now();
   const button = CRButton.of("compact");
   const r = await window.cr.send(k, COMPACT_NOTE, { button });
-  if (!r.ok) { say(k, "Not compacted: " + r.error); return; }
+  if (!r.ok) { ringSay(k, "Not compacted: " + r.error); return; }
   addPending(k, COMPACT_NOTE, Date.now(), button);
   (held[k] ||= []).push({ text: "/compact", after, note: COMPACT_NOTE });
-  say(k, "");
+  ringSay(k, "");
   renderLog(k, { forceBottom: true });
 }
 
@@ -123,9 +125,9 @@ const CLEAR_NOTE_FRESH_MS = 8 * 60 * 1000;
 // The Clear button: the notes message now, then the clear itself held until "Ready to clear." (compactGate), when
 // compose.js flushHeld calls clearGo instead of typing anything.
 async function runClear(k) {
-  if (!rec(k).canClear) { say(k, "Clear is not set up for this agent's project."); return; } // no script there: send nothing (clearlane.js canClear)
+  if (!rec(k).canClear) { ringSay(k, "Clear is not set up for this agent's project."); return; } // no script there: send nothing (clearlane.js canClear)
   const why = compactBlocked(k) || (flushRunning() ? "A flush is running. Clear after it ends." : "");
-  if (why) { say(k, why); return; }
+  if (why) { ringSay(k, why); return; }
   // Already signed off "Ready to clear." with nothing since: no second notes round, clear now, while the note is young
   // enough for the script (it refuses one older than 10 min); an older sign-off gets the notes round again.
   const ready = readyNow(k, "clear");
@@ -133,34 +135,23 @@ async function runClear(k) {
   const after = Date.now(), note = clearNote(k);
   const button = CRButton.of("clear");
   const r = await window.cr.send(k, note, { button });
-  if (!r.ok) { say(k, "Not cleared: " + r.error); return; }
+  if (!r.ok) { ringSay(k, "Not cleared: " + r.error); return; }
   addPending(k, note, Date.now(), button);
   (held[k] ||= []).push({ text: "/clear", after, note, clear: true });
-  say(k, "");
+  ringSay(k, "");
   renderLog(k, { forceBottom: true });
 }
 
-// Main runs the project's self-clear script from outside the pane (clearlane.js); its answer is the chat's quiet note.
-// "It is reading its handoff note" goes once the lane answers (clearedReplied, from app.js onTranscript), or after
-// CLEARED_NOTE_MS at most (the user's 2026-11-10 2:10 PM CST report: it stayed after D had answered).
-const CLEARED_NOTE_MS = 3 * 60 * 1000;
-const answeredSince = (list, t) => (list || []).some((it) => it && it.kind === "assistant" && it.ts >= t);
-function clearedReplied(k, list) {
-  const d = draft(k);
-  if (d.clearedNote && d.msg === d.clearedNote && answeredSince(list, d.clearedAt)) { d.clearedNote = null; say(k, ""); }
-}
+// Main runs the project's self-clear script from outside the pane (clearlane.js). His 12-09 ruling: success shows
+// nothing (the chat's Cleared bar is the proof); while it runs the ring spins; a failure is a quiet line in the chat.
+const clearingLane = {};
 async function clearGo(k) {
-  say(k, `Clearing ${shortName(k)}…`);
-  const t0 = Date.now();
-  const r = await window.cr.clearLane(k);
-  if (r && r.ok) {
-    const d = draft(k), note = r.note || "";
-    if (answeredSince(items[k], t0)) { say(k, ""); return; } // it answered before the script did
-    d.clearedNote = note; d.clearedAt = t0; say(k, note);
-    setTimeout(() => { if (d.clearedNote === note && d.msg === note) { d.clearedNote = null; say(k, ""); } }, CLEARED_NOTE_MS);
-  }
-  else if (r && r.offline) say(k, "Clear started. The Mac lost the connection before it answered; look at the chat.");
-  else say(k, "Not cleared: " + ((r && r.error) || "no answer."));
+  ringSay(k, ""); clearingLane[k] = true; refreshComposerLabels(k);
+  let r = null;
+  try { r = await window.cr.clearLane(k); } finally { clearingLane[k] = false; refreshComposerLabels(k); }
+  if (r && r.ok) ringSay(k, r.note || "");
+  else if (r && r.offline) ringSay(k, "Clear started. The Mac lost the connection before it answered; look at the chat.");
+  else ringSay(k, "Not cleared: " + ((r && r.error) || "no answer."));
 }
 
 // A held compact whose turn ended without the sign-off is dropped with a quiet note ("Not ready: <why>" shows the

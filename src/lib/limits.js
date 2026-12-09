@@ -39,8 +39,17 @@ function partsOf(ms) {
   return { y: +v("year"), m: +v("month"), d: +v("day"), h: +v("hour"), min: +v("minute"), wd: WEEKDAYS.indexOf(String(v("weekday")).slice(0, 3).toLowerCase()) };
 }
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 // "resets 5pm", "resets 4:30pm", "resets Wed 7pm" (Central) → the next such time after `at` (ms), or null.
+// "resets Oct 20, 9am" (a long limit) names that day: this year, or next when a month 7+ behind `at`'s ("Jan 2" in Dec).
 function resetFromText(text, at) {
+  const d = String(text || "").match(/resets\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b/i);
+  if (d) {
+    if (!Number.isFinite(at)) return null;
+    const p = partsOf(at), mo = MONTHS.indexOf(d[1].toLowerCase()) + 1;
+    const h = (Number(d[3]) % 12) + (d[5].toLowerCase() === "p" ? 12 : 0);
+    return centralMs(mo < p.m - 6 ? p.y + 1 : p.y, mo, Number(d[2]), h, Number(d[4] || 0));
+  }
   const m = String(text || "").match(/resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*,?\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b/i);
   if (!m || !Number.isFinite(at)) return null;
   let h = Number(m[2]) % 12;

@@ -74,12 +74,10 @@ function clearLane({ pane, cwd }, deps = {}) {
   });
 }
 
-// The page's note for the script's answer.
+// The page's failure line for the script's answer; "" for a clean clear (his 12-09: success shows no note; the chat's
+// Cleared bar is the proof, and nothing under it means it stays idle).
 function clearNote(name, { code, line }) {
-  // Its note said no task in progress (line 1 "CURRENT TASK: none", nothing IN FLIGHT): the script left it idle
-  // (ruled 2026-11-10 2:20 PM CST).
-  if (code === 0 && /\(idle note, not woken\)/.test(line)) return `${name} cleared. No task in progress, so it stays idle.`;
-  if (code === 0 && /^CLEARED /.test(line)) return `${name} cleared. It is reading its handoff note.`;
+  if (code === 0 && /^CLEARED /.test(line)) return "";
   if (/^SKIP /.test(line)) return `Didn't clear ${name}: ${line.slice(5)}.`;
   if (/^CLEARED /.test(line)) return `${name} cleared, but the wake line didn't go in. Send it a message to start it.`;
   return `Clear of ${name} didn't finish${line ? ": " + line : "."}`;

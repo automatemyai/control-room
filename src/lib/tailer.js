@@ -18,6 +18,7 @@ class LineTailer {
     this.tailBytes = opts.tailBytes ?? 0;
     this.partial = "";
     this.skipping = false;        // inside an over-long line, discarding until its newline
+    this.fromStart = this.offset === 0; // reading began at byte 0 (set again on the first poll when no offset was given)
     this.busy = false;
     this.decoder = new StringDecoder("utf8"); // keeps a multi-byte character split across reads whole
   }
@@ -33,8 +34,9 @@ class LineTailer {
       if (this.offset === null) {
         this.offset = Math.max(0, st.size - this.tailBytes);
         this.skipping = this.offset > 0; // the window starts mid-line
+        this.fromStart = this.offset === 0; // read from the file's first byte (startread.js: its first call is seen)
       } else if (st.size < this.offset) {
-        this.offset = 0; this.partial = ""; this.skipping = false; this.decoder = new StringDecoder("utf8"); reset = true;
+        this.offset = 0; this.partial = ""; this.skipping = false; this.decoder = new StringDecoder("utf8"); reset = true; this.fromStart = true;
       }
       if (st.size === this.offset) return { lines: [], reset };
 

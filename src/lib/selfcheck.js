@@ -146,7 +146,7 @@ function heldSendsCheck(n) {
   return check("held-sends", "No send held by an unseen question", n ? "fail" : "pass", n ? `${plural(n, "hold")} in 24 h with no card; screens saved in ~/.control-room/phantom-holds.log` : "none in 24 h");
 }
 function cantReadCheck(n) {
-  return check("cant-read", "Questions read as cards", n >= CANT_READ_MAX ? "fail" : "pass", `${plural(n, "question")} the app couldn't read in 24 h`);
+  return check("cant-read", "Questions read as cards", n >= CANT_READ_MAX ? "fail" : "pass", `${plural(n, "question")} the app couldn't read in 24 h${n ? "; screens saved in ~/.control-room/cant-read-screens.log" : ""}`);
 }
 
 // ---------- 2. hook wiring ----------
@@ -372,6 +372,20 @@ function sessionStatusCheck(statuses, w = null) {
 
 // ---------- folder access ----------
 
+// Start-read meter (lib/startread.js): rows [{ name (the agent's short name), list (its stored starts) }]. Fails naming
+// each agent whose newest start this week is more than 20% above the median of its earlier ones; unknown when no agent
+// has enough starts to judge. Numbers and names only.
+function startReadCheck(rows, now, w = null) {
+  const SR = require("./startread");
+  const name = "Fresh starts stay light";
+  const judged = (rows || []).map((r) => ({ name: r && r.name, j: SR.judge(r && r.list, now) })).filter((r) => r.name && r.j.median != null);
+  if (!judged.length) return check("start-read", name, "unknown", `no ${wordsOf(w).one} has ${SR.MIN_EARLIER + 1} starts in the last 7 days`);
+  const over = judged.filter((r) => r.j.over);
+  if (!over.length) return check("start-read", name, "pass", `${plural(judged.length, wordsOf(w).one, wordsOf(w).many)} within 20% of their 7-day median start`);
+  return check("start-read", name, "fail", over.map((r) => `${r.name} started at ${SR.kLabel(r.j.latest.tokens)}, ` +
+    `${Math.round((r.j.latest.tokens / r.j.median - 1) * 100)}% above its 7-day median of ${SR.kLabel(r.j.median)}`).join("; "));
+}
+
 // The answer the user's last folder click stored (lib/folders.js; { at, folders } | null). Judged from that store only:
 // the self-check never reads a folder itself, since an unattended read raises the very ask this guards against.
 // act "folders" (ask now) or "fsettings" (open System Settings): the card's own button.
@@ -403,5 +417,5 @@ function noticeText(view) {
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
   nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, summarize, noticeText,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, summarize, noticeText,
 };

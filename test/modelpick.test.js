@@ -75,7 +75,7 @@ test("wantsNudge: only a fresh, unanswered pick hurries the watchdog", () => {
 
 test("no watchdogDir: Control Room restarts the lane itself (selfSwitch); only while it starts does neither door offer the menu", () => {
   const src = (rel) => fs.readFileSync(path.join(__dirname, "../src", rel), "utf8");
-  assert.match(src("main/main.js"), /modelSwitch: !!\(MODEL_REQ_DIR \|\| selfSwitch\), restarts: !!MODEL_REQ_DIR,/);
+  assert.match(src("main/main.js"), /modelSwitch: !!\(MODEL_REQ_DIR \|\| selfSwitch\), restarts: !!MODEL_REQ_DIR \|\| restarterOn\(\), restarterOffer: !MODEL_REQ_DIR,/);
   assert.match(src("renderer/app.js"), /modelSwitch = s\.modelSwitch !== false;/);
   const comp = src("renderer/compose.js");
   assert.match(comp, /if \(!modelSwitch\) return; menuEl &&/);
@@ -101,4 +101,22 @@ test("each ok switch is logged once per lane and shows as a note line 'Switched 
   const out = A.mergeNotes(items, M.switchNotes(log));
   assert.equal(out[1].text, "Switched to Fable");
   assert.equal(out[1].id, `model-switch:${at}`);
+});
+
+test("#56/#58 (watchdog twins) selfDue: runs on the live session id; busy, running, stopped and answered picks wait", () => {
+  const SIDNOW = "99999999-9999-9999-9999-999999999999";
+  const ask = Date.parse("2026-12-09T05:00:00Z");
+  const picks = { a: { want: "fable", self: true, requestedAt: ask }, b: { want: "opus", self: true, requestedAt: ask },
+    c: { want: "opus", self: true, requestedAt: ask }, d: { want: "opus", self: true, requestedAt: ask },
+    e: { want: "opus", file: "e.json", requestedAt: ask }, f: { want: "opus", self: true, requestedAt: ask, result: { ok: true } },
+    g: { want: "opus", self: true, requestedAt: ask } };
+  const ctx = { running: new Set(["c"]), isRunning: (k) => k !== "d", idle: (k) => k !== "b",
+    results: { g: { at: "2026-12-09T05:01:00Z" } }, session: (k) => (k === "a" ? { sessionId: SIDNOW, cwd: "/w" } : { sessionId: "s", cwd: "/w" }),
+    pane: (k) => `%${k}`, name: (k) => k.toUpperCase() };
+  const due = M.selfDue(picks, ctx);
+  assert.deepEqual(due.map((x) => x.key), ["a"]);
+  assert.deepEqual(due[0], { key: "a", want: "fable", lane: { key: "a", pane: "%a", sessionId: SIDNOW, cwd: "/w", name: "A" } });
+  // A result older than a new ask is run again.
+  assert.deepEqual(M.selfDue({ g: picks.g }, { ...ctx, results: { g: { at: "2026-12-09T04:59:00Z" } } }).map((x) => x.key), ["g"]);
+  assert.deepEqual(M.selfDue(null, ctx), []);
 });

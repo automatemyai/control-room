@@ -157,16 +157,24 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
 }
 
-// When the lanes watchdog last wrote its manifest (read only; another program writes it).
-function watchdog() {
-  if (!WD_MANIFEST) return { none: true }; // no watchdogDir in config: nothing here restarts an agent (lib/account.js notBackWhy)
+// When the lanes watchdog last wrote its manifest (read only; another program writes it). No watchdogDir in config: the
+// background restarter's last tick when the user turned it on (restarterOn; its state.json `at`, src/bin/restarter.js),
+// else { none: true }: nothing here restarts an agent (lib/account.js notBackWhy).
+const RS_STATE = path.join(HOME, ".control-room", "restarter", "state.json");
+function watchdog(restarterOn = false) {
+  if (!WD_MANIFEST && !restarterOn) return { none: true };
+  if (!WD_MANIFEST) { try { const at = Date.parse(JSON.parse(fs.readFileSync(RS_STATE, "utf8")).at); return Number.isFinite(at) ? { at, restarter: true } : { restarter: true }; } catch { return { restarter: true }; } }
   try { const m = JSON.parse(fs.readFileSync(WD_MANIFEST, "utf8")); const at = Date.parse(m.at); return Number.isFinite(at) ? { at } : null; } catch { return null; }
 }
 
 // The lanes watchdog's signed-out file (<watchdogDir>/signed-out.json, { since, count, alertedAt } ISO; canon: the
 // watchdog's own doc, step 8): present with alertedAt = Claude Code signed out, confirmed on 2 ticks; deleted on its
 // first good tick. → { since (ms), alertedAt (its ISO text, the outage's identity) } or null (none, unconfirmed, unset).
+// No watchdogDir: the background restarter's file of the same shape (restarter/signed-out.json, lib/restarter.js
+// signedOutPlan), read only while the user has it on (restarterOn), so a file left when it was turned off never shows.
 const WD_SIGNED_OUT = CONFIG.watchdogDir() && path.join(CONFIG.watchdogDir(), "signed-out.json");
+const RS_SIGNED_OUT = path.join(HOME, ".control-room", "restarter", "signed-out.json");
+const signedOutPath = (restarterOn = false) => WD_SIGNED_OUT || (restarterOn ? RS_SIGNED_OUT : "");
 function signedOutFile(file = WD_SIGNED_OUT) {
   if (!file) return null;
   try {
@@ -269,4 +277,4 @@ function scheduleLines(file, since) {
   });
 }
 
-module.exports = { files, authStatus, loginWorks, startLogin, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, signedOutFile, laneEnv, scheduleLines, PARKED_DIRS, HOME };
+module.exports = { files, authStatus, loginWorks, startLogin, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, signedOutFile, signedOutPath, laneEnv, scheduleLines, PARKED_DIRS, HOME };

@@ -43,6 +43,9 @@
 .menu .th-card.on { border-color: var(--blue); background: var(--blue-soft); }
 .th-name { font-size: 12px; line-height: 16px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .th-card.on .th-name { font-weight: 600; }
+/* App icon tiles (Settings › App icon): the picture itself, no frame of its own; the card marks the pick. */
+.ai-img { display: block; width: 56px; height: 56px; margin: 0 auto; pointer-events: none; }
+.ai-card .th-name { text-align: center; }
 
 /* The mini preview paints with ITS theme's tokens (data-skin on .th-prev): sidebar with state dots, then a panel. */
 .th-prev { display: grid; grid-template-columns: 34% minmax(0,1fr); height: 44px; border-radius: 6px; overflow: hidden;

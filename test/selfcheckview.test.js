@@ -40,8 +40,8 @@ test("order: problems first, each group keeping its own order", () => {
 test("every check the app produces has a plain name and a meaning in the one table", () => {
   const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
     ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false),
-    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null)].map((c) => c.id);
-  assert.equal(ids.length, 18);
+    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0)].map((c) => c.id);
+  assert.equal(ids.length, 19);
   for (const id of ids) {
     const p = V.PLAIN[id];
     assert.ok(p && p.name && p.bad, `plain words for ${id}`);

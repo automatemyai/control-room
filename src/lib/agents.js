@@ -8,8 +8,17 @@ const LETTER_RE = /^[A-Za-z0-9]{1,3}$/;
 const RESERVED = new Set(["Inbox"]); // the desk's own pane key (lib/desk.js INBOX_KEY)
 // A row's folder: absolute or under home ("~/…"), one line. Its Start button runs claude there (main/agentstart.js).
 const DIR_RE = /^(\/|~\/)[^\0\r\n]{0,1023}$/;
+// A row's launch env (SPEC "Start button" › Launch profile): marker names the project's hooks know an agent by, each
+// value a plain word (the Run windows' laneMarks rule), at most 8. Anything else drops that one pair.
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const ENV_VAL_RE = /^[\w.-]{1,40}$/;
+function launchEnv(env) {
+  if (!env || typeof env !== "object" || Array.isArray(env)) return null;
+  const pairs = Object.entries(env).filter(([k, v]) => ENV_NAME_RE.test(k) && typeof v === "string" && ENV_VAL_RE.test(v)).slice(0, 8);
+  return pairs.length ? Object.fromEntries(pairs) : null;
+}
 
-// Config rows → [{ key, letter, name, desk, muted, dir? }]. A row that is not an object, has a bad or repeated key, or a bad
+// Config rows → [{ key, letter, name, desk, muted, dir?, settings?, env? }] (settings: a --settings file, absolute or ~/; env: launchEnv). A row that is not an object, has a bad or repeated key, or a bad
 // letter is dropped (never guessed at). name defaults to the key; desk and muted are true only when set true; a bad
 // dir is left off (the row stays, with no Start button).
 function parseRoster(rows) {
@@ -24,7 +33,9 @@ function parseRoster(rows) {
     const name = typeof r.name === "string" && r.name.trim() && r.name.length <= 60 ? r.name.trim() : key;
     seen.add(key);
     const dir = typeof r.dir === "string" && DIR_RE.test(r.dir) ? r.dir : null;
-    out.push({ key, letter, name, desk: r.desk === true, muted: r.muted === true, ...(dir ? { dir } : {}) });
+    const settings = typeof r.settings === "string" && DIR_RE.test(r.settings) ? r.settings : null;
+    const env = launchEnv(r.env);
+    out.push({ key, letter, name, desk: r.desk === true, muted: r.muted === true, ...(dir ? { dir } : {}), ...(settings ? { settings } : {}), ...(env ? { env } : {}) });
   }
   return out;
 }
@@ -147,4 +158,4 @@ function looksLikeClaude(command) {
   return /claude/i.test(c) || /^\d+\.\d+\.\d+$/.test(c);
 }
 
-module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, sessionName, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };
+module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, launchEnv, sessionName, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };

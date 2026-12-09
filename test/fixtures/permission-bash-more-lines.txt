@@ -1,0 +1,24 @@
+ │     e.rows.push(`${r.PostingDate} ${r.GlAccountNumber}
+ │ ${r.AmountReceivable}`); e.total += Number(r.AmountReceivable);
+ │     by.set(k, e);
+ │   }
+ │   for (const [k, e] of [...by].sort()) console.log(`af${e.owner} ${k} ::
+ │ $${e.total.toFixed(2)} :: ${e.rows.join(", ")}`);
+ │ }
+ │ main().catch((e) => { console.error(e); process.exit(1); });
+ │ EOF
+ │ npx tsx --env-file=.env.local scripts/_a-probe-ar.ts 2>&1 | cut -c1-400
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ Claude Code can't be sure it read this command the way the shell will, so it
+ │ can't rule out a dangerous removal. Read the command, and don't go ahead if
+ │ you can't tell what it does.
+ ⚠ Claude Code will automatically block this request in 0:04, to avoid holding
+ up an unattended session
+
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+ ↑ 28 more lines
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt
+─────────────────────────────────────────────────────────────── A: Data Ingest ─

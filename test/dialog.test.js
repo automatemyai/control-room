@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { parseDialog, fingerprint, askFromInput, planAnswers, planRefusal, reviewMatches, cardFor, cardNote, screenShows, permissionView, promptWatch, phantomHold, phantomHead, PHANTOM_MS, stampBlock, blockSeconds } = require("../src/lib/dialog");
+const { parseDialog, fingerprint, askFromInput, planAnswers, planRefusal, reviewMatches, cardFor, cardNote, screenShows, permissionView, promptWatch, phantomHold, phantomHead, cantReadEntry, PHANTOM_MS, stampBlock, blockSeconds } = require("../src/lib/dialog");
 const { Answerer, CHANGED, MISSED } = require("../src/main/answerer");
 const { fromAppWindow } = require("../src/main/guard");
 
@@ -102,6 +102,23 @@ test("stampBlock: seconds become a deadline, kept steady across reads so the car
   const plain = { kind: "permission", fp: "P1" };
   assert.equal(stampBlock(plain, first, 2400), plain);
   assert.equal(stampBlock(null, first, 2400), null);
+});
+
+test("a cut permission with \"↑ N more lines\" under its options still becomes a card", () => {
+  // Lane A, 2026-12-09 9:30 AM CST: an 80x24 pane, a heredoc whose top scrolled off, the dangerous-removal warning,
+  // the auto-block timer, and the new footer tail "ctrl+x r to report unwanted prompt". It read as unknown.
+  const d = parseDialog(fx("permission-bash-more-lines"));
+  assert.equal(d.kind, "permission");
+  assert.equal(d.cut, true);
+  assert.equal(d.prompt, "Do you want to proceed?");
+  assert.deepEqual(d.options, [{ n: 1, label: "Yes" }, { n: 2, label: "No" }]);
+  assert.equal(cardFor(d).answerable, true);
+  const v = permissionView(d);
+  assert.ok(v.code.some((l) => /scripts\/_a-probe-ar\.ts/.test(l)));
+  assert.ok(v.code.some((l) => /can't rule out a dangerous removal/.test(l)), "the warning reaches the card");
+  // Options hidden BELOW the fold are never guessed at.
+  const down = fx("permission-bash-more-lines").replace("↑ 28 more lines", "↓ 2 more lines");
+  assert.equal(parseDialog(down).kind, "unknown");
 });
 
 test("a permission taller than the pane: top rule cut off, wrapped option, auto-mode option, Tab to amend", () => {
@@ -401,6 +418,60 @@ test("question: two questions, then the review must list exactly those answers b
   assert.deepEqual(stuck.keys, ["2"]);
 });
 
+// ---------- 2.1.339's "Ask" layout (H's scratch pane 2026-12-09, 80x23; the keeper's can't-read report) ----------
+
+const THREE = askFromInput({ questions: [
+  { question: "Which fruit?", header: "Fruit", options: [{ label: "Apple", description: "A red fruit" }, { label: "Banana", description: "A yellow fruit" }] },
+  { question: "Which colors?", header: "Colors", multiSelect: true, options: [{ label: "Red", description: "Warm" }, { label: "Green", description: "Plant" }, { label: "Blue", description: "Sky" }] },
+  { question: "Which size?", header: "Size", options: [{ label: "Small", description: "Little" }, { label: "Large", description: "Big" }] }] });
+const PICK = askFromInput({ questions: [{ question: "Which colors for the test?", header: "Colors", multiSelect: true,
+  options: [{ label: "Red", description: "Warm color" }, { label: "Green", description: "Plant color" }, { label: "Blue", description: "Sky color" }] }] });
+const ONE = askFromInput({ questions: [{ question: "Which fruit for the test?", header: "Fruit",
+  options: [{ label: "Apple", description: "A red fruit" }, { label: "Banana", description: "A yellow fruit" }] }] });
+const COLOR2 = askFromInput({ questions: [
+  { question: "Which color do you prefer for this test?", header: "Color", options: [{ label: "Red", description: "Choose red." }, { label: "Blue", description: "Choose blue." }, { label: "Green", description: "Choose green." }] },
+  { question: "Which size?", header: "Size", options: [{ label: "Small", description: "Choose small." }, { label: "Large", description: "Choose large." }] }] });
+
+test("Ask layout: tabs, one question, ticks, typed text and the header review all read", () => {
+  const q = parseDialog(fx("question-ask-two-80x23"));
+  assert.equal(q.kind, "question"); assert.deepEqual(q.tabs, ["Color", "Size", "Submit"]);
+  assert.equal(q.question, "Which color do you prefer for this test?");
+  assert.equal(cardFor(q, { questions: COLOR2 }).answerable, true, "the keeper's 80x23 two-question ask is a card");
+  assert.deepEqual(parseDialog(fx("question-ask-three-q2")).tabs, ["Fruit ✔", "Colors", "Size", "Submit"]);
+  const s = parseDialog(fx("question-ask-single"));
+  assert.equal(s.tabs, null); assert.equal(s.options[2].label, "Type something else");
+  assert.equal(cardFor(s, { questions: ONE }).answerable, true);
+  const m = parseDialog(fx("question-ask-multi-checked"));
+  assert.equal(m.tabs, null); assert.equal(m.multi, true); assert.deepEqual(m.options.map((o) => o.checked), [true, false, false, false]);
+  assert.equal(cardFor(parseDialog(fx("question-ask-multi")), { questions: PICK }).answerable, true);
+  assert.equal(parseDialog(fx("question-ask-multi-submit")).onSubmit, true);
+  assert.equal(parseDialog(fx("question-ask-multi-checked")).onSubmit, undefined);
+  assert.equal(parseDialog(fx("question-ask-three-q1-typed")).options[2].label, "Mango please");
+  const r = parseDialog(fx("question-ask-three-review"));
+  assert.equal(r.kind, "review");
+  assert.deepEqual(r.answers, [{ header: "Fruit", answer: "Mango please" }, { header: "Colors", answer: "Red, Blue" }, { header: "Size", answer: "Large" }]);
+  assert.deepEqual(cardFor(r, null).body, ["Fruit", "→ Mango please", "Colors", "→ Red, Blue", "Size", "→ Large"]);
+});
+
+test("Ask layout: three questions answered by the measured keys; the review must match before 1", async () => {
+  const seq = ["question-ask-three-q1", "question-ask-three-q1-typed", "question-ask-three-q2", "question-ask-three-q2-ticked", "question-ask-three-q3", "question-ask-three-review"].map(fx);
+  const s = scripted([...seq, IDLE]);
+  assert.deepEqual(await make(s).question("H", fpOf("question-ask-three-q1"), THREE, [{ other: "Mango please" }, { pick: [0, 2] }, { pick: [1] }]), { moved: true });
+  assert.deepEqual(s.keys, ["3", "Mango please", "Enter", "1", "3", "Right", "2", "1"]);
+  const wrong = scripted(seq);
+  await assert.rejects(make(wrong).question("H", fpOf("question-ask-three-q1"), THREE, [{ other: "Mango please" }, { pick: [0, 2] }, { pick: [0] }]));
+  assert.deepEqual(wrong.keys, ["3", "Mango please", "Enter", "1", "3", "Right", "1"], "review says Large, plan says Small: not submitted");
+});
+
+test("Ask layout: a lone multiSelect question ticks, Right, then Enter on Submit only with the same ticks", async () => {
+  const s = scripted([fx("question-ask-multi"), fx("question-ask-multi-checked"), fx("question-ask-multi-submit").replace("2. [✔] Green", "2. [ ] Green").replace("1. [ ] Red", "1. [✔] Red"), IDLE]);
+  assert.deepEqual(await make(s).question("H", fpOf("question-ask-multi"), PICK, [{ pick: [0] }]), { moved: true });
+  assert.deepEqual(s.keys, ["1", "Right", "Enter"]);
+  const off = scripted([fx("question-ask-multi"), fx("question-ask-multi-checked"), fx("question-ask-multi-submit")]);
+  await assert.rejects(make(off).question("H", fpOf("question-ask-multi"), PICK, [{ pick: [0] }]));
+  assert.deepEqual(off.keys, ["1", "Right"], "Green ticked on the Submit screen: no Enter");
+});
+
 test("question: a stale card, a ticked dialog or another question sends nothing", async () => {
   for (const [screens, fp, ask] of [[[fx("question-two-q2")], fpOf("question-two-q1"), TWO], [[fx("question-multi-checked")], fpOf("question-multi-checked"), COLORS],
     [[fx("question-single")], fpOf("question-single"), TWO], [[IDLE], fpOf("question-single"), FRUIT]]) {
@@ -662,4 +733,16 @@ test("a phantom hold's head line names its trigger and still counts as one dated
   const note = phantomHead({ at, key: "K", now: at, box: true, r: { since: at - 181000, needsKind: "permission" } });
   assert.match(note, /kind permission, agent -, tool -, ask no, last -$/);
   assert.equal(countSince([sub, "screen line", note], at - 1), 2);
+});
+
+test("cantReadEntry: head names lane, pane size and version; the whole screen follows; one count-shaped line only", () => {
+  const at = Date.parse("2026-12-09T15:51:33.000Z");
+  const e = cantReadEntry({ at, key: "Hymnal", size: "80x24", version: "2.1.337", screen: "────────\n ←  ☐ A  ✔ Submit  →\n2026-12-09T15:00:00Z X looks like a stamp\n\n" });
+  const lines = e.split("\n");
+  assert.equal(lines[0], "2026-12-09T15:51:33.000Z Hymnal can't read, pane 80x24, claude 2.1.337");
+  assert.equal(lines[1], "────────");
+  assert.equal(lines[lines.length - 2], "---");
+  assert.equal(lines[lines.length - 1], "");
+  const none = cantReadEntry({ at, key: "B", size: null, version: "", screen: null });
+  assert.match(none, /pane -, claude -\n\n---\n$/);
 });

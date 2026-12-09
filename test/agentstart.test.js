@@ -9,7 +9,7 @@ const INPUT = `${RULE}\n❯ \n${RULE}\n  auto mode on`;
 const TRUST = "Accessing workspace:\n/home/u/shop\n❯ 1. No, exit\n  2. Yes, I trust this folder";
 
 function make({ roster = [{ key: "shop", dir: "~/shop" }, { key: "bare" }], running = false, claude = "/bin/claude", dir = true,
-  history = false, session = true, windows = "", screens = [INPUT], keeper = null } = {}) {
+  history = false, session = true, windows = "", screens = [INPUT], keeper = null, launchOf } = {}) {
   const calls = [], paths = [];
   let t = 0, i = 0;
   const s = createAgentStart({
@@ -23,7 +23,7 @@ function make({ roster = [{ key: "shop", dir: "~/shop" }, { key: "bare" }], runn
       return "";
     },
     findClaude: () => claude, isRunning: () => running, isDir: () => dir, hasHistory: () => history,
-    onChange: () => {}, now: () => t, sleep: async (ms) => { t += ms; },
+    onChange: () => {}, now: () => t, sleep: async (ms) => { t += ms; }, launchOf,
   });
   return { s, calls, paths, launch: () => calls.find((a) => a[0] === "new-window" || a[0] === "new-session") };
 }
@@ -95,4 +95,14 @@ test("no input box within the wait: the card shows the screen's last line", asyn
   assert.equal(r.ok, false);
   assert.match(r.error, /Its screen ends: "Still thinking"/);
   assert.ok(SCREEN_WAIT_MS >= 20000);
+});
+
+// 12-08: a lane started here came back with every tool loaded and its guards off.
+test("start: the row's launch profile rides on the command; a failing lookup still starts it plainly", async () => {
+  const a = make({ launchOf: async (k) => (k === "shop" ? { env: { SHOP_MARK: "1" }, settings: "/p/shop.json" } : {}) });
+  assert.equal((await a.s.start("shop")).ok, true);
+  assert.equal(a.launch().slice(-1)[0], "/usr/bin/env SHOP_MARK=1 /bin/claude --name shop --settings /p/shop.json");
+  const b = make({ launchOf: async () => { throw new Error("boom"); } });
+  assert.equal((await b.s.start("shop")).ok, true);
+  assert.equal(b.launch().slice(-1)[0], "/bin/claude --name shop");
 });

@@ -166,3 +166,20 @@ test("Alerts: a Mac with no phone address says Phone not set up, never On, and s
   assert.match(page, /alertsValue\(settings, smAlertRows\(\)\.map\(\(\[k\]\) => k\), typeof phoneSet === "undefined" \|\| phoneSet\)/);
   assert.match(page, /html: \(\) => typeof phoneSet !== "undefined" && !phoneSet \? `<div class="sm-note" data-alerts-unset>\$\{esc\(CRSettings\.ALERTS_UNSET\)\}<\/div>` :/);
 });
+
+test("quit and restart: unset or unknown = keep + resume; the row's value names the pair", () => {
+  assert.deepEqual(S.powerPick(undefined), { whenQuit: "keep", afterRestart: "resume" });
+  assert.deepEqual(S.powerPick({ lanesWhenQuit: "nonsense", lanesAfterRestart: 3 }), { whenQuit: "keep", afterRestart: "resume" });
+  assert.deepEqual(S.powerPick({ lanesWhenQuit: "stop", lanesAfterRestart: "wait" }), { whenQuit: "stop", afterRestart: "wait" });
+  assert.equal(S.powerValue({}), "Always on");
+  assert.equal(S.powerValue({ lanesAfterRestart: "wait" }), "Wait after restart");
+  assert.equal(S.powerValue({ lanesWhenQuit: "stop" }), "Stop on quit");
+  assert.equal(S.powerValue({ lanesWhenQuit: "stop", lanesAfterRestart: "wait" }), "Only while open");
+  const g = S.powerGroups({ one: "lane", many: "lanes" });
+  assert.deepEqual(g.map(([h, k, o]) => [h, k, o.map(([v]) => v)]), [
+    ["When Control Room quits", "lanesWhenQuit", ["keep", "stop"]],
+    ["After this Mac restarts", "lanesAfterRestart", ["resume", "wait"]],
+  ]);
+  assert.equal(g[0][2][0][1], "Keep lanes running");
+  assert.equal(S.powerGroups(null)[1][2][0][1], "Start agents on their own");
+});

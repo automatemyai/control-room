@@ -1,6 +1,6 @@
 "use strict";
 // The first-open page (SPEC "First open"), the Mac window only: drawn on the empty stage while the snapshot's
-// `onboard` says show. Six rows, each done on the user's click (main/onboard.js runs them): install Claude Code,
+// `onboard` says show. Six rows (seven where the background restarter is offered: optional, after the folders), each done on the user's click (main/onboard.js runs them): install Claude Code,
 // sign in, tmux (a line only), let Control Room see the agents, let the agents open the folders (optional: Start
 // does not wait for it), start the keeper (its folder-trust question answered
 // here). Renderer scripts share one global scope: every name here starts with `ob`.
@@ -15,6 +15,7 @@ function obTake(s) {
 }
 const obShown = () => !!obView;
 let obKeptCode = "";   // a half-typed sign-in code, put back after a redraw
+let obRestarterSkip = false; // the user said Not now to the background restarter (this page only; Settings still offers it)
 
 const obBusyWords = { installing: "Installing Claude Code…", "signin-start": "Starting the sign-in…", "signin-check": "Checking the code…",
   hooks: "Changing ~/.claude/settings.json…", folders: "Waiting for macOS — click Allow on each ask…", starting: "Starting your keeper…", trusting: "Answering Claude…", saving: "Saving and restarting…" };
@@ -64,6 +65,16 @@ function obHtml() {
   else if (!fDone) folders = `<div class="ob-sub">Your agents work in your folders. macOS asks once for each of Desktop, Documents and Downloads — click Allow each time.</div>` +
     `<div class="ob-acts">${obBtn("data-ob-folders", "Allow", !idle)}</div>`;
 
+  // The background restarter (SPEC "Background restarter"): optional, offered only where no lanes watchdog restarts
+  // (snapshot restarterOffer); the same setting as Settings › Quit and restart. Start does not wait for it.
+  const rOffer = typeof restarterOffer !== "undefined" && restarterOffer, rOn = rOffer && settings.restarter === true;
+  const rErr = typeof restarterError !== "undefined" ? restarterError : "";
+  const restarter = !rOffer || rOn ? "" : obRestarterSkip
+    ? `<div class="ob-sub">Not now. You can turn it on later in Settings, under Quit and restart.</div>`
+    : `<div class="ob-sub">After your Mac restarts, a power cut or an account switch, your agents start again and pick up where they left off.</div>` +
+      (rErr ? `<div class="ob-sub">${esc(rErr)}</div>` : "") +
+      `<div class="ob-acts">${obBtn("data-ob-restarter", "Turn on", !idle)}<button type="button" class="btn" data-ob-restarter-skip${idle ? "" : " disabled"}>Not now</button></div>`;
+
   let keeper = "";
   if (p === "trust") keeper = `<div class="ob-sub">Claude asks if it may work in <b>${esc(v.trust)}</b>.</div><div class="ob-acts">${obBtn("data-ob-trust", "Yes")}</div>`;
   else if (p === "starting" || p === "trusting" || p === "saving") keeper = busy;
@@ -80,6 +91,7 @@ function obHtml() {
     obRow(!!v.tmux, "tmux", tmux) +
     obRow(!!v.hooksWired, "Let Control Room see your agents", hooks) +
     obRow(fDone, "Let your agents open your folders", folders) +
+    (rOffer ? obRow(rOn, "Bring agents back on their own", restarter) : "") +
     obRow(p === "done", "Start your keeper", keeper) +
     `</ol>${err ? `<div class="ob-err">${esc(err)}</div>` : ""}</div></div>`;
 }
@@ -113,6 +125,8 @@ document.addEventListener("click", (e) => {
   else if (b.matches("[data-ob-folder-settings]")) obCall(window.cr.onboardFolderSettings);
   else if (b.matches("[data-ob-start]")) obCall(window.cr.onboardStart);
   else if (b.matches("[data-ob-trust]")) obCall(window.cr.onboardTrust);
+  else if (b.matches("[data-ob-restarter]")) { settings.restarter = true; restarterError = ""; window.cr.setSetting("restarter", true); renderStage(); }
+  else if (b.matches("[data-ob-restarter-skip]")) { obRestarterSkip = true; renderStage(); }
   else if (b.matches("[data-ob-code-go]")) {
     const box = document.querySelector("#stage [data-ob-code]"), code = box ? box.value.trim() : "";
     if (!code) { if (box) box.focus(); return; }

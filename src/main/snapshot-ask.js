@@ -110,11 +110,11 @@ function frozen(k) {
   askSlot(k).innerHTML = askHtml(k);
 }
 
-// The stand-in card, a typed draft (Send after) and a held message with its note.
+// The stand-in card, a typed draft (Send after) and a held message with its caption.
 function afterNote(k) {
-  /* global draft, held, syncComposer, renderLog, refreshComposerLabels, heldNote */
+  /* global draft, held, syncComposer, renderLog, refreshComposerLabels */
   held[k] = [{ id: "hsnap", text: "Also check the March statement", after: 0, afterPrompt: true, draft: { text: "Also check the March statement", files: [] } }];
-  Object.assign(draft(k), { text: "And then the Main Street one", msg: heldNote(k) });
+  Object.assign(draft(k), { text: "And then the Main Street one", msg: "" });
   const ta = document.querySelector(`[data-ta="${CSS.escape(k)}"]`); if (ta) ta.value = draft(k).text;
   renderLog(k, { forceBottom: true }); syncComposer(k); refreshComposerLabels(k);
 }

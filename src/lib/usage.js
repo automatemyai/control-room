@@ -23,7 +23,7 @@ function tokens(n) {
 function ctxTip(c) {
   if (!c || typeof c.pct !== "number") return "";
   const of = typeof c.size === "number" ? ` (${tokens(c.tokens)} of ${tokens(c.size)} tokens)` : "";
-  return `${Math.round(c.pct)}% of context used${of}`;
+  return `${Math.round(c.pct)}% of context used${of}${typeof c.start === "string" && c.start ? ` · ${c.start}` : ""}`; // start: lib/startread.js tipOf
 }
 
 // The self-clear bands at the default clear point (lib/selfclear.js FRACTIONS × 250k; a project's own context-size hook uses

@@ -109,3 +109,14 @@ test("sessionName: '<letter>: <name>' like the watchdog's names, else the name",
   assert.equal(sessionName({ key: "hymnal", letter: "", name: "Hymnal" }), "Hymnal");
   assert.equal(sessionName(undefined), "");
 });
+
+test("parseRoster: a row's launch profile (settings path, env markers of plain words); a bad one is left off, the row kept", () => {
+  const [a, b] = parseRoster([
+    { key: "Fixer", settings: "~/.p/fixer.json", env: { SHOP_MARK: "1", "BAD NAME": "1", OK2: "two words", N: 3 } },
+    { key: "B", settings: "rel/x.json", env: ["SHOP_MARK=1"] },
+  ]);
+  assert.equal(a.settings, "~/.p/fixer.json");
+  assert.deepEqual(a.env, { SHOP_MARK: "1" });
+  assert.equal(b.key, "B");
+  assert.ok(!("settings" in b) && !("env" in b));
+});

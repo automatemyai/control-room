@@ -5,7 +5,7 @@
 // keeper). Claude Code's trust question waits for the user's Yes on the card, never pressed unasked. The app window only.
 //
 // deps (tests pass fakes): { roster: [{ key, dir?, letter?, name? }], keeper (roster key or null), home, appDir, session, tmux(args) →
-//   Promise<stdout>, findClaude() → path|null, isRunning(key), isDir(path), hasHistory(cwd), onChange(), now(), sleep(ms) }
+//   Promise<stdout>, findClaude() → path|null, launchOf(key)? → Promise<{ env?, settings? }>, isRunning(key), isDir(path), hasHistory(cwd), onChange(), now(), sleep(ms) }
 
 const OB = require("../lib/onboard");
 const { sessionName } = require("../lib/agents");
@@ -47,7 +47,8 @@ function createAgentStart(d) {
       if (windows.includes(k)) return fail(k, `A tmux window named ${k} is open without Claude Code in it. Close it, then click Start again.`);
       const resume = d.hasHistory(cwd);
       const prompt = !resume && k === d.keeper ? OB.keeperPrompt(d.appDir) : null;
-      await d.tmux(OB.agentLaunch({ claude, key: k, session: d.session, exists, cwd, resume, prompt, name: sessionName(a) }), { path: OB.agentPath({ claude, home: d.home, envPath: d.envPath }) });
+      const launch = d.launchOf ? await d.launchOf(k).catch(() => ({})) : {}; // { env?, settings? } (main/launchprofile.js)
+      await d.tmux(OB.agentLaunch({ claude, key: k, session: d.session, exists, cwd, resume, prompt, name: sessionName(a), ...launch }), { path: OB.agentPath({ claude, home: d.home, envPath: d.envPath }) });
     } catch (e) {
       return fail(k, `It didn't start (${String((e && e.message) || e).slice(0, 120)}).`);
     }

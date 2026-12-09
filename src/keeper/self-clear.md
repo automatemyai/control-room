@@ -16,17 +16,24 @@ and turn it off only if they say no.
 | The note | `~/.control-room/handoff/<window name>.md` (the agent's tmux window name, lower case). Line 1 `CURRENT TASK: …`. Written in this session, or the clear refuses. Never inside the user's repo. |
 | The ring's Clear button | Shown for every agent in tmux while self-clear is on. It asks the agent for its note, waits for `Ready to clear.`, then runs `cr-clear.mjs`. |
 
-The bands, at the default clear point of 250k tokens: 100k (clear at the next piece, or ask if the user is here),
-150k (clear at the next step), 200k (clear now if the user is away), 250k (clear now). The ring reads "126k of 250k":
-the clear point is 100%.
+The bands are 40/60/80/100% of the clear point; at 250k tokens: 100k (clear at the next piece, or ask if the user is
+here), 150k (clear at the next step), 200k (clear now if the user is away), 250k (clear now). The ring reads "126k of
+250k": the clear point is 100%.
+
+**The clear point is per Mac** (`config.json` is this Mac's own). It must sit below the point where Claude Code
+compacts on its own here, or it never fires. Find that point: `autoCompactWindow` in `~/.claude/settings.json` if
+set, else the agents' context window (the ring's "of N" with self-clear off; 200k on most plans). Clear point = 75%
+of it, rounded down to 10k, at most 250000 (200k → 150000; 333000 → 240000; 1M → 250000).
+Smaller is cheaper: every turn re-sends the whole conversation, so a lower clear point spends less of the plan.
 
 ## Turning it on (the onboarding step)
 
-1. Back up `~/.control-room/config.json`, set `"selfClear": { "on": true, "clearAt": 250000 }`, read it back. It
-   takes effect at once (no restart). `clearAt` is 50000 to 2000000; another value means 250000.
-2. **The backstop** (ask first: it edits `~/.claude/settings.json`). Claude Code compacts on its own near its limit;
-   that must come after the clear point, never before. Set `"autoCompactWindow"` above `clearAt` (e.g. `333000`
-   for 250000), back up the file first, read it back.
+1. Work out this Mac's clear point (above). Back up `~/.control-room/config.json`, set
+   `"selfClear": { "on": true, "clearAt": <that number> }`, read it back. It takes effect at once (no restart).
+   `clearAt` is 50000 to 2000000; another value means 250000.
+2. **The backstop**. Claude Code's own compact must come after the clear point, never before. Already true when the
+   clear point came from the rule above: change nothing. Only a user who wants a clear point higher than 75% of their
+   window needs `"autoCompactWindow"` raised (ask first: it edits `~/.claude/settings.json`; back it up, read it back).
 3. `hooks.md` step 3 or 4 wires `cr-context.mjs` (the first-open page and `add-listen-hooks.mjs` both add it). Agents
    pick it up when they restart.
 
@@ -45,4 +52,6 @@ checked unless the user let one agent clear itself.
   `~/.claude.json` (`disabledMcpServers`); new sessions only.
 - Mid-session, `/mcp disable <server>` frees its tools at once; `/mcp enable <server>` brings them back, no restart.
 - A short CLAUDE.md costs less every turn than a long one.
-- Never suggest starting with the artifacts connector off: measured, a session started that way cost more, not less.
+- Never suggest `/mcp disable` for the artifacts connector at start: measured, a session started that way cost more
+  (Claude Code loads its own Artifact tool instead). `enableArtifact:false` removes both; that is `lean-start.md`'s
+  mockups question.

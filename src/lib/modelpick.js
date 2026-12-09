@@ -68,4 +68,21 @@ function logSwitch(list, result) {
 const switchNotes = (list) => (Array.isArray(list) ? list : []).filter((e) => e && LABEL[e.to] && Number.isFinite(e.at))
   .map((e) => ({ at: e.at, text: `Switched to ${LABEL[e.to]}`, id: `model-switch:${e.at}` }));
 
-module.exports = { logSwitch, switchNotes, MAX_SWITCH_LOG, wantsNudge, NUDGE_EVERY_MS, NUDGE_FOR_MS, slug, isPick, writeRequest, readResult, settle, OK_WAIT_MS, ERR_SHOW_MS, GIVE_UP_MS };
+// selfSwitch's choice (main.js, no lanes watchdog), pure: each waiting pick of its own whose lane runs, is idle, is not
+// already restarting and has no result newer than the ask → [{ key, want, lane }]. The lane carries the session id
+// Control Room sees NOW (a /clear since the pick changed it; the watchdog's twin finds the lane by name, not a stale id).
+// ctx: { running: Set, isRunning(key), idle(key), results: { key: { at } }, session(key) → { sessionId, cwd }, pane(key),
+// name(key) }
+function selfDue(picks, ctx) {
+  const out = [];
+  for (const [key, p] of Object.entries(picks || {})) {
+    if (!p || !p.self || p.result || ctx.running.has(key) || !ctx.isRunning(key) || !ctx.idle(key)) continue;
+    const r = ctx.results[key];
+    if (r && Date.parse(r.at) >= p.requestedAt) continue;
+    const s = ctx.session(key) || {};
+    out.push({ key, want: p.want, lane: { key, pane: ctx.pane(key), sessionId: s.sessionId, cwd: s.cwd, name: ctx.name(key) } });
+  }
+  return out;
+}
+
+module.exports = { selfDue, logSwitch, switchNotes, MAX_SWITCH_LOG, wantsNudge, NUDGE_EVERY_MS, NUDGE_FOR_MS, slug, isPick, writeRequest, readResult, settle, OK_WAIT_MS, ERR_SHOW_MS, GIVE_UP_MS };

@@ -132,13 +132,26 @@ const keeperPrompt = (appDir) => `Read ${appDir}/src/keeper/README.md in full, t
 // own folder, running claude by its absolute path: --continue when the folder has a past chat, else a first prompt
 // when given. → tmux argument list.
 // name: the roster's session name (agents.js sessionName), passed as --name so listings and the Claude app show it.
-function agentLaunch({ claude, key, session, exists, cwd, resume, prompt, name }) {
-  const bin = name ? `${shq(claude)} --name ${shq(name)}` : shq(claude);
+// env / settings: the row's launch profile (launchLine).
+function agentLaunch({ claude, key, session, exists, cwd, resume, prompt, name, env, settings }) {
+  const bin = launchLine({ claude, name, env, settings });
   const cmd = resume ? `${bin} --continue` : prompt ? `${bin} ${shq(prompt)}` : bin;
   return exists
     ? ["new-window", "-d", "-t", `=${session}:`, "-n", key, "-c", cwd, cmd]
     : ["new-session", "-d", "-s", session, "-n", key, "-c", cwd, cmd];
 }
+
+// claude's command line up to its own flags: `/usr/bin/env NAME=v …` for the row's launch env (markers the project's
+// hooks know it by; a plain prefix, so it holds in a new window, a respawned pane and a line typed into a shell pane
+// alike), then claude, --name and --settings <file>. Values are plain words (agents.js launchEnv), quoted anyway.
+function launchLine({ claude, name, env, settings }) {
+  const pairs = env && typeof env === "object" ? Object.entries(env).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) && typeof v === "string" && /^[\w.-]{1,40}$/.test(v)) : [];
+  return [...(pairs.length ? ["/usr/bin/env", ...pairs.map(([k, v]) => shq(`${k}=${v}`))] : []), shq(claude),
+    ...(name ? ["--name", shq(name)] : []), ...(settings ? ["--settings", shq(settings)] : [])].join(" ");
+}
+
+// config launchSettings → the argv that prints one agent's --settings file: each "{KEY}" becomes its key in upper case.
+const settingsArgv = (template, key) => (Array.isArray(template) && template.length ? template.map((a) => a.split("{KEY}").join(String(key).toUpperCase())) : null);
 
 // An agent's PATH, set on the tmux command that starts it: tmux gives a new window the PATH of the tmux command (it
 // ignores -e PATH=, measured on 3.7c), and an app opened from Finder has launchd's bare PATH, so without this an
@@ -150,8 +163,8 @@ function agentPath({ claude, home, envPath }) {
 }
 
 // The keeper's first launch (the first-open page's Start).
-const keeperLaunch = ({ claude, appDir, session, exists, cwd, name = "Keeper" }) =>
-  agentLaunch({ claude, key: KEEPER_KEY, session, exists, cwd, prompt: keeperPrompt(appDir), name });
+const keeperLaunch = ({ claude, appDir, session, exists, cwd, name = "Keeper", env, settings }) =>
+  agentLaunch({ claude, key: KEEPER_KEY, session, exists, cwd, prompt: keeperPrompt(appDir), name, env, settings });
 
 // Where the keeper lives, as its roster row names it: under home, so the row means the same on any Mac.
 const KEEPER_DIR = "~/.control-room/keeper";
@@ -195,4 +208,4 @@ function installState({ realBin, claudeJson, env, home }) {
   return { ok: true, why: null };
 }
 
-module.exports = { claudeBins, installState, hooksPointAt, runsFromTempPlace, keeperClaudeMd, LISTEN_EVENTS, KEEPER_KEY, TRUST_KEYS, trustKeys, isInputScreen, shq, nodeCmd, fillSnippet, mergeHooks, isTrustScreen, keeperPrompt, agentLaunch, agentPath, keeperLaunch, KEEPER_DIR, withKeeper, needsOnboarding };
+module.exports = { claudeBins, installState, hooksPointAt, runsFromTempPlace, keeperClaudeMd, LISTEN_EVENTS, KEEPER_KEY, TRUST_KEYS, trustKeys, isInputScreen, shq, nodeCmd, fillSnippet, mergeHooks, isTrustScreen, keeperPrompt, agentLaunch, launchLine, settingsArgv, agentPath, keeperLaunch, KEEPER_DIR, withKeeper, needsOnboarding };

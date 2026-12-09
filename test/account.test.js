@@ -866,7 +866,16 @@ test("notBackWhy: with no watchdog in the config it says nothing restarts an age
   assert.match(L.notBackWhy({ rec: null, wd: null, now: 1e12 }), /watchdog has no record/);
   assert.match(L.notBackWhy({ rec: null, wd: { at: 1e12 - 1000 }, now: 1e12 }), /^Waiting on the watchdog/);
   const io = require("fs").readFileSync(path.join(__dirname, "..", "src", "main", "account-io.js"), "utf8");
-  assert.match(io, /if \(!WD_MANIFEST\) return \{ none: true \};/);
+  assert.match(io, /if \(!WD_MANIFEST && !restarterOn\) return \{ none: true \};/);
+});
+
+test("notBackWhy: the background restarter on names itself and its Settings place, never a watchdog or Robots", () => {
+  const now = 1e12;
+  assert.equal(L.notBackWhy({ rec: null, wd: { restarter: true }, now }), "The background restarter has no record of a run. Turn it off and on again in Settings › Quit and restart.");
+  assert.match(L.notBackWhy({ rec: null, wd: { restarter: true, at: now - 10 * 60 * 1000 }, now }), /^The background restarter hasn't run since .+ Settings › Quit and restart\.$/);
+  assert.equal(L.notBackWhy({ rec: { status: "busy" }, wd: { restarter: true, at: now - 1000 }, now }), "Still busy: the restarter restarts an agent only once it is idle.");
+  assert.equal(L.notBackWhy({ rec: null, wd: { restarter: true, at: now - 1000 }, now, bg: 1 }), "Background task running: the restarter restarts it once the task ends.");
+  assert.equal(L.notBackWhy({ rec: null, wd: { restarter: true, at: now - 1000 }, now, logLine: "x" }), "Waiting on the restarter: it restarts an agent once it is idle with an empty prompt.");
 });
 
 test("the switch's sentences use config groupNames one / many for an agent; unset = agent / agents", () => {

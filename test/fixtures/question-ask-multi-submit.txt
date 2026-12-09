@@ -1,0 +1,14 @@
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Colors
+
+  Which colors for the test?
+    1. [ ] Red
+           Warm color
+    2. [✔] Green
+           Plant color
+    3. [ ] Blue
+           Sky color
+    4. [ ] Type something else
+  ❯    Submit
+
+  ↑/↓ to navigate · Enter to confirm · Esc to cancel

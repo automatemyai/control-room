@@ -69,13 +69,14 @@ const { PaneLocks } = require("./panelock");
 const { fromAppWindow } = require("./guard");
 const { clampBounds } = require("../lib/bounds");
 const { badgeCount, badgeText } = require("../lib/ui");
-const { parseDialog, cardFor, cardNote, promptWatch, phantomHold, phantomHead, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
+const { parseDialog, cardFor, cardNote, promptWatch, phantomHold, phantomHead, cantReadEntry, CANT_READ_SCREENS_MAX, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
 const { inputBox, modeFromScreen } = require("../lib/prompt");
 const { registerActions } = require("./actions");
 const { startPermit } = require("./permit");
 const { startNotesDoor } = require("./notesdoor");
 const { clearLane, clearNote, clearKind } = require("./clearlane");
 const { ringCtx, noteName } = require("../lib/selfclear");
+const StartRead = require("../lib/startread");
 const { McpDrive } = require("./mcpdrive");
 const { serial } = require("../lib/serial");
 const { startRuns } = require("./run-actions");
@@ -90,6 +91,10 @@ const { createPhoneDoor } = require("./phone/door");
 const { createAlertWatch } = require("./alertwatch");
 const { createChatTools } = require("./chattools");
 const CONFIG = require("./config"); // The user's private settings (main/config.js)
+const LanePower = require("./lanepower");
+const LANE_POWER_FILE = path.join(path.dirname(CONFIG.FILE), "lane-power.json"); // the lanes watchdog reads it (SPEC "Quit and restart")
+let restarterJob = null;   // the background restarter's launchd job (restarterjob.js); null where a lanes watchdog restarts
+let restarterError = "";   // why the last Turn on didn't take ("" = none), for Settings › Quit and restart
 let settingsRestart = 0; // how many saves changed a startup-only setting since this app started ("Settings changed" pill)
 require("../lib/aquarium").setAssign(CONFIG.fish()); // the creature per agent, for main's own mail tank and the mail sidebar's page
 const { createDeepLinks, isBuiltApp } = require("./deeplinks");
@@ -137,7 +142,8 @@ const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lan
 const Themes = require("../lib/themes");
 const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, railShut: [true, false], layout: null, phoneServer: [true, false],
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
-  notesOpen: [true, false], notesWidth: null, paneWeights: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"] };
+  notesOpen: [true, false], notesWidth: null, paneWeights: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
+  lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false], appIcon: require("../lib/appicons").IDS }; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
 
 // Light or dark for the whole window (vibrancy and the page's prefers-color-scheme follow it): a dark-only theme
 // forces dark, else the user's Appearance setting. The dev snapshot's CR_SNAPSHOT_THEME wins there.
@@ -149,6 +155,7 @@ function applyAppearance() {
 
 let win = null;
 let store = null;
+let appIcon = null;                 // this Mac's app icon (main/appicon.js; SPEC "App icon")
 // Files in chat (SPEC "Files in chat"): a reply's trailing [file:<path>] lines become opaque ids before anything keeps or
 // sends the item; the page asks by id (state-api.js), the Mac's bytes come from crfile://f/<id>, the phone's from
 // GET /api/file/<id>. Open / Show in Finder / Save a copy: the user's clicks in the app window.
@@ -417,6 +424,19 @@ function openTranscript(key, file) {
   send("cr:transcript", { key, items: prior, reset: true });
 }
 
+// Start-read meter (lib/startread.js): a transcript's first call, when it was read from its first byte, is a start.
+function noteStart(key, t, item) {
+  const tokens = StartRead.startTokens(item.usage), all = store.get("startReads") || {};
+  const next = StartRead.record(all[key], { sid: path.basename(t.path, ".jsonl"), at: item.ts || Date.now(), tokens }, Date.now());
+  if (next !== all[key]) { store.set("startReads", { ...all, [key]: next }); dirty = true; }
+}
+// The ring's hover with "· started at 54k" added (ctxTip's own words first).
+function withStart(ctx, key) {
+  if (!ctx || typeof ctx !== "object") return ctx;
+  const tip = StartRead.tipOf((store.get("startReads") || {})[key], Date.now());
+  return tip ? { ...ctx, start: tip } : ctx;
+}
+
 // What the chat shows: the earlier sessions, then this one. Everything that reads the lane's state uses items alone.
 const chatItems = (key) => (transcripts[key] ? [...transcripts[key].prior, ...transcripts[key].items] : []);
 
@@ -538,7 +558,7 @@ async function pollTranscripts() {
     }
     const { lines, reset } = await t.tailer.poll();
     if (transcripts[key] !== t) continue; // replaced while reading
-    if (reset) { t.items = []; t.ctx = {}; t.subs.clear(); t.bg.clear(); t.lastReply = null; t.limit = null; if (flushWatch) flushWatch.reset(key); }
+    if (reset) { t.items = []; t.ctx = {}; t.startSeen = false; t.subs.clear(); t.bg.clear(); t.lastReply = null; t.limit = null; if (flushWatch) flushWatch.reset(key); }
     const added = [];
     for (const item of parseLines(lines, t.ctx)) {
       item.seq = ++itemSeq;
@@ -555,7 +575,11 @@ async function pollTranscripts() {
       if (item.kind === "note" && item.peer && item.from) item.peerKey = keyFromPeerName(item.from) || undefined;
       if (item.kind === "todo") { t.todo = item.text || null; dirty = true; continue; }
       if (item.kind === "mode") { if (t.mode !== item.mode) { t.mode = item.mode; delete liveModes[key]; delete screenModes[key]; dirty = true; } continue; }
-      if (item.kind === "ctx") { if (t.ctxTokens !== item.tokens) { t.ctxTokens = item.tokens; dirty = true; } continue; }
+      if (item.kind === "ctx") {
+        if (t.ctxTokens !== item.tokens) { t.ctxTokens = item.tokens; dirty = true; }
+        if (!t.startSeen) { t.startSeen = true; if (t.tailer.fromStart) noteStart(key, t, item); } // the transcript's first call
+        continue;
+      }
       if (item.kind === "model") { if (t.model !== item.model) { t.model = item.model; dirty = true; } continue; }
       if (item.kind === "note" && item.text === "Compacted" && item.ts) {
         const next = applyCompacted(records[key], item.ts, { focused: looking(key) });
@@ -681,11 +705,28 @@ function refuseChrome(key, d) {
     .finally(() => { chromeBusy.delete(key); dialogPoll.request(); });
   return true;
 }
+// The screen each lane's dialog was read from this poll, for a new "can't read" card's evidence (saveCantRead).
+const screens = {};
+// Appends the pane, its size and the lane's running Claude Code version to cant-read-screens.log (lib/dialog.js
+// cantReadEntry). Best effort, async, once per new "can't read" card; never blocks the poll.
+function saveCantRead(key, screen) {
+  if (typeof screen !== "string") return;
+  const file = path.join(os.homedir(), ".control-room", "cant-read-screens.log"), at = Date.now();
+  (async () => {
+    try { if ((await fs.promises.stat(file)).size >= CANT_READ_SCREENS_MAX) return; } catch { /* no file yet */ }
+    let size = null, version = null;
+    try { size = (await runTmux(["display", "-p", "-t", `=${SESSION}:=${key}`, "#{pane_width}x#{pane_height}"])).trim(); } catch { size = null; }
+    const s = sessionInfo.get(key);
+    try { version = s ? JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).version || null : null; } catch { version = null; }
+    await fs.promises.appendFile(file, cantReadEntry({ at, key, size, version, screen }), { mode: 0o600 });
+  })().catch(() => { /* evidence only */ });
+}
 async function pollDialogs() {
   const scanUnseen = ++unseenTick % UNSEEN_EVERY === 0;
   for (const a of AGENTS) {
     const key = a.key, r = records[key];
     let card = null;
+    delete screens[key];
     if (r && r.status !== "needs" && isRunning(key)) {
       delete promptGoneSince[key];
       card = dialogs[key] || null;
@@ -694,6 +735,7 @@ async function pollDialogs() {
         try { screen = await runTmux(["capture-pane", "-p", "-t", `=${SESSION}:=${key}`]); } catch { screen = null; }
         let d = null;
         noteScreenMode(key, screen);
+        screens[key] = screen;
         try { d = screen === null || inputBox(screen).found ? null : parseDialog(screen); } catch { d = null; }
         if (refuseChrome(key, d)) d = null;
         card = d && ["permission", "question", "menu"].includes(d.kind) ? cardFor(d, null) : null;
@@ -704,6 +746,7 @@ async function pollDialogs() {
       let d = null;
       try { d = screen === null ? null : parseDialog(screen); } catch { d = null; }
       noteScreenMode(key, screen);
+      screens[key] = screen;
       if (refuseChrome(key, d)) delete promptGoneSince[key];
       else {
         try { card = screen === null ? null : cardFor(d, r.ask); } catch { card = null; }
@@ -729,6 +772,7 @@ async function pollDialogs() {
       // A new "can't read" card: one line (time, lane, never the screen) for the self-check's daily count.
       if (card && card.kind === "unknown" && !(dialogs[key] && dialogs[key].kind === "unknown")) {
         try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "cant-read.log"), `${new Date().toISOString()} ${key}\n`, { mode: 0o600 }); } catch { /* count only */ }
+        saveCantRead(key, screens[key]);
       }
       if (card) dialogs[key] = card; else delete dialogs[key];
       dirty = true;
@@ -895,7 +939,7 @@ function snapshot() {
       modelSwitches: modelPick.switchNotes((store.get("modelSwitches") || {})[a.key]), // note lines in the chat (chat.js logHtml)
       dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, // Clear: the project's self-clear script, or Control Room's own when selfClear is on (clearlane.js); crNote: the note that runner reads
       live: liveOf(t, rec.status === "working"),
-      ctx: ringCtx((statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t), SC), // one scale for label and percent (lib/selfclear.js ringCtx)
+      ctx: withStart(ringCtx((statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t), SC), a.key), // one scale for label and percent (lib/selfclear.js ringCtx)
       subagents: t ? listSubs(t.subs) : [],
       // Background tasks still running (the row's "1 task" chip; the account switch), padded to the lane's own Stop count.
       bgTasks: withCount(t ? listBg(t.bg) : [], bgCount(t ? t.bg : null, raw.lastStop, (sessionInfo.get(a.key) || {}).startedAt || 0), raw.lastStop && raw.lastStop.bgIds && raw.lastStop.bgIds.filter((id) => !(t && t.bg && t.bg.ended && t.bg.ended.has(id))), raw.lastStop && raw.lastStop.bgNames),
@@ -913,7 +957,7 @@ function snapshot() {
       start: (agentStart && agentStart.view(a.key)) || null, // { phase, error, folder }: the Start card's, only for a row with a folder
     };
   }
-  return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!(MODEL_REQ_DIR || selfSwitch), restarts: !!MODEL_REQ_DIR, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
+  return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!(MODEL_REQ_DIR || selfSwitch), restarts: !!MODEL_REQ_DIR || restarterOn(), restarterOffer: !MODEL_REQ_DIR, restarterError, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
     flush: flushWatch ? flushWatch.view() : null, mail: mailWatch ? mailWatch.view() : null,
     weather: weatherWatch ? weatherWatch.view() : null, // { at, sky, rain, storm, wind }: the aquarium's weather at the user's station
     desk: desk ? desk.view() : { set: false }, // never the token
@@ -939,6 +983,18 @@ function snapshot() {
 function devLaptopHere() {
   if (!devServers || !laptop || !linkRouter) return false;
   try { return laptop.status().ready && linkRouter.status().here; } catch { return false; }
+}
+
+// The background restarter (SPEC "Background restarter"): on only where no lanes watchdog restarts and the user said so.
+const restarterOn = () => !MODEL_REQ_DIR && !!(store && (store.get("settings") || {}).restarter === true);
+// Settings › Quit and restart or first open turned it on or off: the job follows; a Turn on that didn't take is undone.
+function setRestarter(value) {
+  if (!restarterJob) return;
+  restarterError = "";
+  (value === true ? restarterJob.on() : restarterJob.off()).then((r) => {
+    if (!r.ok && value === true) { store.set("settings", { ...(store.get("settings") || {}), restarter: false }); restarterError = r.error || "It didn't turn on."; }
+    schedulePush();
+  }, () => {});
 }
 
 function schedulePush() {
@@ -1014,6 +1070,9 @@ const stateApi = createStateApi({
   afterSetting: (name, value) => {
     if (name === "theme" || name === "appearance") applyAppearance();
     if (name === "phoneServer" && phone) (value ? phone.start() : phone.stop());
+    if (LanePower.KEYS.includes(name)) LanePower.writeLanePower(LANE_POWER_FILE, store.get("settings"));
+    if (name === "restarter") setRestarter(value);
+    if (name === "appIcon" && appIcon) appIcon.change(value); // SPEC "App icon": the Dock and Finder now; the phone serves it from the setting
     if (name.startsWith("alert")) schedulePush(); // one switch on both doors: the other door's menu reads it from the state
     if (mailOnScreen && name === MailOnScreen.SETTING) { mailOnScreen.tick(); schedulePush(); }
   },
@@ -1159,6 +1218,22 @@ app.whenReady().then(async () => {
   });
   const defaultsMuted = Object.fromEntries(AGENTS.map((a) => [a.key, DEFAULT_MUTED.includes(a.key)]));
   store = new Store(app.getPath("userData"), { muted: defaultsMuted, agents: {}, eventsOffset: null, broadcasts: [], settings: { theme: "studio", railWidth: 272 }, bounds: null, fullScreen: false, flushWaits: {} });
+  LanePower.writeLanePower(LANE_POWER_FILE, store.get("settings"), { force: false }); // the file follows the app's choice if it went missing
+  if (!devSnapshot.snapshotMode()) {
+    appIcon = require("./appicon").createAppIcon({ dock: app.dock || null, nativeImage: require("electron").nativeImage, execPath: process.execPath,
+      run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 15000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
+      log: (m) => console.error("app icon: " + m) });
+    appIcon.start((store.get("settings") || {}).appIcon).catch(() => {}); // an install or Update dropped Finder's mark: put it back
+  }
+  if (!devSnapshot.snapshotMode()) {
+    const job = require("./restarterjob").createRestarterJob({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), execPath: process.execPath, cfg: CONFIG.config(), uid: process.getuid(),
+      run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
+      files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } });
+    if (!MODEL_REQ_DIR) {
+      restarterJob = job;
+      restarterJob.reconcile(restarterOn()).then((r) => { if (!r.ok) { restarterError = r.error || ""; schedulePush(); } }, () => {}); // the job follows the setting (an app moved or updated gets its plist rewritten)
+    } else job.reconcile(CONFIG.restarterShadow()).catch(() => {}); // beside a lanes watchdog: only the plan-only shadow run (config restarterShadow), never the setting; off → a former shadow job removed
+  }
   for (const [k, rec] of Object.entries(store.get("agents") || {})) if (validKey(k)) records[k] = { ...initialRecord(), ...rec };
   // Chips saved before only reply-wanted asks counted (2026-11-04) were mostly FYIs: drop them once.
   if (store.get("waitRule") !== 2) { for (const k of Object.keys(records)) records[k] = { ...records[k], waitingOn: {} }; store.set("agents", records); store.set("waitRule", 2); }
@@ -1249,6 +1324,7 @@ app.whenReady().then(async () => {
       transcriptPath: path.join(PROJECTS_DIR, projectDirName(s.cwd), `${s.sessionId}.jsonl`),
       panes: [...paneToKey].filter(([, k]) => k === key).map(([p]) => p) })),
     tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null,
+    startReads: () => { const all = store.get("startReads") || {}; return AGENTS.map((a) => ({ name: a.letter || a.name || a.key, list: all[a.key] || [] })); },
     keeper: () => { const k = CONFIG.keeper(); return k && AGENTS.some((a) => a.key === k) ? k : null; } });
   // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).
   // "Have X fix it" sends through the composer's own send (actionsApi, made below; called only later) and never opens the chat.
@@ -1262,6 +1338,26 @@ app.whenReady().then(async () => {
 
   // A restart re-applies the roster's session name (agents.js sessionName) as --name.
   const rosterSessionName = (key) => require("../lib/agents").sessionName(AGENTS.find((x) => x.key === key)) || null;
+  // Every launch from here carries the row's launch profile (launchprofile.js): its env markers and --settings file.
+  const launchLog = path.join(os.homedir(), ".control-room", "launch-profile.log");
+  const launchProfile = require("./launchprofile").createLaunchProfile({ home: os.homedir(), get template() { return CONFIG.launchSettings(); },
+    get lean() { return CONFIG.leanStart().on ? path.join(os.homedir(), ".control-room", require("../lib/leanstart").OUT_NAME) : null; },
+    exists: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
+    run: (argv) => new Promise((resolve, reject) => execFile(argv[0], argv.slice(1), { timeout: require("./launchprofile").RUN_TIMEOUT_MS, maxBuffer: 1 << 20,
+      env: { ...process.env, PATH: require("../lib/onboard").agentPath({ claude: require("./claudebin").findClaude(), home: os.homedir(), envPath: process.env.PATH }) } },
+      (err, stdout, stderr) => (err ? reject(new Error(`${err.message} ${String(stderr || "").trim()}`.trim())) : resolve(stdout)))),
+    log: (line) => fs.promises.appendFile(launchLog, `${new Date().toISOString()} ${line}\n`).catch(() => {}) });
+  const launchProfileOf = (key) => launchProfile.of(AGENTS.find((x) => x.key === key));
+  // Lean start (lib/leanstart.js): the installed profile follows the shipped base + the user's extra on every app start,
+  // so an update carries new base keys. It is only a file: nothing launches with it until config launchSettings says so.
+  if (!devSnapshot.snapshotMode()) {
+    try {
+      const crDir = path.join(os.homedir(), ".control-room");
+      const r = require("../lib/leanstart").install({ dir: crDir, baseText: fs.readFileSync(path.join(__dirname, "..", "keeper", "lean-settings.json"), "utf8"),
+        read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), rename: (a, b) => fs.renameSync(a, b) });
+      if (r.error) fs.promises.appendFile(launchLog, `${new Date().toISOString()} lean start: ${r.error}; installed the base alone\n`).catch(() => {});
+    } catch (e) { fs.promises.appendFile(launchLog, `${new Date().toISOString()} lean start: not installed (${String((e && e.message) || e).slice(0, 160)})\n`).catch(() => {}); }
+  }
   const paneLocks = new PaneLocks(); // one typer per pane: a send and a dialog answer never interleave
   const laneIdleNow = (key) => { const st = records[key] && records[key].status; return laneStatus(key) === "idle" && st !== "working" && st !== "needs"; };
   // The model switch without a lanes watchdog (SPEC "Model switch"): a waiting pick restarts its lane on its own session
@@ -1272,16 +1368,19 @@ app.whenReady().then(async () => {
     selfSwitch = {
       result: (key) => results[key] || null,
       tick() {
-        const picks = store.get("modelPicks") || {};
-        for (const [key, p] of Object.entries(picks)) {
-          if (!p || !p.self || p.result || running.has(key) || !isRunning(key) || !laneIdleNow(key)) continue;
-          if (results[key] && Date.parse(results[key].at) >= p.requestedAt) continue;
-          const s = sessionInfo.get(key) || {}, t = tmuxAgents.get(key);
+        const due = modelPick.selfDue(store.get("modelPicks") || {}, { running, isRunning, idle: laneIdleNow, results,
+          session: (key) => sessionInfo.get(key), pane: (key) => { const t = tmuxAgents.get(key); return t && t.paneId; }, name: rosterSessionName });
+        for (const { key, want, lane } of due) {
+          const p = { want };
           running.add(key);
           const CA = require("./claudeact"), claude = require("./claudebin").findClaude();
-          const lane = { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, name: rosterSessionName(key) };
-          (claude ? paneLocks.with(key, "model", () => CA.restartOne(lane, claude, { tmux: (args) => runTmux(args), now: Date.now,
-            sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }, ["--model", p.want]), (what) => new Error(`busy (${what})`))
+          // Text in its box (or a dialog over it): /exit is never typed onto it; the pick waits for the next tick.
+          const WAIT = "box not clear";
+          const deps = { tmux: (args) => runTmux(args), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) };
+          (claude ? paneLocks.with(key, "model", async () => {
+            if (!lane.pane || !(await CA.boxClear(deps, lane.pane))) throw new Error(WAIT);
+            return CA.restartOne({ ...lane, ...(await launchProfileOf(key)) }, claude, deps, ["--model", p.want]);
+          }, (what) => new Error(`busy (${what})`))
             : Promise.reject(new Error("Claude Code isn't found.")))
             .then(() => {
               results[key] = { model: p.want, ok: true, at: new Date().toISOString() };
@@ -1289,7 +1388,7 @@ app.whenReady().then(async () => {
               logs[key] = modelPick.logSwitch(logs[key], results[key]);
               store.set("modelSwitches", logs);
             })
-            .catch((e) => { results[key] = { model: p.want, ok: false, at: new Date().toISOString(), error: `Couldn't restart it: ${String((e && e.message) || e)}` }; })
+            .catch((e) => { if (String((e && e.message) || e) === WAIT) return; results[key] = { model: p.want, ok: false, at: new Date().toISOString(), error: `Couldn't restart it: ${String((e && e.message) || e)}` }; })
             .finally(() => { running.delete(key); dirty = true; schedulePush(); });
         }
       },
@@ -1323,7 +1422,7 @@ app.whenReady().then(async () => {
         let version = null;
         try { version = JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).version || null; } catch { version = null; }
         const t = tmuxAgents.get(key);
-        return { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, version, idle: laneIdleNow(key), name: rosterSessionName(key) };
+        return { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, version, idle: laneIdleNow(key), name: rosterSessionName(key), ...(await launchProfileOf(key)) };
       }));
       const r = await CA.restartIdle(lanes, newest, CB.findClaude(), { tmux: (args) => runTmux(args), now: Date.now,
         sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
@@ -1458,10 +1557,12 @@ app.whenReady().then(async () => {
     off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
-  // The lanes watchdog's signed-out file, read every 5 s (account-io.js signedOutFile): a new or ended outage redraws
+  // The lanes watchdog's signed-out file, or the background restarter's while it is on, read every 5 s (account-io.js
+  // signedOutPath/signedOutFile): a new or ended outage redraws
   // both doors; read before the alert watch starts, so an outage already on at app start never alerts again; alertwatch.js sends one lock-screen alert per outage (its alertedAt).
   const readSignedOut = () => {
-    const o = devSnapshot.snapshotMode() ? null : require("./account-io").signedOutFile();
+    const io = require("./account-io");
+    const o = devSnapshot.snapshotMode() ? null : io.signedOutFile(io.signedOutPath(restarterOn()));
     if ((o && o.alertedAt) !== (signedOutNow && signedOutNow.alertedAt)) { signedOutNow = o; schedulePush(); }
   };
   readSignedOut();
@@ -1534,7 +1635,7 @@ app.whenReady().then(async () => {
   account = createAccountSwitch({ home: accountIo.HOME, parkedDirs: accountIo.PARKED_DIRS, files: accountIo.files,
     keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, loginWorks: accountIo.loginWorks, startLogin: accountIo.startLogin, sessions: accountIo.sessions, words: CONFIG.groupNames,
     statusReadings: accountIo.statusReadings, // the account screen's backfill (an account with no kept reading)
-    alive: accountIo.alive, watchdog: accountIo.watchdog, watchdogLine: accountIo.watchdogLine, kickWatchdog: () => nudgeWatchdog(),
+    alive: accountIo.alive, watchdog: () => accountIo.watchdog(restarterOn()), watchdogLine: accountIo.watchdogLine, kickWatchdog: () => nudgeWatchdog(),
     // lanes, idleOf, broadcast, itemsOf, quietMsOf, bgOf, laneNow: main's live state (account-lanes.js).
     ...accountLaneDeps({ agents: AGENTS, nameOf: agentName, sessionOf: (key) => sessionInfo.get(key), isRunning, projectsDir: PROJECTS_DIR,
       records, transcripts, capture: (key) => runTmux(["capture-pane", "-p", "-e", "-t", `=${SESSION}:=${key}`]),
@@ -1551,7 +1652,7 @@ app.whenReady().then(async () => {
   if (!devSnapshot.snapshotMode()) {
     agentStart = require("./agentstart").createAgentStart({ roster: AGENTS, keeper: CONFIG.keeper(), home: os.homedir(),
       appDir: path.join(__dirname, "..", ".."), session: SESSION, tmux: runTmux, isRunning,
-      findClaude: () => require("./claudebin").findClaude(), envPath: process.env.PATH,
+      findClaude: () => require("./claudebin").findClaude(), envPath: process.env.PATH, launchOf: (k) => launchProfileOf(k),
       isDir: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
       hasHistory: (cwd) => { try { return fs.readdirSync(path.join(os.homedir(), ".claude", "projects", projectDirName(cwd))).some((f) => f.endsWith(".jsonl")); } catch { return false; } },
       onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
@@ -1575,6 +1676,7 @@ app.whenReady().then(async () => {
     onboard = require("./onboard").createOnboard({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), execPath: process.execPath,
       configFile: CONFIG.FILE, tmuxBin: tmuxFound || null, intel: process.arch === "x64", session: SESSION,
       findClaude: () => require("./claudebin").findClaude(), install: () => require("./claudebin").install(), envPath: process.env.PATH,
+      launchOf: (k) => launchProfileOf(k),
       signedIn: accountIo.signedIn, startLogin: accountIo.startLogin, files: accountIo.files,
       run: (bin, args, opts = {}) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout || 5000, maxBuffer: 8 << 20, env: opts.path ? { ...process.env, PATH: opts.path } : undefined },
         (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))),

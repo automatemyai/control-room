@@ -1,0 +1,487 @@
+"use strict";
+// The background restarter's plan (src/lib/restarter.js).
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const R = require("../src/lib/restarter");
+
+const SID1 = "11111111-1111-1111-1111-111111111111", SID2 = "22222222-2222-2222-2222-222222222222";
+const KEEP = { whenQuit: "keep", afterRestart: "resume" };
+const T0 = Date.parse("2026-12-09T03:00:00Z");
+const agent = (key, o = {}) => ({ key, pane: "%1", pid: 100, sessionId: key === "a" ? SID1 : SID2, cwd: "/w", name: key.toUpperCase(), rc: false, idle: true, empty: true, ...o });
+const tick = (o) => R.plan({ now: T0, boot: 1, crUp: true, power: KEEP, account: "x@y.z", sessionUp: true, live: [], turns: {}, prev: null, ...o });
+const does = (r) => r.acts.map((x) => `${x.do}:${x.key}`);
+// The bin's part: every wake (and a restart's follow-up line) landed, so its `done` is applied.
+const landed = (r) => { for (const x of r.acts) if (x.done) R.applyDone(r.state, x.done, T0); return r; };
+
+test("readPower: defaults per field", () => {
+  assert.deepEqual(R.readPower(""), KEEP);
+  assert.deepEqual(R.readPower("{bad"), KEEP);
+  assert.deepEqual(R.readPower('{"whenQuit":"stop","afterRestart":"wait"}'), { whenQuit: "stop", afterRestart: "wait" });
+  assert.deepEqual(R.readPower('{"whenQuit":"x"}'), KEEP);
+});
+
+test("a first tick records each agent on the live account and does nothing", () => {
+  const r = tick({ live: [agent("a"), agent("b")] });
+  assert.deepEqual(r.acts, []);
+  assert.equal(r.state.rows.a.account, "x@y.z");
+  assert.equal(r.state.rows.a.sessionId, SID1);
+  assert.equal(r.state.crSeen, true);
+});
+
+test("an account switch restarts idle, empty agents only, three tries at most", () => {
+  const s1 = tick({ live: [agent("a"), agent("b", { idle: false })] }).state;
+  const r = tick({ prev: s1, account: "n@y.z", live: [agent("a"), agent("b", { idle: false })] });
+  assert.deepEqual(does(r), ["restart:a"]);
+  // Same process still there (the restart didn't take): tries 2, 3, then left with one log line.
+  let s = r.state;
+  for (let i = 0; i < 2; i++) { const x = tick({ prev: s, account: "n@y.z", live: [agent("a")] }); assert.deepEqual(does(x), ["restart:a"]); s = x.state; }
+  const last = tick({ prev: s, account: "n@y.z", live: [agent("a")] });
+  assert.deepEqual(last.acts, []);
+  assert.equal(last.log.length, 1);
+  assert.equal(tick({ prev: last.state, account: "n@y.z", live: [agent("a")] }).log.length, 0);
+});
+
+test("a new process after the switch is on the new account: nothing more", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const s2 = tick({ prev: s1, account: "n@y.z", live: [agent("a")] }).state;
+  const r = tick({ prev: s2, account: "n@y.z", live: [agent("a", { pid: 200 })] });
+  assert.deepEqual(r.acts, []);
+  assert.equal(r.state.rows.a.account, "n@y.z");
+  assert.equal(r.state.tries.a, undefined);
+});
+
+test("an unknown account never restarts anything", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  assert.deepEqual(tick({ prev: s1, account: null, live: [agent("a")] }).acts, []);
+});
+
+test("a window closed by hand while the session lives stays closed", () => {
+  const s1 = tick({ live: [agent("a"), agent("b")] }).state;
+  const r = tick({ prev: s1, live: [agent("a")] });
+  assert.deepEqual(r.acts, []);
+  assert.equal(r.state.rows.b, undefined);
+});
+
+test("after a reboot every row comes back with --resume, then each is woken once idle and empty", () => {
+  const s1 = tick({ live: [agent("a"), agent("b")] }).state;
+  const r = tick({ prev: s1, boot: 2, crUp: false, sessionUp: false, live: [] });
+  assert.deepEqual(does(r), ["launch:a", "launch:b"]);
+  assert.equal(r.acts[0].row.sessionId, SID1);
+  const w = landed(tick({ prev: r.state, boot: 2, live: [agent("a", { pid: 300 }), agent("b", { pid: 301, empty: false })] }));
+  assert.deepEqual(does(w), ["wake:a"]);
+  assert.equal(w.acts[0].line, R.WAKE.reboot);
+  const w2 = landed(tick({ prev: w.state, boot: 2, live: [agent("a", { pid: 300 }), agent("b", { pid: 301 })] }));
+  assert.deepEqual(does(w2), ["wake:b"]);
+  assert.deepEqual(tick({ prev: w2.state, boot: 2, live: [agent("a", { pid: 300 }), agent("b", { pid: 301 })] }).acts, []);
+});
+
+test("a relaunched window not yet running Claude Code keeps its row and its wake", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const r = tick({ prev: s1, boot: 2, crUp: false, sessionUp: false, live: [] });
+  const starting = tick({ prev: r.state, boot: 2, windows: ["a"], live: [] });
+  assert.deepEqual(starting.acts, []);
+  assert.ok(starting.state.rows.a);
+  assert.equal(starting.state.wakeDue.a, "reboot");
+  assert.deepEqual(does(tick({ prev: starting.state, boot: 2, windows: ["a"], live: [agent("a", { pid: 7 })] })), ["wake:a"]);
+});
+
+// The first real reboot (12-09): another starter had the session up with some windows first; the rest were forgotten
+// as "closed by hand" and no wake was owed. Every row: woken, started only when it has no process and no window.
+test("a reboot with the session already up: nothing forgotten, a line per row, all woken", () => {
+  const c = (k, sid) => agent(k, { sessionId: sid, pane: `%${k}` });
+  const SID3 = "33333333-3333-3333-3333-333333333333";
+  const s1 = tick({ live: [agent("a"), agent("b"), c("c", SID3)] }).state;
+  const r = tick({ prev: s1, boot: 2, windows: ["a", "b"], live: [agent("a", { pid: 9, idle: false })] });
+  assert.deepEqual(does(r), ["launch:c"]);
+  assert.equal(r.acts[0].why, "the Mac restarted");
+  assert.deepEqual(Object.keys(r.state.rows).sort(), ["a", "b", "c"]);
+  assert.deepEqual(r.state.wakeDue, { a: "reboot", b: "reboot", c: "reboot" });
+  assert.deepEqual(r.log, ["a: already running after the restart; wake owed", "b: its window is open after the restart, not running yet; wake owed"]);
+  const w = tick({ prev: r.state, boot: 2, windows: ["a", "b", "c"], live: [agent("a", { pid: 9 }), agent("b", { pid: 10 }), c("c", SID3)] });
+  assert.deepEqual(does(w).sort(), ["wake:a", "wake:b", "wake:c"]);
+});
+
+test("afterRestart wait carries the reboot to the first run tick: launched and woken as a reboot", () => {
+  const WAIT = { whenQuit: "keep", afterRestart: "wait" };
+  const s1 = tick({ live: [agent("a")], power: WAIT }).state;
+  const h = tick({ prev: s1, boot: 2, crUp: false, sessionUp: false, power: WAIT });
+  assert.equal(h.state.bootDue, true);
+  const r = tick({ prev: h.state, boot: 2, crUp: true, sessionUp: false, power: WAIT });
+  assert.deepEqual(does(r), ["launch:a"]);
+  assert.equal(r.acts[0].why, "the Mac restarted");
+  assert.equal(r.state.wakeDue.a, "reboot");
+  assert.equal(r.state.bootDue, false);
+});
+
+test("the session gone without a reboot: relaunched, never woken", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const r = tick({ prev: s1, sessionUp: false, live: [] });
+  assert.deepEqual(does(r), ["launch:a"]);
+  assert.deepEqual(tick({ prev: r.state, live: [agent("a", { pid: 5 })] }).acts, []);
+});
+
+test("afterRestart wait: nothing starts after a reboot until Control Room answers", () => {
+  const WAIT = { whenQuit: "keep", afterRestart: "wait" };
+  const s1 = tick({ live: [agent("a")], power: WAIT }).state;
+  const h = tick({ prev: s1, boot: 2, crUp: false, sessionUp: false, power: WAIT });
+  assert.equal(h.mode, "hold");
+  assert.deepEqual(h.acts, []);
+  assert.ok(h.state.rows.a, "the row is kept while held");
+  assert.deepEqual(does(tick({ prev: h.state, boot: 2, crUp: true, sessionUp: false, power: WAIT })), ["launch:a"]);
+});
+
+test("whenQuit stop: hold 2 minutes, then /exit idle agents; relaunch when Control Room is back", () => {
+  const STOP = { whenQuit: "stop", afterRestart: "resume" };
+  const s1 = tick({ live: [agent("a"), agent("b", { idle: false })], power: STOP }).state;
+  const h = tick({ prev: s1, now: T0 + 60000, crUp: false, power: STOP, live: [agent("a"), agent("b", { idle: false })] });
+  assert.equal(h.mode, "hold");
+  const s = tick({ prev: h.state, now: T0 + 60000 + R.GRACE_MS, crUp: false, power: STOP, live: [agent("a"), agent("b", { idle: false })] });
+  assert.deepEqual(does(s), ["exit:a"]);
+  // a is gone now (a shell pane), b still busy; neither is forgotten as "closed by hand".
+  const s2 = tick({ prev: s.state, now: T0 + 400000, crUp: false, power: STOP, live: [agent("b")] });
+  assert.deepEqual(does(s2), ["exit:b"]);
+  const back = tick({ prev: s2.state, now: T0 + 500000, crUp: true, power: STOP, live: [] });
+  assert.deepEqual(does(back).sort(), ["launch:a", "launch:b"]);
+  assert.equal(back.acts.some((x) => x.do === "wake"), false);
+  assert.deepEqual(back.state.wakeDue, {});
+});
+
+test("the usage limit: woken once, 2 minutes after its reset, idle and empty", () => {
+  const ts = "2026-12-09T02:00:00Z", resetsAt = T0 + 600000;
+  const turns = { [SID1]: { event: "StopFailure", ts, planLimit: true, resetsAt } };
+  const s1 = tick({ live: [agent("a")], turns }).state;
+  assert.deepEqual(tick({ prev: s1, now: resetsAt + 60000, live: [agent("a")], turns }).acts, []);
+  const w = landed(tick({ prev: s1, now: resetsAt + R.LIMIT_GRACE_MS, live: [agent("a")], turns }));
+  assert.deepEqual(does(w), ["wake:a"]);
+  assert.equal(w.acts[0].line, R.WAKE.limit);
+  assert.deepEqual(tick({ prev: w.state, now: resetsAt + 300000, live: [agent("a")], turns }).acts, []);
+  // A prompt after the cut-off answers it.
+  assert.deepEqual(tick({ prev: s1, now: resetsAt + 300000, live: [agent("a")], turns: { [SID1]: { event: "UserPromptSubmit", ts } } }).acts, []);
+  // No reset time: logged once, never woken.
+  const n = tick({ prev: s1, now: resetsAt + 300000, live: [agent("a")], turns: { [SID1]: { ...turns[SID1], resetsAt: null } } });
+  assert.deepEqual(n.acts, []);
+  assert.equal(n.log.length, 1);
+});
+
+test("turnEnds keeps each session's latest turn event", () => {
+  const L = (o) => JSON.stringify(o);
+  const t = R.turnEnds([L({ event: "StopFailure", session_id: "s", plan_limit: true, ts: "1" }), "junk",
+    L({ event: "PostToolUse", session_id: "s" }), L({ event: "StopFailure", session_id: "q", plan_limit: true, ts: "2", transcript_path: "/t" }),
+    L({ event: "UserPromptSubmit", session_id: "s", ts: "3" })]);
+  assert.equal(t.s.event, "UserPromptSubmit");
+  assert.deepEqual(t.q, { event: "StopFailure", ts: "2", planLimit: true, transcript: "/t" });
+});
+
+test("plistXml escapes its paths and runs every 60 s as node", () => {
+  const x = R.plistXml({ label: "local.restarter", exec: "/Applications/A & B.app/Contents/MacOS/A", script: "/s.js", logFile: "/l" });
+  assert.match(x, /A &amp; B\.app/);
+  assert.match(x, /<key>StartInterval<\/key><integer>60<\/integer>/);
+  assert.match(x, /ELECTRON_RUN_AS_NODE/);
+});
+
+test("an agent that kept its background work is not asked to exit again while its process lives", () => {
+  const STOP = { whenQuit: "stop", afterRestart: "resume" };
+  const s1 = tick({ live: [agent("a")] }).state;
+  const s2 = tick({ prev: s1, crUp: false, power: STOP, live: [agent("a")] }).state;
+  const r = tick({ prev: s2, crUp: false, power: STOP, now: T0 + R.GRACE_MS, live: [agent("a")] });
+  assert.deepEqual(does(r), ["exit:a"]);
+  const held = { ...r.state, held: { a: 100 } };
+  assert.deepEqual(tick({ prev: held, crUp: false, power: STOP, now: T0 + R.GRACE_MS + 60000, live: [agent("a")] }).acts, []);
+  // A new process (pid changed) is asked once its box read empty two ticks; Control Room back clears the hold.
+  const n1 = tick({ prev: held, crUp: false, power: STOP, now: T0 + R.GRACE_MS + 60000, live: [agent("a", { pid: 101 })] });
+  assert.deepEqual(n1.acts, []);
+  assert.deepEqual(does(tick({ prev: n1.state, crUp: false, power: STOP, now: T0 + R.GRACE_MS + 120000, live: [agent("a", { pid: 101 })] })), ["exit:a"]);
+  assert.deepEqual(tick({ prev: held, live: [agent("a")] }).state.held, {});
+});
+
+// Stage 1 of the lanes watchdog's jobs moving into the restarter (approved 2026-12-08 10:30 PM CST).
+
+test("account = email|org: an old email-only row on the same email is not a switch", () => {
+  const s1 = tick({ account: "x@y.z", live: [agent("a")] }).state;
+  const r = tick({ prev: s1, account: "x@y.z|org1", live: [agent("a")] });
+  assert.deepEqual(r.acts, []);
+  assert.equal(r.state.rows.a.account, "x@y.z|org1");
+  // Another org under the same email is a switch.
+  assert.deepEqual(does(tick({ prev: r.state, account: "x@y.z|org2", live: [agent("a")] })), ["restart:a"]);
+  assert.equal(R.sameAccount("x@y.z|org1", "x@y.z|org2"), false);
+});
+
+test("half-typed text: restarted once the same line sat there a tick, and typed back", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const t1 = tick({ prev: s1, account: "n@y.z", live: [agent("a", { box: "half a thought" })] });
+  assert.deepEqual(t1.acts, [], "first sight of the text: wait a tick");
+  assert.ok(!JSON.stringify(t1.state).includes("half a thought"), "the state file never holds the text");
+  const t2 = tick({ prev: t1.state, account: "n@y.z", live: [agent("a", { box: "half a thought!" })] });
+  assert.deepEqual(t2.acts, [], "still changing");
+  const t3 = tick({ prev: t2.state, account: "n@y.z", live: [agent("a", { box: "half a thought!" })] });
+  assert.deepEqual(does(t3), ["restart:a"]);
+  assert.equal(t3.acts[0].keep, "half a thought!");
+  // A box that isn't one plain line (null) never restarts.
+  assert.deepEqual(tick({ prev: t2.state, account: "n@y.z", live: [agent("a", { box: null })] }).acts, []);
+});
+
+test("a wake still needs an empty box; text never gets a wake line", () => {
+  const s1 = { ...tick({ live: [agent("a")] }).state, wakeDue: { a: "reboot" } };
+  const t1 = tick({ prev: s1, live: [agent("a", { box: "mine" })] });
+  const t2 = tick({ prev: t1.state, live: [agent("a", { box: "mine" })] });
+  assert.deepEqual(t2.acts, []);
+});
+
+test("Remote Control lost: a process ≥ 3 min old restarted with it, three tries, then left; a link clears the count", () => {
+  const s1 = tick({ live: [agent("a", { rc: true, age: 600000 })] }).state;
+  assert.deepEqual(tick({ prev: s1, live: [agent("a", { rc: false, age: 60000 })] }).acts, [], "a new process gets 3 minutes");
+  let s = s1;
+  for (let i = 0; i < 3; i++) {
+    const x = tick({ prev: s, live: [agent("a", { rc: false, age: 600000 })] });
+    assert.deepEqual(does(x), ["restart:a"]);
+    assert.equal(x.acts[0].rc, true);
+    s = x.state;
+  }
+  const last = tick({ prev: s, live: [agent("a", { rc: false, age: 600000 })] });
+  assert.deepEqual(last.acts, []);
+  assert.equal(last.log.length, 1);
+  const linked = tick({ prev: s, live: [agent("a", { rc: true, age: 600000 })] });
+  assert.equal(linked.state.rcTries.a, undefined);
+  // Never had one: nothing.
+  const n1 = tick({ live: [agent("b", { age: 600000 })] }).state;
+  assert.deepEqual(tick({ prev: n1, live: [agent("b", { age: 600000 })] }).acts, []);
+});
+
+test("Claude Code exited in an open window: relaunched there after two ticks at a shell, once per 10 minutes", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const t1 = tick({ prev: s1, windows: ["a"], shells: ["a"], live: [] });
+  assert.deepEqual(t1.acts, []);
+  assert.ok(t1.state.rows.a, "the row is kept");
+  const t2 = tick({ prev: t1.state, now: T0 + 60000, windows: ["a"], shells: ["a"], live: [] });
+  assert.deepEqual(does(t2), ["launch:a"]);
+  assert.equal(t2.acts[0].row.sessionId, SID1);
+  // It died again at once: not again inside 10 minutes.
+  const t3 = tick({ prev: t2.state, now: T0 + 120000, windows: ["a"], shells: ["a"], live: [] });
+  const t4 = tick({ prev: t3.state, now: T0 + 180000, windows: ["a"], shells: ["a"], live: [] });
+  assert.deepEqual([...t3.acts, ...t4.acts], []);
+  const t5 = tick({ prev: t4.state, now: T0 + 60000 + R.SHELL_RETRY_MS, windows: ["a"], shells: ["a"], live: [] });
+  assert.deepEqual(does(t5), ["launch:a"]);
+});
+
+test("a window stopped by Quit and restart's stop is not relaunched as an exited one", () => {
+  const STOP = { whenQuit: "stop", afterRestart: "resume" };
+  const s1 = tick({ live: [agent("a")], power: STOP }).state;
+  const s2 = tick({ prev: s1, crUp: false, power: STOP, now: T0 + R.GRACE_MS, live: [agent("a")] }).state;
+  const h1 = tick({ prev: s2, crUp: false, power: STOP, now: T0 + R.GRACE_MS + 60000, windows: ["a"], shells: ["a"], live: [] });
+  const h2 = tick({ prev: h1.state, crUp: false, power: STOP, now: T0 + R.GRACE_MS + 120000, windows: ["a"], shells: ["a"], live: [] });
+  assert.deepEqual([...h1.acts, ...h2.acts], []);
+});
+
+test("the login-done screen two ticks running: Enter once", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const t1 = tick({ prev: s1, live: [agent("a", { idle: false, login: true })] });
+  assert.deepEqual(t1.acts, []);
+  const t2 = tick({ prev: t1.state, live: [agent("a", { idle: false, login: true })] });
+  assert.deepEqual(does(t2), ["enter:a"]);
+  assert.deepEqual(tick({ prev: t2.state, live: [agent("a", { idle: false, login: true })] }).acts, [], "then a tick to see it go");
+});
+
+test("account switch: background-only busy 5 minutes → restarted with its tasks stopped; outside a switch, never", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const bg = agent("a", { idle: false, bgOnly: true, box: "" });
+  const t1 = tick({ prev: s1, account: "n@y.z", live: [bg] });
+  assert.deepEqual(t1.acts, []);
+  const t2 = tick({ prev: t1.state, now: T0 + R.BG_GRACE_MS - 1000, account: "n@y.z", live: [bg] });
+  assert.deepEqual(t2.acts, []);
+  const t3 = tick({ prev: t2.state, now: T0 + R.BG_GRACE_MS, account: "n@y.z", live: [bg] });
+  assert.deepEqual(does(t3), ["restart:a"]);
+  assert.equal(t3.acts[0].stopTasks, true);
+  // A real turn in between resets the clock.
+  const busy = tick({ prev: t1.state, now: T0 + 120000, account: "n@y.z", live: [agent("a", { idle: false })] });
+  assert.deepEqual(tick({ prev: busy.state, now: T0 + R.BG_GRACE_MS, account: "n@y.z", live: [bg] }).acts, []);
+  // No switch: never.
+  const q = tick({ prev: s1, live: [bg] });
+  assert.deepEqual(tick({ prev: q.state, now: T0 + 3600000, live: [bg] }).acts, []);
+});
+
+test("cut off by the limit, then the account switched: woken right after the restart, never again by the reset", () => {
+  const ts = "2026-12-09T02:00:00Z", resetsAt = T0 + 3600000;
+  const turns = { [SID1]: { event: "StopFailure", ts, planLimit: true, resetsAt } };
+  const s1 = tick({ live: [agent("a")], turns }).state;
+  const r = landed(tick({ prev: s1, account: "n@y.z", live: [agent("a")], turns }));
+  assert.deepEqual(does(r), ["restart:a"]);
+  assert.equal(r.acts[0].then, R.WAKE.limitSwitched);
+  assert.deepEqual(tick({ prev: r.state, now: resetsAt + 600000, account: "n@y.z", live: [agent("a", { pid: 900 })], turns }).acts, []);
+});
+
+// Stage 3b: the Integrator's review of eeff9ad (2026-12-08 10:41 PM CST).
+
+test("a wake that didn't land is owed again next tick; marked only once it lands", () => {
+  const s1 = { ...tick({ live: [agent("a")] }).state, wakeDue: { a: "reboot" } };
+  const t1 = tick({ prev: s1, live: [agent("a")] });
+  assert.deepEqual(does(t1), ["wake:a"]);
+  assert.deepEqual(t1.acts[0].done, { wakeDue: "a" });
+  assert.equal(t1.state.wakeDue.a, "reboot", "not marked by the plan");
+  const t2 = landed(tick({ prev: t1.state, live: [agent("a")] }));
+  assert.deepEqual(does(t2), ["wake:a"], "tried again");
+  assert.deepEqual(tick({ prev: t2.state, live: [agent("a")] }).acts, []);
+  // The limit's wake the same way.
+  const ts = "t", resetsAt = T0 - R.LIMIT_GRACE_MS, turns = { [SID1]: { event: "StopFailure", ts, planLimit: true, resetsAt } };
+  const l1 = tick({ live: [agent("a")], turns });
+  assert.deepEqual(does(l1), ["wake:a"]);
+  assert.deepEqual(does(tick({ prev: l1.state, live: [agent("a")], turns })), ["wake:a"]);
+  assert.deepEqual(tick({ prev: landed(l1).state, live: [agent("a")], turns }).acts, []);
+});
+
+test("a switched agent's wake owed as wakeDue limitSwitched gets that line", () => {
+  const s1 = { ...tick({ live: [agent("a")] }).state, wakeDue: { a: "limitSwitched" } };
+  const t = tick({ prev: s1, live: [agent("a")] });
+  assert.equal(t.acts[0].line, R.WAKE.limitSwitched);
+});
+
+test("limitNotice: the latest turn's notice only (the watchdog's cases)", () => {
+  const cut = "❯ continue the trims\n⏺ Working\n  ⎿  You've hit your session limit · resets 11:50am (America/Chicago)\n     /usage-credits to request more usage from your admin.\n✻ Cooked for 0s · done 11:26 AM\n──\n❯ \n──\n  ⏵⏵ auto";
+  assert.equal(R.limitNotice(cut), "11:50am");
+  assert.equal(R.limitNotice(cut.replace("✻ Cooked", "❯ continue — your last turn was cut off\n⏺ ok\n✻ Cooked")), null, "answered");
+  assert.equal(R.limitNotice("❯ x\n⏺ done\n──\n❯ \n"), null);
+});
+
+test("no cut-off event (the hook failed): the screen's notice, anchored when first seen, wakes after its reset", () => {
+  // 10:00 PM Central; the notice says 11pm.
+  const at = Date.parse("2026-12-09T04:00:00Z");
+  const a = agent("a", { notice: "11pm" });
+  const s1 = tick({ now: at, live: [a], turns: { [SID1]: { event: "UserPromptSubmit", ts: "t" } } });
+  assert.deepEqual(s1.acts, []);
+  const id = Object.keys(s1.state.noticeSeen)[0];
+  assert.equal(s1.state.noticeSeen[id], at);
+  assert.deepEqual(tick({ prev: s1.state, now: at + 3600000, live: [a] }).acts, [], "at the reset: still the grace");
+  const w = tick({ prev: s1.state, now: at + 3600000 + R.LIMIT_GRACE_MS, live: [a] });
+  assert.deepEqual(does(w), ["wake:a"]);
+  assert.equal(w.acts[0].line, R.WAKE.limit);
+  assert.deepEqual(tick({ prev: landed(w).state, now: at + 3600000 + R.LIMIT_GRACE_MS + 60000, live: [a] }).acts, []);
+  // A month-dated reset (Dec 10, 9am Central = 15:00Z): waited for, then woken after it.
+  const md = agent("a", { notice: "Dec 10, 9am" });
+  const d = tick({ now: at, live: [md] });
+  assert.deepEqual(d.acts, []);
+  assert.deepEqual(d.log, []);
+  assert.deepEqual(tick({ prev: d.state, now: Date.parse("2026-12-10T14:59:00Z"), live: [md] }).acts, []);
+  assert.deepEqual(does(tick({ prev: d.state, now: Date.parse("2026-12-10T15:00:00Z") + R.LIMIT_GRACE_MS, live: [md] })), ["wake:a"]);
+  // An unreadable one: logged once, not woken.
+  const u = tick({ now: at, live: [agent("a", { notice: "soon" })] });
+  assert.deepEqual(u.acts, []);
+  assert.match(u.log[0], /no reset time it can read/);
+  // A screen cut-off on an account switch gets the follow-up line.
+  const s0 = tick({ now: at, live: [agent("a")] }).state;
+  const sw = tick({ prev: s0, now: at, account: "n@y.z", live: [a] });
+  assert.equal(sw.acts[0].then, R.WAKE.limitSwitched);
+  assert.match(sw.acts[0].done.woke, /\|screen\|/);
+});
+
+// Stage 4 (watchdog move): the watchdog's self-test cases twinned here.
+
+test("#94/#96 stop: text in the box → nothing; the box read empty on the last tick too before /exit", () => {
+  const STOP = { whenQuit: "stop", afterRestart: "resume" };
+  const late = T0 + R.GRACE_MS + 60000;
+  const s1 = tick({ live: [agent("a")] }).state;
+  const s2 = tick({ prev: s1, crUp: false, power: STOP, live: [agent("a", { empty: false, box: "half-typed" })] }).state;
+  // #94: text in the box now → nothing.
+  assert.deepEqual(tick({ prev: s2, crUp: false, power: STOP, now: late, live: [agent("a", { empty: false, box: "half-typed" })] }).acts, []);
+  // #96: empty now but unread (text) on the last tick → no exit this tick; the next empty tick exits.
+  const t1 = tick({ prev: s2, crUp: false, power: STOP, now: late, live: [agent("a")] });
+  assert.deepEqual(t1.acts, []);
+  assert.deepEqual(does(tick({ prev: t1.state, crUp: false, power: STOP, now: late + 60000, live: [agent("a")] })), ["exit:a"]);
+  // A box not on screen (null) last tick is not empty either.
+  const u = tick({ prev: s1, crUp: false, power: STOP, live: [agent("a", { empty: false, box: null })] }).state;
+  assert.deepEqual(tick({ prev: u, crUp: false, power: STOP, now: late, live: [agent("a")] }).acts, []);
+  // A new process since the last tick waits one tick too.
+  assert.deepEqual(tick({ prev: s2, crUp: false, power: STOP, now: late, live: [agent("a", { pid: 101 })] }).acts, []);
+});
+
+test("fix 3: a clock-only screen notice first seen after its reset wakes now, not 24 h late", () => {
+  // First seen 11:30 PM Central; the notice says 11pm (passed 30 min ago).
+  const at = Date.parse("2026-12-09T05:30:00Z");
+  const a = agent("a", { notice: "11pm" });
+  const w = tick({ now: at, live: [a] });
+  assert.deepEqual(does(w), ["wake:a"]);
+  // A weekday-named one is never shifted: "Wed 11pm" read Tue 11:30 PM is a day ahead, kept.
+  assert.deepEqual(tick({ now: at, live: [agent("a", { notice: "Wed 11pm" })] }).acts, []);
+  // 5 h ahead (a real session limit) is not shifted either.
+  assert.deepEqual(tick({ now: at, live: [agent("a", { notice: "4:30am" })] }).acts, []);
+});
+
+test("#12 a name in place of a session id: no row, never launched", () => {
+  const s1 = tick({ live: [agent("a", { sessionId: "Fixer" })] }).state;
+  assert.deepEqual(s1.rows, {});
+  assert.deepEqual(tick({ prev: s1, boot: 2, sessionUp: false }).acts, []);
+});
+
+test("#18/#19/#20 A→B with b busy, then back to A before b finishes", () => {
+  const s1 = tick({ account: "A", live: [agent("a"), agent("b")] }).state;
+  // #18: a restarted on B; b busy, then idle → restarted too.
+  const t1 = tick({ prev: s1, account: "B", live: [agent("a"), agent("b", { idle: false })] });
+  assert.deepEqual(does(t1), ["restart:a"]);
+  const t2 = tick({ prev: t1.state, account: "B", live: [agent("a", { pid: 200 }), agent("b", { idle: false })] });
+  assert.deepEqual(t2.acts, [], "a's new process is on B; b still busy");
+  assert.equal(t2.state.rows.a.account, "B");
+  // #19: back to A while b never moved: only a is restarted.
+  const t3 = tick({ prev: t2.state, account: "A", live: [agent("a", { pid: 200 }), agent("b")] });
+  assert.deepEqual(does(t3), ["restart:a"]);
+  // #20: the switch-back row gets the background-only grace, then its tasks stopped.
+  const bg = agent("a", { pid: 200, idle: false, bgOnly: true, box: "" });
+  const g1 = tick({ prev: t2.state, account: "A", live: [bg, agent("b")] });
+  assert.deepEqual(g1.acts, []);
+  const g2 = tick({ prev: g1.state, now: T0 + R.BG_GRACE_MS, account: "A", live: [bg, agent("b")] });
+  assert.deepEqual(does(g2), ["restart:a"]);
+  assert.equal(g2.acts[0].stopTasks, true);
+});
+
+test("#32/#33 a wake owed: kept while busy; a new session (cleared) after a landed wake gets none", () => {
+  const s1 = { ...tick({ live: [agent("a")] }).state, wakeDue: { a: "reboot" } };
+  const busy = tick({ prev: s1, live: [agent("a", { idle: false })] });
+  assert.deepEqual(busy.acts, []);
+  assert.equal(busy.state.wakeDue.a, "reboot", "#32 kept");
+  const w = landed(tick({ prev: busy.state, live: [agent("a")] }));
+  assert.deepEqual(does(w), ["wake:a"]);
+  const SID9 = "99999999-9999-9999-9999-999999999999";
+  assert.deepEqual(tick({ prev: w.state, now: T0 + 15 * 60000, live: [agent("a", { pid: 101, sessionId: SID9 })] }).acts, [], "#33");
+});
+
+test("#50 turnEnds: a server error is not a plan limit; a later non-turn event leaves it as is", () => {
+  const L = (o) => JSON.stringify(o);
+  const t = R.turnEnds([L({ event: "StopFailure", session_id: "c", ts: "1", error: "server_error", plan_limit: false }), L({ event: "PostCompact", session_id: "c", ts: "2" })]);
+  assert.deepEqual([t.c.event, t.c.planLimit], ["StopFailure", false]);
+  const s1 = tick({ live: [agent("a")], turns: { [SID1]: { ...t.c, resetsAt: T0 - R.LIMIT_GRACE_MS } } });
+  assert.deepEqual(s1.acts, [], "never woken");
+});
+
+test("#78/#80 readPower: an unknown value falls back per field; JSON null is the defaults", () => {
+  assert.deepEqual(R.readPower('{"whenQuit":"stop","afterRestart":"later"}'), { whenQuit: "stop", afterRestart: "resume" });
+  assert.deepEqual(R.readPower("null"), KEEP);
+  assert.deepEqual(R.readPower("3"), KEEP);
+});
+
+test("#82/#87/#88/#91/#93 Quit and restart's modes (the watchdog's powerPlan cases)", () => {
+  const STOP = { whenQuit: "stop", afterRestart: "resume" }, WAIT = { whenQuit: "keep", afterRestart: "wait" };
+  // #82: no state yet, wait, Control Room down → run (turning it on never holds a running Mac).
+  assert.equal(tick({ crUp: false, power: WAIT, live: [agent("a")] }).mode, "run");
+  // #87: stop switched to keep while closed → run; the stopped agent launched.
+  const s1 = tick({ live: [agent("a")], power: STOP }).state;
+  const h = tick({ prev: s1, crUp: false, power: STOP, live: [agent("a")] }).state;
+  const s2 = tick({ prev: h, crUp: false, power: STOP, now: T0 + R.GRACE_MS, live: [agent("a")] });
+  assert.deepEqual(does(s2), ["exit:a"]);
+  const k = tick({ prev: s2.state, crUp: false, power: KEEP, now: T0 + R.GRACE_MS + 60000, windows: ["a"], live: [] });
+  assert.equal(k.mode, "run");
+  assert.deepEqual(does(k), ["launch:a"]);
+  // #88: Control Room back inside 20 s (an Update) → run, absentSince cleared.
+  const gone = tick({ prev: s1, crUp: false, power: STOP, live: [agent("a")] });
+  assert.equal(gone.mode, "hold");
+  const blip = tick({ prev: gone.state, now: T0 + 20000, power: STOP, live: [agent("a")] });
+  assert.equal(blip.mode, "run");
+  assert.equal(blip.state.absentSince, null);
+  // #91: wait released (Control Room answered), then it quits later → run.
+  const w1 = tick({ prev: s1, boot: 2, crUp: false, sessionUp: false, power: WAIT });
+  const w2 = tick({ prev: w1.state, boot: 2, now: T0 + 60000, power: WAIT, sessionUp: false });
+  assert.deepEqual(does(w2), ["launch:a"]);
+  assert.equal(tick({ prev: w2.state, boot: 2, now: T0 + 40 * 60000, crUp: false, power: WAIT, live: [agent("a", { pid: 5 })] }).mode, "run");
+  // #93: stop + a new boot with Control Room closed → hold, then stop; nothing launched.
+  const b1 = tick({ prev: s1, boot: 2, crUp: false, sessionUp: false, power: STOP });
+  assert.deepEqual([b1.mode, b1.acts], ["hold", []]);
+  const b2 = tick({ prev: b1.state, boot: 2, now: T0 + R.GRACE_MS, crUp: false, sessionUp: false, power: STOP });
+  assert.deepEqual([b2.mode, b2.acts], ["stop", []]);
+});

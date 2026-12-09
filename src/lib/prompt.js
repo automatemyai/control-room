@@ -116,20 +116,32 @@ function inputBox(screen) {
   // H's pane 2026-11-11 9:52 AM CST) takes the keys while the box stays empty, and a digit in the user's text would act on
   // it: treated as a dialog, so nothing is typed. Also when the card pushed the box below the pane (cardAt).
   if (cardAt(p)) return { ...none, card: true };
-  let i = -1;
-  for (let k = p.length - 1; k >= 0; k--) if (p[k].trimStart().startsWith("❯")) { i = k; break; }
   // A scrolled box (2.1.337, measured 2026-12-08 on a scratch 80×24 pane): its top rule reads "─── ↑ 1 more ───" and
   // NO row has the ❯ (it scrolled off with the first line). Before, every long send stopped here as "a prompt opened"
   // (field report 2026-12-08: 1,655 characters stopped at ~340, the box's 7-row cap; 3 of 3 on the scratch pane).
-  let s = -1;
-  for (let k = p.length - 1; k > i; k--) if (SCROLLED_TOP.test(p[k])) { s = k; break; }
+  // Read from the bottom: the box's ❯ sits right under its top rule. A ❯ row that does not is TYPED text (H's pane
+  // 2026-12-09 10:23 AM CST: a pasted capture's "  ❯ /rename …" line, the box scrolled; read as no box, every send of it
+  // stopped as "a prompt"), so the search goes on up through the box's text, never past another full rule.
+  let i = -1, s = -1, passed = false;
+  for (let k = p.length - 1; k >= 0; k--) {
+    if (SCROLLED_TOP.test(p[k])) { s = k; break; }
+    if (p[k].trimStart().startsWith("❯")) {
+      if (i < 0) i = k;
+      if (k >= 1 && (isTopRule(p[k - 1]) || SCROLLED_TOP.test(p[k - 1]))) { i = k; break; }
+      passed = true;
+    } else if (passed && isFullRule(p[k]) && !/^\s/.test(p[k])) break; // an indented rule is the box's typed text
+  }
   let top, first;
   if (s >= 0) { top = s; first = ""; }
   else if (i >= 1 && (isTopRule(p[i - 1]) || SCROLLED_TOP.test(p[i - 1]))) { top = i - 1; first = raw[i].slice(raw[i].indexOf("❯") + 1); }
   else return none;
   const from = s >= 0 ? s + 1 : i + 1; // the rows after the ❯ row (or after the scrolled rule: all of them)
   let j = -1;
-  for (let k = from; k < p.length; k++) if (isFullRule(p[k]) || SCROLLED_END.test(p[k])) { j = k; break; }
+  // The bottom rule starts at the pane's edge; the box's own rows are indented two, so an indented rule is TYPED text
+  // (H's pane 2026-12-09 10:47 AM CST: a pasted capture's "  ──────" line ended the box early; every read said
+  // "lag" and the send retried every 8 s). An indented rule counts only when the top rule is indented too.
+  const edge = (p[top].match(/^\s*/) || [""])[0].length;
+  for (let k = from; k < p.length; k++) if ((isFullRule(p[k]) || SCROLLED_END.test(p[k])) && p[k].match(/^\s*/)[0].length <= edge) { j = k; break; }
   // Clipped: something tall above the box (Claude Code's "Bug report drafted" card, measured on H's 24-row pane
   // 2026-11-10) pushes its bottom rule and footer below the pane's last row. The box then runs to the screen's end.
   if (j < 0) j = p.length;
@@ -147,6 +159,31 @@ function inputBox(screen) {
   return { found: true, empty: all === "", text: all === "" ? "" : text, typed, rows: j - top - 1, ...(hidden ? { hidden } : {}),
     ...(all !== typed ? { chips: true } : {}),
     ...(j === p.length ? { clipped: true } : {}), ...(SCROLLED_TOP.test(p[top]) ? { scrolled: true } : {}) };
+}
+
+// The box inputBox could not find, read as OURS when its last rows are the end of what Control Room typed (squashed).
+// Text we typed is never a prompt, whatever it quotes (Integrator's ask 2026-12-09 10:24 AM CST: pasted captures holding a
+// dialog's rows, a "❯ /rename" line or a rule, read as "a prompt opened" and every send of them stopped). Needs the box's
+// bottom rule at the pane's edge (a dialog draws none) with at most FOOTER_MAX rows under it, and the rows above it back to
+// the nearest edge rule matching the end of `text`: at least TAIL_MIN characters, or all of it. → { rows, m } or null.
+const TAIL_MIN = 16;
+function tailOurs(screen, text) {
+  const sq = String(text ?? "").replace(/\s+/g, "");
+  if (!sq) return null;
+  const p = String(screen ?? "").split("\n").map(plain);
+  while (p.length && !p[p.length - 1].trim()) p.pop();
+  const edgeRule = (l) => (isFullRule(l) || SCROLLED_END.test(l) || SCROLLED_TOP.test(l)) && !/^\s/.test(l);
+  let j = -1;
+  for (let k = p.length - 1; k >= Math.max(0, p.length - 1 - FOOTER_MAX); k--) if (isFullRule(p[k]) && !/^\s/.test(p[k]) || SCROLLED_END.test(p[k]) && !/^\s/.test(p[k])) { j = k; break; }
+  if (j < 1) return null;
+  let got = "", best = null;
+  for (let k = j - 1; k >= 0 && !edgeRule(p[k]); k--) {
+    const next = p[k].replace(/\s+/g, "") + got;
+    if (!sq.endsWith(next)) break;
+    got = next;
+    if (got && (got.length >= Math.min(TAIL_MIN, sq.length))) best = { rows: j - k, m: got.length };
+  }
+  return best;
 }
 
 // The digit card inputBox refuses (its `card`), read for the app's own card: → { lines[], options[{n, word} | {esc, word}] }
@@ -273,4 +310,4 @@ function literalKeys(target, s) {
   return [...(body ? [["send-keys", "-t", target, "-l", "--", body]] : []), ...(semis ? [["send-keys", "-t", target, "-H", ...Array(semis).fill("3b")]] : [])];
 }
 
-module.exports = { inputBox, digitCard, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn };
+module.exports = { inputBox, tailOurs, digitCard, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn };

@@ -68,6 +68,7 @@ test("model switch without a watchdog: the resume line carries --model; a lane w
   const typed = f.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1]);
   assert.deepEqual(typed, ["/exit", `/Users/x/.local/bin/claude --resume ${SID} --model opus`]);
   await assert.rejects(CA.restartOne({ key: "k", pane: "%4", sessionId: "" }, "/c", fakeTmux().deps), /no pane or session/);
+  await assert.rejects(CA.restartOne({ key: "k", pane: "%4", sessionId: "Fixer" }, "/c", fakeTmux().deps), /no pane or session/, "#12 a name in place of a session id");
 });
 
 // 12-08: Mail had a scheduled task; /exit opened "Background work is running … Exit and stop tasks / Stay" and the
@@ -93,5 +94,47 @@ test("restart re-applies the roster's session name as --name, before any extra f
   const f = fakeTmux();
   await CA.restartOne({ key: "k", pane: "%4", sessionId: SID, cwd: "/w", name: "B: Platform & Invoicing" }, "/c", f.deps, ["--model", "opus"]);
   const typed = f.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1]);
-  assert.equal(typed[1], `/c --resume ${SID} --name 'B: Platform & Invoicing' --model opus`);
+  assert.equal(typed[1], `/c --name 'B: Platform & Invoicing' --resume ${SID} --model opus`);
+});
+
+// 12-08: a restart from here brought a lane back with every tool loaded and the Fixer's and Assistant's guards off.
+test("restart keeps the row's launch profile: env markers before claude, --settings after --name, both pane shapes", async () => {
+  const lane = { key: "Fixer", pane: "%4", sessionId: SID, cwd: "/w", name: "Fixer", env: { SHOP_MARK: "1" }, settings: "/h/.p/fixer one.json" };
+  const want = `/usr/bin/env SHOP_MARK=1 /c --name Fixer --settings '/h/.p/fixer one.json' --resume ${SID} --model opus`;
+  const f = fakeTmux();
+  await CA.restartOne(lane, "/c", f.deps, ["--model", "opus"]);
+  assert.equal(f.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1])[1], want);
+  const g = fakeTmux({ start: "claude" });
+  await CA.restartOne(lane, "/c", g.deps, ["--model", "opus"]);
+  assert.equal(g.calls.find((c) => c[0] === "respawn-pane").slice(-1)[0], want);
+  const plain = fakeTmux();
+  await CA.restartOne({ ...lane, env: undefined, settings: undefined, name: undefined }, "/c", plain.deps);
+  assert.equal(plain.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1])[1], `/c --resume ${SID}`);
+});
+
+// The background restarter's account switch, an agent held 5 min only by background work: its tasks are stopped.
+test("restart with stopTasks answers \"Exit and stop tasks\" once and goes on", async () => {
+  for (const start of ["", "claude"]) {
+    const f = fakeTmux({ start });
+    const base = f.deps.tmux;
+    let answered = false;
+    f.deps.tmux = async (args) => {
+      if (args[0] === "send-keys" && args[args.length - 1] === "Enter" && f.calls.some((c) => c.includes("/exit")) && f.calls.filter((c) => c[c.length - 1] === "Enter").length >= 1) answered = true;
+      if (args[0] === "capture-pane" && f.calls.some((c) => c.includes("/exit")) && !answered) { f.calls.push(args); return "Background work is running\n ❯ 1. Exit and stop tasks\n   2. Stay"; }
+      return base(args);
+    };
+    await CA.restartOne({ key: "c", pane: "%4", sessionId: SID, cwd: "/w", stopTasks: true }, "claude", f.deps);
+    const keys = f.calls.filter((c) => c[0] === "send-keys").map((c) => c[c.length - 1]);
+    assert.ok(!keys.includes("Escape"), "never Stay");
+    assert.equal(keys.filter((k) => k === "Enter").length, start ? 2 : 3, `${start}: /exit's Enter, the dialog's Enter${start ? "" : ", the launch line's Enter"}`);
+  }
+});
+
+test("boxClear (fix 2, the model switch's gate): only an on-screen, empty box is clear", async () => {
+  const RULE = "─".repeat(40), E = "\x1b";
+  const at = (scr) => ({ tmux: async () => scr });
+  assert.equal(await CA.boxClear(at(`x\n${RULE}\n${E}[39m❯ \n${RULE}\n  ⏵⏵ auto mode on\n`), "%1"), true);
+  assert.equal(await CA.boxClear(at(`x\n${RULE}\n${E}[39m❯ half-typed\n${RULE}\n  ⏵⏵ auto mode on\n`), "%1"), false);
+  assert.equal(await CA.boxClear(at(" Do you want to proceed?\n ❯ 1. Yes\n   2. No\n"), "%1"), false);
+  assert.equal(await CA.boxClear({ tmux: async () => { throw new Error("no pane"); } }, "%1"), false);
 });

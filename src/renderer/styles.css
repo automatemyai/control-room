@@ -222,6 +222,18 @@ body:not(.phone) .composer textarea { field-sizing: content; max-height: min(35v
 .send { margin-left: auto; flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--fg); color: var(--bg); transition: background .15s; }
 .send:disabled { background: var(--line-strong); color: var(--faint-text); }
 .send[hidden] { display: none; }
+/* Busy states (his 12-09): the button that started it shows the app's one ring spinner; no text, no motion beyond it. */
+.send.is-wait:disabled { background: var(--fg); color: var(--bg); opacity: .6; }
+.send.is-wait .spin, .ctx-btn.is-busy .spin { width: 12px; height: 12px; border-width: 1.5px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
+.ctx-btn.is-busy { color: var(--muted); padding: 2px 4px; cursor: default; }
+.ctx-btn.is-busy:hover { background: none; }
+.held-now .spin { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.held-now:disabled { opacity: .5; cursor: default; }
+.held-acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.held-acts .held-now { margin: 0; }
+/* A failure on the thing that failed: one plain red line under the bubble, or at the chat's end for the ring. */
+.turn.me .heldfail { display: block; font-size: 11px; color: var(--red-ink); margin-top: 4px; }
+.note.ringfail { color: var(--red-ink); }
 .send.is-stop:disabled { background: var(--fg); color: var(--bg); opacity: .5; } /* stopping: still Stop, dimmed */
 /* A file or note dragged over a chat: the whole chat stays the drop target; a faint accent tint and a thin accent
    edge mark it, and a small pill just above the composer says what a drop does (Linear / Claude: quiet, no blur, no
@@ -501,7 +513,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 /* Pull back a waiting message: a small × always shown on a held bubble's top-right corner (compose.js unhold). The
    bubble stays dimmed and dashed; the × itself is not dimmed. */
 .turn.me.queued:has(.held-x) { position: relative; opacity: 1; background: color-mix(in srgb, var(--bubble) 60%, transparent); }
-.turn.me.queued:has(.held-x) > :not(.held-x):not(.held-now) { opacity: .6; }
+.turn.me.queued:has(.held-x) > :not(.held-x):not(.held-now):not(.held-acts):not(.heldfail) { opacity: .6; }
 /* Send now on a waiting bubble (compose.js sendHeldNow): a small pill under the caption, not dimmed. */
 .held-now { display: block; margin: 6px 0 0 auto; padding: 2px 10px; border-radius: 999px; font: inherit; font-size: 11px; line-height: 16px;
   position: relative; background: var(--menu); color: var(--fg); box-shadow: 0 0 0 .5px var(--line-strong); user-select: none; }

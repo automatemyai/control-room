@@ -26,6 +26,7 @@ const SM_TILE = {
   usage: ["blue", '<path d="M5 20V11M12 20V5M19 20v-6"/>'],
   alerts: ["red", '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'],
   appearance: ["mint", '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>'],
+  appicon: ["blue", '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 9.5h.01M11.5 9.5h4M8.5 14.5h.01M11.5 14.5h3"/>'],
   mac: ["grey", '<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>'],
   devservers: ["mint", '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'],
   browsers: ["blue", '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6.5 6.8h.01M9.5 6.8h.01"/>'],
@@ -33,6 +34,7 @@ const SM_TILE = {
   mailsidebar: ["orange", '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/>'],
   sidetank: ["blue", '<path d="M3 12c3-4 6-4 9 0s6 4 9 0"/><path d="M3 17c3-4 6-4 9 0s6 4 9 0"/><circle cx="7" cy="7" r="2"/>'],
   phone: ["mint", '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'],
+  lanepower: ["orange", '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>'],
   laptop: ["grey", '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>'],
   folders: ["blue", '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
   selfcheck: ["grey", '<path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/>'],
@@ -154,6 +156,30 @@ settingsSection({
   },
 });
 
+// ---------- App icon (SPEC "App icon"; the Mac only) ----------
+// This Mac's icon in the Dock, in Finder and on the phone it serves: one tile per variant (lib/appicons.js), ✓ = on.
+// Picking keeps the menu open; main sets the Dock and Finder at once, the phone's icon changes on its next add.
+settingsSection({
+  id: "appicon", label: "App icon",
+  value: () => CRAppIcons.nameOf(settings.appIcon),
+  html: () => (window.CR_PHONE || typeof CRAppIcons === "undefined" ? "" :
+    `<div class="th-grid ai-grid">${CRAppIcons.VARIANTS.map((v) => `<button class="th-card ai-card" data-app-icon="${v.id}" role="menuitemradio">` +
+      `<img class="ai-img" src="../icons/${v.id}/tile.png" alt="" draggable="false"><span class="th-name">${esc(v.name)}</span></button>`).join("")}</div>` +
+    `<div class="sm-note">This Mac only. The phone shows it once you remove Control Room from its Home Screen and add it again.</div>`),
+  fill: (el) => smIconMark(el),
+  click(e, el) {
+    const id = e.target.closest("[data-app-icon]")?.dataset.appIcon;
+    if (!id) return;
+    settings.appIcon = id; window.cr.setSetting("appIcon", id);
+    smIconMark(el);
+    return "keep";
+  },
+});
+function smIconMark(el) {
+  const now = CRAppIcons.pick(settings.appIcon);
+  el.querySelectorAll("[data-app-icon]").forEach((b) => { const on = b.dataset.appIcon === now; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+}
+
 // Just the tank's key guard (the scene itself takes no event). While only the tank shows, Escape brings the app back
 // (or first closes the leaderboard card, which hears it itself) and every other key stops here: no shortcut or
 // keystroke may reach a chat the user cannot see. Registered before every other window listener (this script loads first).
@@ -180,7 +206,7 @@ const ALERT_KEYS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "a
 // The rows this Mac shows (lib/settingsmenu.js alertRows): a kind whose add-on is off has no row, and the words for
 // an agent are the settings file's (groupNames one / many).
 const smAlertRows = () => CRSettings.alertRows(typeof crAddonSnap === "undefined" || !crAddonSnap ? null : crAddonSnap.addons,
-  CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames), typeof modelSwitch === "undefined" || !!modelSwitch); // modelSwitch: config watchdogDir is set
+  CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames), typeof lanesRestart === "undefined" || !!lanesRestart); // lanesRestart: a lanes watchdog or the background restarter runs, either of which reports signed out
 // The state pushes carry the Mac's settings: a switch flipped on the other door shows here at the next open.
 function takeAlertSettings(s) { if (s && s.settings) for (const k of ALERT_KEYS) settings[k] = s.settings[k]; }
 
@@ -199,6 +225,44 @@ settingsSection({
     const k = b.dataset.alertKind, on = settings[k] === false;
     settings[k] = on; window.cr.setSetting(k, on);
     b.querySelector(".sm-s").textContent = smCheck(on);
+    return "keep";
+  },
+});
+
+// ---------- Quit and restart (SPEC "Quit and restart") ----------
+// This Mac's two choices for its lanes: whether they keep running once Control Room quits, and whether they come back
+// on their own after the Mac restarts. Stored with the app's settings and mirrored by main to lane-power.json, which
+// the lanes watchdog obeys (it alone starts and stops lanes). The Mac only, and only where a watchdog restarts lanes
+// (snapshot restarts): elsewhere nothing would act on it.
+settingsSection({
+  id: "lanepower", label: "Quit and restart",
+  value: () => (restarterOffer && settings.restarter !== true ? "Off" : CRSettings.powerValue(settings)),
+  html() {
+    if (window.CR_PHONE || typeof lanesRestart === "undefined") return "";
+    // No lanes watchdog here: the background restarter (SPEC "Background restarter") is the user's to turn on first.
+    const on = settings.restarter === true;
+    const head = restarterOffer ? `<div class="sm-note">Restart agents in the background</div>` +
+      smRow('data-restarter="on"', "On", smCheck(on), "Agents come back after a restart, a power cut or an account switch") +
+      smRow('data-restarter="off"', "Off", smCheck(!on), "Nothing restarts an agent unless you do") +
+      (restarterError ? `<div class="sm-note">${esc(restarterError)}</div>` : "") : "";
+    if (!lanesRestart && !(restarterOffer && on)) return head;
+    const p = CRSettings.powerPick(settings), now = { lanesWhenQuit: p.whenQuit, lanesAfterRestart: p.afterRestart };
+    return head + CRSettings.powerGroups(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames)).map(([head, k, opts]) =>
+      `<div class="sm-note">${esc(head)}</div>` + opts.map(([v, label, why]) => smRow(`data-power="${k}" data-power-v="${v}"`, label, smCheck(now[k] === v), why)).join("")).join("");
+  },
+  click(e, el) {
+    const r = e.target.closest("[data-restarter]");
+    if (r) {
+      const v = r.dataset.restarter === "on";
+      settings.restarter = v; restarterError = ""; window.cr.setSetting("restarter", v);
+      e.stopPropagation(); smGo(el, "lanepower"); // its two choices show or hide with it
+      return "keep";
+    }
+    const b = e.target.closest("[data-power]");
+    if (!b) return;
+    const k = b.dataset.power, v = b.dataset.powerV;
+    settings[k] = v; window.cr.setSetting(k, v);
+    for (const r of el.querySelectorAll(`[data-power="${k}"]`)) r.querySelector(".sm-s").textContent = smCheck(r.dataset.powerV === v);
     return "keep";
   },
 });

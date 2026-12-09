@@ -13,7 +13,7 @@ let muted = {};
 let leadKey = null;        // the lead agent's key (the integrator add-on), else null
 let holdSends = "";       // config holdSends: the live sends Hold names ("" = the default list)
 let promptOver = {};      // config prompts: a team's own saved-message texts and card hints, by id ({} = the built-in wording)
-let groupNames = { agents: "Agents", desk: "Desk" }; let phoneSet = true; let modelSwitch = true; let lanesRestart = true; // lanesRestart: a lanes watchdog restarts stopped agents (snapshot restarts); modelSwitch: config watchdogDir is set, so a model pick can be carried out (snapshot); config groupNames: the sidebar's two headings; phoneSet: config phoneHost is set (snapshot)
+let groupNames = { agents: "Agents", desk: "Desk" }; let phoneSet = true; let modelSwitch = true; let lanesRestart = true; let restarterOffer = false; let restarterError = ""; // lanesRestart: a lanes watchdog restarts stopped agents (snapshot restarts); modelSwitch: config watchdogDir is set, so a model pick can be carried out (snapshot); config groupNames: the sidebar's two headings; phoneSet: config phoneHost is set (snapshot)
 let tmuxOk = true;
 let usage = null;          // plan usage (5-hour, 7-day), null when the plan reports none
 let settings = { theme: "studio", railWidth: 272 };
@@ -417,9 +417,12 @@ document.addEventListener("click", (e) => {
   // The wait pill opens the lane it waits on (row or chat header), both doors (the phone's openHere is phone.js's, and
   // this listener runs before its row handler); the rest of the row opens this one.
   const waitOn = e.target.closest("[data-wait-lane]");
-  if (waitOn) { e.stopImmediatePropagation(); (e.metaKey || e.ctrlKey) ? openSplit(waitOn.dataset.waitLane) : openHere(waitOn.dataset.waitLane); return; }
+  // Opening a chat from the sidebar puts the cursor in its entry box on the Mac, as ⌘1–⌘9 do (his 12-09); never on the
+  // phone, where the keyboard would cover the chat he opened to read.
+  const typeHere = (k) => { if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(k); };
+  if (waitOn) { e.stopImmediatePropagation(); const k = waitOn.dataset.waitLane; (e.metaKey || e.ctrlKey) ? openSplit(k) : openHere(k); typeHere(k); return; }
   const row = e.target.closest(".row");
-  if (row) { (e.metaKey || e.ctrlKey) ? openSplit(row.dataset.id) : openHere(row.dataset.id); return; }
+  if (row) { const k = row.dataset.id; (e.metaKey || e.ctrlKey) ? openSplit(k) : openHere(k); typeHere(k); return; }
   const close = e.target.closest("[data-close]");
   if (close) { closeSplit(close.dataset.close); return; }
   const pane = e.target.closest("[data-pane]");
@@ -556,7 +559,7 @@ function sizePanes() {
 
 function takeState(s) {
   roster = s.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a]));
-  agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; lanesRestart = s.restarts !== false; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
+  agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; lanesRestart = s.restarts !== false; restarterOffer = s.restarterOffer === true; restarterError = s.restarterError || ""; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
   faSnap = s.folders || null; // Settings › Folder access (selfcheck.js)
   selfCheck = s.selfcheck || null; update = s.update || null; updSettings = Number(s.settingsRestart) || 0;
   aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s);
@@ -574,7 +577,6 @@ window.cr.onState((s) => {
 window.cr.onTranscript(({ key, items: list, reset }) => {
   // A reset (a resync after the phone slept, a new transcript): at the bottom stays at the bottom, scrolled up keeps
   // The user's place (renderLog's anchor).
-  clearedReplied(key, list); // a cleared lane's first answer ends "It is reading its handoff note"
   // Scrolled up, a reset never drops what the user is reading (CRUi.keepOnReset).
   if (reset) scrollTrace(key, `reset pinned=${pinned[key] !== false ? "yes" : "no"} items=${list.length}`);
   if (reset) { items[key] = pinned[key] === false ? CRUi.keepOnReset(items[key], list) : list.slice(); renderLog(key, { forceBottom: pinned[key] !== false, quiet: true }); return; }

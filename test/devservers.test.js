@@ -257,3 +257,30 @@ test("remoteHost: the Tailscale name first, else a private IPv4, else nothing", 
   assert.equal(DS.remoteHost("", ifaces), "192.168.1.20");
   assert.equal(DS.remoteHost("", { lo0: ifaces.lo0 }), "");
 });
+
+test("up on a running server that answers 500 restarts it once; still 500 within 10 min is said, not restarted again", async () => {
+  const { w, ds } = world();
+  await ds.up("app");
+  w.http = 500; // the restarted one too: a page a lane broke
+  const r = await ds.up("app");
+  assert.equal(w.spawned.length, 2, "started again");
+  assert.ok(w.killed.some(([p, sig]) => p === -500 && sig === "SIGTERM"), "the old group was stopped");
+  assert.equal(r.ok, false, "the new one still answers 500 here: not ready");
+  const again = await ds.up("app");
+  assert.equal(again.ok, false);
+  assert.match(again.line, /answers 500, also after a restart/);
+  assert.equal(w.spawned.length, 2, "no second restart");
+  w.http = 200;
+  assert.equal((await ds.up("app")).ok, true);
+});
+
+test("up restarts a 500 server and reports the new one ready", async () => {
+  const { w, d, ds } = world();
+  await ds.up("app");
+  let n = 0;
+  d.httpStatus = async () => (n++ === 0 ? 500 : 200);
+  const r = await ds.up("app");
+  assert.equal(r.ok, true);
+  assert.match(r.line, /^restarted: it answered 500 · Proj app · http:\/\/localhost:3000 · ready in \d+s$/);
+  assert.equal(w.spawned.length, 2);
+});

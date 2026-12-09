@@ -227,8 +227,9 @@ const emptyChat = (o, g) => {
 // A send main refused because the agent is not running (actions.js check): the composer names the agent and says the
 // draft was kept, never main's bare "That agent is not running.". Any other refusal passes through.
 const NOT_RUNNING = "That agent is not running.";
-const heldRefusal = (error, name) => (error === NOT_RUNNING ? `Held message not sent: ${name || "this agent"} isn't running. It is still waiting.` : "Held message not sent: " + error);
-const sendRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent: ${name || "this agent"} isn't running. Your message is still here.` : error);
+// Both draw in red under the message's own bubble (his 12-09: failures on the thing that failed), so neither says "message".
+const heldRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent yet: ${name || "this agent"} isn't running. Still waiting.` : "Not sent yet: " + error);
+const sendRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent: ${name || "this agent"} isn't running.` : /^Not sent\b/.test(error || "") ? error : "Not sent: " + (error || "no answer."));
 
 // One attached file in a composer's tray, the same in the Mac chats and the mail sidebar (his 12-08: "behave
 // identically"). A file still on its way shows at once, its picture dimmed under a spinner (a non-picture: a spinner and

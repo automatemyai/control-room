@@ -129,3 +129,8 @@ test("agentWordsFrom: groupNames one / many, both or neither (agent, agents)", (
     assert.deepEqual(C.agentWordsFrom({ groupNames: g }), { one: "agent", many: "agents" });
   assert.deepEqual(C.groupNamesFrom({ groupNames: { agents: "Lanes", one: "lane", many: "lanes" } }), { agents: "Lanes", desk: "Desk" }, "the headings read alone");
 });
+
+test("launchSettingsFrom: 1–8 one-line strings, else none", () => {
+  assert.deepEqual(C.launchSettingsFrom({ launchSettings: ["node", "/p.mjs", "--path", "{KEY}"] }), ["node", "/p.mjs", "--path", "{KEY}"]);
+  for (const v of [undefined, [], "node x", ["a\nb"], [""], [1], Array(9).fill("a")]) assert.equal(C.launchSettingsFrom({ launchSettings: v }), null);
+});

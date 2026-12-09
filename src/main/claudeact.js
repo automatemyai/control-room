@@ -10,7 +10,8 @@
 //   exits) → remain-on-exit for the pane first, /exit, wait for the dead pane, respawn-pane with the resume line.
 
 const { looksLikeClaude } = require("../lib/agents");
-const { shq } = require("../lib/onboard");
+const { inputBox } = require("../lib/prompt");
+const { shq, launchLine } = require("../lib/onboard");
 const { compareVersions } = require("../lib/selfcheck");
 
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -30,7 +31,7 @@ async function switchInstall(d, cmd) {
   return { ok: true, out: tail(out) };
 }
 
-// lanes: [{ key, pane, sessionId, cwd, version, idle, name? }] (name: its roster session name, re-applied as --name) (running lanes). newest: the stable version. claude: the binary.
+// lanes: [{ key, pane, sessionId, cwd, version, idle, name?, env?, settings? }] (name: its roster session name, re-applied as --name; env/settings: its launch profile) (running lanes). newest: the stable version. claude: the binary.
 // deps: { tmux(args) → Promise<stdout>, sleep(ms), now(), lock(key, fn) → Promise (the pane's typing lock; throws if held) }
 // → { restarted: [keys], skipped: [{ key, why }], failed: [{ key, why }] }
 async function restartIdle(lanes, newest, claude, d) {
@@ -54,10 +55,21 @@ async function waitFor(d, test) {
   return false;
 }
 
+// The pane's input box is on screen and empty (no text of the user's, no dialog or card over it): a caller that must not
+// /exit over a half-typed line (the model switch) waits until this is true. A capture that fails reads as not clear.
+async function boxClear(d, pane) {
+  const scr = await d.tmux(["capture-pane", "-p", "-t", pane]).catch(() => null);
+  if (scr === null) return false;
+  const b = inputBox(String(scr));
+  return b.found && b.empty;
+}
+
 // extra: more flags for the resume line (the model switch's ["--model", alias] when nothing else on this Mac restarts lanes).
 async function restartOne(l, claude, d, extra = []) {
   if (!/^%\d+$/.test(String(l.pane || "")) || !/^[0-9a-f-]{36}$/i.test(String(l.sessionId || ""))) throw new Error("no pane or session");
-  const line = [shq(claude), "--resume", l.sessionId, ...(l.name ? ["--name", l.name] : []).map(shq), ...extra.map(shq)].join(" ");
+  // l.env / l.settings: its roster row's launch profile (main/launchprofile.js), so a restart keeps its guards' markers
+  // and its --settings file (field report 2026-12-08: a restart without them brought back every tool and no guards).
+  const line = [launchLine({ claude, name: l.name, env: l.env, settings: l.settings }), "--resume", l.sessionId, ...extra.map(shq)].join(" ");
   const start = await show(d, l.pane, "#{pane_start_command}");
   const direct = start.trim() !== "";
   if (direct) await d.tmux(["set-option", "-p", "-t", l.pane, "remain-on-exit", "on"]);
@@ -66,11 +78,14 @@ async function restartOne(l, claude, d, extra = []) {
   // A lane with background work (a scheduled task, a shell) answers /exit with "Background work is running … 1. Exit
   // and stop tasks / 2. Stay" (12-08: Mail's reply watch; the dialog was left open and the account switch could not
   // ask it). Stopping the user's tasks is not a restart's call: Esc ("Stay"), and the lane is reported, untouched.
-  let kept = false;
+  // l.stopTasks (the background restarter, an account switch held 5 min only by background work): "Exit and stop tasks".
+  let kept = false, stopped = false;
   const stayed = async () => {
     if (kept) return true;
+    if (stopped) return false;
     const scr = await d.tmux(["capture-pane", "-p", "-t", l.pane]).catch(() => "");
     if (!EXIT_DIALOG.test(String(scr || ""))) return false;
+    if (l.stopTasks) { await d.tmux(["send-keys", "-t", l.pane, "Enter"]); stopped = true; return false; }
     await d.tmux(["send-keys", "-t", l.pane, "Escape"]);
     return (kept = true);
   };
@@ -103,4 +118,4 @@ function restartWords(r, w) {
   return parts.join(" · ") || `No ${many} on an older version`;
 }
 
-module.exports = { switchInstall, restartIdle, restartOne, restartWords, INSTALL_TIMEOUT_MS };
+module.exports = { boxClear, switchInstall, restartIdle, restartOne, restartWords, INSTALL_TIMEOUT_MS };

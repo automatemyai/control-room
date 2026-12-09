@@ -101,20 +101,22 @@ function sendLook(k) {
   const d = draft(k), act = sendAct(k);
   if (act === "stop") return { act, icon: ICON.stop, label: "Stop", title: d.stopping ? "Stopping…" : "Stop (Esc in Claude Code)", off: !!d.stopping, hide: false };
   if (connOffline()) return { act, icon: "Send when back", label: "Send when back", after: true, title: "Held here and sent once the Mac answers again", off: !canSend(k), hide: false };
+  // A Send pressed while a file is still adding: the button itself spins until it goes (his 12-09: progress on the button).
+  if (d.sendWhenAdded) return { act, icon: '<span class="spin" aria-hidden="true"></span>', label: "Sending", wait: true, title: "Sends as soon as your file is added", off: true, hide: false };
   if (promptOpen(k) && !lockOf(k)) return { act, icon: "Send after", label: "Send after", after: true, title: `Held until you answer ${shortName(k)}'s prompt, then sent`, off: !canSend(k), hide: false };
   return { act, icon: ICON.up, label: "Send", title: "Send (⏎: a busy agent gets it at its next step) · ⌘⏎ sends when its turn ends", off: !canSend(k), hide: false };
 }
 function sendButtonHtml(k) {
-  const l = sendLook(k), busy = l.act === "stop" && draft(k).stopping;
-  return `<button class="send${l.act === "stop" ? " is-stop" : ""}${l.after ? " is-after" : ""}" data-send="${esc(k)}" data-act="${l.act}${l.after ? "-after" : ""}" aria-label="${l.label}" title="${esc(l.title)}"${busy ? ' aria-busy="true"' : ""}${l.off ? " disabled" : ""}${l.hide ? " hidden" : ""}>${l.icon}</button>`;
+  const l = sendLook(k), busy = (l.act === "stop" && draft(k).stopping) || !!l.wait;
+  return `<button class="send${l.act === "stop" ? " is-stop" : ""}${l.after ? " is-after" : ""}${l.wait ? " is-wait" : ""}" data-send="${esc(k)}" data-act="${l.act}${l.after ? "-after" : ""}${l.wait ? "-wait" : ""}" aria-label="${l.label}" title="${esc(l.title)}"${busy ? ' aria-busy="true"' : ""}${l.off ? " disabled" : ""}${l.hide ? " hidden" : ""}>${l.icon}</button>`;
 }
 function drawSend(k) {
   const b = document.querySelector(`[data-send="${CSS.escape(k)}"]`); if (!b) return;
   const l = sendLook(k);
-  const tag = l.act + (l.after ? "-after" : "");
-  if (b.dataset.act !== tag) { b.dataset.act = tag; b.classList.toggle("is-stop", l.act === "stop"); b.classList.toggle("is-after", !!l.after); b.innerHTML = l.icon; b.setAttribute("aria-label", l.label); }
+  const tag = l.act + (l.after ? "-after" : "") + (l.wait ? "-wait" : "");
+  if (b.dataset.act !== tag) { b.dataset.act = tag; b.classList.toggle("is-stop", l.act === "stop"); b.classList.toggle("is-after", !!l.after); b.classList.toggle("is-wait", !!l.wait); b.innerHTML = l.icon; b.setAttribute("aria-label", l.label); }
   b.title = l.title; b.disabled = l.off; b.hidden = l.hide;
-  if (l.act === "stop" && draft(k).stopping) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
+  if ((l.act === "stop" && draft(k).stopping) || l.wait) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
 }
 
 // The note above the draft. d.clear: main said the lane's box holds only what Control Room typed there and left (a send
@@ -122,7 +124,6 @@ function drawSend(k) {
 function compMsgHtml(k) {
   const d = draft(k);
   if (!d.msg) return "";
-  if (!d.clear && d.msg === heldNote(k) && !promptOpen(k) && typeof termButton === "function" && termButton(k)) return `<span>${esc(d.msg)}</span>${termButton(k)}`;
   return d.clear ? `<span>${esc(d.msg)}</span><button class="comp-clear" data-clear-box="${esc(k)}">Clear the box</button>` : esc(d.msg);
 }
 
@@ -151,7 +152,6 @@ function refreshComposerLabels(k) {
   const mode = document.querySelector(`[data-mode="${CSS.escape(k)}"]`); if (mode) mode.innerHTML = modeButton(k);
   const model = document.querySelector(`[data-model="${CSS.escape(k)}"]`); if (model) model.textContent = modelText(k);
   sayPickError(k);
-  if (/^Held(:| until you answer)/.test(draft(k).msg || "") && draft(k).msg !== heldNote(k)) say(k, heldNote(k)); // its card came (or went)
   flushHeld(k);
   drawSuggest(k);
   drawLock(k);
@@ -161,13 +161,22 @@ function refreshComposerLabels(k) {
 
 function say(k, msg, clear = false) { const d = draft(k); d.msg = msg; d.clear = !!(msg && clear); syncComposer(k); }
 
-// The user's click on "Clear the box" (either door). Main Backspaces only its own leftover text, re-reading the box between keys.
+// The user's click on "Clear its box" on a failed bubble (either door). Main Backspaces only its own leftover text,
+// re-reading the box between keys. The button spins meanwhile; success just drops the button (Retry stays); a failure
+// replaces the bubble's red line (his 12-09).
 async function clearLaneBox(k) {
   const d = draft(k); if (d.clearing) return;
-  d.clearing = true; say(k, "Clearing its input box…");
-  const r = await window.cr.clearBox(k);
+  d.clearing = true; renderLog(k);
+  let r; try { r = await window.cr.clearBox(k); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
   d.clearing = false;
-  say(k, r.ok ? "Its input box is clear. Send again." : r.error, !r.ok && r.clearable);
+  held[k] = (held[k] || []).map((h) => {
+    if (!h.clearable) return h;
+    const n = { ...h }; delete n.clearable;
+    if (!r.ok) Object.assign(n, n.failed ? { failed: "Not cleared: " + r.error } : { err: "Not cleared: " + r.error }, r.clearable ? { clearable: true } : {});
+    return n;
+  });
+  if (r.ok) say(k, "");
+  renderLog(k);
 }
 
 // A click inside a pane's composer that stops propagation still focuses that pane.
@@ -201,9 +210,10 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
     return;
   }
   if (!canSend(k)) return;
+  ringSay(k, "");
   // A file still on its way: the Send waits for it and goes by itself (his 10:26 AM CST 12-05: no "send again"). A failed
   // file drops the wait (its error shows); removing the last waiting file sends at once (attachFiles, the × handler).
-  if (d.files.some((f) => f.uploading)) { d.sendWhenAdded = { afterTurn, anyway }; say(k, "Sending as soon as your file is added…"); return; }
+  if (d.files.some((f) => f.uploading)) { d.sendWhenAdded = { afterTurn, anyway }; drawSend(k); return; }
   delete d.sendWhenAdded;
   // A bare number while a prompt is open answers it (card.js composerAnswer), never goes out or waits as a message.
   const offline = connOffline();
@@ -247,12 +257,10 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
     holdDraft(k, text, { whenBack: true, ...tagged }, saved);
     return;
   }
-  if (!r.ok) {
+  if (!r.ok) { // stays in the chat as its bubble, red "Not sent: <why>" with Retry and ×; the × puts it back in the box (his 12-09)
     removePending(k, entry);
-    const next = CRHeld.restore(saved, { draft: { text: d.text, files: d.files } });
-    Object.assign(d, next, { msg: CRUi.sendRefusal(r.error, shortName(k)), clear: !!r.clearable, fill });
-    const box = document.querySelector(`[data-ta="${CSS.escape(k)}"]`); if (box) box.value = d.text;
-    renderLog(k);
+    holdDraft(k, text, { failed: CRUi.sendRefusal(r.error, shortName(k)), ...(r.clearable ? { clearable: true } : {}), ...tagged }, saved);
+    return;
   }
   syncComposer(k);
 }
@@ -262,9 +270,8 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
 const PROMPT_REFUSAL = /^(Waiting on your answer to a prompt\.|A prompt or menu is open\.|Not sent: a prompt opened while typing\.$)/;
 const promptOpen = (k) => rec(k).status === "needs" || !!rec(k).dialog;
 // No card for the prompt (no needs-you, no dialog: one the screen reader cannot read, 2026-12-04 10:03 PM CST, a feedback
-// card that pushed the box off H's pane): the note says where to answer it, and the hold is retried on a timer, since no
-// state push may ever come when it goes (unseenRetry).
-const heldNote = (k) => (promptOpen(k) ? `Held until you answer ${shortName(k)}.` : `Held: ${shortName(k)} shows a prompt Control Room can't read. Answer it in the terminal; this goes out after.`);
+// card that pushed the box off H's pane): its bubble says where to answer it (chat.js heldCaption), and the hold is
+// retried on a timer, since no state push may ever come when it goes (unseenRetry).
 const UNSEEN_RETRY_MS = 3000;
 function unseenRetry(k) {
   const t = (unseenRetry.t ||= {});
@@ -280,7 +287,7 @@ function holdDraft(k, text, kind, sent = null) {
   // draft: what goes back into the box if the user pulls it back (its ×, unhold below).
   const back = { text: from.text.trim(), files: from.files.map(({ name, path, src }) => ({ name, path, ...(src ? { src } : {}) })) };
   (held[k] ||= []).push({ text, after: 0, ...kind, draft: back });
-  d.msg = kind.afterPrompt ? heldNote(k) : "";
+  d.msg = "";
   if (kind.afterPrompt) unseenRetry(k);
   if (sent) { renderLog(k, { forceBottom: true }); syncComposer(k); return; }
   d.text = ""; d.files = []; d.fill = null;
@@ -299,18 +306,20 @@ async function flushHeld(k) {
     held[k] = CRHeld.backOnline(held[k], () => CRHeld.holdKind({ locked: !!lockOf(k), prompt: promptOpen(k) }));
     renderLog(k);
   }
+  // A refused send (failed) waits at the end for its Retry; it never goes by itself.
+  if ((held[k] || []).some((h) => h.failed)) held[k] = [...held[k].filter((h) => !h.failed), ...held[k].filter((h) => h.failed)];
   const r0 = rec(k), st = r0.status, list = held[k];
-  if (!list || !list.length || !CRHeld.mayFlush(list[0], { status: st, dialog: r0.dialog })) return;
+  if (!list || !list.length || list[0].failed || !CRHeld.mayFlush(list[0], { status: st, dialog: r0.dialog })) return;
   if (list[0].whenFree && lockOf(k)) return; // still waiting on the push, or signed off
   if (list[0].after && !((r0.since || 0) > list[0].after)) return;
   if (list[0].note) { // the ring's compact or clear: only after "Ready to compact." / "Ready to clear." (compact.js)
     const why = compactGate(k, list[0]);
     if (why === "wait") return;
-    if (why) { held[k] = list.slice(1); say(k, why); renderLog(k); return; }
+    if (why) { held[k] = list.slice(1); ringSay(k, why); renderLog(k); return; }
     if (list[0].clear) { held[k] = list.slice(1); renderLog(k); clearGo(k); return; } // nothing typed: main clears it
   }
   let n = 1;
-  if (!isCommand(list[0])) while (n < list.length && !isCommand(list[n]) && !list[n].after && !list[n].whenFree === !list[0].whenFree && !list[n].afterPrompt === !list[0].afterPrompt && !list[n].now === !list[0].now) n++;
+  if (!isCommand(list[0])) while (n < list.length && !list[n].failed && !isCommand(list[n]) && !list[n].after && !list[n].whenFree === !list[0].whenFree && !list[n].afterPrompt === !list[0].afterPrompt && !list[n].now === !list[0].now) n++;
   const text = list.slice(0, n).map((h) => h.text).join("\n\n");
   // The ones being typed now can no longer be pulled back (their × answers "Already sent").
   const going = new Set(list.slice(0, n).map((h) => (h.id ||= "h" + (++heldSeq))));
@@ -323,12 +332,13 @@ async function flushHeld(k) {
     const at = Date.now();
     held[k] = (held[k] || []).filter((h) => !going.has(h.id)).map((h) => ({ ...h, after: Math.max(h.after || 0, at) }));
     addPending(k, text, sentAt, button); renderLog(k, { forceBottom: true });
-    if (/^Held(:| until you answer)/.test(draft(k).msg || "")) say(k, "");
   } else if (r.offline) { // gone again before it went: back to "when back", in the same place
     held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, whenBack: true } : h));
     renderLog(k);
-  } else if (!PROMPT_REFUSAL.test(r.error || "")) say(k, CRUi.heldRefusal(r.error, shortName(k)), r.clearable);
-  else { if (!promptOpen(k)) say(k, heldNote(k)); unseenRetry(k); } // a prompt again: stays held
+  } else if (!PROMPT_REFUSAL.test(r.error || "")) { // still held; the why shows in red under its own bubble
+    held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, err: CRUi.heldRefusal(r.error, shortName(k)), clearable: !!r.clearable } : h));
+    renderLog(k);
+  } else unseenRetry(k); // a prompt again: stays held
 }
 
 // Pull back a waiting message (ruled 2026-11-05; the user's click or tap on the bubble's ×, either door): cancels the
@@ -339,7 +349,7 @@ function unhold(k, hid) {
   const r = CRHeld.cancel(held[k], hid, flushHeld.sending?.[k]);
   if (r.error) { say(k, r.error); renderLog(k); return; }
   held[k] = r.list;
-  if (r.entry.note) { say(k, CRHeld.compactCancelNote(byKey[k]?.name || k, r.entry.clear ? "Clear" : "Compact")); renderLog(k); return; }
+  if (r.entry.note) { renderLog(k); return; } // the ring's clear or compact: its bubble going is the proof
   const d = draft(k), next = CRHeld.restore(d, r.entry);
   d.files = next.files;
   renderLog(k);
@@ -351,12 +361,16 @@ function unhold(k, hid) {
 // waiting and goes ahead of the other held ones, past a flush lock, to a working lane at its next step. A prompt
 // open at that moment: it waits for the user's answer instead. The text never visits the draft.
 function sendHeldNow(k, hid) {
-  if (connOffline()) { say(k, "Not sent: the Mac is not reachable."); return; }
+  if (connOffline()) { heldErr(k, hid, "Not sent: the Mac is not reachable."); return; }
   const r = CRHeld.sendNow(held[k], hid, flushHeld.sending?.[k], { prompt: promptOpen(k) });
   if (r.error) { say(k, r.error); renderLog(k); return; }
   held[k] = r.list;
-  if (r.entry.afterPrompt) say(k, heldNote(k));
   renderLog(k); flushHeld(k);
+}
+// A failure of one waiting bubble's own button: red under that bubble.
+function heldErr(k, hid, msg) {
+  held[k] = (held[k] || []).map((h) => (h.id === hid ? (h.failed ? { ...h, failed: msg } : { ...h, err: msg }) : h));
+  renderLog(k);
 }
 
 // While the Esc-and-wait runs (main's composer.js) the button stays Stop, dimmed, and a second tap does nothing.

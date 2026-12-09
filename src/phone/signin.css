@@ -22,3 +22,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .si-code { width: 100%; height: 54px; border-radius: 14px; border: .5px solid var(--line-strong); background: var(--panel); color: var(--fg);
   font-family: var(--mono); font-size: 22px; letter-spacing: .14em; text-align: center; text-transform: uppercase; outline: none; }
 .si-code:focus { border-color: var(--muted); }
+.si-lead { font-size: 15px; line-height: 21px; color: var(--fg); max-width: 320px; }
+.si-steps { list-style: none; margin: 4px 0 0; padding: 4px 16px; width: 100%; border-radius: 16px; background: var(--panel); text-align: left; }
+.si-steps li { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.si-steps li + li { border-top: .5px solid var(--line); }
+.si-num { flex: none; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; font-size: 13px; font-weight: 600;
+  background: var(--blue); color: var(--on-blue); }

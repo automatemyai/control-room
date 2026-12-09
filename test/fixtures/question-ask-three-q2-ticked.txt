@@ -1,0 +1,23 @@
+
+
+❯ /clear
+
+❯ Call AskUserQuestion with THREE questions: 1) single-select "Which fruit?"
+  header Fruit, Apple (A red fruit), Banana (A yellow fruit). 2) multiSelect
+  true "Which colors?" header Colors, Red (Warm), Green (Plant), Blue (Sky). 3)
+  single-select "Which size?" header Size, Small (Little), Large (Big).
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask  Fruit ✔   Colors ✔   Size   Submit
+
+  Which colors?
+  ❯ 1. [✔] Red
+           Warm
+    2. [ ] Green
+           Plant
+    3. [✔] Blue
+           Sky
+    4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · Esc to cancel

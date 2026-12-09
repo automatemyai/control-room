@@ -347,7 +347,7 @@ function fold(items, opts = {}) {
     if (!arrived && line) early.push(line);
     else if (!arrived && slash) early.push({ type: "note", text: String(p.text).trim().replace(/\s+/g, " ") });
     else if (!arrived && p.at !== Infinity && duringCompact) early.push({ type: "user", text: p.text, images: 0, queued: true, after: "Sends after compact" });
-    else if (!arrived) (p.at === Infinity ? late : early).push({ type: "user", text: p.text, images: 0, queued: p.at === Infinity || !!p.queued, ...(p.held ? { held: p.held, ...(p.hid ? { hid: p.hid } : {}) } : {}) });
+    else if (!arrived) (p.at === Infinity ? late : early).push({ type: "user", text: p.text, images: 0, queued: p.at === Infinity || !!p.queued, ...(p.held || p.fail ? { held: p.held || "", ...(p.fail ? { fail: p.fail } : {}), ...(p.hid ? { hid: p.hid } : {}) } : {}) });
   }
   if (duringCompact) blocks.push(...early); // under the Compacting… line (and any helper lines)
   else if (liveAt >= 0) blocks.splice(liveAt, 0, ...early); else blocks.push(...early);
