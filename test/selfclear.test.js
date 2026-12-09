@@ -215,3 +215,10 @@ test("cr-context hook: silent when off, outside tmux, at a lifecycle prompt, und
   fs.writeFileSync(tr, call(260000) + "\n");
   assert.equal(adviceFor(input(), env), null, "a project's own context hook wins");
 });
+
+test("panePids: the pane's own process, then its direct children only", () => {
+  const ps = " 15183  9001\n 15200 15183\n 9001     1\n 777  9001\n";
+  assert.deepEqual(S.panePids(ps, "9001"), [9001, 15183, 777]);
+  assert.deepEqual(S.panePids(ps, ""), [], "no pane pid: nothing");
+  assert.deepEqual(S.panePids("", 42), [42], "no ps output: the pane's own process");
+});

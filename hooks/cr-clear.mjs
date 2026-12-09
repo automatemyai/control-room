@@ -53,6 +53,16 @@ function record(pane) {
       return r;
     } catch {}
   }
+  // No file names the pane: its own process or a child's session file (S.panePids).
+  try {
+    const ps = execFileSync("/bin/ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", timeout: 10000 });
+    for (const pid of S.panePids(ps, tmux("display-message", "-p", "-t", pane, "#{pane_pid}").trim())) {
+      const r = readJson(join(SESSIONS, `${pid}.json`));
+      if (!r || r.pid !== pid || !r.sessionId) continue;
+      if (r.tmux && want && r.tmux !== want) continue; // named another pane
+      try { process.kill(pid, 0); return r; } catch {}
+    }
+  } catch {}
   return null;
 }
 const agentOf = (pane) => { try { return S.noteName(tmux("display-message", "-p", "-t", pane, "#{window_name}").trim()); } catch { return null; } };

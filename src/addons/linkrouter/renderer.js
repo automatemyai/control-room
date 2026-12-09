@@ -87,20 +87,23 @@
           "When the laptop is here (awake, this network), links you click on this Mac open there. Sign-ins and local addresses stay here.")
         + smRow(`data-links="default"${laptopSt.ready ? "" : " disabled"}`, "Make Link Router the default browser…", "", "Needed for links clicked outside Control Room. macOS asks you to confirm.")
         + smRow('data-links="restore"', "Give links back to the browser…", "", `${linksSt.browser && linksSt.browser !== "Safari" ? `${linksSt.browser} (Safari when ${linksSt.browser} is not installed)` : "Safari"} becomes the default browser again. macOS asks you to confirm.`),
-      async click(e) {
+      // Sync, so "keep" reaches the menu (an async click returned a promise and the menu closed); the calls run after.
+      click(e) {
         if (e.target.closest("[data-laptop-setup]")) { showLaptopSetup(); return; }
         const b = e.target.closest("[data-links]");
         if (!b || b.disabled) return "keep";
         if (b.dataset.links === "toggle") {
-          const r = await window.cr.linksSet(!linksSt.on).catch(() => null);
-          if (r && "on" in r) linksSt = r;
-          b.querySelector(".sm-s").textContent = linksState();
+          window.cr.linksSet(!linksSt.on).catch(() => null).then((r) => {
+            if (r && "on" in r) linksSt = r;
+            b.querySelector(".sm-s").textContent = linksState();
+          });
           return "keep";
         }
         b.disabled = true;
-        const r = await window.cr.linksDefault(b.dataset.links === "default").catch(() => null);
-        b.disabled = false;
-        showToast(r && r.ok ? (b.dataset.links === "default" ? "Link Router is the default browser" : "Links go straight to the browser again") : (r && r.error) || "macOS did not change it.", null, 4000);
+        window.cr.linksDefault(b.dataset.links === "default").catch(() => null).then((r) => {
+          b.disabled = false;
+          showToast(r && r.ok ? (b.dataset.links === "default" ? "Link Router is the default browser" : "Links go straight to the browser again") : (r && r.error) || "macOS did not change it.", null, 4000);
+        });
         return "keep";
       },
     });

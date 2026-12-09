@@ -399,7 +399,10 @@ async function tick(d) {
         const prof = await d.profile.of(a2 || { key: act.key }).catch(() => ({}));
         const name = a2 ? sessionName(a2) : a.name;
         if (act.keep) await d.tmux(["send-keys", "-t", a.pane, "C-u"]); // cleared, so /exit lands alone; typed back after
-        await d.restartOne({ ...a, name, ...prof, ...(act.stopTasks ? { stopTasks: true } : {}) }, d.claude, { tmux: d.tmux, sleep: d.sleep, now: d.now }, act.rc ? ["--remote-control", name] : []);
+        // The agent's PATH on every tmux call: respawn-pane gives the pane the CALLER's PATH (measured 12-09 on a scratch
+        // socket), and launchd's is bare, so the laptop's keeper came back without Homebrew (field report 2026-12-09).
+        const pathEnv = OB.agentPath({ claude: d.claude, home: HOME, envPath: process.env.PATH });
+        await d.restartOne({ ...a, name, ...prof, ...(act.stopTasks ? { stopTasks: true } : {}) }, d.claude, { tmux: (args, o = {}) => d.tmux(args, { path: pathEnv, ...o }), sleep: d.sleep, now: d.now }, act.rc ? ["--remote-control", name] : []);
         lines.push(`${act.key}: restarted (${act.why})`);
         const more = await afterRestart(d, a, act);
         if (more.line) lines.push(more.line);

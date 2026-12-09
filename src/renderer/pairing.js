@@ -12,7 +12,7 @@ settingsSection({ id: "phone", label: "Phone", value: () => CRSettings.phoneValu
     if (window.CR_PHONE) return "";
     if (typeof phoneSet !== "undefined" && !phoneSet) return `<div class="sm-note" data-phone-unset>${esc(CRSettings.PHONE_UNSET)}</div>`; // no phoneHost: nothing here can work yet
     const on = settings.phoneServer !== false;
-    return smRow('data-phone="toggle"', "Phone access", smCheck(on), "Serve the phone page on this Mac (your tailnet only, with Face ID sign-in)") +
+    return smToggle('data-phone="toggle"', "Phone access", on, "Serve the phone page on this Mac (your tailnet only, with Face ID sign-in)") +
       smRow(`data-phone="pair"${on ? "" : " disabled"}`, "Pair phone…", "", "Show a one-time code to pair your phone (5 minutes)") +
       smRow('data-phone="forget"', "Forget phones…", "", "Remove every paired phone");
   },
@@ -22,7 +22,7 @@ settingsSection({ id: "phone", label: "Phone", value: () => CRSettings.phoneValu
     phoneMenu(b.dataset.phone);
     if (b.dataset.phone !== "toggle") return;
     const on = settings.phoneServer !== false, pair = el.querySelector('[data-phone="pair"]');
-    b.querySelector(".sm-s").textContent = smCheck(on);
+    smSetToggle(b, on);
     if (pair) pair.disabled = !on;
     return "keep";
   },

@@ -1389,7 +1389,9 @@ app.whenReady().then(async () => {
           const CA = require("./claudeact"), claude = require("./claudebin").findClaude();
           // Text in its box (or a dialog over it): /exit is never typed onto it; the pick waits for the next tick.
           const WAIT = "box not clear";
-          const deps = { tmux: (args) => runTmux(args), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) };
+          // The agent's PATH: respawn-pane gives the pane the caller's, and an app opened from Finder has launchd's bare one.
+          const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
+          const deps = { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) };
           (claude ? paneLocks.with(key, "model", async () => {
             if (!lane.pane || !(await CA.boxClear(deps, lane.pane))) throw new Error(WAIT);
             return CA.restartOne({ ...lane, ...(await launchProfileOf(key)) }, claude, deps, ["--model", p.want]);
@@ -1437,7 +1439,7 @@ app.whenReady().then(async () => {
         const t = tmuxAgents.get(key);
         return { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, version, idle: laneIdleNow(key), name: rosterSessionName(key), ...(await launchProfileOf(key)) };
       }));
-      const r = await CA.restartIdle(lanes, newest, CB.findClaude(), { tmux: (args) => runTmux(args), now: Date.now,
+      const r = await CA.restartIdle(lanes, newest, CB.findClaude(), { tmux: (args) => runTmux(args, { path: require("../lib/onboard").agentPath({ claude: CB.findClaude(), home: os.homedir(), envPath: process.env.PATH }) }), now: Date.now,
         sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
         lock: (key, fn) => paneLocks.with(key, "restart", fn, (what) => new Error(`busy (${what})`)) });
       return { ok: !r.error && !r.failed.length, note: CA.restartWords(r, CONFIG.groupNames()) };

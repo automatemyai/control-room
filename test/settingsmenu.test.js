@@ -1,6 +1,6 @@
 "use strict";
 // The Settings menu's groups, order and row values (src/lib/settingsmenu.js), and that every registered section has
-// a place in a group and an icon tile (src/renderer/settings-menu.js).
+// a place in a group and a line icon (src/renderer/settings-menu.js).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -80,11 +80,11 @@ test("an add-on that could not turn on gets one plain line with its reason; none
     "The dd add-on is off: its folder or manifest is missing or broken.",
   ]);
   const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
-  assert.match(menu, /join\(""\) \+ smOff\(\) \+ smFoot\(\)/, "the list draws the line");
+  assert.match(menu, /<div class="sm-nomatch" hidden>No match<\/div>` \+ smOff\(\) \+ `<\/nav>`/, "the window's nav draws the line");
   assert.match(fs.readFileSync(path.join(__dirname, "../src/main/main.js"), "utf8"), /addonsOff: ADDONS_NOW\.off/, "main sends the reasons");
 });
 
-test("every registered Settings section has a group and an icon tile, and every group id is registered", () => {
+test("every registered Settings section has a group and a line icon, and every group id is registered", () => {
   const dir = path.join(__dirname, "../src/renderer");
   const ids = new Set();
   const addonDir = path.join(dir, "..", "addons");
@@ -98,8 +98,8 @@ test("every registered Settings section has a group and an icon tile, and every 
   assert.deepEqual([...ids].sort(), [...grouped].sort());
   assert.equal(new Set(grouped).size, grouped.length, "no id in two groups");
   const menu = fs.readFileSync(path.join(dir, "settings-menu.js"), "utf8");
-  const tiles = /const SM_TILE = \{([\s\S]*?)\n\};/.exec(menu)[1];
-  for (const id of grouped) assert.match(tiles, new RegExp(`\\n  ${id}: \\["(blue|red|mint|orange|grey)"`), `${id} has a tile`);
+  const icons = /const SM_ICON = \{([\s\S]*?)\n\};/.exec(menu)[1];
+  for (const id of grouped) assert.match(icons, new RegExp(`\\n  ${id}: '<`), `${id} has a line icon`);
 });
 
 test("Other browsers gets core's own Settings row only while the robots add-on is off and there is one to list", () => {
@@ -182,4 +182,32 @@ test("quit and restart: unset or unknown = keep + resume; the row's value names 
   ]);
   assert.equal(g[0][2][0][1], "Keep lanes running");
   assert.equal(S.powerGroups(null)[1][2][0][1], "Start agents on their own");
+});
+
+test("Settings window (the Mac): a veil holds the window; the nav opens pages in the right pane; a toggle is a switch", () => {
+  const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  // The veil is menuEl and is not a .menu, so app.js's click-outside and Escape close the window.
+  assert.match(menu, /menuEl = document\.createElement\("div"\); menuEl\.className = "sm-veil";/);
+  assert.match(menu, /win\.className = "menu settings-menu sm-win"/);
+  assert.match(menu, /if \(!window\.CR_PHONE\) \{ showSettingsWindow\(\); return; \}/, "the phone keeps its sheet");
+  // A section's click gets the pane, so smGo(el, id) from a section redraws only the pane.
+  assert.match(menu, /sec\.click\(e, pane\) === "keep"/);
+  assert.match(menu, /if \(el\.classList\.contains\("sm-pane"\) && !id\) id = smFirstPage\(\);/);
+  // The snapshot's selectors still find the nav's group headers, items and page links.
+  assert.match(menu, /class="sm-glabel" data-sm-g/);
+  assert.match(menu, /class="sm-top" data-sec="\$\{s\.id\}" \$\{attrs\}/);
+  const vm = require("vm"), ctx = { esc: (s) => String(s) };
+  vm.createContext(ctx);
+  vm.runInContext(menu.slice(menu.indexOf("function smRow"), menu.indexOf("// Each section's plain line icon")), ctx);
+  assert.equal(ctx.smToggle("data-x", "Thing", true, "Why"),
+    '<button type="button" class="sm-row sm-tog" role="switch" aria-checked="true" data-x><span class="sm-t"><span class="sm-l">Thing</span><small class="sm-why">Why</small></span><span class="sm-s"></span><span class="sm-sw" aria-hidden="true"></span></button>');
+  const b = { a: {}, setAttribute(k, v) { this.a[k] = v; } };
+  ctx.smSetToggle(b, false); assert.equal(b.a["aria-checked"], "false");
+  assert.equal(ctx.smRow("data-y", "Plain"), '<button type="button" class="sm-row" data-y><span class="sm-l">Plain</span><span class="sm-s"></span></button>');
+});
+
+test("Link Router's Settings click is sync, so its toggle keeps the window open", () => {
+  const r = fs.readFileSync(path.join(__dirname, "../src/addons/linkrouter/renderer.js"), "utf8");
+  assert.doesNotMatch(r, /async click\(e\)/);
+  assert.match(r, /window\.cr\.linksSet\(!linksSt\.on\)\.catch\(\(\) => null\)\.then\(/);
 });

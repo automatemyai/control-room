@@ -291,10 +291,10 @@ function plan(inp) {
   for (const a of live) {
     const r = st.rows[a.key];
     if (account && r.account && r.account !== account && sameAccount(r.account, account)) r.account = account;
-    // An agent started on the old account, asking whose it is: "Continue, and don't ask again" (movedPick).
+    // A conversation begun on the old account (its process may be new), asking whose it is: "Continue, and don't ask again" (movedPick).
     if (a.moved) {
       const pick = movedPick(a.moved, account);
-      if (pick >= 0) { acts.push({ do: "moved", key: a.key, pick, why: "it was started on the old account" }); continue; }
+      if (pick >= 0) { acts.push({ do: "moved", key: a.key, pick, why: "its conversation began on the old account" }); continue; }
     }
     // The login-done screen, two ticks running: Enter (only finishes the user's own /login).
     if (a.login) {

@@ -1,56 +1,68 @@
 "use strict";
-// The Settings menu (SPEC "Settings menu"), one menu for both doors. Each area registers its section here
-// (settingsSection); the top level is a short grouped list (lib/settingsmenu.js decides the groups and their order),
-// one row per section: a colored icon tile, its name, its value in muted text, a chevron. A row opens the section's
-// own page inside the same sheet / popover (a Back control in its header; on the phone a swipe right too), or, for a
-// section with `go`, opens its screen directly.
-// A section: { id, label, html() → "" when it has nothing on this door (the row is then left out), click(e, menu) →
-// "keep" to stay open (a toggle redraws its own row), fill(menu)? for what needs an await, value()? → the row's
-// right-hand text, badge()? → html for a count pill, go? → the attributes of a row that opens a screen directly }.
-// The phone's sheet gets a Done row; the desktop's popover stays inside the window and scrolls when it is taller.
+// The Settings menu (SPEC "Settings menu"), one list of sections for both doors. Each area registers its section here
+// (settingsSection); lib/settingsmenu.js decides the groups and their order. The Mac: a centered Settings window over a
+// dimmed app (System Settings style): a left nav (who is signed in, a search box, the grouped sections with plain line
+// icons and a count pill) and the picked section's page on the right. The phone: a bottom sheet listing one row per
+// section (line icon, name, value, chevron), each opening its page inside the same sheet (a Back control in its header;
+// a swipe right too). A section with `go` opens its screen directly on both doors.
+// A section: { id, label, html() → "" when it has nothing on this door (the row is then left out), click(e, el) →
+// "keep" to stay open (a toggle redraws its own row; el is the page's element), fill(el)? for what needs an await,
+// value()? → the row's right-hand text, badge()? → html for a count pill, go? → the attributes of a row that opens a
+// screen directly }.
 
 const settingsSections = {};
 function settingsSection(sec) { settingsSections[sec.id] = sec; }
 
-// One row shape inside a page: label left, its state right in a fixed column (✓, On/Off, a count).
-function smRow(attrs, label, state = "", title = "") {
-  return `<button type="button" class="sm-row" ${attrs}${title ? ` title="${esc(title)}"` : ""}><span class="sm-l">${esc(label)}</span>` +
-    `<span class="sm-s">${esc(state)}</span></button>`;
+// One row shape inside a page: label left (its why as a small line under it on the Mac), its state right in a fixed
+// column (✓ for a pick, a count, a value).
+function smRow(attrs, label, state = "", why = "") {
+  return `<button type="button" class="sm-row" ${attrs}>${smLabel(label, why)}<span class="sm-s">${esc(state)}</span></button>`;
 }
+const smLabel = (label, why) => (why ? `<span class="sm-t"><span class="sm-l">${esc(label)}</span><small class="sm-why">${esc(why)}</small></span>`
+  : `<span class="sm-l">${esc(label)}</span>`);
 const smCheck = (on) => (on ? "✓" : "");
+// An on/off setting: a switch (role switch, aria-checked) in the state column. Its .sm-s stays for a line saying why
+// it cannot be flipped (the phone's Lock-screen alerts). smSetToggle flips the drawn state in place.
+function smToggle(attrs, label, on, why = "") {
+  return `<button type="button" class="sm-row sm-tog" role="switch" aria-checked="${on ? "true" : "false"}" ${attrs}>${smLabel(label, why)}` +
+    `<span class="sm-s"></span><span class="sm-sw" aria-hidden="true"></span></button>`;
+}
+function smSetToggle(b, on) { if (b) b.setAttribute("aria-checked", on ? "true" : "false"); }
 
-// The top level's icon tiles: one tone (a color token pair, themer.css) and a 24-unit line glyph per section.
-const SM_SVG = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const SM_TILE = {
-  account: ["orange", '<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>'],
-  usage: ["blue", '<path d="M5 20V11M12 20V5M19 20v-6"/>'],
-  alerts: ["red", '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'],
-  appearance: ["mint", '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>'],
-  appicon: ["blue", '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 9.5h.01M11.5 9.5h4M8.5 14.5h.01M11.5 14.5h3"/>'],
-  mac: ["grey", '<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>'],
-  devservers: ["mint", '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'],
-  browsers: ["blue", '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6.5 6.8h.01M9.5 6.8h.01"/>'],
-  desk: ["blue", '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"/>'],
-  mailsidebar: ["orange", '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/>'],
-  sidetank: ["blue", '<path d="M3 12c3-4 6-4 9 0s6 4 9 0"/><path d="M3 17c3-4 6-4 9 0s6 4 9 0"/><circle cx="7" cy="7" r="2"/>'],
-  phone: ["mint", '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'],
-  lanepower: ["orange", '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>'],
-  laptop: ["grey", '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>'],
-  folders: ["blue", '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
-  selfcheck: ["grey", '<path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/>'],
+// Each section's plain line icon (24-unit, stroked in currentColor).
+const SM_SVG = (d) => `<svg class="sm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SM_ICON = {
+  account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  usage: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  alerts: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+  appearance: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  appicon: '<rect x="4" y="4" width="16" height="16" rx="4"/>',
+  mac: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/>',
+  devservers: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  browsers: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6.5 6.8h.01M9.5 6.8h.01"/>',
+  desk: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+  mailsidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  sidetank: '<path d="M2 9c3-3 5 3 8 0s5 3 8 0 3 0 4 0M2 15c3-3 5 3 8 0s5 3 8 0 3 0 4 0"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  lanepower: '<path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/>',
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
+  folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  selfcheck: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
 };
+const SM_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>';
 const SM_CHEV = '<svg class="sm-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>';
 const SM_BACK = '<svg width="10" height="17" viewBox="0 0 10 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5 1.5 8.5l7 7"/></svg>';
 
 // The ids of the sections with something on this door (each html() asked once).
 const smPresent = () => Object.keys(settingsSections).filter((id) => settingsSections[id].html());
 
-function smTop(s) {
-  const [tone, glyph] = SM_TILE[s.id] || ["grey", ""];
-  const badge = s.badge ? s.badge() : "", value = badge ? "" : (s.value ? s.value() : "");
+// A list row (phone) or a nav item (Mac): the icon, the name; the phone adds the value (or a count pill) and a chevron,
+// the Mac's nav only the pill.
+function smTop(s, nav = false) {
+  const badge = s.badge ? s.badge() : "", value = badge || nav ? "" : (s.value ? s.value() : "");
   const attrs = s.go ? s.go : `data-sm-page="${s.id}"`;
-  return `<button type="button" class="sm-top" data-sec="${s.id}" ${attrs}><span class="sm-tile" data-tone="${tone}">${SM_SVG(glyph)}</span>` +
-    `<span class="sm-l">${esc(s.label)}</span>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}${badge}${SM_CHEV}</button>`;
+  return `<button type="button" class="sm-top" data-sec="${s.id}" ${attrs}><span class="sm-tile">${SM_SVG(SM_ICON[s.id] || "")}</span>` +
+    `<span class="sm-l">${esc(s.label)}</span>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}${badge}${nav ? "" : SM_CHEV}</button>`;
 }
 
 const smFoot = () => (window.CR_PHONE ? `<div class="sm-foot"><button type="button" class="menu-done">Done</button></div>` : "");
@@ -60,6 +72,7 @@ const smFoot = () => (window.CR_PHONE ? `<div class="sm-foot"><button type="butt
 const smOff = () => (window.CR_PHONE || typeof crAddonSnap === "undefined" ? [] : CRSettings.addonsOffLines(crAddonSnap && crAddonSnap.addonsOff))
   .map((t) => `<div class="sm-note" data-sm-off>${esc(t)}</div>`).join("");
 
+// The phone's list.
 function smDrawTop(el) {
   el.dataset.page = "";
   el.innerHTML = `<div class="sm-head"><b>Settings</b></div>` +
@@ -67,42 +80,105 @@ function smDrawTop(el) {
       `<div class="sm-grp">${g.ids.map((id) => smTop(settingsSections[id])).join("")}</div>`).join("") + smOff() + smFoot();
 }
 
+// A page: on the phone the whole sheet (Back + name); on the Mac the window's right pane (.sm-pane: name, value).
 function smDrawPage(el, id) {
   const s = settingsSections[id], html = s && s.html();
-  if (!html) { smDrawTop(el); return; }
+  const pane = el.classList.contains("sm-pane");
+  if (!html) { if (pane) { el.dataset.page = ""; el.innerHTML = ""; } else smDrawTop(el); return; }
   el.dataset.page = id;
-  el.innerHTML = `<div class="sm-head"><button type="button" class="sm-back" data-sm-back aria-label="Back to Settings">${SM_BACK}<span>Settings</span></button>` +
-    `<b>${esc(s.label)}</b></div><section class="sm-sec sm-grp" data-sec="${s.id}">${html}</section>` + smFoot();
+  const value = pane && !s.badge && s.value ? s.value() : "";
+  el.innerHTML = (pane ? `<div class="sm-phead"><b>${esc(s.label)}</b>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}</div>`
+    : `<div class="sm-head"><button type="button" class="sm-back" data-sm-back aria-label="Back to Settings">${SM_BACK}<span>Settings</span></button><b>${esc(s.label)}</b></div>`) +
+    `<section class="sm-sec sm-grp" data-sec="${s.id}">${html}</section>` + smFoot();
+  if (pane) for (const b of el.closest(".sm-win")?.querySelectorAll(".sm-nav .sm-top") || []) {
+    const on = b.dataset.smPage === id; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  }
   if (s.fill) s.fill(el);
 }
 
-// The desktop popover hangs off the gear: above it when the gear is in the window's lower half (the rail's foot), its
-// foot staying 6px over the gear whatever the page's height; else under it, where a page taller than the list moves
-// it up. Never past the window.
-function smPlace(el) {
-  if (window.CR_PHONE || !el.isConnected) return;
-  const r = el.getBoundingClientRect(), y = Number(el.dataset.y) || 8, up = Number(el.dataset.up) || 0;
-  if (up) { el.style.top = Math.max(8, up - r.height) + "px"; return; }
-  el.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
-}
-
-// id: a section's page, "" the list.
+// id: a section's page, "" the list (the phone) or the first page (the Mac's pane).
 function smGo(el, id) {
+  if (el.classList.contains("sm-pane") && !id) id = smFirstPage();
   if (id) smDrawPage(el, id); else smDrawTop(el);
   el.scrollTop = 0; el.style.transform = "";
-  smPlace(el);
-  if (!window.CR_PHONE) el.querySelector(id ? "[data-sm-back]" : ".sm-top")?.focus({ preventScroll: true });
 }
 
+// ---------- The Mac's Settings window ----------
+
+let smLast = ""; // the page the window last showed, opened again next time (this run only)
+const smPageIds = () => CRSettings.layout(smPresent()).flatMap((g) => g.ids).filter((id) => !settingsSections[id].go);
+const smFirstPage = () => { const ids = smPageIds(); return ids.includes(smLast) ? smLast : ids[0] || ""; };
+
+// Who is signed in, at the top of the nav: the plan's short name and the two meters (account.js acctView, usage).
+function smWho() {
+  const v = typeof acctView !== "undefined" && acctView, who = v && v.liveShort;
+  if (!who || !settingsSections.account) return "";
+  const m = typeof CRUsage === "undefined" ? [] : CRUsage.meters(typeof usage === "undefined" ? null : usage);
+  const line = m.map((x) => `${x.label.split(" ")[0]} ${Math.round(x.pct)}%`).join(" · ");
+  return `<button type="button" class="sm-who" data-sm-page="account" title="${esc(v.live || who)}"><span class="sm-av">${esc(who[0].toUpperCase())}</span>` +
+    `<span class="sm-t"><b>${esc(who)}</b>${line ? `<small>${esc(line)}</small>` : ""}</span></button>`;
+}
+
+function smDrawWin(win) {
+  win.innerHTML = `<nav class="sm-nav" aria-label="Settings">${smWho()}` +
+    `<label class="sm-search">${SM_SVG(SM_SEARCH)}<input type="search" data-sm-search placeholder="Search settings" aria-label="Search settings" spellcheck="false"></label>` +
+    CRSettings.layout(smPresent()).map((g) => `<div class="sm-glabel" data-sm-g>${esc(g.label)}</div>` +
+      g.ids.map((id) => smTop(settingsSections[id], true)).join("")).join("") + `<div class="sm-nomatch" hidden>No match</div>` + smOff() + `</nav>` +
+    `<div class="sm-pane"></div>`;
+  smGo(win.querySelector(".sm-pane"), smFirstPage());
+}
+
+// The search box keeps the nav items whose name, or whose page's words, hold what was typed; a group with none left
+// hides its header. Enter opens the first one left.
+function smFilter(win, q) {
+  const t = q.trim().toLowerCase();
+  const text = (s) => (s.label + " " + String(s.html() || "").replace(/<[^>]*>/g, " ")).toLowerCase();
+  let head = null, any = false;
+  for (const n of win.querySelectorAll(".sm-nav [data-sm-g], .sm-nav .sm-top")) {
+    if (n.matches("[data-sm-g]")) { head = n; n.hidden = true; continue; }
+    const show = !t || text(settingsSections[n.dataset.sec]).includes(t);
+    n.hidden = !show;
+    if (show && head) { head.hidden = false; any = true; }
+  }
+  win.querySelector(".sm-nomatch").hidden = any;
+}
+
+function showSettingsWindow() {
+  closeMenu();
+  // The veil is menuEl: a click on it is outside every .menu, so app.js's click-outside closes the window, Esc too.
+  menuEl = document.createElement("div"); menuEl.className = "sm-veil";
+  const win = document.createElement("div");
+  win.className = "menu settings-menu sm-win"; win.setAttribute("role", "dialog"); win.setAttribute("aria-label", "Settings");
+  menuEl.appendChild(win); document.body.appendChild(menuEl);
+  smDrawWin(win);
+  const pane = win.querySelector(".sm-pane");
+  win.querySelector("[data-sm-search]").focus({ preventScroll: true });
+  win.oninput = (e) => { if (e.target.matches("[data-sm-search]")) smFilter(win, e.target.value); };
+  win.onkeydown = (e) => {
+    if (e.key !== "Enter" || !e.target.matches("[data-sm-search]")) return;
+    e.preventDefault(); win.querySelector(".sm-nav .sm-top:not([hidden])")?.click();
+  };
+  win.onclick = (e) => {
+    const page = e.target.closest(".sm-nav [data-sm-page]")?.dataset.smPage;
+    if (page) { smLast = page; smGo(pane, page); return; }
+    const sec = settingsSections[e.target.closest("[data-sec]")?.dataset.sec];
+    if (!sec || !e.target.closest("button:not(:disabled)")) return; // a label, a gap, the search box: stay open
+    // A row that redrew its page (Quit and restart's switch) left the DOM: stop here, or app.js reads it as outside.
+    if (sec.click && sec.click(e, pane) === "keep") { if (!e.target.isConnected) e.stopPropagation(); return; }
+    closeMenu(); // a row that opens a screen: its own handler (a document click listener) opens it
+  };
+}
+
+// ---------- The phone's sheet ----------
+
 function showSettingsMenu(btn) {
+  if (!window.CR_PHONE) { showSettingsWindow(); return; }
   closeMenu();
   menuEl = document.createElement("div"); menuEl.className = "menu settings-menu"; menuEl.setAttribute("role", "menu");
   const el = menuEl;
   smDrawTop(el);
   const b = btn.getBoundingClientRect();
-  if (!window.CR_PHONE && b.top > innerHeight / 2) el.dataset.up = String(b.top - 6); else el.dataset.y = String(b.bottom + 6);
   placeMenu(b.left, b.bottom + 6);
-  smPlace(el);
   el.onclick = (e) => {
     if (e.target.closest(".menu-done")) { closeMenu(); return; }
     // Going to a page or back redraws the menu, so the clicked row leaves the DOM: the document's click-outside check
@@ -115,8 +191,6 @@ function showSettingsMenu(btn) {
     if (sec.click && sec.click(e, el) === "keep") return;
     closeMenu(); // a row that opens a screen: its own handler (a document click listener) opens it
   };
-  // The Mac: ← goes back from a page to the list (Escape still closes the menu, app.js).
-  el.onkeydown = (e) => { if (el.dataset.page && e.key === "ArrowLeft") { e.preventDefault(); smGo(el, ""); } };
 }
 
 // The phone: a swipe right on a page goes back to the list (a downward one still closes the sheet, phone.js).
@@ -215,7 +289,7 @@ settingsSection({
   value: () => CRSettings.alertsValue(settings, smAlertRows().map(([k]) => k), typeof phoneSet === "undefined" || phoneSet),
   html: () => typeof phoneSet !== "undefined" && !phoneSet ? `<div class="sm-note" data-alerts-unset>${esc(CRSettings.ALERTS_UNSET)}</div>` : // no phoneHost: no alert can go
     (window.crPushRow ? window.crPushRow.html() : "") +
-    smAlertRows().map(([k, label, why]) => smRow(`data-alert-kind="${k}"`, label, smCheck(settings[k] !== false), why)).join("") +
+    smAlertRows().map(([k, label, why]) => smToggle(`data-alert-kind="${k}"`, label, settings[k] !== false, why)).join("") +
     `<div class="sm-note">Sent to your phone only while you're away from the Mac.</div>`,
   fill: (el) => { if (window.crPushRow) window.crPushRow.fill(el); },
   click(e, el) {
@@ -224,7 +298,7 @@ settingsSection({
     if (!b) return;
     const k = b.dataset.alertKind, on = settings[k] === false;
     settings[k] = on; window.cr.setSetting(k, on);
-    b.querySelector(".sm-s").textContent = smCheck(on);
+    smSetToggle(b, on);
     return "keep";
   },
 });

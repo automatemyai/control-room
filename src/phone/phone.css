@@ -468,8 +468,12 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .sm-grp { background: var(--menu); border-radius: 12px; overflow: hidden; }
 .phone .sm-head + .sm-grp { margin-top: 10px; }
 .phone .menu .sm-top { min-height: 48px; padding: 0 14px 0 12px; gap: 12px; font-size: 17px; border-radius: 0; }
-.phone .sm-tile { width: 30px; height: 30px; border-radius: 8px; }
-.phone .sm-tile svg { width: 18px; height: 18px; }
+.phone .sm-tile { width: 26px; height: 26px; }
+.phone .sm-tile svg { width: 21px; height: 21px; }
+.phone .sm-why { display: none; } /* the phone's rows stay one line; the why is the Mac window's */
+.phone .sm-sw { width: 46px; height: 28px; }
+.phone .sm-sw::after { width: 24px; height: 24px; }
+.phone .sm-tog[aria-checked="true"] .sm-sw::after { left: 20px; }
 .phone .sm-grp > .sm-top + .sm-top::before, .phone .sm-grp > .sm-row + .sm-row::before { content: ""; position: absolute; top: 0; right: 0; left: 54px;
   border-top: .5px solid var(--line-strong); }
 .phone .sm-grp > .sm-row + .sm-row::before { left: 16px; }

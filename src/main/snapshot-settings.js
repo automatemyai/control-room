@@ -1,8 +1,8 @@
 "use strict";
-// Dev snapshot of the Settings menu (CR_SNAPSHOT_SETTINGS=1 with CR_SNAPSHOT): the Mac popover's list and two of its
-// pages (Appearance, Alerts), light and dark; then the REAL phone page in a hidden 390×844 window (a phone server on a
+// Dev snapshot of Settings (CR_SNAPSHOT_SETTINGS=1 with CR_SNAPSHOT): the Mac's Settings window on its nav and three
+// pages (Appearance, Alerts, Phone), light and dark; then the REAL phone page in a hidden 390×844 window (a phone server on a
 // free port, a stand-in sign-in, read-only calls) with its sheet's list and the same two pages. Only the gear and the
-// list's own rows are clicked (they open pages; nothing in a page is clicked). Writes settings-check.json: each
+// list's own rows (the window's nav) are clicked (they open pages; nothing in a page is clicked). Writes settings-check.json: each
 // door's rows as drawn (label and value), so a missing or Mac-only row on the phone shows without opening a PNG.
 
 const fs = require("fs");
@@ -11,7 +11,7 @@ const path = require("path");
 const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
-const PAGES = ["appearance", "alerts"];
+const PAGES = ["appearance", "alerts"], MAC_PAGES = [...PAGES, "phone"]; // Phone is the Mac's only (its page has a switch)
 const OPEN = `closeMenu(); document.getElementById("settings").click()`;
 const PAGE = (id) => `menuEl.querySelector('[data-sm-page="${id}"]').click()`;
 const ROWS = `JSON.stringify([...document.querySelectorAll(".settings-menu .sm-glabel, .settings-menu .sm-top")].map((r) =>
@@ -29,7 +29,7 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
     try {
       await js(win, OPEN); await wait(600); await shot(`settings-${mode}.png`);
       check.mac = await rows(win);
-      for (const id of PAGES) { await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id}-${mode}.png`); }
+      for (const id of MAC_PAGES) { await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id === "phone" ? "phonepage" : id}-${mode}.png`); } // "phone" would collide with the phone door's shots
       await js(win, "closeMenu()");
     } catch (e) { errors.push("settings mac: " + e.message); }
   }

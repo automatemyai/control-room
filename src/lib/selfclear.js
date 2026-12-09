@@ -191,10 +191,24 @@ function ringCtx(ctx, sc) {
   return { ...ctx, size, pct: Math.min(100, +((t / size) * 100).toFixed(1)), ...(sc && sc.on ? { clearAt: sc.clearAt } : {}) };
 }
 
+// A pane's Claude Code by process when no session file names the pane (a Claude Code whose session file has no tmux
+// field: the laptop's keeper, 2026-12-09, so Clear said "no live session" while it ran): the pane's own process and its
+// children, as agents.js buildSockMap reads them. psOut: `ps -A -o pid=,ppid=`. → [pid], the pane's own first.
+function panePids(psOut, panePid) {
+  const root = Number(panePid);
+  if (!Number.isInteger(root) || root <= 0) return [];
+  const out = [root];
+  for (const line of String(psOut || "").split("\n")) {
+    const m = line.trim().match(/^(\d+)\s+(\d+)/);
+    if (m && Number(m[2]) === root) out.push(Number(m[1]));
+  }
+  return out;
+}
+
 const WAKE_LINE = "Cleared. Read your handoff note and continue.";
 
 module.exports = {
   DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
   NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, pidAlive,
-  lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx,
+  lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids,
 };

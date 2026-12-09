@@ -1,8 +1,43 @@
 /* Themes (themer.js): the Settings theme picker and the scene layer a non-color theme draws into.
    Selected = border + soft tint, like the broadcast cards; no glows, edge strips or gradients. */
 
-/* ---------- Settings menu (settings-menu.js): a short grouped list (icon tile, name, value, chevron), each row opening
-   its page in the same popover with a Back control. Tiles paint with the theme's own color tokens, light and dark. */
+/* ---------- Settings (settings-menu.js). The Mac: a centered window over a dimmed app, a left nav of plain line icons
+   and the picked page on the right. The phone: a bottom sheet (phone.css). Theme tokens only, light and dark. */
+.sm-veil { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(0, 0, 0, .28); }
+.menu.sm-win { position: relative; flex-direction: row; width: 820px; height: 560px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  padding: 0; border-radius: 12px; overflow: hidden; }
+.sm-nav { flex: none; width: 220px; display: flex; flex-direction: column; gap: 1px; padding: 12px 10px; overflow-y: auto;
+  background: var(--side); border-right: 1px solid var(--line); }
+.menu .sm-who { flex: none; justify-content: flex-start; align-items: center; gap: 10px; padding: 6px 8px 12px; margin-bottom: 8px;
+  border-radius: 0; border-bottom: 1px solid var(--line); }
+.menu .sm-who:hover, .menu .sm-who:focus-visible { background: none; color: inherit; }
+.menu .sm-who:hover b { color: var(--blue-ink); }
+.sm-av { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
+.sm-who b { display: block; font-weight: 600; }
+.sm-who small, .sm-why { display: block; font-size: 11.5px; line-height: 15px; color: var(--muted); white-space: normal; }
+.sm-search { flex: none; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; margin-bottom: 6px; border-radius: 7px;
+  background: var(--hover); border: 1px solid var(--line); color: var(--faint-text); }
+.sm-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13px; padding: 0; }
+.sm-search input::-webkit-search-cancel-button { display: none; }
+.sm-search:focus-within { border-color: var(--focus); }
+.sm-nav .sm-glabel { padding: 12px 8px 4px; text-transform: none; letter-spacing: .02em; }
+.menu .sm-nav .sm-top { min-height: 28px; padding: 0 8px; gap: 9px; border-radius: 6px; color: var(--muted); font-size: 13px; }
+.menu .sm-nav .sm-top:hover, .menu .sm-nav .sm-top:focus-visible { background: var(--hover); color: var(--fg); }
+.menu .sm-nav .sm-top.on { background: var(--sel); color: var(--fg); font-weight: 500; }
+.sm-nav .sm-tile { width: 16px; height: 16px; }
+.sm-nav .sm-note { padding: 10px 8px 0; }
+.sm-nomatch { padding: 10px 8px; font-size: 12px; color: var(--faint-text); }
+.sm-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 20px 26px 22px; overflow-y: auto; overscroll-behavior: contain; }
+.sm-phead { flex: none; display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.sm-phead b { font-size: 17px; font-weight: 600; }
+.sm-phead .sm-v { max-width: none; }
+.sm-pane .sm-sec { border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.sm-pane .sm-sec > .sm-note { padding: 8px 10px 4px; font-size: 12px; line-height: 16px; }
+.menu .sm-pane .sm-row { min-height: 40px; padding: 6px 10px; gap: 14px; border-radius: 7px; }
+.menu .sm-pane .sm-row:hover:not(:disabled), .menu .sm-pane .sm-row:focus-visible { background: var(--hover); color: inherit; }
+.menu .sm-pane .sm-row:hover .sm-why { color: var(--muted); }
+
+/* The list (the phone's sheet) and what both doors share. */
 .settings-menu { width: 372px; padding: 4px 8px 8px; overflow-y: auto; overscroll-behavior: contain; }
 .sm-head { position: relative; display: flex; align-items: center; justify-content: center; flex: none; min-height: 32px; padding: 0 70px; }
 .sm-head b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -13,25 +48,32 @@
 .sm-grp { display: flex; flex-direction: column; flex: none; }
 .menu .sm-top { position: relative; justify-content: flex-start; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px 0 6px; border-radius: 7px; }
 .menu .sm-top:hover, .menu .sm-top:focus-visible { background: var(--hover); color: inherit; }
-.sm-tile { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; }
-.sm-tile svg { width: 15px; height: 15px; }
-.sm-tile[data-tone="blue"] { background: var(--blue); color: var(--on-blue); }
-.sm-tile[data-tone="red"] { background: var(--red); color: var(--on-red); }
-.sm-tile[data-tone="mint"] { background: var(--mint); color: var(--on-mint); }
-.sm-tile[data-tone="orange"] { background: var(--orange); color: var(--on-mint); }
-.sm-tile[data-tone="grey"] { background: var(--muted); color: var(--menu); }
-.sm-top .sm-l { flex: 1; }
-.sm-v { flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.sm-tile { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--muted); }
+.sm-top.on .sm-tile, .sm-top:hover .sm-tile { color: inherit; }
+.sm-tile svg { width: 16px; height: 16px; }
+.sm-top .sm-l { flex: 1 0 auto; } /* the label never truncates; a long value gives way */
+.sm-v { flex: 0 1 auto; min-width: 0; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .sm-chev { flex: none; color: var(--faint-text); }
 .sm-sec { display: flex; flex-direction: column; flex: none; }
 .menu .sm-row { align-items: center; min-height: 30px; padding: 0 10px; gap: 12px; }
 .sm-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sm-t .sm-l { flex: none; }
 .sm-s { flex: none; min-width: 16px; text-align: right; font-size: 12px; color: var(--muted); }
+.sm-tog .sm-s:empty { display: none; }
 .menu .sm-row:hover .sm-s, .menu .sm-row:focus-visible .sm-s { color: inherit; }
 .menu .sm-row:disabled { opacity: .45; }
 .menu .sm-row:disabled:hover { background: none; color: inherit; }
 .sm-note { font-size: 11px; line-height: 15px; color: var(--faint-text); padding: 3px 10px 1px; }
 .sm-foot { flex: none; }
+/* The switch: off = the line color, on = mint, the knob slides. */
+.sm-sw { position: relative; flex: none; width: 32px; height: 18px; border-radius: 99px; background: var(--line-strong, var(--faint)); transition: background .15s; }
+.sm-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--on-blue); /* white; Arctic dark its ink, as its blue buttons */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: left .15s; }
+.sm-tog[aria-checked="true"] .sm-sw { background: var(--mint); }
+.sm-tog[aria-checked="true"] .sm-sw::after { left: 16px; }
+.menu .sm-tog:focus-visible .sm-sw { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sm-sw, .sm-sw::after { transition: none; } }
 
 /* ---------- Settings picker ---------- */
 /* Four across keeps all ten themes in three rows, so the whole menu fits a normal window without scrolling. */

@@ -109,6 +109,12 @@ test("an account switch hands restartOne its profile and --remote-control when i
   assert.equal(r.restart[0].name, "A: Alpha");
   assert.deepEqual(r.restart[0].env, { LANE: "a" });
   assert.deepEqual(r.restart[3], ["--remote-control", "A: Alpha"]);
+  // Its tmux calls carry the agent's PATH (respawn-pane gives the pane the caller's; launchd's is bare).
+  await r.restart[2].tmux(["respawn-pane", "-t", "%3", "x"]);
+  const sent = m.calls[m.calls.length - 1];
+  assert.equal(sent.args[0], "respawn-pane");
+  assert.match(sent.path, /(^|:)\/opt\/homebrew\/bin(:|$)/);
+  assert.match(sent.path, /(^|:)\/bin(:|$)/);
 });
 
 test("a wake skips a box that filled since the read", async () => {

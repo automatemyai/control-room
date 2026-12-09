@@ -59,10 +59,10 @@
   const fill = (m) => state().then((s) => {
     const b = m.querySelector("[data-alerts]"); if (!b) return;
     b.dataset.on = s.on ? "1" : ""; b.disabled = !s.can;
-    b.querySelector(".sm-s").textContent = s.label;
+    smSetToggle(b, s.on); b.querySelector(".sm-s").textContent = s.can ? "" : s.label; // why it cannot flip, beside the switch
   }).catch(() => {});
   window.crPushRow = {
-    html: () => smRow("data-alerts", "Lock-screen alerts", "…", "This phone's alerts, only while you're away from the Mac"),
+    html: () => smToggle("data-alerts disabled", "Lock-screen alerts", false, "This phone's alerts, only while you're away from the Mac"),
     fill,
     click(e, m) {
       const b = e.target.closest("[data-alerts]");
