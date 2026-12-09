@@ -14,9 +14,9 @@ const MN_KEY = "cr.modeNote.seen";
 let mnSeen = (() => { try { return localStorage.getItem(MN_KEY) === "1"; } catch { return false; } })();
 function modeNoteHtml() {
   if (mnSeen || !Object.keys(agents).some((k) => CRUi.rowModeBadge({ mode: agents[k] && agents[k].mode }, MODE_LABEL))) return "";
-  return `<div class="rn rn-blue mn-note" role="status"><div class="rn-row"><span class="rn-text">The mark on each lane shows how it works: ` +
-    `<span class="mn-i">${ICON.auto}</span> runs without stopping to ask; <span class="mn-i">${ICON.edits}</span> edits on its own but stops to ask before commands. ` +
-    `${window.CR_PHONE ? "Tap" : "Click"} a mark to switch that lane.</span><button type="button" class="rn-x" data-mn-x aria-label="Got it">×</button></div></div>`;
+  return `<div class="rn rn-blue mn-note" role="status"><div class="rn-row"><span class="rn-text"><b>The mark on each lane shows how it works</b><span class="rn-q">` +
+    `<span class="mn-i">${ICON.auto}</span> Runs without stopping to ask; <span class="mn-i">${ICON.edits}</span> edits on its own but stops to ask before commands. ` +
+    `${window.CR_PHONE ? "Tap" : "Click"} a mark to switch that lane.</span></span><button type="button" class="rn-x" data-mn-x aria-label="Got it">×</button></div></div>`;
 }
 
 const SC_SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -26,7 +26,7 @@ function renderNotice() {
   if (typeof renderUpdateBar === "function") renderUpdateBar();
   const el = document.getElementById("notice");
   if (!el) return;
-  const tmux = tmuxOk ? "" : `<div class="rn"><div class="rn-row"><span class="rn-text">tmux is not answering, so no agent shows as running.</span></div></div>`;
+  const tmux = tmuxOk ? "" : `<div class="rn rn-fail"><div class="rn-row"><span class="rn-text"><b>tmux is not answering</b><span class="rn-q">So no agent shows as running.</span></span></div></div>`;
   // The self-check banner, a card like the Inbox's (his 2026-12-08): an amber shield tile, the title and one line, a
   // chevron; a click or tap opens the details (the Mac's full panel; the phone's read-only one), × dismisses that run.
   const b = selfCheck ? window.CRSelfCheckView.banner(selfCheck) : null;

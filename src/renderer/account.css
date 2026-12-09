@@ -63,15 +63,27 @@
 .acct-dlg .acct-warn { padding: 8px 0 0; font-size: 12px; line-height: 17px; }
 .acct-p.acct-hint { color: var(--muted); }
 
-/* The confirm step: from → to chips with each one's week, one sentence, the lanes' note folded. */
-.acct-from-to { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.acct-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 8px; font-size: 12.5px; line-height: 18px;
-  background: color-mix(in srgb, var(--fg) 5%, transparent); }
-.acct-chip b { font-weight: 600; }
-.acct-chip span { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* The account list and the confirm: a standard dialog's rhythm (title, a quiet sentence, the content, the buttons). */
+.acct-stack { display: flex; flex-direction: column; gap: 14px; }
+.acct-stack > .run-title { font-size: 15px; line-height: 20px; font-weight: 600; margin: 0; }
+.acct-stack > .acct-lede { margin-top: -8px; }
+.acct-stack > .confirm-actions { margin-top: 2px; }
+/* The confirm step (stage 2, 2026-12-09): one sentence, the two accounts side by side (initial, name, week; the target's
+   week orange near its limit), the lanes' note folded under a chevron. */
+.acct-p.acct-lede { color: var(--muted); }
+.acct-ft { display: flex; align-items: center; gap: 12px; padding: 12px; border: .5px solid var(--line-strong); border-radius: 10px; }
+.acct-fts { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; font-size: 12.5px; line-height: 17px; }
+.acct-fts b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-fts small { display: block; font-size: 11.5px; color: var(--faint-text); font-variant-numeric: tabular-nums; }
+.acct-fts small.warn { color: var(--orange-ink); }
 .acct-arrow { color: var(--faint-text); flex: none; }
-.acct-note summary { cursor: pointer; font-size: 12px; line-height: 18px; color: var(--blue-ink); width: fit-content; }
-.acct-note[open] summary { margin-bottom: 6px; }
+.acct-note summary { list-style: none; cursor: pointer; font-size: 12.5px; line-height: 18px; color: var(--muted); width: fit-content; display: flex; align-items: center; gap: 6px; }
+.acct-note summary::-webkit-details-marker { display: none; }
+.acct-note summary:hover { color: var(--fg); }
+.acct-dchev { flex: none; transition: transform .15s ease-out; }
+.acct-note[open] .acct-dchev { transform: rotate(90deg); }
+.acct-note[open] summary { margin-bottom: 8px; }
+.acct-note .acct-quote { border: 0; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 4%, transparent); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .acct-pulse { animation: none; } }
 
 /* The armed line's Cancel. */
@@ -89,33 +101,50 @@
 .acct-p.acct-armed { color: var(--blue-ink); }
 .acct-quote { font-size: 12.5px; line-height: 18px; color: var(--muted); border-left: 2px solid var(--line-strong); padding: 2px 0 2px 10px; }
 .acct-sec { font-size: 11px; line-height: 16px; font-weight: 600; color: var(--faint-text); margin-top: 4px; }
-/* Account cards: a soft panel each (no border, nothing boxed inside), the rail meters (.u) two across. */
-.acct-accs { display: flex; flex-direction: column; gap: 10px; }
-.acct-acc { background: color-mix(in srgb, var(--fg) 4%, transparent); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+/* The accounts (stage 2, 2026-12-09): ONE inset list, a row per account: an initial, the name (+ "Signed in"), one thing on
+   the right (the live row's "as of", another's Switch), the two meters across under the name; the last row adds one. */
+.acct-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600;
+  color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.acct-av.lg { width: 36px; height: 36px; font-size: 13px; }
+.acct-accs { border: .5px solid var(--line-strong); border-radius: 10px; background: var(--panel); }
+.acct-acc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 14px; row-gap: 6px; align-items: center; padding: 16px; }
+.acct-acc + .acct-acc, .acct-accs > .acct-add, .acct-accs > .acct-add-form, .acct-accs > .acct-add-note { border-top: .5px solid var(--line); }
 .acct-acc-h { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; min-width: 0; }
 .acct-acc-h b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acct-tag { flex: none; font-size: 10.5px; line-height: 16px; padding: 0 7px; border-radius: 8px; color: var(--mint-ink); background: var(--mint-soft); }
-.acct-ms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
-.acct-ms .u { row-gap: 5px; }
-.acct-ms .u.warn b { color: var(--orange-ink); }
+.acct-tag { flex: none; font-size: 11px; line-height: 17px; padding: 0 7px; border-radius: 99px; color: var(--mint-ink); background: var(--mint-soft); font-weight: 500; }
+.acct-ms, .acct-acc .acct-none, .acct-acc .acct-room { grid-column: 2 / 4; }
+.acct-ms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; margin-top: 4px; }
+.acct-ms .u { row-gap: 5px; font-size: 12px; }
+.acct-ms .u i { height: 4px; border-radius: 99px; }
+.acct-ms .u em { font-size: 11.5px; }
+.acct-ms .u.warn span, .acct-ms .u.warn b { color: var(--orange-ink); }
 .acct-ms .u.warn i { background: linear-gradient(90deg, var(--orange) var(--p), var(--line-strong) var(--p)); }
 .acct-none { font-size: 11.5px; line-height: 16px; color: var(--faint-text); }
-.acct-acc-f { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 0; }
-.acct-acc-f .acct-room { flex-basis: 100%; padding: 0; }
-.acct-asof { font-size: 11px; line-height: 16px; color: var(--faint-text); font-variant-numeric: tabular-nums; margin-right: auto; }
-.acct-acc-b { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
-/* "Add an account": a quiet dashed row under the cards; open, the email box and its buttons on one line. */
-.acct-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 10px; padding: 10px 14px;
-  border: 1px dashed var(--line-strong); border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
-.acct-add span { font-size: 15px; line-height: 1; }
+.acct-acc .acct-room { padding: 2px 0 0; }
+.acct-asof { font-size: 12px; line-height: 16px; color: var(--faint-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acct-acc-b { display: flex; gap: 6px; justify-content: flex-end; }
+.acct-acc-b .btn { padding: 2px 10px; font-size: 12px; }
+/* Switch with its ▾ (only while a flush runs): one split button, the menu under it. */
+.acct-split { position: relative; gap: 0; }
+.acct-split > .btn:first-child { border-radius: 6px 0 0 6px; }
+.acct-split > .acct-caret { border-radius: 0 6px 6px 0; padding: 2px 6px; border-left: 1px solid color-mix(in srgb, var(--on-mint) 22%, transparent); display: grid; place-items: center; }
+.acct-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 3; min-width: 220px; padding: 5px; border-radius: 10px; background: var(--panel);
+  box-shadow: 0 12px 32px rgba(0,0,0,.22), 0 0 0 .5px var(--line-strong); display: flex; flex-direction: column; }
+.acct-menu button { font: inherit; font-size: 12.5px; text-align: left; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--fg); cursor: pointer; white-space: nowrap; }
+.acct-menu button:hover, .acct-menu button:focus-visible { background: color-mix(in srgb, var(--fg) 7%, transparent); outline: none; }
+/* "Add an account": the list's last row (a dashed + circle); open, the email box and its buttons on one line. */
+.acct-add { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; border: 0; border-radius: 0 0 10px 10px; background: none;
+  color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.acct-plus { flex: none; width: 28px; height: 28px; margin: 0 4px; display: grid; place-items: center; font-size: 15px; line-height: 1;
+  border-radius: 50%; border: 1px dashed var(--line-strong); box-sizing: border-box; }
 .acct-add:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 4%, transparent); }
-.acct-add-form { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--fg) 4%, transparent); display: flex; flex-direction: column; gap: 8px; }
+.acct-add-form { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 .acct-add-l { font-size: 12px; font-weight: 600; }
 .acct-add-row { display: flex; gap: 6px; align-items: center; }
 .acct-add-in { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--fg); font: inherit; font-size: 12.5px; }
 .acct-add-in:focus { outline: 2px solid var(--blue); outline-offset: -1px; border-color: transparent; }
 .acct-add-hint, .acct-add-note { font-size: 11.5px; line-height: 16px; color: var(--faint-text); }
-.acct-add-note { margin-top: 10px; }
+.acct-add-note { padding: 12px 16px; }
 
 .phone .u-acct { font-size: 12px; min-height: 32px; align-items: center; }
 .phone .u-none { font-size: 12px; }
@@ -139,19 +168,20 @@
 .phone .acct-dlg .acct-sub { padding: 14px 0 6px; }
 .phone .acct-dlg .acct-todo, .phone .acct-dlg .acct-discs { padding: 0; }
 .phone .acct-dlg .acct-warn { padding: 10px 0 0; }
-.phone .acct-chip { font-size: 15px; line-height: 21px; padding: 8px 12px; border-radius: 10px; }
-.phone .acct-chip span { font-size: 13px; }
+.phone .acct-fts { font-size: 15px; line-height: 21px; }
+.phone .acct-fts small { font-size: 13px; }
 .phone .acct-note summary { font-size: 15px; line-height: 22px; min-height: 44px; display: flex; align-items: center; }
 .phone .acct-mini-btn { font-size: 14px; min-height: 36px; padding: 0 12px; }
-.phone .acct-acc { padding: 14px 16px; gap: 12px; }
+.phone .acct-acc { padding: 14px; column-gap: 12px; row-gap: 8px; }
+.phone .acct-acc .acct-acc-b { grid-column: 1 / -1; order: 9; margin-top: 4px; }
 .phone .acct-acc-h { font-size: 15px; line-height: 22px; }
-.phone .acct-tag { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px; }
+.phone .acct-tag { font-size: 12px; line-height: 20px; padding: 0 8px; }
 .phone .acct-ms .u { font-size: 13px; line-height: 18px; }
-.phone .acct-ms .u i { height: 4px; }
+.phone .acct-ms .u em { font-size: 12px; }
 .phone .acct-asof, .phone .acct-none { font-size: 13px; line-height: 18px; }
-.phone .acct-acc-b { width: 100%; flex-direction: column-reverse; }
+.phone .acct-acc-b { width: 100%; flex-direction: column; }
 .phone .acct-acc-b .btn { min-height: 44px; font-size: 15px; width: 100%; }
-.phone .acct-add { min-height: 48px; font-size: 15px; }
+.phone .acct-add { min-height: 52px; font-size: 15px; }
 .phone .acct-add-row { flex-wrap: wrap; }
 .phone .acct-add-in { flex-basis: 100%; height: 44px; font-size: 16px; }
 .phone .acct-add-row .btn { flex: 1; min-height: 44px; font-size: 15px; }
@@ -174,3 +204,10 @@ a.acct-si-open { display: inline-block; text-decoration: none; }
 .phone .acct-si-code { min-height: 44px; font-size: 16px; }
 .acct-si > .acct-warn:last-child { padding-bottom: 10px; }
 .phone .acct-si > .acct-warn { padding: 0 14px 14px; }
+
+/* Inside a rail notice the sign-in action is a text button like every notice action (panels.css "Rail notices"). */
+.rn .acct-si-acts { padding: 0 10px 8px; }
+.rn .acct-si-acts .btn { font: inherit; font-weight: 500; color: var(--blue-ink); background: none; border: 0; box-shadow: none; padding: 0; min-height: 0; }
+.rn .acct-si-acts .btn:hover { text-decoration: underline; }
+.phone .rn .acct-si-acts { padding: 0 14px 12px; }
+.phone .rn .acct-si-acts .btn { min-height: 44px; padding: 0; font-size: 15px; }

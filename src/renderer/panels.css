@@ -51,47 +51,55 @@
 .phone .today-x { min-height: 44px; font-size: 15px; }
 .phone .srch-snip { font-size: 15px; line-height: 21px; }
 
-/* Rail notices (both doors; ruled 2026-11-05: the update pill, "Switched to ab@…" and the usage suggestion stacked
-   looked mismatched; the update bar under the meters is not one, see Updates below). ONE style for every notice: the same box, padding and line height, tone by color only, and every
-   × (or the fold chevron, or a one-word action) in the same 28px slot on the same right edge. Markup:
-   .rn[.rn-blue|.rn-ok|.rn-bad] > .rn-row > .rn-text + .rn-x | .rn-act, then optional lines below the row. */
+/* Rail notices (both doors). ONE card for every notice (ruled 2026-11-05: stacked notices looked mismatched; restyled
+   2026-12-09 to the Settings redesign's note): a neutral card, a colored dot for the tone, one bold line, one quiet line
+   under it, actions as text buttons, and every × (or the fold chevron, or a one-word action) in the same 28px slot on
+   the same right edge. Tone is the dot only: .rn (blue, info) .rn-blue (blue) .rn-ok (mint) .rn-bad (orange, needs him)
+   .rn-fail (red, something failed). Markup: .rn[.tone] > .rn-row > .rn-text (<b>line</b><span class="rn-q">quiet</span>)
+   + .rn-x | .rn-act, then optional lines below the row. The update bar under the meters is not one (Updates below). */
 .notice { display: flex; flex-direction: column; gap: 6px; }
-.rn { border-radius: 8px; border: .5px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, transparent); color: var(--muted);
-  font-size: 11.5px; line-height: 16px; min-width: 0; }
-.rn.rn-blue { color: var(--blue-ink); background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 40%, transparent); }
-.rn.rn-ok { color: var(--mint-ink); background: var(--mint-soft); border-color: color-mix(in srgb, var(--mint) 40%, transparent); }
-.rn.rn-bad { color: var(--orange-ink); background: var(--orange-soft); border-color: color-mix(in srgb, var(--orange) 40%, transparent); }
+.rn { position: relative; border-radius: 8px; border: .5px solid var(--line-strong); background: var(--panel); color: var(--fg);
+  font-size: 12px; line-height: 17px; min-width: 0; padding-left: 16px; }
+.rn::before { content: ""; position: absolute; left: 10px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
+.rn.rn-ok::before { background: var(--mint); }
+.rn.rn-bad::before { background: var(--orange); }
+.rn.rn-fail::before { background: var(--red); }
+.rn.acct-card { padding-left: 0; }
+.rn.acct-card::before { content: none; }
 .rn-row { display: flex; align-items: flex-start; min-height: 28px; }
-.rn-text { flex: 1; min-width: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 6px 4px 6px 10px; border-radius: 8px; }
+.rn-text { flex: 1; min-width: 0; text-align: left; font: inherit; font-weight: 500; color: inherit; background: none; border: 0; padding: 7px 4px 7px 10px; border-radius: 8px; }
 button.rn-text { cursor: pointer; }
-button.rn-text:hover { text-decoration: underline; }
-.rn-text b { font-weight: 600; }
+button.rn-text:hover b, button.rn-text:hover:not(:has(b)) { text-decoration: underline; }
+.rn-text b { font-weight: 500; }
+.rn > .acct-warn { padding: 0 10px 8px; margin-top: -4px; }
+.phone .rn > .acct-warn { padding: 0 14px 12px; }
+.rn-q { display: block; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
 .mn-i { display: inline-grid; place-items: center; vertical-align: -1px; }
-.rn-x, .rn-act { flex: none; align-self: flex-start; height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center;
-  font: inherit; font-size: 14px; line-height: 16px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; border-radius: 8px; }
-.rn-act { font-size: 11.5px; font-weight: 600; color: inherit; padding: 0 10px; }
+.rn-x, .rn-act { flex: none; align-self: flex-start; height: 30px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; font-size: 14px; line-height: 16px; color: var(--faint-text); background: none; border: 0; padding: 0; cursor: pointer; border-radius: 8px; }
+.rn-act { font-size: 12px; font-weight: 500; color: var(--muted); padding: 0 10px; }
 .rn-x:hover, .rn-act:hover { color: var(--fg); }
-.rn-sub { display: block; font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0 10px 7px; margin-top: -2px; cursor: pointer; text-align: left; }
-.rn-sub:hover { text-decoration: underline; }
-/* A banner's sentence under its bold title (account.js sign-in, signed-out and sign-in-ends cards): the card's own tone,
-   tucked under the title, with the same bottom room as the title's top (his 12-04: the green card's orange line sat far
-   below the title and touched the bottom edge). */
-.rn-line { padding: 0 10px 8px; margin-top: -3px; overflow-wrap: anywhere; }
-.phone .rn-line { padding: 0 14px 12px; margin-top: -6px; }
-/* A banner's buttons side by side (the model-limit banner): pills in the banner's own tone, the first one stronger. */
-.rn-btns { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 10px 8px; }
-.rn-pill { font: inherit; font-weight: 600; color: inherit; background: color-mix(in srgb, currentColor 8%, transparent); border: .5px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-radius: 999px; padding: 3px 10px; cursor: pointer; }
-.rn-pill:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
-.rn-pill:disabled { opacity: .6; cursor: default; }
-.rn-pill-main { background: color-mix(in srgb, currentColor 18%, transparent); border-color: color-mix(in srgb, currentColor 55%, transparent); }
-.phone .rn-btns { gap: 8px; padding: 2px 14px 12px; }
-.phone .rn-pill { min-height: 44px; padding: 0 16px; }
-/* The plan-limit banner (account.js): the fact, then the other account's last numbers on their own quiet line. */
-.rn-nums { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Actions: text buttons under the lines, the first in blue. */
+.rn-sub, .rn-pill { font: inherit; font-weight: 500; color: var(--blue-ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.rn-sub { display: block; padding: 0 10px 8px; margin-top: -2px; }
+.rn-sub:hover, .rn-pill:hover { text-decoration: underline; }
+.rn-pill { color: var(--muted); }
+.rn-pill-main { color: var(--blue-ink); }
+.rn-pill:disabled { opacity: .6; cursor: default; text-decoration: none; }
+/* A banner's quiet sentence under its bold title (account.js sign-in, signed-out and sign-in-ends cards). */
+.rn-line { padding: 0 10px 8px; margin-top: -6px; color: var(--muted); overflow-wrap: anywhere; }
+.phone .rn-line { padding: 0 14px 12px; margin-top: -9px; }
+/* A banner's buttons side by side (the model-limit banner). */
+.rn-btns { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 10px 8px; }
+.phone .rn-btns { gap: 18px; padding: 0 14px 12px; }
+.phone .rn-pill { min-height: 44px; }
+/* The plan-limit banner (account.js): the other account's last numbers on their own quiet line. */
+.rn-nums { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .phone .rn-nums { font-size: 13px; }
 .phone .notice { gap: 8px; }
-.phone .rn { font-size: 15px; line-height: 21px; border-radius: 12px; }
+.phone .rn { font-size: 15px; line-height: 21px; border-radius: 12px; padding-left: 18px; }
+.phone .rn::before { left: 14px; top: 17px; width: 9px; height: 9px; }
+.phone .rn.acct-card { padding-left: 0; }
 .phone .rn-row { min-height: 44px; }
 .phone .rn-text { padding: 11px 4px 11px 14px; }
 .phone .rn-x, .phone .rn-act { height: 44px; min-width: 44px; font-size: 20px; }

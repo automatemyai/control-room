@@ -94,6 +94,10 @@ const acctCardShown = (sw) => !!sw && (acctActive(sw) || (sw.phase === "done" &&
 // ---------- the rail notice: the card while a switch runs, else the armed line or the suggestion ----------
 
 const ACCT_CHEV = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+// A notice's two lines: the bold fact, then the rest quiet under it ("Week at 98% · Resets Mon" → two lines).
+// The quiet line starts a sentence; an account name ("work@ is at 22%") keeps its case.
+const rnCap = (t) => (/^\S*@/.test(t) ? t : t.charAt(0).toUpperCase() + t.slice(1));
+const rnLines = (text) => { const [head, ...rest] = String(text).split(" · "); return `<b>${esc(head)}</b>` + (rest.length ? `<span class="rn-q">${esc(rnCap(rest.join(" · ")))}</span>` : ""); };
 const rnX = (attrs, label) => `<button type="button" class="rn-x" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">×</button>`;
 
 // selfcheck.js renderNotice: the switch underway (or just ended) first, then an armed switch, then the suggestion.
@@ -121,7 +125,7 @@ function accountNoticeHtml() {
   if (acctCardShown(sw)) {
     const m = acctModel(sw);
     if (m.allBack) {
-      out += `<div class="rn rn-ok" role="status"><div class="rn-row"><span class="rn-text"><b>${esc(m.title)}</b> · ${esc(m.line)}</span>` +
+      out += `<div class="rn rn-ok" role="status"><div class="rn-row"><span class="rn-text"><b>${esc(m.title)}</b><span class="rn-q">${esc(rnCap(m.line))}</span></span>` +
         rnX(`data-acct-dismiss="result"`, "Dismiss") + `</div></div>`;
     } else {
       const label = acctFolded ? "Show the lanes" : "Hide the lanes";
@@ -137,17 +141,18 @@ function accountNoticeHtml() {
       out += `<div class="rn acct-card" role="status"><div class="rn-row"><button type="button" class="acct-head" data-acct-fold>${acctHeadHtml(m)}</button>${side}</div>${body}</div>`;
     }
   } else if (sw && sw.result) {
-    out += `<div class="rn${sw.result.ok ? " rn-ok" : " rn-bad"}" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-screen>${esc(sw.result.text)}</button>` +
+    out += `<div class="rn${sw.result.ok ? " rn-ok" : " rn-fail"}" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-screen>${rnLines(sw.result.text)}</button>` +
       rnX(`data-acct-dismiss="result"`, "Dismiss") + `</div></div>`;
   }
   if (v.armed) {
     // Once the flush is done it says what the swap waits on ("Waiting for A to go idle"); no lane is messaged.
-    const line = v.armed.waiting ? `<b>Switching to ${esc(v.armed.toShort)}</b> · ${esc(v.armed.wait)}` : `<b>Switch armed:</b> after ${esc(v.armed.title)} · to ${esc(v.armed.toShort)}`;
+    const line = v.armed.waiting ? `<b>Switching to ${esc(v.armed.toShort)}</b><span class="rn-q">${esc(rnCap(v.armed.wait))}</span>`
+      : `<b>Switch to ${esc(v.armed.toShort)} armed</b><span class="rn-q">After ${esc(v.armed.title)}</span>`;
     out += `<div class="rn" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-screen>${line}</button>` +
       `<button type="button" class="rn-act" data-acct-disarm>Cancel</button></div></div>`;
   }
   if (v.armError) {
-    out += `<div class="rn rn-bad" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-screen>${esc(v.armError)}</button>${rnX(`data-acct-dismiss="armError"`, "Dismiss")}</div></div>`;
+    out += `<div class="rn rn-fail" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-screen>${rnLines(v.armError)}</button>${rnX(`data-acct-dismiss="armError"`, "Dismiss")}</div></div>`;
   }
   // The live account at its limit (both doors): the fact, the other account's last numbers, and its switch only when it
   // has room ("Switch anyway" with the warning near its own limit; none at 99%+). Replaces the suggestion.
@@ -156,8 +161,7 @@ function accountNoticeHtml() {
     CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames));
   if (!mb) acctOpusErr = "";
   if (lb) {
-    const [head, ...rest] = lb.text.split(" · ");
-    out += `<div class="rn rn-limit" role="status"><div class="rn-row"><span class="rn-text"><b>${esc(head)}</b>${rest.length ? " · " + esc(rest.join(" · ")) : ""}` +
+    out += `<div class="rn rn-bad rn-limit" role="status"><div class="rn-row"><span class="rn-text">${rnLines(lb.text)}` +
       (lb.nums ? `<span class="rn-nums">${esc(lb.nums)}</span>` : "") + `</span></div>` +
       (lb.warn && lb.level !== "unknown" ? `<div class="acct-warn">${esc(lb.warn)}</div>` : "") +
       (lb.button ? `<button type="button" class="rn-sub" data-acct-open="${esc(lb.target)}">${esc(lb.button)}</button>` : "") + `</div>`;
@@ -168,7 +172,7 @@ function accountNoticeHtml() {
     const room = acctRoom(v.suggest.target), warn = !!room && room.level === "warn";
     const text = warn ? v.suggest.text.replace(/\?$/, " anyway?") : v.suggest.text;
     const arm = acctOffered() ? `<button type="button" class="rn-sub" data-acct-arm="${esc(v.suggest.target)}">Switch when the flush ends</button>` : "";
-    out += `<div class="rn" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-open="${esc(v.suggest.target)}">${esc(text)}</button>` +
+    out += `<div class="rn rn-bad" role="status"><div class="rn-row"><button type="button" class="rn-text" data-acct-open="${esc(v.suggest.target)}">${rnLines(text)}</button>` +
       rnX(`data-acct-dismiss="suggest"`, "Not now") + `</div>${warn ? `<div class="acct-warn">${esc(room.line)}</div>` : ""}${arm}</div>`;
   }
   return out;
@@ -187,7 +191,7 @@ function acctSignInCardHtml(si) {
   if (si.phase === "checking") return head("", `Signing in as ${si.short}…`) + `<div class="rn-line">Checking the sign-in works…</div></div>`;
   if (si.phase === "done") return si.adding ? head("rn-ok", `${si.short} added`) + `<div class="rn-line">It's in Accounts and usage. Switch to it there any time.</div></div>`
     : head("rn-ok", `${si.short} is signed in`) + `<div class="rn-line">All set. Nothing else to do.</div></div>`;
-  if (si.phase === "failed") return head("rn-bad", `${si.adding ? "Adding" : "Sign-in for"} ${si.short} didn't finish`) + `<div class="rn-line">${esc(si.error)}</div>` +
+  if (si.phase === "failed") return head("rn-fail", `${si.adding ? "Adding" : "Sign-in for"} ${si.short} didn't finish`) + `<div class="rn-line">${esc(si.error)}</div>` +
     `<div class="acct-si-acts"><button type="button" class="btn primary" ${si.adding ? "data-acct-add-retry" : "data-acct-signin"}="${esc(si.email)}">Try again</button></div></div>`;
   return head("", `Sign in as ${si.short}`) +
     `<ol class="acct-si-steps"><li><a class="btn primary acct-si-open" href="${esc(si.url)}" target="_blank" rel="noopener noreferrer">Open the sign-in page</a></li>` +
@@ -211,11 +215,11 @@ async function acctSignInCode() {
 }
 
 function acctModelHtml(mb) {
-  const [head, ...rest] = mb.text.split(" · "), canMove = typeof modelSwitch === "undefined" || modelSwitch;
+  const canMove = typeof modelSwitch === "undefined" || modelSwitch;
   const btns = (mb.move && canMove ? `<button type="button" class="rn-pill rn-pill-main" data-acct-opus="${esc(mb.keys.join(","))}">${esc(mb.move)}</button>` : "") +
     (mb.button ? `<button type="button" class="rn-pill" data-acct-open="${esc(mb.target)}">${esc(mb.button)}</button>` : "");
   const warn = acctOpusErr || (mb.warn && mb.level !== "unknown" && mb.button ? mb.warn : "");
-  return `<div class="rn rn-bad rn-limit" role="status"><div class="rn-row"><span class="rn-text"><b>${esc(head)}</b>${rest.length ? " · " + esc(rest.join(" · ")) : ""}` +
+  return `<div class="rn rn-bad rn-limit" role="status"><div class="rn-row"><span class="rn-text">${rnLines(mb.text)}` +
     (mb.moving ? `<span class="rn-nums">${esc(mb.moving)}</span>` : "") + `</span></div>` + (warn ? `<div class="acct-warn">${esc(warn)}</div>` : "") +
     (btns ? `<div class="rn-btns">${btns}</div>` : "") + `</div>`;
 }
@@ -272,13 +276,17 @@ function acctOpen(email) {
   const v = acctView;
   if (!v) return;
   acctAsk = email && !(v.switch && acctActive(v.switch)) ? { email } : null;
+  acctMenu = "";
   acctEl = openOverlay(`<div data-acct-body></div>`, () => { acctEl = null; }, "Claude account");
   acctEl.querySelector(".run-dlg").classList.add("acct-dlg");
   acctEl.addEventListener("click", acctClick);
-  acctEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches?.("[data-acct-add-email]")) { e.preventDefault(); acctAddGo(); } });
+  acctEl.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && acctMenu) { e.preventDefault(); e.stopPropagation(); acctMenu = ""; acctDraw(); return; } // Esc closes the ▾ menu first
+    if (e.key === "Enter" && e.target.matches?.("[data-acct-add-email]")) { e.preventDefault(); acctAddGo(); }
+  });
   acctDraw();
 }
-function acctClose() { closeOverlay(); acctEl = null; acctAdding = false; }
+function acctClose() { closeOverlay(); acctEl = null; acctAdding = false; acctMenu = ""; }
 
 // Phone: keep Face ID checks ready (each lasts 2 minutes; re-fetched every 90 s) so Face ID starts from the user's tap:
 // Switch now's while the lanes are asked, an arm's while "Switch when the flush ends" is offered.
@@ -297,44 +305,65 @@ function acctPrefetch() {
 }
 if (window.CR_PHONE) setInterval(acctPrefetch, 5000);
 
-// One card per account (the user, 2026-11-05 2:21 PM CST: "Still don't LOVE this ui"): the short email, "Signed in" on
-// the live one, the Session and Week meters in the rail meters' style (.u: bar, %, reset in Central), "as of" under
-// them; the other account's card carries Switch (and, during a flush, "Switch when the flush ends").
-function acctMetersHtml(r) {
+// One list, a row per account (redesign stage 2, ruled 2026-12-09; before: one card per account, 2026-11-05): an initial,
+// the short email ("Signed in" on the live one), its Session and Week meters two across in the rail meters' style (.u:
+// bar, %, "Resets 2:10 PM" in Central), the reading's "as of" (the live row's on the right, another's after its week).
+// Another account's row holds ONE button: Switch (the confirm step); while a flush runs its ▾ adds "Switch when the
+// flush ends" (the phone: two full-width buttons, no menu). "Add an account" is the list's last row.
+let acctMenu = ""; // the account whose Switch ▾ menu is open (Mac)
+const acctCap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+const acctAv = (short, big) => `<span class="acct-av${big ? " lg" : ""}" aria-hidden="true">${esc(String(short || "?")[0].toUpperCase())}</span>`;
+function acctMetersHtml(r, asOf) {
   const ms = CRAcct.accountMeters(r);
   if (!ms.length) return `<div class="acct-none">No reading yet</div>`;
-  return `<div class="acct-ms">${ms.map((m) => `<div class="u${m.warn ? " warn" : ""}"><span>${esc(m.label)}</span><b>${m.pct}%</b>` +
-    `<i style="--p:${m.pct}%"></i><em>${esc(m.note)}</em></div>`).join("")}</div>`;
+  return `<div class="acct-ms">${ms.map((m, i) => `<div class="u${m.warn ? " warn" : ""}"><span>${esc(m.label)}</span><b>${m.pct}%</b>` +
+    `<i style="--p:${m.pct}%"></i><em>${esc(acctCap(m.note))}${asOf && i === ms.length - 1 ? ` · ${esc(asOf)}` : ""}</em></div>`).join("")}</div>`;
 }
-function acctAccountsHtml(v, sw) {
+function acctSwitchHtml(a, warn) {
+  const go = warn ? "Switch anyway" : "Switch";
+  const main = `<button type="button" class="btn primary" data-acct-confirm="${esc(a.email)}" aria-label="${esc(`${go} to ${a.short}`)}">${go}</button>`;
+  if (!acctOffered()) return `<div class="acct-acc-b">${main}</div>`;
+  const arm = `<button type="button" class="btn" data-acct-arm="${esc(a.email)}" title="Asks the lanes once the flush is done (every lane cleared), then switches when all are ready">Switch when the flush ends</button>`;
+  if (window.CR_PHONE) return `<div class="acct-acc-b">${main}${arm}</div>`;
+  const open = acctMenu === a.email;
+  return `<div class="acct-acc-b acct-split">${main}<button type="button" class="btn primary acct-caret" data-acct-menu="${esc(a.email)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="More ways to switch">` +
+    `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` +
+    (open ? `<div class="acct-menu" role="menu"><button type="button" role="menuitem" data-acct-confirm="${esc(a.email)}">Switch now</button>` +
+      `<button type="button" role="menuitem" data-acct-arm="${esc(a.email)}">Switch when the flush ends</button></div>` : "") + `</div>`;
+}
+function acctAccountsHtml(v, sw, tail = "") {
   const busy = !!(sw && acctActive(sw)) || !!v.armed;
   return `<div class="acct-accs">${(v.accounts || []).map((a) => {
-    // Near its own limit the button says "Switch anyway" and the card says why (CRAcct.roomOf); the choice stays the user's.
+    // Near its own limit the button says "Switch anyway" and the row says why (CRAcct.roomOf); the choice stays the user's.
     const room = a.live ? null : CRAcct.roomOf(a.short, a.reading), warn = !!room && (room.level === "warn" || room.level === "none");
-    const btns = a.live || busy ? "" : (warn ? `<div class="acct-warn acct-room">${esc(room.line)}</div>` : "") + `<div class="acct-acc-b">` +
-      (acctOffered() ? `<button type="button" class="btn" data-acct-arm="${esc(a.email)}" title="Asks the lanes once the flush is done (every lane cleared), then switches when all are ready">Switch when the flush ends</button>` : "") +
-      `<button type="button" class="btn primary" data-acct-confirm="${esc(a.email)}">${warn ? "Switch anyway" : `Switch to ${esc(a.short)}`}</button></div>`;
-    const asOf = a.reading && a.reading.ts ? `<span class="acct-asof">${esc(CRAcct.asOfText(a.reading.ts))}</span>` : "";
-    return `<section class="acct-acc${a.live ? " is-live" : ""}" aria-label="${esc(a.email)}: ${esc(CRAcct.readingText(a.reading))}"><div class="acct-acc-h"><b title="${esc(a.email)}">${esc(a.short)}</b>` +
-      `${a.live ? `<span class="acct-tag">Signed in</span>` : ""}</div>${acctMetersHtml(a.reading)}` +
-      (asOf || btns ? `<div class="acct-acc-f">${asOf}${btns}</div>` : "") + `</section>`;
-  }).join("")}</div>`;
+    const asOf = a.reading && a.reading.ts ? CRAcct.asOfText(a.reading.ts) : "";
+    const side = a.live ? (asOf ? `<span class="acct-asof">${esc(asOf)}</span>` : "") : busy ? "" : acctSwitchHtml(a, warn);
+    return `<section class="acct-acc${a.live ? " is-live" : ""}" aria-label="${esc(a.email)}: ${esc(CRAcct.readingText(a.reading))}">${acctAv(a.short, true)}` +
+      `<div class="acct-acc-h"><b title="${esc(a.email)}">${esc(a.short)}</b>${a.live ? `<span class="acct-tag">Signed in</span>` : ""}</div>${side}` +
+      acctMetersHtml(a.reading, a.live ? "" : asOf) + (warn && !busy ? `<div class="acct-warn acct-room">${esc(room.line)}</div>` : "") + `</section>`;
+  }).join("")}${tail}</div>`;
 }
 
-// The week % on an account's chip in the confirm step ("" when it has no reading).
+// The week on an account's side of the confirm ("" when it has no reading), and whether it is near its own limit.
 function acctWeek(email) {
   const a = acctView && (acctView.accounts || []).find((x) => x.email === email);
   const w = a && a.reading && a.reading.week;
-  return w ? `week ${w.reset ? 0 : w.pct}%` : "";
+  if (!w) return { text: "", warn: false };
+  const ms = CRAcct.accountMeters(a.reading), wk = ms.find((m) => m.label === "Week");
+  return { text: `Week ${w.reset ? 0 : w.pct}%${wk && wk.warn ? ` · ${wk.note}` : ""}`, warn: !!(wk && wk.warn) };
 }
-const acctChip = (short, email) => { const w = acctWeek(email); return `<span class="acct-chip"><b>${esc(short)}</b>${w ? `<span>${esc(w)}</span>` : ""}</span>`; };
-const ACCT_ARROW = '<svg class="acct-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const acctSide = (short, email) => { const w = acctWeek(email);
+  return `<div class="acct-fts">${acctAv(short)}<div><b>${esc(short)}</b>${w.text ? `<small${w.warn ? ` class="warn"` : ""}>${esc(w.text)}</small>` : ""}</div></div>`; };
+const ACCT_ARROW = '<svg class="acct-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+const ACCT_DCHEV = '<svg class="acct-dchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
-// The confirm step (ruled 2:07 PM CST 11-19: less jargon, less copy; the modal closes when the switch starts and the
-// rail card carries on): from → to chips with each one's week, one sentence, the lanes' note folded away.
+// The confirm step (redesign stage 2, ruled 2026-12-09; before: chips, ruled 2:07 PM CST 11-19; the modal closes when
+// the switch starts and the rail card carries on): one sentence, the two accounts side by side with their week, the
+// lanes' note folded away, a standard dialog's buttons.
 function acctConfirmHtml(v, to, err) {
-  const room = acctRoom(to.email), roomWarn = room && (room.level === "warn" || room.level === "none") ? `<div class="run-risk warn">${esc(room.line)}</div>` : "";
-  const chips = `<div class="acct-from-to">${acctChip(v.liveShort, v.live)}${ACCT_ARROW}${acctChip(to.short, to.email)}</div>`;
+  // Near its limit the target's side says so in orange; only out of room (99%+) adds the warning line.
+  const room = acctRoom(to.email), roomWarn = room && room.level === "none" ? `<div class="run-risk warn">${esc(room.line)}</div>` : "";
+  const ft = `<div class="acct-ft">${acctSide(v.liveShort, v.live)}${ACCT_ARROW}${acctSide(to.short, to.email)}</div>`;
   const phone = !!window.CR_PHONE;
   let line, note = "";
   if (v.limit) {
@@ -344,10 +373,10 @@ function acctConfirmHtml(v, to, err) {
   } else {
     line = phone ? `Each lane finishes what it's doing; then tap Switch now (Face ID) and they restart on ${to.short}. Progress shows in the sidebar.`
       : `Each lane finishes what it's doing, then restarts on ${to.short}. Keep working: progress shows in the sidebar.`;
-    note = `<details class="acct-note"><summary>What the lanes are told</summary><div class="acct-quote">${esc(v.note || "")}</div></details>`;
+    note = `<details class="acct-note"><summary>${ACCT_DCHEV}What the lanes are told</summary><div class="acct-quote">${esc(v.note || "")}</div></details>`;
   }
-  return `<div class="run-title">Switch to ${esc(to.short)}?</div>${chips}<div class="acct-p">${esc(line)}</div>${note}${roomWarn}${err}` +
-    `<div class="confirm-actions"><button type="button" class="btn" data-acct-back>Cancel</button><button type="button" class="btn primary" data-acct-prepare="${esc(to.email)}">Switch to ${esc(to.short)}</button></div>`;
+  return `<div class="acct-stack"><div class="run-title">Switch to ${esc(to.short)}?</div><div class="acct-p acct-lede">${esc(line)}</div>${ft}${note}${roomWarn}${err}` +
+    `<div class="confirm-actions"><button type="button" class="btn" data-acct-back>Cancel</button><button type="button" class="btn primary" data-acct-prepare="${esc(to.email)}">Switch to ${esc(to.short)}</button></div></div>`;
 }
 
 function acctBodyHtml() {
@@ -379,7 +408,7 @@ function acctBodyHtml() {
     (v.armed.waiting ? ` <b>Now:</b> ${esc(v.armed.wait)}.` : "") +
     ` <button type="button" class="acct-mini-btn" data-acct-disarm>Cancel</button></div>` : "";
   if (sw) return `${top}${armed}<div class="acct-sec">Accounts</div>${acctAccountsHtml(v, sw)}`;
-  return `<div class="run-title">Claude account</div>${armed}${acctAccountsHtml(v, sw)}${acctAddHtml(v)}${err}<div class="confirm-actions">${close}</div>`;
+  return `<div class="acct-stack"><div class="run-title">Accounts</div>${armed}${acctAccountsHtml(v, sw, acctAddHtml(v))}${err}<div class="confirm-actions">${close}</div></div>`;
 }
 
 // "Add an account" (SPEC "Add an account"): a quiet row under the cards; open, one email box and Continue. Continue
@@ -387,7 +416,7 @@ function acctBodyHtml() {
 function acctAddHtml(v) {
   const si = v.signin;
   if (si && si.adding && ["starting", "open", "checking"].includes(si.phase)) return `<div class="acct-add-note">Adding ${esc(si.short)}: finish the steps in the sidebar.</div>`;
-  if (!acctAdding) return `<button type="button" class="acct-add" data-acct-add><span aria-hidden="true">+</span>Add an account</button>`;
+  if (!acctAdding) return `<button type="button" class="acct-add" data-acct-add><span class="acct-plus" aria-hidden="true">+</span>Add an account</button>`;
   return `<div class="acct-add-form"><label class="acct-add-l" for="acct-add-email">Email of the Claude account to add</label>` +
     `<div class="acct-add-row"><input id="acct-add-email" class="acct-add-in" data-acct-add-email type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com">` +
     `<button type="button" class="btn" data-acct-add-cancel>Cancel</button><button type="button" class="btn primary" data-acct-add-go>Continue</button></div>` +
@@ -420,6 +449,8 @@ function acctDraw() {
 // One handler for the screen and the rail card. Every button that sends, swaps, arms or cancels needs a pointer
 // click or tap (e.detail ≥ 1), never a key.
 async function acctAct(e, b) {
+  if (b.matches("[data-acct-menu]")) { acctMenu = acctMenu === b.dataset.acctMenu ? "" : b.dataset.acctMenu; acctDraw(); return; }
+  if (acctMenu) { acctMenu = ""; if (acctEl) acctDraw(); }
   if (b.matches("[data-acct-close]")) { acctClose(); return; }
   if (b.matches("[data-acct-back]")) { acctAsk = null; acctErr = ""; acctDraw(); return; }
   if (b.matches("[data-acct-confirm]")) { acctAsk = { email: b.dataset.acctConfirm }; acctErr = ""; acctDraw(); return; }
@@ -457,6 +488,7 @@ async function acctAct(e, b) {
 
 function acctClick(e) {
   const b = e.target.closest("button");
+  if (!b && acctMenu) { acctMenu = ""; acctDraw(); return; } // a click off the ▾ menu closes it
   if (!b || b.disabled) return;
   acctAct(e, b);
 }

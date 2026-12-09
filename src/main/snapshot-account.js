@@ -81,6 +81,10 @@ async function runAccountSteps({ win, wait, shot, errors }) {
       await js(`closeMenu(); acctOpen("")`); await wait(500); await shot(`account-screen-${mode}.png`);
       // After a switch: me@ live and fresh; work@ kept from before it (session reset since, week 96%), the flush offer.
       await setView(afterBase); await wait(400); await shot(`account-screen-after-${mode}.png`);
+      // Switch's ▾ menu open (a flush runs), then the confirm toward the account near its week limit.
+      await js(`acctMenu = ${JSON.stringify(LIVE)}; acctDraw()`); await wait(300); await shot(`account-screen-menu-${mode}.png`);
+      await js(`acctClose(); acctOpen(${JSON.stringify(LIVE)})`); await wait(400); await shot(`account-confirm-warn-${mode}.png`);
+      await js(`acctClose(); acctOpen("")`);
       await setView(base);
       await js(`acctClose(); acctOpen(${JSON.stringify(JG)})`); await wait(400); await shot(`account-confirm-${mode}.png`);
       await js(`acctClose(); acctFolded = false`);
