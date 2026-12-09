@@ -30,6 +30,10 @@ const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf
 const argAt = process.argv.indexOf("--feed");
 const feed = argAt > 0 ? process.argv[argAt + 1] || "" : process.env.CR_RELEASE_FEED || "";
 if (feed && !/^https:\/\/[^/\s]+\/\S+$/.test(feed)) { console.error("--feed must be an https link"); process.exit(2); }
+// Every release says what it changed (src/keeper/whats-new.md, the keeper's briefing; README § What's new).
+if (!new RegExp(`^## ${version.replace(/\./g, "\\.")}\\s*$`, "m").test(fs.readFileSync(path.join(root, "src/keeper/whats-new.md"), "utf8"))) {
+  console.error(`src/keeper/whats-new.md has no "## ${version}" section: write what this release changes first.`); process.exit(2);
+}
 if (!feed && !process.argv.includes("--no-feed")) { console.error("Name the release feed: --feed <https url> (or --no-feed on purpose)."); process.exit(2); }
 const opt = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1] || ""; };
 const source = opt("--source"), author = opt("--author");

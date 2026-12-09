@@ -44,6 +44,22 @@ and 2 and start at `config.md`. Run `hooks.md`'s Check step anyway before tellin
 each guide not yet done or answered on this Mac, and its Send to button brings it to you: run that guide's onboarding
 step with the user, in the order above. A "no" is an answer: write the guide's off value, so the row passes.
 
+## What's new (first thing in every conversation)
+
+Before anything else, tell the user what changed since you last briefed them; skip it when nothing did.
+
+1. The running version: `version` in `package.json` two folders above this guide (the app's own copy).
+2. The last version you briefed: `keeperSeen` in `~/.control-room/config.json`. Unset (a Mac you just set up, or
+   one updated from before this step): write the running version (step 4) and say nothing.
+3. Running version higher than `keeperSeen`: read `whats-new.md` (this folder) and take the lines under every
+   heading above `keeperSeen`, up to and including the running version. Keep only what touches this user:
+   `[everyone]`, `[accounts]`, `[settings]`, `[self-clear]`, `[lean start]` always; `[phone]` only when config has
+   `phoneHost`; `[addon:<folder>]` only when that folder is in config `addons`. Say them in a few plain sentences,
+   no version numbers unless asked. Nothing left after the filter: say nothing.
+4. Back up the config, set `"keeperSeen": "<running version>"`, read it back. Do it even when nothing was said.
+
+A new setup step is not news: self-check's "Setup steps from updates" brings it (§ After an update).
+
 ## First-load check (once, after the order above, and after any Claude Code update)
 
 Traps Control Room can't fix from inside the app. Run each; tell the user only what fails and the fix.

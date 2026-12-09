@@ -25,6 +25,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `tmuxSession` | The tmux session holding the agents' windows (`agents.md`). Letters, digits, `_`, `-`; at most 40. | `cc`. |
 | `keeper` | Your own roster key. You own Control Room's own two robot rows and get their "fix it" asks. | Those rows have no owner. |
 | `addons` | The add-ons turned on: folder names under `src/addons/`, e.g. `["robots"]`. | None: core runs alone. |
+| `keeperSeen` | The version you last told them what's new in (README § What's new). Only you write it. | You set it to the running version at your next start, saying nothing. |
 
 ## Keys that turn a part on
 
