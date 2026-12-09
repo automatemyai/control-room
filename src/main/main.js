@@ -1324,6 +1324,7 @@ app.whenReady().then(async () => {
       transcriptPath: path.join(PROJECTS_DIR, projectDirName(s.cwd), `${s.sessionId}.jsonl`),
       panes: [...paneToKey].filter(([, k]) => k === key).map(([p]) => p) })),
     tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null,
+    setupConfig: () => CONFIG.config(),
     startReads: () => { const all = store.get("startReads") || {}; return AGENTS.map((a) => ({ name: a.letter || a.name || a.key, list: all[a.key] || [] })); },
     keeper: () => { const k = CONFIG.keeper(); return k && AGENTS.some((a) => a.key === k) ? k : null; } });
   // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).
@@ -1341,7 +1342,7 @@ app.whenReady().then(async () => {
   // Every launch from here carries the row's launch profile (launchprofile.js): its env markers and --settings file.
   const launchLog = path.join(os.homedir(), ".control-room", "launch-profile.log");
   const launchProfile = require("./launchprofile").createLaunchProfile({ home: os.homedir(), get template() { return CONFIG.launchSettings(); },
-    get lean() { return CONFIG.leanStart().on ? path.join(os.homedir(), ".control-room", require("../lib/leanstart").OUT_NAME) : null; },
+    lean: (key) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(os.homedir(), ".control-room"), key),
     exists: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
     run: (argv) => new Promise((resolve, reject) => execFile(argv[0], argv.slice(1), { timeout: require("./launchprofile").RUN_TIMEOUT_MS, maxBuffer: 1 << 20,
       env: { ...process.env, PATH: require("../lib/onboard").agentPath({ claude: require("./claudebin").findClaude(), home: os.homedir(), envPath: process.env.PATH }) } },
@@ -1349,14 +1350,19 @@ app.whenReady().then(async () => {
     log: (line) => fs.promises.appendFile(launchLog, `${new Date().toISOString()} ${line}\n`).catch(() => {}) });
   const launchProfileOf = (key) => launchProfile.of(AGENTS.find((x) => x.key === key));
   // Lean start (lib/leanstart.js): the installed profile follows the shipped base + the user's extra on every app start,
-  // so an update carries new base keys. It is only a file: nothing launches with it until config launchSettings says so.
-  if (!devSnapshot.snapshotMode()) {
+  // so an update carries new base keys. It is only a file: nothing launches with it until config leanStart is on.
+  // The keeper's edits to lean-extra.json (a deny list, artifacts off) install within seconds, no app restart.
+  const installLean = () => {
     try {
       const crDir = path.join(os.homedir(), ".control-room");
       const r = require("../lib/leanstart").install({ dir: crDir, baseText: fs.readFileSync(path.join(__dirname, "..", "keeper", "lean-settings.json"), "utf8"),
         read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), rename: (a, b) => fs.renameSync(a, b) });
       if (r.error) fs.promises.appendFile(launchLog, `${new Date().toISOString()} lean start: ${r.error}; installed the base alone\n`).catch(() => {});
     } catch (e) { fs.promises.appendFile(launchLog, `${new Date().toISOString()} lean start: not installed (${String((e && e.message) || e).slice(0, 160)})\n`).catch(() => {}); }
+  };
+  if (!devSnapshot.snapshotMode()) {
+    installLean();
+    fs.watchFile(path.join(os.homedir(), ".control-room", require("../lib/leanstart").EXTRA_NAME), { interval: 5000, persistent: false }, installLean);
   }
   const paneLocks = new PaneLocks(); // one typer per pane: a send and a dialog answer never interleave
   const laneIdleNow = (key) => { const st = records[key] && records[key].status; return laneStatus(key) === "idle" && st !== "working" && st !== "needs"; };

@@ -62,17 +62,26 @@ test("want: what a launch would carry; null when the profile can't be read, with
 });
 
 test("lean start: with no row settings and no command, the lean file; a command or a row's own still wins", async () => {
-  const lean = "/h/.control-room/lean-settings.json";
-  const m = make({ lean, files: [lean, "/x.json", "/s/p.json"], template: null });
-  assert.deepEqual(await m.p.of({ key: "a" }), { settings: lean });
-  assert.deepEqual(await m.p.want({ key: "a" }), { env: {}, settings: lean });
+  const leanPath = "/h/.control-room/lean-settings.json", lean = () => leanPath;
+  const m = make({ lean, files: [leanPath, "/x.json", "/s/p.json"], template: null });
+  assert.deepEqual(await m.p.of({ key: "a" }), { settings: leanPath });
+  assert.deepEqual(await m.p.want({ key: "a" }), { env: {}, settings: leanPath });
   assert.deepEqual(await m.p.of({ key: "a", settings: "/x.json" }), { settings: "/x.json" });
-  const cmd = make({ lean, template: ["p", "{KEY}"], out: "/s/p.json", files: [lean, "/s/p.json"] });
+  const cmd = make({ lean, template: ["p", "{KEY}"], out: "/s/p.json", files: [leanPath, "/s/p.json"] });
   assert.deepEqual(await cmd.p.of({ key: "a" }), { settings: "/s/p.json" });
-  const empty = make({ lean, template: ["p", "{KEY}"], out: "", files: [lean] });
+  const empty = make({ lean, template: ["p", "{KEY}"], out: "", files: [leanPath] });
   assert.deepEqual(await empty.p.of({ key: "a" }), {}, "the project's empty answer = no profile, not lean");
   const gone = make({ lean });
   assert.deepEqual(await gone.p.of({ key: "a" }), {});
   assert.match(gone.logs[0], /lean start file isn't there/);
   assert.equal(await gone.p.want({ key: "a" }), null, "unreadable: drift leaves it alone");
+});
+
+test("lean start per agent: the lean(key) answer picks each agent's file (mockups copy or not); null = no profile", async () => {
+  const dir = "/h/.control-room", files = [`${dir}/lean-settings.json`, `${dir}/lean-mockups.json`];
+  const lean = (key) => require("../src/lib/leanstart").fileFor({ on: true, enforce: true, mockups: ["W"] }, dir, key);
+  const m = make({ lean, files });
+  assert.deepEqual(await m.p.of({ key: "W" }), { settings: `${dir}/lean-mockups.json` });
+  assert.deepEqual(await m.p.want({ key: "X" }), { env: {}, settings: `${dir}/lean-settings.json` });
+  assert.deepEqual(await make({ lean: () => null, files }).p.of({ key: "W" }), {});
 });

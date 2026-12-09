@@ -36,9 +36,9 @@
 //                    upper case, e.g. ["node", "/path/profiles.mjs", "--path", "{KEY}"]. Empty output = no --settings; a
 //                    failure launches without one (logged). A row's own `settings` wins. Roster rows may also carry `env`
 //                    ({NAME: plain word}): markers every launch from here sets (SPEC "Start button" › Launch profile).
-//   leanStart        { on, enforce }: lean start (SPEC "Lean start"). on → an agent with no row `settings` and no
-//                    launchSettings launches with ~/.control-room/lean-settings.json; enforce (default on) → the
-//                    restarter puts a drifted agent back on it. Unset → off.
+//   leanStart        { on, enforce, mockups }: lean start (SPEC "Lean start"). on → an agent with no row `settings` and
+//                    no launchSettings launches with ~/.control-room/lean-settings.json (lean-mockups.json for a key
+//                    in mockups); enforce (default on) → the restarter puts a drifted agent back on it. Unset → off.
 //   selfTests        project scripts the Self-check runs with --self-test (SPEC "Self-check", Claude Code signals): paths
 //                    relative to `project`, e.g. ["scripts/watchdog.mjs"]; a red exit code fails the check. Unset → none.
 //   integrator       the integrator add-on's lead agent: a roster key (addons/integrator/main.js). Unset → no lead.

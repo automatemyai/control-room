@@ -142,11 +142,28 @@ function countSince(lines, since) {
 }
 const CANT_READ_MAX = 5; // a few a day are dialogs this app does not read yet; more is a break
 
-function heldSendsCheck(n) {
-  return check("held-sends", "No send held by an unseen question", n ? "fail" : "pass", n ? `${plural(n, "hold")} in 24 h with no card; screens saved in ~/.control-room/phantom-holds.log` : "none in 24 h");
+// "Mark reviewed" (field report 2026-12-09: a fixed cause stayed red for up to a day): ~/.control-room/reviewed-through.json
+// { "<check id>": "<ISO time>" }, written by the card's button or the keeper; log lines older than it stop counting.
+// The logs and saved screens stay on disk as evidence.
+const REVIEWABLE = { "held-sends": "phantom-holds.log", "cant-read": "cant-read.log" };
+const REVIEWED_FILE = "reviewed-through.json";
+// The file's parsed object (or anything) → { id: ms } for the reviewable ids with a readable time only.
+function reviewedTimes(o) {
+  const out = {};
+  if (!o || typeof o !== "object" || Array.isArray(o)) return out;
+  for (const id of Object.keys(REVIEWABLE)) { const t = typeof o[id] === "string" ? Date.parse(o[id]) : NaN; if (Number.isFinite(t)) out[id] = t; }
+  return out;
 }
-function cantReadCheck(n) {
-  return check("cant-read", "Questions read as cards", n >= CANT_READ_MAX ? "fail" : "pass", `${plural(n, "question")} the app couldn't read in 24 h${n ? "; screens saved in ~/.control-room/cant-read-screens.log" : ""}`);
+// Where a check's count starts: the 24 h window, or the reviewed time when later.
+const countFrom = (daySince, reviewedAt) => (Number.isFinite(reviewedAt) && reviewedAt > daySince ? reviewedAt : daySince);
+const window24 = (reviewed) => (reviewed ? "since marked reviewed" : "in 24 h");
+const reviewAct = (c) => (c.result === "fail" ? { ...c, act: "reviewed" } : c);
+
+function heldSendsCheck(n, reviewed = false) {
+  return reviewAct(check("held-sends", "No send held by an unseen question", n ? "fail" : "pass", n ? `${plural(n, "hold")} ${window24(reviewed)} with no card; screens saved in ~/.control-room/phantom-holds.log` : `none ${window24(reviewed)}`));
+}
+function cantReadCheck(n, reviewed = false) {
+  return reviewAct(check("cant-read", "Questions read as cards", n >= CANT_READ_MAX ? "fail" : "pass", `${plural(n, "question")} the app couldn't read ${window24(reviewed)}${n ? "; screens saved in ~/.control-room/cant-read-screens.log" : ""}`));
 }
 
 // ---------- 2. hook wiring ----------
@@ -386,6 +403,23 @@ function startReadCheck(rows, now, w = null) {
     `${Math.round((r.j.latest.tokens / r.j.median - 1) * 100)}% above its 7-day median of ${SR.kLabel(r.j.median)}`).join("; "));
 }
 
+// Setup steps an update added (ruled 2026-12-09 1:49 PM CST: after an update, the keeper runs any new setup step).
+// Each is a keeper guide whose onboarding step leaves its config key set, a "no" included (`{ "on": false }`), so an
+// unset key = never asked on this Mac. A new step that ships with an update goes here; this file's change re-runs the
+// self-check at the next launch (main/selfcheck.js codeId), so the row shows right after the update.
+const SETUP_STEPS = [
+  { guide: "self-clear.md", what: "agents clear themselves when they grow big", done: (c) => "selfClear" in c },
+  { guide: "lean-start.md", what: "agents start light", done: (c) => "leanStart" in c || c.launchSettings != null },
+];
+// cfg: the whole config.json object. No keeper in it → null (no one to run the steps; the row is left out).
+function setupStepsCheck(cfg) {
+  if (!cfg || typeof cfg !== "object" || !cfg.keeper) return null;
+  const name = "Setup steps from updates";
+  const owed = SETUP_STEPS.filter((s) => !s.done(cfg));
+  if (!owed.length) return check("setup-steps", name, "pass", `${plural(SETUP_STEPS.length, "step")} done or answered`);
+  return check("setup-steps", name, "fail", "not done yet: " + owed.map((s) => `${s.guide} (${s.what})`).join("; "));
+}
+
 // The answer the user's last folder click stored (lib/folders.js; { at, folders } | null). Judged from that store only:
 // the self-check never reads a folder itself, since an unattended read raises the very ask this guards against.
 // act "folders" (ask now) or "fsettings" (open System Settings): the card's own button.
@@ -416,6 +450,6 @@ function noticeText(view) {
 
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
-  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, summarize, noticeText,
+  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
 };

@@ -8,10 +8,10 @@
 // run and its last printed line is the file. Empty output = no --settings. A failed command, or a file that isn't there,
 // launches WITHOUT --settings and is logged: a profile never blocks a start.
 //
-// With neither, `lean` (the installed lean-start file when config leanStart is on, else null) is the file
-// (SPEC "Lean start").
+// With neither, `lean(key)` (the installed lean-start file for that agent when config leanStart is on: its mockups copy
+// when leanStart.mockups names it; else null) is the file (SPEC "Lean start").
 //
-// deps: { home, template (config launchSettings), lean (path | null), run(argv) → Promise<stdout>, exists(path), log(line) }
+// deps: { home, template (config launchSettings), lean(key) → path | null, run(argv) → Promise<stdout>, exists(path), log(line) }
 
 const { settingsArgv } = require("../lib/onboard");
 
@@ -32,7 +32,7 @@ function createLaunchProfile(d) {
     }
     const argv = settingsArgv(d.template, row.key);
     if (!argv) {
-      const lean = d.lean;
+      const lean = typeof d.lean === "function" ? d.lean(row.key) : null;
       if (!lean) return null;
       if (d.exists(lean)) return lean;
       log(`${row.key}: the lean start file isn't there (${lean}); launched without --settings`);

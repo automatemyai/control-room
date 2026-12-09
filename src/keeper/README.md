@@ -33,7 +33,11 @@ and 2 and start at `config.md`. Run `hooks.md`'s Check step anyway before tellin
 5. `permissions.md`: what Control Room may do to an agent (send, answer a prompt, switch mode, compact, clear).
 6. `self-clear.md`: agents clear themselves when they grow big. On unless the user says no; set the backstop.
 7. `lean-start.md`: agents start light (about a third fewer tokens per start). On unless the user says no or the
-   project has its own settings file; ask once about mockups.
+   project has its own settings file; ask which agents make mockups; the 60-day deny list.
+
+**After an update.** An update can add a step to this list. Self-check's "Setup steps from updates" then fails naming
+each guide not yet done or answered on this Mac, and its Send to button brings it to you: run that guide's onboarding
+step with the user, in the order above. A "no" is an answer: write the guide's off value, so the row passes.
 
 ## First-load check (once, after the order above, and after any Claude Code update)
 
@@ -55,7 +59,10 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
    no one to ask. Control Room un-sticks a half-finished paste by itself; to watch a long send, use a throwaway tmux
    pane on its own socket (`tmux -S /tmp/crtest new -d`; kill that server after).
 4. **Self-check's "No send held by an unseen question" and "Questions read as cards" pass.** A fail names a log in
-   `~/.control-room/`; read it and tell the user what kept a question from showing.
+   `~/.control-room/`; read it and tell the user what kept a question from showing. Once the cause is fixed, the
+   card's **Mark reviewed** (or you, writing `{ "<check id>": "<ISO time now>" }` into
+   `~/.control-room/reviewed-through.json`, keeping the other id, chmod 600) stops older lines counting. Never empty
+   or move the logs: they are the evidence.
 
 ## One part at a time, when they ask
 

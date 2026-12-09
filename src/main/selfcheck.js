@@ -104,9 +104,12 @@ function createSelfCheck(d) {
     const newest = await (d.newest ? d.newest() : newestVersion());
     checks.push(SC.currentCheck(version, newest, sessions.map((s) => s && s.version), w, installOf()));
     // The field report's evidence logs (main.js): counts only, never the saved screens.
-    const daySince = start - SC.EVENTS_WINDOW_MS;
-    const logCount = async (name) => { try { return SC.countSince(await tailLines(path.join(home, ".control-room", name), 1 << 20), daySince); } catch { return 0; } };
-    checks.push(SC.heldSendsCheck(await logCount("phantom-holds.log")), SC.cantReadCheck(await logCount("cant-read.log")));
+    // A "Mark reviewed" time (reviewed-through.json) later than 24 h ago starts that check's count instead.
+    const daySince = start - SC.EVENTS_WINDOW_MS, rev = SC.reviewedTimes(await readJson(path.join(home, ".control-room", SC.REVIEWED_FILE)));
+    const from = (id) => SC.countFrom(daySince, rev[id]);
+    const logCount = async (id) => { try { return SC.countSince(await tailLines(path.join(home, ".control-room", SC.REVIEWABLE[id]), 1 << 20), from(id)); } catch { return 0; } };
+    checks.push(SC.heldSendsCheck(await logCount("held-sends"), from("held-sends") > daySince),
+      SC.cantReadCheck(await logCount("cant-read"), from("cant-read") > daySince));
 
     // 2. hook wiring (settings read, never written)
     const settingsFile = path.join(home, ".claude", "settings.json");   // no file at all = no hooks yet (a new Mac), not "could not be read"
@@ -161,6 +164,8 @@ function createSelfCheck(d) {
     if (d.folderAccess) checks.push(SC.folderAccessCheck(d.folderAccess()));
     // 7. start-read meter: the stored starts (main.js), numbers only
     if (d.startReads) checks.push(SC.startReadCheck(d.startReads(), start, w));
+    // 8. setup steps an update added, not yet done or answered (config keys only)
+    if (d.setupConfig) { const c = SC.setupStepsCheck(d.setupConfig()); if (c) checks.push(c); }
 
     const sum = SC.summarize(checks);
     const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ms: now() - start, ...sum, checks };
@@ -218,6 +223,24 @@ function createSelfCheck(d) {
       return { running: !!inflight, result: d.store.get("selfcheck") || null, due,
         signals: d.signals ? d.signals.check() : null, signalsRunning: !!(d.signals && d.signals.running), signalsAt: sig && Number.isFinite(sig.at) ? sig.at : null,
         keeper: d.keeper ? d.keeper() || null : null };
+    },
+    // "Mark reviewed" on the held-sends / cant-read card: that id's time → now in reviewed-through.json (other ids kept,
+    // 0600, written whole then renamed), then a run so the card clears. → { ok } | { ok: false, error }.
+    async markReviewed(id) {
+      if (!Object.prototype.hasOwnProperty.call(SC.REVIEWABLE, id)) return { ok: false, error: "That check can't be marked reviewed." };
+      const file = path.join(home, ".control-room", SC.REVIEWED_FILE);
+      const cur = (await readJson(file)) || {};
+      const next = {};
+      for (const k of Object.keys(SC.REVIEWABLE)) if (typeof cur[k] === "string") next[k] = cur[k];
+      next[id] = new Date(now()).toISOString();
+      try {
+        await fs.promises.mkdir(path.dirname(file), { recursive: true });
+        const tmp = `${file}.${process.pid}.tmp`;
+        await fs.promises.writeFile(tmp, JSON.stringify(next, null, 2) + "\n", { mode: 0o600 });
+        await fs.promises.rename(tmp, file);
+      } catch (e) { return { ok: false, error: `Couldn't save it (${(e && e.code) || "error"}).` }; }
+      run("manual");
+      return { ok: true };
     },
     // "Send to <keeper>" on a failing card: the stored failing check (or the signals check) by id → { key, text } | { error }.
     keeperAsk(id) {

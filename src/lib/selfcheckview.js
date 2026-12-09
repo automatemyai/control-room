@@ -32,6 +32,7 @@ const PLAIN = {
   folders: { name: "{S} can open your folders", bad: "macOS asks before {a} reads Desktop, Documents or Downloads, and {a} waits on that ask until someone answers it on this Mac's screen. Allow them once here.",
     fixRobot: null }, // only the user can answer macOS: no "Have X fix it"
   "session-status": { name: "Busy or idle status", bad: "{A} may show as busy when it is idle, or the other way round." },
+  "setup-steps": { name: "Setup steps from updates", bad: "An update added a setup step this Mac hasn't done yet. Send it to the agent that set up this app; it walks you through it." },
   "start-read": { name: "Fresh starts stay light", bad: "{A} now starts noticeably bigger than it did this week, so every start and clear costs more. Usually a file it reads at start has grown." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";
@@ -39,7 +40,7 @@ const UNKNOWN_WORDS = "Nothing to check yet";
 const ACT_SWITCH = "Switch to the self-updating version", ACT_RESTART = "Restart idle {s}";
 const ACT_LABEL = { folders: "Allow folders", fsettings: "Open System Settings" };
 const ACT_BUSY = { switch: "Installing…", restart: "Restarting…", folders: "Click Allow on each ask…", fsettings: "Opening…" };
-const ACT_OK = new Set(["switch", "restart", "folders", "fsettings"]);
+const ACT_OK = new Set(["switch", "restart", "folders", "fsettings", "reviewed"]);
 // The chip's word and tone, in the app's status colours (Robots: mint OK, red Failed, blue Running).
 const WORD = { pass: "Working", fail: "Needs a look", setup: "Not set up", unknown: "Not checked", running: "Checking…" };
 const SCHEDULE = "Runs Mondays 3:30 AM and after Claude Code updates";
@@ -135,7 +136,7 @@ const detailHtml = (c, open) => `<button type="button" class="sk-more" data-sk-d
 
 // ui: { open: Set of ids whose Details are open, passOpen (the passing list unfolded), fixes: { robotId: { text, busy } | null }
 //       (the Robots row's "Have X fix it", from window.cr.robots(); absent: no button), note: { id: words },
-//       acting: the card button under way ("switch" | "restart"), words: groupNames for its label,
+//       acting: the card button under way ("switch" | "restart"), reviewing: the check id being marked reviewed, words: groupNames for its label,
 //       keeper: the keeper's short name ("Send to <it>" when no robot fix shows), keeperBusy: the check id being sent }
 function scvBodyHtml(m, ui = {}) {
   const open = ui.open || new Set(), fixes = ui.fixes || {}, notes = ui.note || {};
@@ -147,14 +148,18 @@ function scvBodyHtml(m, ui = {}) {
     const fix = c.fixRobot ? fixes[c.fixRobot] : null;
     const acts = [];
     // Its own fix (version-current): switch to the self-updating copy, or restart the idle lanes on an older one.
-    if (c.act) {
+    // A log check's "Mark reviewed" (held-sends, cant-read): the cause is found; older lines stop counting.
+    if (c.act === "reviewed") {
+      const busy = ui.reviewing === c.id;
+      acts.push(`<button type="button" class="rb-act" data-sk-reviewed="${esc(c.id)}"${busy || ui.reviewing ? " disabled" : ""}>${busy ? "Marking…" : "Mark reviewed"}</button>`);
+    } else if (c.act) {
       const busy = ui.acting === c.act, label = busy ? ACT_BUSY[c.act] : c.act === "switch" ? ACT_SWITCH : ACT_LABEL[c.act] || worded(ACT_RESTART, ui.words);
       acts.push(`<button type="button" class="rb-act rb-primary" data-sk-act="${esc(c.act)}"${busy || ui.acting ? " disabled" : ""}>${esc(label)}</button>`);
     }
     if (fix && fix.busy) acts.push(`<button type="button" class="rb-act" disabled>${esc(fix.text)}</button>`);
     else if (fix) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-fix="${esc(c.fixRobot)}">${esc(fix.text)}</button>`);
     // No robot covers it here (the Robots add-on off): the core's own "Send to <keeper>". Not where only the user can act.
-    else if (ui.keeper && c.fixRobot && !c.act) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Sending…" : `Send to ${ui.keeper}`)}</button>`);
+    else if (ui.keeper && c.fixRobot && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Sending…" : `Send to ${ui.keeper}`)}</button>`);
     acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Run again"}</button>`);
     if (ui.readOnly) acts.length = 0; // the phone: what each check found, no button (running and fixing stay the Mac's)
     // While a run goes, last run's problem reads "Checking…", not a fail the user must act on (it may already be fixed).

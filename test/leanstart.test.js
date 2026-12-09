@@ -45,7 +45,7 @@ test("install: writes base + extra, atomically, then not again until something c
   const d = disk({ "/c/lean-extra.json": '{"enableArtifact":false,"skillOverrides":{"run":"off"}}' });
   const r = L.install({ dir: "/c", baseText: SHIPPED, ...d });
   assert.deepEqual(r, { path: "/c/lean-settings.json", wrote: true, error: null });
-  assert.deepEqual(d.writes, ["/c/lean-settings.json.tmp"]);
+  assert.deepEqual(d.writes, ["/c/lean-settings.json.tmp", "/c/lean-mockups.json.tmp"]);
   assert.ok(!("/c/lean-settings.json.tmp" in d.files));
   const out = JSON.parse(d.files["/c/lean-settings.json"]);
   assert.equal(out.enableArtifact, false);
@@ -68,8 +68,105 @@ test("install: a broken extra installs the base alone and says why; a broken bas
 });
 
 test("settingsOf: unset or malformed = off; on → enforce unless false", () => {
-  for (const c of [null, {}, { leanStart: true }, { leanStart: { on: "yes" } }, { leanStart: [] }]) assert.deepEqual(L.settingsOf(c), { on: false, enforce: false });
-  assert.deepEqual(L.settingsOf({ leanStart: { on: true } }), { on: true, enforce: true });
-  assert.deepEqual(L.settingsOf({ leanStart: { on: true, enforce: false } }), { on: true, enforce: false });
-  assert.deepEqual(L.settingsOf({ leanStart: { on: false, enforce: true } }), { on: false, enforce: false });
+  for (const c of [null, {}, { leanStart: true }, { leanStart: { on: "yes" } }, { leanStart: [] }]) assert.deepEqual(L.settingsOf(c), { on: false, enforce: false, mockups: [] });
+  assert.deepEqual(L.settingsOf({ leanStart: { on: true } }), { on: true, enforce: true, mockups: [] });
+  assert.deepEqual(L.settingsOf({ leanStart: { on: true, enforce: false } }), { on: true, enforce: false, mockups: [] });
+  assert.deepEqual(L.settingsOf({ leanStart: { on: false, enforce: true, mockups: ["W"] } }), { on: false, enforce: false, mockups: [] });
+  assert.deepEqual(L.settingsOf({ leanStart: { on: true, mockups: ["W", 3, "", "X"] } }).mockups, ["W", "X"]);
+  assert.deepEqual(L.settingsOf({ leanStart: { on: true, mockups: "W" } }).mockups, []);
+});
+
+test("install: the mockups copy is the same profile with artifacts left on; each file rewritten only when it differs", () => {
+  const d = disk({ "/c/lean-extra.json": '{"enableArtifact":false,"permissions":{"deny":["mcp__x__y"]}}' });
+  L.install({ dir: "/c", baseText: SHIPPED, ...d });
+  const lean = JSON.parse(d.files["/c/lean-settings.json"]), mock = JSON.parse(d.files["/c/lean-mockups.json"]);
+  assert.equal(lean.enableArtifact, false);
+  assert.ok(!("enableArtifact" in mock));
+  delete lean.enableArtifact;
+  assert.deepEqual(mock, lean, "nothing else differs");
+  d.writes.length = 0;
+  delete d.files["/c/lean-mockups.json"];
+  assert.equal(L.install({ dir: "/c", baseText: SHIPPED, ...d }).wrote, true);
+  assert.deepEqual(d.writes, ["/c/lean-mockups.json.tmp"], "only the missing copy");
+});
+
+test("fileFor: off → null; a named agent → the mockups copy; the rest → the lean file", () => {
+  assert.equal(L.fileFor(L.settingsOf({}), "/c", "W"), null);
+  const on = L.settingsOf({ leanStart: { on: true, mockups: ["W"] } });
+  assert.equal(L.fileFor(on, "/c", "W"), "/c/lean-mockups.json");
+  assert.equal(L.fileFor(on, "/c", "X"), "/c/lean-settings.json");
+});
+
+test("serverOf: claude.ai connectors map back; anything else null", () => {
+  assert.equal(L.serverOf("mcp__claude_ai_Planning_Center__list_people"), "claude.ai Planning Center");
+  assert.equal(L.serverOf("mcp__claude_ai_Gmail__get_draft"), "claude.ai Gmail");
+  assert.equal(L.serverOf("mcp__local-thing__go"), null);
+  assert.equal(L.serverOf("Read"), null);
+});
+
+test("unusedTools: 60-day calls against the last week's offered connector tools; whole servers; short history", () => {
+  const DAY = 24 * 60 * 60 * 1000, now = 100 * DAY;
+  const sessions = [
+    { at: now - 1 * DAY, offered: ["mcp__claude_ai_Gmail__a", "mcp__claude_ai_Gmail__b", "mcp__claude_ai_Pc__x", "mcp__claude_ai_Pc__y", "mcp__loc__z", "CronCreate"], called: ["Read"] },
+    { at: now - 30 * DAY, offered: [], called: ["mcp__claude_ai_Gmail__a"] },
+    { at: now - 59 * DAY, offered: [], called: ["mcp__claude_ai_Up__q"] }, // a server's only call, never offered deferred
+    { at: now - 20 * DAY, offered: ["mcp__claude_ai_Gone__g"], called: [] }, // offered only before the last week
+    { at: now - 61 * DAY, offered: [], called: ["mcp__claude_ai_Gmail__b", "mcp__claude_ai_Pc__x"] }, // outside the window
+    { at: now - 1 * DAY, offered: ["mcp__claude_ai_Up__r"], called: [] },
+  ];
+  const u = L.unusedTools(sessions, now);
+  assert.deepEqual(u.deny, ["mcp__claude_ai_Gmail__b", "mcp__claude_ai_Pc__x", "mcp__claude_ai_Pc__y", "mcp__claude_ai_Up__r", "mcp__loc__z"]);
+  assert.deepEqual(u.servers, ["claude.ai Pc"], "Gmail and Up had a call: never denied whole");
+  assert.equal(u.sessions, 5);
+  assert.equal(u.days, 61);
+  assert.equal(u.short, false);
+  assert.ok(!u.deny.includes("CronCreate"), "a built-in is never denied");
+  const young = L.unusedTools(sessions.slice(0, 2), now);
+  assert.equal(young.short, true);
+  assert.equal(young.days, 30);
+  assert.deepEqual(L.unusedTools([], now), { days: 0, sessions: 0, short: true, deny: [], servers: [], offered: [] });
+});
+
+test("applyPicks: the user keeps unused connectors, turns off used ones, keeps one tool; typos are reported", () => {
+  const u = { days: 90, sessions: 3, short: false, servers: ["claude.ai Canva", "claude.ai Pc"],
+    deny: ["mcp__claude_ai_Canva__a", "mcp__claude_ai_Pc__x", "mcp__claude_ai_Pc__y", "mcp__claude_ai_Slack__old", "mcp__loc__z"],
+    offered: ["mcp__claude_ai_Canva__a", "mcp__claude_ai_Slack__old", "mcp__claude_ai_Slack__search", "mcp__claude_ai_Pc__x", "mcp__claude_ai_Pc__y", "mcp__loc__z"] };
+  const p = L.applyPicks(u, { keep: ["canva", "mcp__claude_ai_Pc__x", "mcp__loc__z"], deny: ["Slack"] });
+  assert.deepEqual(p.servers, ["claude.ai Slack"], "Canva kept whole; Pc stays on for its kept tool; Slack off whole");
+  assert.deepEqual(p.deny, ["mcp__claude_ai_Pc__y", "mcp__claude_ai_Slack__old", "mcp__claude_ai_Slack__search"]);
+  assert.deepEqual(p.unknown, []);
+  const bad = L.applyPicks(u, { keep: ["Canvaa", "Pc"], deny: ["claude.ai Pc", "mcp__claude_ai_Slack__search"] });
+  assert.deepEqual(bad.unknown, ["Canvaa", "claude.ai Pc (both kept and denied)", "mcp__claude_ai_Slack__search"]);
+  assert.deepEqual(L.applyPicks(u), { ...u, unknown: [] }, "no picks = the answer unchanged");
+  const loc = { ...u, offered: [...u.offered, "mcp__loc__w"] };
+  assert.ok(!L.applyPicks(loc, { keep: ["loc"] }).deny.includes("mcp__loc__z"), "a local connector is kept by its prefix");
+  assert.deepEqual(L.applyPicks(loc, { deny: ["loc"] }).deny.filter((n) => n.startsWith("mcp__loc")), ["mcp__loc__w", "mcp__loc__z"],
+    "denied tool by tool, never as a server");
+  assert.deepEqual(L.applyPicks(loc, { keep: ["mcp__loc__w"], deny: ["loc"] }).unknown, ["loc (both kept and denied)"]);
+});
+
+test("groupsOf: one line per connector, whole or a count; untouched connectors left out", () => {
+  const u = { servers: ["claude.ai Pc"], deny: ["mcp__claude_ai_Gmail__b", "mcp__claude_ai_Pc__x", "mcp__claude_ai_Pc__y", "mcp__loc__z"],
+    offered: ["mcp__claude_ai_Gmail__a", "mcp__claude_ai_Gmail__b", "mcp__claude_ai_Pc__x", "mcp__claude_ai_Pc__y", "mcp__claude_ai_Up__r", "mcp__loc__z"] };
+  assert.deepEqual(L.groupsOf(u).filter((g) => g.name !== "claude.ai Up"), [
+    { name: "claude.ai Gmail", off: 1, of: 2 }, { name: "claude.ai Pc", off: "whole", of: 2 }, { name: "loc", off: 1, of: 1 }]);
+  assert.equal(L.groupsOf(u).length, 3);
+});
+
+test("denyExtra: the keys merged into lean-extra.json; nothing unused = nothing added", () => {
+  assert.deepEqual(L.denyExtra({ servers: ["claude.ai Pc"], deny: ["mcp__a__b"] }),
+    { deniedMcpServers: [{ serverName: "claude.ai Pc" }], permissions: { deny: ["mcp__a__b"] } });
+  assert.deepEqual(L.denyExtra({ servers: [], deny: [] }), {});
+});
+
+test("self-check setup-steps: a step an update added and nobody answered fails, naming its guide; a no counts as answered", () => {
+  const SC = require("../src/lib/selfcheck");
+  assert.equal(SC.setupStepsCheck({}), null, "no keeper: the row is left out");
+  const owed = SC.setupStepsCheck({ keeper: "K" });
+  assert.equal(owed.result, "fail");
+  assert.match(owed.reason, /self-clear\.md .*lean-start\.md/);
+  const lean = SC.setupStepsCheck({ keeper: "K", selfClear: { on: true } });
+  assert.equal(lean.reason, "not done yet: lean-start.md (agents start light)");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: { on: false }, leanStart: { on: false } }).result, "pass");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: {}, launchSettings: ["p", "{KEY}"] }).result, "pass", "a project's own profile answers lean start");
 });

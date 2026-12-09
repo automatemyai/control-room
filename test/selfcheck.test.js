@@ -452,3 +452,47 @@ test("Claude Code up to date: the card's button is switch for a copy that never 
   assert.equal(SC.currentCheck("2.1.332", "2.1.332", ["2.1.332"]).act, undefined);
   assert.match(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "npm" }).reason, /install: npm$/);
 });
+
+test("Mark reviewed: a reviewed-through time later than 24 h ago starts the count; a bad file is ignored", () => {
+  assert.deepEqual(SC.reviewedTimes({ "held-sends": "2026-12-09T19:00:00.000Z", "cant-read": "nonsense", other: "2026-12-09T19:00:00.000Z" }),
+    { "held-sends": Date.parse("2026-12-09T19:00:00.000Z") });
+  assert.deepEqual(SC.reviewedTimes(null), {});
+  assert.deepEqual(SC.reviewedTimes([1]), {});
+  const day = 1000;
+  assert.equal(SC.countFrom(day, 2000), 2000, "a later review wins");
+  assert.equal(SC.countFrom(day, 500), day, "an older review never widens the window");
+  assert.equal(SC.countFrom(day, undefined), day);
+  assert.equal(SC.heldSendsCheck(1).act, "reviewed", "a fail offers Mark reviewed");
+  assert.equal(SC.heldSendsCheck(0).act, undefined);
+  assert.equal(SC.cantReadCheck(4).act, undefined, "a pass under the cap offers nothing");
+  assert.equal(SC.cantReadCheck(5).act, "reviewed");
+  assert.match(SC.heldSendsCheck(0, true).reason, /^none since marked reviewed$/);
+  assert.match(SC.cantReadCheck(2, true).reason, /^2 questions the app couldn't read since marked reviewed;/);
+});
+
+test("markReviewed writes only that id's time (0600), keeps the other, refuses other ids, and the next run counts from it", async (t) => {
+  const { home, lanes } = fakeHome(t);
+  const cr = path.join(home, ".control-room");
+  fs.mkdirSync(cr, { recursive: true });
+  const at = Date.now(), old = new Date(at - 3600000).toISOString(), older = new Date(at - 7200000).toISOString();
+  fs.writeFileSync(path.join(cr, "phantom-holds.log"), `${older} h needs-you 200s, no card, box false\nscreen\n---\n`);
+  fs.writeFileSync(path.join(cr, "cant-read.log"), Array.from({ length: 5 }, () => `${old} h`).join("\n") + "\n");
+  fs.writeFileSync(path.join(cr, "reviewed-through.json"), JSON.stringify({ "cant-read": older, junk: 1 }));
+  const store = memStore();
+  const sc = createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.285", log: () => {}, now: () => at });
+  let c = byId((await sc.run("manual")).checks);
+  assert.equal(c["held-sends"].result, "fail");
+  assert.equal(c["held-sends"].act, "reviewed");
+  assert.equal(c["cant-read"].result, "fail", "lines after the review time still count");
+  assert.deepEqual(await sc.markReviewed("hooks"), { ok: false, error: "That check can't be marked reviewed." });
+  assert.deepEqual(await sc.markReviewed("held-sends"), { ok: true });
+  const file = path.join(cr, "reviewed-through.json");
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { "cant-read": older, "held-sends": new Date(at).toISOString() });
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  await sc.run("manual"); // markReviewed's own run may still be going: this ask gets it
+  c = byId(store.data.selfcheck.checks);
+  assert.equal(c["held-sends"].result, "pass");
+  assert.equal(c["held-sends"].reason, "none since marked reviewed");
+  assert.equal(c["cant-read"].result, "fail");
+  assert.ok(fs.readFileSync(path.join(cr, "phantom-holds.log"), "utf8").includes("screen"), "the evidence stays on disk");
+});

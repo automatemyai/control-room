@@ -195,6 +195,8 @@ function createStateApi(d) {
       if (!d.sendToLane) return { ok: false, error: "Sending is off." };
       try { return await d.sendToLane(a.key, a.text, Button.of("keeper")); } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
     },
+    // "Mark reviewed" (the Mac's panel only): held-sends / cant-read count from now on → { ok } | { ok: false, error }.
+    selfCheckReviewed: async (id) => (d.selfCheck && d.selfCheck.markReviewed ? d.selfCheck.markReviewed(String(id ?? "").slice(0, 40)) : { ok: false, error: "The self-check is off." }),
     selfCheckRun: async () => (d.selfCheck ? { ok: true, result: await d.selfCheck.run("manual") } : { ok: false, error: "The self-check is off." }),
     // The "Claude Code up to date" card's button (the app window only): "switch" | "restart" → { ok, note }.
     claudeAct: async (act) => (d.claudeAct ? d.claudeAct(String(act || "").slice(0, 10)) : { ok: false, error: "The self-check is off." }),
@@ -572,6 +574,7 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:selfcheck-view", () => api.selfCheckView());
   ipc.handle("cr:selfcheck-run", (e) => (app(e) ? api.selfCheckRun() : NOT_APP));
   ipc.handle("cr:selfcheck-keeper", (e, id) => (app(e) ? api.selfCheckKeeper(id) : NOT_APP));
+  ipc.handle("cr:selfcheck-reviewed", (e, id) => (app(e) ? api.selfCheckReviewed(id) : NOT_APP));
   ipc.handle("cr:claude-act", (e, act) => (app(e) ? api.claudeAct(act) : NOT_APP));
   ipc.on("cr:selfcheck-dismiss", (_e, runId) => api.selfCheckDismiss(runId));
   ipc.on("cr:focus", (_e, key) => api.focus(key));

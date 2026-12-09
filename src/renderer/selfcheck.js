@@ -51,7 +51,7 @@ function renderNotice() {
 // status icon, problems first as cards (plain name, what it means, the action), passing checks folded into one row,
 // and the raw detail only behind "Details". The words and markup are lib/selfcheckview.js (tested); this file keeps the
 // open/fold state, follows a run, and asks Robots for each problem's "Have X fix it" (its robot's own button).
-const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, acting: null, words: null, readOnly: false, keeper: null, keeperBusy: null };
+const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, acting: null, words: null, readOnly: false, keeper: null, keeperBusy: null, reviewing: null };
 let scData = null, scEl = null;
 
 function scDraw() {
@@ -120,6 +120,20 @@ async function scAct(act, follow) {
   await follow();
 }
 
+// "Mark reviewed" on the held-sends / cant-read card (main selfcheck markReviewed): older log lines stop counting, then
+// main runs the check again; a refusal is the card's note.
+async function scReviewed(id, follow) {
+  if (scUi.reviewing || typeof window.cr.selfCheckReviewed !== "function") return;
+  scUi.reviewing = id; delete scUi.note[id]; scDraw();
+  let r = null;
+  try { r = await window.cr.selfCheckReviewed(id); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  scUi.reviewing = null;
+  if (!r || !r.ok) scUi.note[id] = (r && r.error) || "The Mac did not answer.";
+  scDraw();
+  await new Promise((res) => setTimeout(res, 300));
+  await follow();
+}
+
 // Opens the panel; `fake` (the dev snapshot only) draws those details and never asks main. On the phone it is read
 // only (his 2026-12-08: the banner must open something): what each check found, from selfCheckView (main's details(),
 // which starts nothing), with no Run, fix or switch button; those stay in the Mac's Settings.
@@ -150,6 +164,8 @@ async function showSelfCheck(fake, thenAct = null) {
     if (fix && !fix.disabled && e.detail >= 1) { scFix(fix.dataset.skFix); return; }
     const kp = e.target.closest("[data-sk-keeper]");
     if (kp && !kp.disabled && e.detail >= 1 && !fake) { scKeeper(kp.dataset.skKeeper); return; }
+    const rv = e.target.closest("[data-sk-reviewed]");
+    if (rv && !rv.disabled && e.detail >= 1 && !fake) { scReviewed(rv.dataset.skReviewed, follow); return; }
     const act = e.target.closest("[data-sk-act]");
     if (act && !act.disabled && e.detail >= 1 && !fake) { scAct(act.dataset.skAct, follow); return; }
     const go = e.target.closest("[data-sc-run]");

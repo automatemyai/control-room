@@ -14,8 +14,9 @@ on; turn it off only if they say no.
 |---|---|
 | `src/keeper/lean-settings.json` (ships with the app) | The base: git instructions off, Anthropic's built-in skills that agents rarely use off or name-only, three unused built-in tools off. Same for every user. |
 | `~/.control-room/lean-extra.json` (the user's) | Their own keys, merged on top: objects key by key (theirs win), lists joined. Optional. |
-| `~/.control-room/lean-settings.json` (generated) | Base + extra, rewritten by the app on every start when it differs. Never edit it: an app start overwrites it. A broken extra installs the base alone and logs to `~/.control-room/launch-profile.log`. |
-| config `leanStart: { on, enforce }` | `on`: an agent whose roster row has no `settings` launches with the generated file (Start, the keeper's own launch, every restart). `enforce` (default on): the background restarter (Settings › Quit and restart) puts an agent running without it back on it, only while that agent is idle, once per 30 minutes. Restarter off = launches only. |
+| `~/.control-room/lean-settings.json` (generated) | Base + extra, rewritten by the app on every start and within seconds of an extra edit, when it differs. Never edit it. A broken extra installs the base alone and logs to `~/.control-room/launch-profile.log`. |
+| `~/.control-room/lean-mockups.json` (generated) | The same file with artifacts left on, for the agents named in `leanStart.mockups`. |
+| config `leanStart: { on, enforce, mockups }` | `on`: an agent whose roster row has no `settings` launches with the generated file (Start, the keeper's own launch, every restart). `mockups`: the agent keys that launch with the mockups copy. `enforce` (default on): the background restarter (Settings › Quit and restart) puts an agent running on the wrong file back on its own, only while that agent is idle, once per 30 minutes. Restarter off = launches only. |
 
 A project that already gives its agents a settings file (a roster row's `settings`, or config `launchSettings`) keeps
 it: lean start never replaces a project's own profile.
@@ -24,18 +25,51 @@ it: lean start never replaces a project's own profile.
 
 1. If config already has `launchSettings`, or every roster row has `settings`, the project has its own profile: say
    so, change nothing, skip to Check.
-2. Ask once: **"Do you make mockups or shareable pages with Claude?"** No → write `~/.control-room/lean-extra.json`
-   as `{ "enableArtifact": false }` (saves about 8k more per start; artifacts can't be turned back on mid-session,
-   only by a relaunch). Yes → no extra file.
-3. Back up `~/.control-room/config.json`, set `"leanStart": { "on": true }`, read it back. New launches pick it up;
-   running agents switch at their next restart (or the restarter's, when it is idle).
+2. **Measure before.** Pick one idle agent; note the start size on its context ring's hover ("started at 54k") after
+   its last start or clear. None yet: say so and measure only after.
+3. Ask once: **"Which of your agents make mockups or shareable pages with Claude?"** Artifacts cost about 8k on every
+   start of every agent that has them on.
+   - None → write `{ "enableArtifact": false }` into `~/.control-room/lean-extra.json`.
+   - All → no change to the extra.
+   - Some → `{ "enableArtifact": false }` in the extra AND their keys in config `leanStart.mockups`.
+4. Back up `~/.control-room/config.json`, set `"leanStart": { "on": true }` (with `mockups` from step 3), read it back.
+   New launches pick it up; running agents switch when idle (the restarter) or at their next restart.
+5. **The 60-day deny list.** Run `node <source folder>/src/bin/lean-unused.js` (about a minute; reads tool names
+   only). It prints which connector tools were offered and never called in 60 days.
+   - `"short": true` (the transcripts reach back fewer than 60 days): build nothing. Claude Code deletes transcripts
+     older than `cleanupPeriodDays` in `~/.claude/settings.json` (30 when unset). Offer once to set it to 90 (their
+     file: show the line, back up, apply on their yes, read back); run this step again once 60 days have built up.
+   - Otherwise show the user its `groups`: one line per connector, "whole" or how many of its tools go. The list is
+     a suggestion and the user decides. Before they answer, tell them about any connector they likely still need
+     although unused: one a project's plan names as a next step (check each project's own docs), their mockups
+     connector (`claude-artifacts`) when step 3 kept mockups for anyone, and a connector they have not signed in to
+     yet but mean to. Ask which to keep, and whether any connector an agent did use belongs to work they no longer
+     do here (another business, an old project): those go off whole too.
+   - Re-run with their picks: `--keep "n8n,Canva"` (connector names as shown, or one `mcp__` tool) and
+     `--deny "Slack"`; a name matching nothing is listed in `unknown` (and refuses the write). Show the new
+     `groups`; on their yes add `--write` (it backs up the extra and reads it back). Built-in tools are never denied:
+     each costs one name, and the rare one (plan mode, a review's report tool) breaks a command when missing.
+   - Never build it from fewer than 60 days: 14 days missed a third of the tools in real use. An agent can still get
+     a tool back by asking you (below).
+6. **Measure after.** Once that agent has started or cleared on the new file, read its hover again and tell the user
+   the two numbers.
 
 To turn it off: `"on": false`. Running agents keep what they started with until they restart.
 
+## When an agent needs mockups (or a denied tool) back
+
+The user asks you, or an agent says it needs mockups and the user agrees. Add its key to `leanStart.mockups` (back up,
+read back). The restarter moves it onto the mockups copy within a minute or two of it going idle; with `enforce` off,
+at its next restart. Tell the user it restarts once and keeps its conversation. Taking mockups away again is the same
+edit the other way, on the user's word. A denied tool: remove its name from the extra's `permissions.deny` (or its
+server from `deniedMcpServers`), on the user's yes; every agent picks it up at its next restart.
+
 ## Check
 
-`~/.control-room/lean-settings.json` exists and parses (`node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' ~/.control-room/lean-settings.json`
-exits 0). After the next Start of one agent, `ps -o command= -p <its claude pid>` shows `--settings` with that path.
+Config has `leanStart.on: true` (or `launchSettings`): without it the file exists and no agent launches with it.
+`~/.control-room/lean-settings.json` exists, parses (`node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' ~/.control-room/lean-settings.json`
+exits 0) and holds the extra's deny list (the app rewrites it within seconds of an extra edit; an older app only at
+its next start). After the next Start of one agent, `ps -o command= -p <its claude pid>` shows `--settings` with that path.
 Say plainly that a real lean start was not checked unless one agent was started with it.
 
 ## When a start grows (the self-check's "Fresh starts stay light")

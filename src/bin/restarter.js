@@ -483,7 +483,7 @@ async function main() {
       tmux: (args, o = {}) => run(tmuxBin, args, o), session: CONFIG.tmuxSession() || TMUX_SESSION,
       roster, claude: findClaude(), team: TEAM.teamFrom(CONFIG.config(), roster.agents, teamOn),
       leanEnforce: ((l) => l.on && l.enforce)(CONFIG.leanStart()),
-      profile: createLaunchProfile({ home: HOME, template: CONFIG.launchSettings(), lean: CONFIG.leanStart().on ? path.join(HOME, ".control-room", require("../lib/leanstart").OUT_NAME) : null, run: (argv) => run(argv[0], argv.slice(1), { timeout: 10000 }), exists: (p) => fs.existsSync(p), log: (l) => appendLog(logPath, [l], Date.now()) }),
+      profile: createLaunchProfile({ home: HOME, template: CONFIG.launchSettings(), lean: (key) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(HOME, ".control-room"), key), run: (argv) => run(argv[0], argv.slice(1), { timeout: 10000 }), exists: (p) => fs.existsSync(p), log: (l) => appendLog(logPath, [l], Date.now()) }),
       restartOne, now: Date.now, sleep, statePath: path.join(DIR, shadow ? "shadow-state.json" : "state.json"), logPath, read: readMac,
       ...(shadow ? { shadow: true } : { signedOutPath: path.join(DIR, "signed-out.json"), notify: notifyMac }),
     };

@@ -26,6 +26,12 @@ set, else the agents' context window (the ring's "of N" with self-clear off; 200
 of it, rounded down to 10k, at most 250000 (200k → 150000; 333000 → 240000; 1M → 250000).
 Smaller is cheaper: every turn re-sends the whole conversation, so a lower clear point spends less of the plan.
 
+**The rule is a suggestion; the user picks.** Offer the number above and the trade-off in one line: lower = cheaper
+turns but more clears (each start rereads the agent's notes), higher = fewer clears but each turn costs more and
+answers slow down. Any clear point from 50000 to 2000000 is theirs to set; one above 75% of their compact point also
+needs step 2. They can change it later the same way (back up, set, read back; live, no restart). One clear point
+covers every agent on that Mac.
+
 ## Turning it on (the onboarding step)
 
 1. Work out this Mac's clear point (above). Back up `~/.control-room/config.json`, set

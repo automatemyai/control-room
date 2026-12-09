@@ -40,8 +40,8 @@ test("order: problems first, each group keeping its own order", () => {
 test("every check the app produces has a plain name and a meaning in the one table", () => {
   const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
     ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false),
-    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0)].map((c) => c.id);
-  assert.equal(ids.length, 19);
+    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0), SC.setupStepsCheck({ keeper: "K" })].map((c) => c.id);
+  assert.equal(ids.length, 20);
   for (const id of ids) {
     const p = V.PLAIN[id];
     assert.ok(p && p.name && p.bad, `plain words for ${id}`);
@@ -210,4 +210,14 @@ test("read only (the phone): the same cards and passing list, no Run, fix, switc
   assert.match(ro, /open Settings › Self-check on the Mac/);
   assert.match(ro, /sk-card/);
   assert.match(ro, /data-sk-pass/);
+});
+
+test("a failing log check shows Mark reviewed (secondary), busy while marking, none on the phone", () => {
+  const checks = [SC.heldSendsCheck(2), SC.cantReadCheck(1)];
+  const m = V.model(details(checks), NOW);
+  const html = V.bodyHtml(m);
+  assert.match(html, /<button type="button" class="rb-act" data-sk-reviewed="held-sends">Mark reviewed<\/button>/);
+  assert.doesNotMatch(html, /data-sk-reviewed="cant-read"/, "a passing card has no button");
+  assert.match(V.bodyHtml(m, { reviewing: "held-sends" }), /data-sk-reviewed="held-sends" disabled>Marking…</);
+  assert.doesNotMatch(V.bodyHtml(m, { readOnly: true }), /data-sk-reviewed/);
 });
