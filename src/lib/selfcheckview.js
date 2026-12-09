@@ -33,6 +33,7 @@ const PLAIN = {
     fixRobot: null }, // only the user can answer macOS: no "Have X fix it"
   "session-status": { name: "Busy or idle status", bad: "{A} may show as busy when it is idle, or the other way round." },
   "setup-steps": { name: "Setup steps from updates", bad: "An update added a setup step this Mac hasn't done yet. Send it to the agent that set up this app; it walks you through it." },
+  "start-caps": { name: "Start files within their caps", bad: "A file your agents read at every start has grown past the size you agreed. Send it to the agent that set up this app; it offers a trim." },
   "start-read": { name: "Fresh starts stay light", bad: "{A} now starts noticeably bigger than it did this week, so every start and clear costs more. Usually a file it reads at start has grown." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";

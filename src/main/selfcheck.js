@@ -43,6 +43,11 @@ async function tailLines(file, bytes) {
 
 // `claude --version` from the binary the lanes run (they start `claude` from the user's PATH: Homebrew's). Also the signals
 // check's version trigger (signalcheck.js).
+// A capped start file's length in characters (startCapsCheck); "~/" is the home folder; null when it can't be read.
+function fileChars(p) {
+  try { return fs.readFileSync(p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p, "utf8").length; } catch { return null; }
+}
+
 function claudeVersion(bins = require("./claudebin").claudeBins(), env = process.env) {
   const bin = findBin(bins, "claude", { env, isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } } });
   if (!bin) return Promise.resolve(null);
@@ -166,6 +171,8 @@ function createSelfCheck(d) {
     if (d.startReads) checks.push(SC.startReadCheck(d.startReads(), start, w));
     // 8. setup steps an update added, not yet done or answered (config keys only)
     if (d.setupConfig) { const c = SC.setupStepsCheck(d.setupConfig()); if (c) checks.push(c); }
+    // 9. start-file caps: each capped file's length now against the cap its project's agent agreed (config startCaps)
+    if (d.setupConfig) { const c = SC.startCapsCheck(d.setupConfig(), d.fileChars || fileChars); if (c) checks.push(c); }
 
     const sum = SC.summarize(checks);
     const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ms: now() - start, ...sum, checks };

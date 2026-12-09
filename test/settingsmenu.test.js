@@ -136,18 +136,18 @@ test("alert rows: a kind whose add-on is off has no row; the words for an agent 
   const lane = { one: "lane", many: "lanes", a: "a lane" };
   // His Mac (flush + desk on, lane / lanes): today's four rows, word for word.
   assert.deepEqual(S.alertRows(["robots", "flush", "desk"], lane), [
-    ["alertStuck", "Flush delayed", "A lane in the flush has waited on you 15 minutes"],
-    ["alertDone", "Flush done", "Every lane in the flush is through"],
-    ["alertNeeds", "A lane needs you", "A lane newly needs your answer"],
-    ["alertProposal", "A thread agent asks you", "A thread agent's proposal waits for your Confirm"],
+    ["alertStuck", "Flush delayed", "Waited on you 15 minutes"],
+    ["alertDone", "Flush done", ""],
+    ["alertNeeds", "A lane needs you", ""],
+    ["alertProposal", "A thread agent asks you", ""],
   ]);
   // A Mac with no add-ons: the one core kind, in the neutral words.
-  assert.deepEqual(S.alertRows([], { one: "agent", many: "agents", a: "an agent" }), [["alertNeeds", "An agent needs you", "An agent newly needs your answer"]]);
+  assert.deepEqual(S.alertRows([], { one: "agent", many: "agents", a: "an agent" }), [["alertNeeds", "An agent needs you", ""]]);
   assert.deepEqual(S.alertRows(null, null).map((r) => r[0]), ["alertNeeds"]);
   assert.deepEqual(S.alertRows(["flush"], lane).map((r) => r[0]), ["alertStuck", "alertDone", "alertNeeds"]);
   assert.deepEqual(S.alertRows(["desk"], lane).map((r) => r[0]), ["alertNeeds", "alertProposal"]);
   // A Mac whose lanes watchdog reports a sign-out (config watchdogDir): one more row, last.
-  assert.deepEqual(S.alertRows(["desk"], lane, true).slice(-1), [["alertSignedOut", "Signed out", "Claude Code is signed out, or a sign-in ends within 3 days"]]);
+  assert.deepEqual(S.alertRows(["desk"], lane, true).slice(-1), [["alertSignedOut", "Signed out", "Or a sign-in ends within 3 days"]]);
   // Every row's setting is one main sends by (lib/alerts.js KINDS), and the page reads its rows from here alone.
   const kinds = require("../src/lib/alerts").KINDS.map((k) => k.setting);
   for (const [k] of S.alertRows(["flush", "desk"], lane, true)) assert.ok(kinds.includes(k), k);
@@ -192,7 +192,16 @@ test("Settings window (the Mac): a veil holds the window; the nav opens pages in
   assert.match(menu, /if \(!window\.CR_PHONE\) \{ showSettingsWindow\(\); return; \}/, "the phone keeps its sheet");
   // A section's click gets the pane, so smGo(el, id) from a section redraws only the pane.
   assert.match(menu, /sec\.click\(e, pane\) === "keep"/);
-  assert.match(menu, /if \(el\.classList\.contains\("sm-pane"\) && !id\) id = smFirstPage\(\);/);
+  assert.match(menu, /const pane = el\.classList\.contains\("sm-pane"\), from = el\.dataset\.page \|\| "";\n  if \(pane && !id\) id = smFirstPage\(\);/);
+  // Back goes back (ruled 2026-12-09): both doors mark the page before a row's own click, and a dialog or Robots
+  // opened from it reopens Settings there on close.
+  assert.equal((menu.match(/smMark\((pane|el)\.dataset\.page\);/g) || []).length, 2);
+  const run = fs.readFileSync(path.join(__dirname, "../src/renderer/run.js"), "utf8");
+  assert.match(run, /if \(resume && o\.from && typeof smResume === "function"\) \{ smResume\(o\.from\); return; \}/);
+  assert.match(run, /const from = ovl \? ovl\.from : typeof smTake === "function" \? smTake\(\) : null;/);
+  // Today by lane is a page inside Settings, never its own window.
+  const today = fs.readFileSync(path.join(__dirname, "../src/renderer/today.js"), "utf8");
+  assert.ok(!/go:/.test(today) && !/today-wrap/.test(today), "Today is a page, not a panel");
   // The snapshot's selectors still find the nav's group headers, items and page links.
   assert.match(menu, /class="sm-glabel" data-sm-g/);
   assert.match(menu, /class="sm-top" data-sec="\$\{s\.id\}" \$\{attrs\}/);

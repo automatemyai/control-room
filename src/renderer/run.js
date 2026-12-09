@@ -7,29 +7,32 @@
 
 // ---------- overlay (the confirm and the send preview) ----------
 
-let ovl = null; // { el, onCancel, back }
+let ovl = null; // { el, onCancel, back, from } — from: the Settings page it was opened from (settings-menu.js smTake)
 
 // Focus (a11y and stray typing): the dialog takes focus as it opens (a caller may then focus one of its controls), Tab
 // stays inside it, and closing hands focus back to what had it, so keys never land in the composer behind the dialog.
 // One dialog replacing another keeps the first one's place to return to.
 function openOverlay(html, onCancel, label) {
   const back = ovl ? ovl.back : document.activeElement;
+  const from = ovl ? ovl.from : typeof smTake === "function" ? smTake() : null; // a dialog that replaces another keeps its way back
   closeOverlay(false);
   closeMenu();
   const el = document.createElement("div");
   el.className = "run-wrap";
   el.innerHTML = `<div class="run-dlg" role="dialog" aria-modal="true" aria-label="${esc(label)}" tabindex="-1">${html}</div>`;
   document.body.appendChild(el);
-  ovl = { el, onCancel, back };
+  ovl = { el, onCancel, back, from };
   el.firstElementChild.focus({ preventScroll: true });
   Motion.play(el.firstElementChild, [{ opacity: 0, transform: "translateY(8px) scale(.98)" }, { opacity: 1, transform: "none" }], { dur: 180 });
   el.addEventListener("mousedown", (e) => { if (e.target === el) cancelOverlay(); });
   return el;
 }
-function closeOverlay(restore = true) {
+// resume: a dialog opened from Settings brings Settings back on its page (false when the close leads somewhere else).
+function closeOverlay(restore = true, resume = restore) {
   const o = ovl; if (!o) return;
   const had = o.el.contains(document.activeElement);
   o.el.remove(); ovl = null;
+  if (resume && o.from && typeof smResume === "function") { smResume(o.from); return; }
   if (restore && had && o.back && o.back.isConnected && typeof o.back.focus === "function") o.back.focus({ preventScroll: true });
 }
 function cancelOverlay() { const o = ovl; closeOverlay(); o?.onCancel?.(); }

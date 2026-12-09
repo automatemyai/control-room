@@ -91,3 +91,25 @@ above its 7-day median. Sent to you from that line:
 2. Tell the user in two lines: which agent, how much bigger it starts, and the two or three biggest of those files.
 3. Offer to trim them; change a file only on the user's yes, one file at a time, showing what goes. Control Room never
    edits a user's docs on its own.
+
+## Size caps (its own step: config `startCaps`)
+
+Every start and clear reads the same files before the user's task: the global `~/.claude/CLAUDE.md`, each project's
+`CLAUDE.md`, and the handoff or notes files a project tells its agents to read at start. They grow a line at a time
+until every start is heavy. A cap per file stops that. Run this after lean start, and on a Mac that ran lean start
+before this step shipped (the self-check's "Setup steps from updates" names it).
+
+1. **Measure.** List every file a fresh start reads: the global and project `CLAUDE.md` files, then, per project, the
+   files its first turn reads (the newest transcript's `Read` calls before its first reply, as in "When a start
+   grows"). Each with its length now in characters (`wc -m`).
+2. **Agree a cap with each project's own agent**, never alone: you never edit a project's files. Send that project's
+   agent its list and ask for a cap per file, about 10% above today's size for a file that is already lean, lower
+   for one with obvious fat. The global `CLAUDE.md` is the user's: propose its cap to them directly.
+3. **Show the user** one line per file: now, the cap. A file already over its cap: the project's agent offers the
+   trim, and the user approves each one, seeing what goes.
+4. Back up `~/.control-room/config.json`, set `"startCaps": { "files": [{ "path": "~/.claude/CLAUDE.md", "cap": 9000 }, …] }`
+   (full paths or `~/`), read it back. The user's no: `"startCaps": { "on": false }`.
+
+**Weekly:** the Monday self-check's "Start files within their caps" fails naming each file over its cap. Sent to you
+from that line: tell the user which file and by how much, then ask its project's agent for a trim (the user approves
+it) or, on the user's word, a new cap. Never raise a cap on your own.

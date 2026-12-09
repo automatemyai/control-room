@@ -410,7 +410,25 @@ function startReadCheck(rows, now, w = null) {
 const SETUP_STEPS = [
   { guide: "self-clear.md", what: "agents clear themselves when they grow big", done: (c) => "selfClear" in c },
   { guide: "lean-start.md", what: "agents start light", done: (c) => "leanStart" in c || c.launchSettings != null },
+  { guide: "lean-start.md § Size caps", what: "a size cap on each file agents read at start", done: (c) => "startCaps" in c },
 ];
+// Start-file caps (lean-start.md § Size caps; ruled 2026-12-09 4:43 PM CST): config startCaps.files = [{ path, cap }],
+// each cap in characters, agreed with the project's own agent. chars(path) → the file's length now (null: unreadable).
+// No files (unset, or the user's no) → null, the row is left out. Fails naming each file over its cap or unreadable.
+function startCapsCheck(cfg, chars) {
+  const files = cfg && cfg.startCaps && Array.isArray(cfg.startCaps.files) ? cfg.startCaps.files.filter((f) => f && typeof f.path === "string" && f.cap > 0) : [];
+  if (!files.length) return null;
+  const name = "Start files within their caps";
+  const bad = [];
+  for (const f of files) {
+    const n = chars(f.path);
+    if (n == null) bad.push(`${f.path} can't be read`);
+    else if (n > f.cap) bad.push(`${f.path} is ${n.toLocaleString("en-US")} characters, cap ${Number(f.cap).toLocaleString("en-US")}`);
+  }
+  if (!bad.length) return check("start-caps", name, "pass", `${plural(files.length, "file")} within their caps`);
+  return check("start-caps", name, "fail", bad.join("; "));
+}
+
 // cfg: the whole config.json object. No keeper in it → null (no one to run the steps; the row is left out).
 function setupStepsCheck(cfg) {
   if (!cfg || typeof cfg !== "object" || !cfg.keeper) return null;
@@ -451,5 +469,5 @@ function noticeText(view) {
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
   nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
 };

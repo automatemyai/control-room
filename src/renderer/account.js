@@ -259,7 +259,7 @@ settingsSection({
     if (!v || !v.live) return "";
     const sw = v.switch;
     const rows = sw && acctActive(sw) ? smRow("data-acct-screen", "Account switch…", acctSummary(sw))
-      : v.others.map((o) => smRow(`data-acct-open="${esc(o.email)}"`, `Switch to ${o.short}…`, "", `Move every lane to ${o.email}`)).join("");
+      : v.others.map((o) => smRow(`data-acct-open="${esc(o.email)}"`, `Switch to ${o.short}…`, "", "Moves every lane")).join("");
     return `<div class="sm-note acct-who" title="${esc(v.live)}">Signed in as ${esc(v.liveShort)}</div>${smRow("data-acct-screen", "Accounts and usage…", "")}${rows}`;
   },
   click(e) {
@@ -286,7 +286,7 @@ function acctOpen(email) {
   });
   acctDraw();
 }
-function acctClose() { closeOverlay(); acctEl = null; acctAdding = false; acctMenu = ""; }
+function acctClose(resume = true) { closeOverlay(true, resume); acctEl = null; acctAdding = false; acctMenu = ""; }
 
 // Phone: keep Face ID checks ready (each lasts 2 minutes; re-fetched every 90 s) so Face ID starts from the user's tap:
 // Switch now's while the lanes are asked, an arm's while "Switch when the flush ends" is offered.
@@ -460,7 +460,7 @@ async function acctAct(e, b) {
   if (b.matches("[data-acct-add-go]")) { b.disabled = true; await acctAddGo(); b.disabled = false; return; }
   if (b.matches("[data-acct-screen]")) { acctOpen(""); return; }
   if (b.matches("[data-acct-fold]")) { acctFolded = !acctFolded; renderNotice(); return; }
-  if (b.matches("[data-acct-chat]")) { const k = b.dataset.acctChat; if (acctEl) acctClose(); openHere(k); return; }
+  if (b.matches("[data-acct-chat]")) { const k = b.dataset.acctChat; if (acctEl) acctClose(false); openHere(k); return; }
   if (e.detail < 1) return;
   const sw = acctView && acctView.switch;
   let r = null;

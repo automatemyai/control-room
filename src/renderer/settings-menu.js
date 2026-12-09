@@ -96,11 +96,36 @@ function smDrawPage(el, id) {
   if (s.fill) s.fill(el);
 }
 
-// id: a section's page, "" the list (the phone) or the first page (the Mac's pane).
+// id: a section's page, "" the list (the phone) or the first page (the Mac's pane). The phone slides like a pushed
+// iOS screen: a page comes in from the right, Back brings the list in from the left; the Mac's pane only fades.
 function smGo(el, id) {
-  if (el.classList.contains("sm-pane") && !id) id = smFirstPage();
+  const pane = el.classList.contains("sm-pane"), from = el.dataset.page || "";
+  if (pane && !id) id = smFirstPage();
   if (id) smDrawPage(el, id); else smDrawTop(el);
   el.scrollTop = 0; el.style.transform = "";
+  if (typeof Motion === "undefined" || from === (el.dataset.page || "")) return;
+  const kids = [...el.children];
+  const frames = pane ? [{ opacity: 0 }, { opacity: 1 }]
+    : [{ opacity: 0, transform: `translateX(${el.dataset.page ? 28 : -28}px)` }, { opacity: 1, transform: "none" }];
+  for (const c of kids) Motion.play(c, frames, { dur: pane ? 140 : 220 });
+}
+
+// A row that opens its own screen (Robots, an account dialog, a setup dialog) leaves Settings; closing that screen
+// brings Settings back on the page it was opened from, as Back does in any settings app. The click marks the page
+// (smMark), the screen takes the mark as it opens (smTake: only within a second of the click, so a screen opened any
+// other way never returns to Settings) and calls smResume when the user closes it.
+let smMarked = null;
+function smMark(page) { smMarked = { page: page || "", at: Date.now() }; }
+function smTake() { const m = smMarked; smMarked = null; return m && Date.now() - m.at < 1000 ? { page: m.page } : null; }
+function smResume(from) {
+  if (!from) return;
+  setTimeout(() => {
+    if (menuEl || (typeof ovl !== "undefined" && ovl)) return; // something else opened meanwhile: leave it
+    const btn = document.getElementById("settings");
+    if (window.CR_PHONE) { if (!btn) return; showSettingsMenu(btn); if (from.page && menuEl) smGo(menuEl, from.page); return; }
+    if (from.page) smLast = from.page;
+    showSettingsWindow();
+  }, 0);
 }
 
 // ---------- The Mac's Settings window ----------
@@ -163,6 +188,7 @@ function showSettingsWindow() {
     if (page) { smLast = page; smGo(pane, page); return; }
     const sec = settingsSections[e.target.closest("[data-sec]")?.dataset.sec];
     if (!sec || !e.target.closest("button:not(:disabled)")) return; // a label, a gap, the search box: stay open
+    smMark(pane.dataset.page);
     // A row that redrew its page (Quit and restart's switch) left the DOM: stop here, or app.js reads it as outside.
     if (sec.click && sec.click(e, pane) === "keep") { if (!e.target.isConnected) e.stopPropagation(); return; }
     closeMenu(); // a row that opens a screen: its own handler (a document click listener) opens it
@@ -188,6 +214,7 @@ function showSettingsMenu(btn) {
     if (page) { e.stopPropagation(); smGo(el, page); return; }
     const sec = settingsSections[e.target.closest("[data-sec]")?.dataset.sec];
     if (!sec || !e.target.closest("button:not(:disabled)")) return; // a label or a gap: stay open
+    smMark(el.dataset.page);
     if (sec.click && sec.click(e, el) === "keep") return;
     closeMenu(); // a row that opens a screen: its own handler (a document click listener) opens it
   };
@@ -215,7 +242,7 @@ settingsSection({
   value: () => CRSettings.appearanceValue(CRThemes.byId(settings.theme), window.CR_PHONE ? "" : settings.appearance),
   // With the Aquarium on: "Just the tank" (scene.js tankOn: the app steps back) and a row that opens the feeding
   // leaderboard's card (themes/aquarium/board.js), the phone's only door to it.
-  html: () => Themer.pickerHtml() + `<div class="sm-aq"${settings.theme === "aquarium" ? "" : " hidden"}><hr>${smRow("data-aq-tank", "Just the tank", "", "Hide the app and play with the fish. Esc or Back returns.")}${smRow("data-aq-board", "Feeding leaderboard")}</div>`,
+  html: () => Themer.pickerHtml() + `<div class="sm-aq"${settings.theme === "aquarium" ? "" : " hidden"}><hr>${smRow("data-aq-tank", "Just the tank", "", "Esc returns")}${smRow("data-aq-board", "Feeding leaderboard")}</div>`,
   fill: (el) => { Themer.syncPicker(el, settings.theme, settings.appearance); const r = el.querySelector(".sm-aq"); if (r) r.hidden = settings.theme !== "aquarium"; },
   click(e, el) {
     if (e.target.closest("[data-aq-tank]")) { setTimeout(() => globalThis.AquaTank?.on?.(), 0); return; }
@@ -239,7 +266,7 @@ settingsSection({
   html: () => (window.CR_PHONE || typeof CRAppIcons === "undefined" ? "" :
     `<div class="th-grid ai-grid">${CRAppIcons.VARIANTS.map((v) => `<button class="th-card ai-card" data-app-icon="${v.id}" role="menuitemradio">` +
       `<img class="ai-img" src="../icons/${v.id}/tile.png" alt="" draggable="false"><span class="th-name">${esc(v.name)}</span></button>`).join("")}</div>` +
-    `<div class="sm-note">This Mac only. The phone shows it once you remove Control Room from its Home Screen and add it again.</div>`),
+    `<div class="sm-note">On the phone: remove it from the Home Screen and add it again.</div>`),
   fill: (el) => smIconMark(el),
   click(e, el) {
     const id = e.target.closest("[data-app-icon]")?.dataset.appIcon;
@@ -290,7 +317,7 @@ settingsSection({
   html: () => typeof phoneSet !== "undefined" && !phoneSet ? `<div class="sm-note" data-alerts-unset>${esc(CRSettings.ALERTS_UNSET)}</div>` : // no phoneHost: no alert can go
     (window.crPushRow ? window.crPushRow.html() : "") +
     smAlertRows().map(([k, label, why]) => smToggle(`data-alert-kind="${k}"`, label, settings[k] !== false, why)).join("") +
-    `<div class="sm-note">Sent to your phone only while you're away from the Mac.</div>`,
+    `<div class="sm-note">Sent to your phone while you're away.</div>`,
   fill: (el) => { if (window.crPushRow) window.crPushRow.fill(el); },
   click(e, el) {
     if (window.crPushRow && window.crPushRow.click(e, el)) return "keep";
@@ -316,8 +343,8 @@ settingsSection({
     // No lanes watchdog here: the background restarter (SPEC "Background restarter") is the user's to turn on first.
     const on = settings.restarter === true;
     const head = restarterOffer ? `<div class="sm-note">Restart agents in the background</div>` +
-      smRow('data-restarter="on"', "On", smCheck(on), "Agents come back after a restart, a power cut or an account switch") +
-      smRow('data-restarter="off"', "Off", smCheck(!on), "Nothing restarts an agent unless you do") +
+      smRow('data-restarter="on"', "On", smCheck(on), "After a restart, power cut or account switch") +
+      smRow('data-restarter="off"', "Off", smCheck(!on)) +
       (restarterError ? `<div class="sm-note">${esc(restarterError)}</div>` : "") : "";
     if (!lanesRestart && !(restarterOffer && on)) return head;
     const p = CRSettings.powerPick(settings), now = { lanesWhenQuit: p.whenQuit, lanesAfterRestart: p.afterRestart };

@@ -30,13 +30,20 @@
 
 .today-panel { width: min(480px, calc(100vw - 32px)); }
 .today-head b { flex: 1; font-size: 15px; }
-[data-today-body] { overflow-y: auto; padding: 6px 0; }
-.today-row { display: grid; grid-template-columns: 1fr 96px 46px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 7px 16px; }
-.today-n { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.today-bar { height: 6px; border-radius: 3px; background: var(--faint); overflow: hidden; }
-.today-bar i { display: block; height: 100%; background: var(--blue); border-radius: 3px; }
-.today-pct { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
-.today-m { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+/* Settings › Today by lane (today.js): one row per lane, name and share large, a slim bar, one quiet line. */
+.td-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 11px; }
+.td-row + .td-row { border-top: .5px solid var(--line); }
+.td-top { display: flex; align-items: baseline; gap: 12px; }
+.td-n { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-pct { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.td-bar { height: 4px; border-radius: 2px; background: var(--faint); overflow: hidden; }
+.td-bar i { display: block; height: 100%; background: var(--blue); border-radius: 2px; }
+.td-m { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.phone .td-row { gap: 8px; padding: 14px 16px; }
+.phone .td-n { font-size: 17px; }
+.phone .td-pct { font-size: 17px; }
+.phone .td-bar { height: 5px; }
+.phone .td-m { font-size: 14px; }
 
 /* The phone: full-width sheets from the top of the safe area, 44px targets, 16px text boxes (no zoom). */
 .phone .today-wrap { flex-direction: column; align-items: stretch; justify-content: flex-start; }

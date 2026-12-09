@@ -82,11 +82,11 @@
   if (!window.CR_PHONE) {
     laptopRead();
     settingsSection({ id: "laptop", label: "Laptop", value: () => (linksSt.on ? (linksSt.here ? "Links → laptop" : "Laptop away") : laptopSt.ready ? "Set up" : "Not set"),
-      html: () => smRow("data-laptop-setup", "Open on laptop…", smCheck(laptopSt.ready), "Right-click a link → Open on laptop")
+      html: () => smRow("data-laptop-setup", "Open on laptop…", smCheck(laptopSt.ready), "Right-click any link")
         + smRow(`data-links="toggle"${laptopSt.ready ? "" : " disabled"}`, "Send every link to the laptop", linksState(),
-          "When the laptop is here (awake, this network), links you click on this Mac open there. Sign-ins and local addresses stay here.")
-        + smRow(`data-links="default"${laptopSt.ready ? "" : " disabled"}`, "Make Link Router the default browser…", "", "Needed for links clicked outside Control Room. macOS asks you to confirm.")
-        + smRow('data-links="restore"', "Give links back to the browser…", "", `${linksSt.browser && linksSt.browser !== "Safari" ? `${linksSt.browser} (Safari when ${linksSt.browser} is not installed)` : "Safari"} becomes the default browser again. macOS asks you to confirm.`),
+          "While the laptop is awake on this network")
+        + smRow(`data-links="default"${laptopSt.ready ? "" : " disabled"}`, "Make Link Router the default browser…", "", "For links outside Control Room")
+        + smRow('data-links="restore"', "Give links back to the browser…", "", `${linksSt.browser && linksSt.browser !== "Safari" ? `${linksSt.browser} (Safari when ${linksSt.browser} is not installed)` : "Safari"} becomes the default again`),
       // Sync, so "keep" reaches the menu (an async click returned a promise and the menu closed); the calls run after.
       click(e) {
         if (e.target.closest("[data-laptop-setup]")) { showLaptopSetup(); return; }

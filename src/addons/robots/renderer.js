@@ -162,7 +162,10 @@ function robotsHead() {
   if (!el) return;
   const b = robotsPage && robotsData && robotsData.robots.find((x) => x.id === robotsPage);
   el.querySelector("[data-rb-title]").textContent = robotsPage ? (b ? b.name : "Robot") : "Robots";
-  el.querySelector("[data-rb-back]").hidden = !robotsPage;
+  const back = el.querySelector("[data-rb-back]");
+  back.hidden = !robotsPage && !robotsFrom;
+  back.querySelector("span").textContent = robotsPage ? "Robots" : "Settings";
+  back.setAttribute("aria-label", robotsPage ? "Back to Robots" : "Back to Settings");
   const sum = el.querySelector("[data-rb-sum]");
   if (robotsPage || !robotsData) { sum.textContent = ""; return; }
   const bad = robotsData.robots.filter((x) => ["failed", "notloaded", "stale"].includes(x.health)).length;
@@ -190,9 +193,12 @@ async function robotsRead() {
   robotsTimer = setTimeout(() => { if (robotsEl === el) robotsRead(); }, busy ? 10000 : 30000);
 }
 
+let robotsFrom = null; // the Settings page Robots was opened from: Back at its top returns there (settings-menu.js)
 async function showRobots() {
+  const from = typeof smTake === "function" ? smTake() : null;
   closeMenu();
   closeRobots();
+  robotsFrom = from;
   robotsPage = ""; robotsFold = true;
   robotsEl = document.createElement("div");
   robotsEl.className = "today-wrap"; robotsEl.setAttribute("role", "dialog"); robotsEl.setAttribute("aria-label", "Robots");
@@ -203,7 +209,9 @@ async function showRobots() {
   document.body.appendChild(robotsEl);
   await robotsRead();
 }
-function closeRobots() { clearTimeout(robotsTimer); robotsTimer = null; robotsEl?.remove(); robotsEl = null; robotsData = null; robotsPage = ""; robotsDrawn = ""; }
+function closeRobots() { clearTimeout(robotsTimer); robotsTimer = null; robotsEl?.remove(); robotsEl = null; robotsData = null; robotsPage = ""; robotsDrawn = ""; robotsFrom = null; }
+// Back at Robots' top, opened from Settings: Settings again, on the page it came from.
+function robotsBack() { if (robotsPage) { robotsGo(""); return; } const from = robotsFrom; closeRobots(); if (from) smResume(from); }
 function robotsGo(id) {
   robotsPage = id || "";
   robotsDraw(true);
@@ -244,7 +252,7 @@ document.addEventListener("click", (e) => {
   e.stopPropagation();
   if (t.dataset.rbOpen) robotsGo(t.dataset.rbOpen);
   else if (t.hasAttribute("data-rb-fold")) { robotsFold = !robotsFold; robotsDraw(); }
-  else if (t.hasAttribute("data-rb-back")) robotsGo("");
+  else if (t.hasAttribute("data-rb-back")) robotsBack();
   else if (t.dataset.rbFix) fixRobot(t.dataset.rbFix);
   else if (t.dataset.rbChat) { const k = t.dataset.rbChat; closeRobots(); openHere(k); }
   else if (t.dataset.rbLogs) robotLogs(t.dataset.rbLogs);
@@ -253,7 +261,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (!robotsEl || e.key !== "Escape") return;
   e.stopImmediatePropagation();
-  if (robotsPage) robotsGo(""); else closeRobots();
+  robotsBack();
 }, true);
 
 // Settings → Robots, on both doors (settings-menu.js), with the count of robots that need a look; the row opens the panel.

@@ -43,11 +43,11 @@ function alertRows(addons, w, watchdog = false) {
   const has = (n) => Array.isArray(addons) && addons.includes(n);
   const one = (w && w.one) || "agent", a = (w && w.a) || "an agent", A = a[0].toUpperCase() + a.slice(1);
   return [
-    ...(has("flush") ? [["alertStuck", "Flush delayed", `${A} in the flush has waited on you 15 minutes`],
-      ["alertDone", "Flush done", `Every ${one} in the flush is through`]] : []),
-    ["alertNeeds", `${A} needs you`, `${A} newly needs your answer`],
-    ...(has("desk") ? [["alertProposal", "A thread agent asks you", "A thread agent's proposal waits for your Confirm"]] : []),
-    ...(watchdog ? [["alertSignedOut", "Signed out", `Claude Code is signed out, or a sign-in ends within 3 days`]] : []),
+    ...(has("flush") ? [["alertStuck", "Flush delayed", "Waited on you 15 minutes"],
+      ["alertDone", "Flush done", ""]] : []),
+    ["alertNeeds", `${A} needs you`, ""],
+    ...(has("desk") ? [["alertProposal", "A thread agent asks you", ""]] : []),
+    ...(watchdog ? [["alertSignedOut", "Signed out", "Or a sign-in ends within 3 days"]] : []),
   ];
 }
 
@@ -94,8 +94,8 @@ function powerValue(s) {
 function powerGroups(w) {
   const many = (w && w.many) || "agents", M = many[0].toUpperCase() + many.slice(1);
   return [
-    ["When Control Room quits", "lanesWhenQuit", [["keep", `Keep ${many} running`, `${M} go on working with the window closed`], ["stop", `Stop ${many}`, `Quitting Control Room ends every ${(w && w.one) || "agent"}`]]],
-    ["After this Mac restarts", "lanesAfterRestart", [["resume", `Start ${many} on their own`, `${M} come back after a restart or power cut, Control Room open or not`], ["wait", "Wait until Control Room opens", `${M} stay off until you open Control Room`]]],
+    ["When Control Room quits", "lanesWhenQuit", [["keep", `Keep ${many} running`, ""], ["stop", `Stop ${many}`, ""]]],
+    ["After this Mac restarts", "lanesAfterRestart", [["resume", `Start ${many} on their own`, "Even with Control Room closed"], ["wait", "Wait until Control Room opens", ""]]],
   ];
 }
 

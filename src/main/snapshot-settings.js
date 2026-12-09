@@ -4,6 +4,7 @@
 // free port, a stand-in sign-in, read-only calls) with its sheet's list and the same two pages. Only the gear and the
 // list's own rows (the window's nav) are clicked (they open pages; nothing in a page is clicked). Writes settings-check.json: each
 // door's rows as drawn (label and value), so a missing or Mac-only row on the phone shows without opening a PNG.
+// CR_SNAPSHOT_ALL_PAGES=1 shoots every page each door lists, not only the defaults.
 
 const fs = require("fs");
 const path = require("path");
@@ -11,7 +12,7 @@ const path = require("path");
 const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
-const PAGES = ["appearance", "alerts"], MAC_PAGES = [...PAGES, "phone"]; // Phone is the Mac's only (its page has a switch)
+const PAGES = ["appearance", "alerts", "usage"], MAC_PAGES = [...PAGES, "phone"]; // Phone is the Mac's only (its page has a switch)
 const OPEN = `closeMenu(); document.getElementById("settings").click()`;
 const PAGE = (id) => `menuEl.querySelector('[data-sm-page="${id}"]').click()`;
 const ROWS = `JSON.stringify([...document.querySelectorAll(".settings-menu .sm-glabel, .settings-menu .sm-top")].map((r) =>
@@ -29,7 +30,8 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
     try {
       await js(win, OPEN); await wait(600); await shot(`settings-${mode}.png`);
       check.mac = await rows(win);
-      for (const id of MAC_PAGES) { await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id === "phone" ? "phonepage" : id}-${mode}.png`); } // "phone" would collide with the phone door's shots
+      const ids = process.env.CR_SNAPSHOT_ALL_PAGES ? JSON.parse(await win.webContents.executeJavaScript("JSON.stringify(smPageIds())")) : MAC_PAGES;
+      for (const id of ids) { await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id === "phone" ? "phonepage" : id}-${mode}.png`); } // "phone" would collide with the phone door's shots
       await js(win, "closeMenu()");
     } catch (e) { errors.push("settings mac: " + e.message); }
   }
@@ -60,7 +62,8 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
       try {
         await js(pw, OPEN); await wait(600); await pshot(`settings-phone-${mode}.png`);
         check.phone = await rows(pw);
-        for (const id of PAGES) { await js(pw, `${OPEN}; ${PAGE(id)}`); await wait(500); await pshot(`settings-phone-${id}-${mode}.png`); }
+        const ids = process.env.CR_SNAPSHOT_ALL_PAGES ? JSON.parse(await pw.webContents.executeJavaScript("JSON.stringify(smPageIds())")) : PAGES;
+        for (const id of ids) { await js(pw, `${OPEN}; ${PAGE(id)}`); await wait(500); await pshot(`settings-phone-${id}-${mode}.png`); }
         await js(pw, "closeMenu()");
       } catch (e) { errors.push("settings phone: " + e.message); }
     }

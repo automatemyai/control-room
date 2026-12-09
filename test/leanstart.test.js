@@ -166,7 +166,22 @@ test("self-check setup-steps: a step an update added and nobody answered fails, 
   assert.equal(owed.result, "fail");
   assert.match(owed.reason, /self-clear\.md .*lean-start\.md/);
   const lean = SC.setupStepsCheck({ keeper: "K", selfClear: { on: true } });
-  assert.equal(lean.reason, "not done yet: lean-start.md (agents start light)");
-  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: { on: false }, leanStart: { on: false } }).result, "pass");
-  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: {}, launchSettings: ["p", "{KEY}"] }).result, "pass", "a project's own profile answers lean start");
+  assert.equal(lean.reason, "not done yet: lean-start.md (agents start light); lean-start.md § Size caps (a size cap on each file agents read at start)");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: {}, leanStart: { on: true } }).reason, "not done yet: lean-start.md § Size caps (a size cap on each file agents read at start)", "a Mac that ran lean start before caps shipped is asked for caps");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: { on: false }, leanStart: { on: false }, startCaps: { on: false } }).result, "pass");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: {}, launchSettings: ["p", "{KEY}"], startCaps: { files: [] } }).result, "pass", "a project's own profile answers lean start");
+});
+
+test("self-check start-caps: left out with no caps; fails naming a file over its cap or unreadable; passes within", () => {
+  const SC = require("../src/lib/selfcheck");
+  const len = { "~/a.md": 900, "/p/CLAUDE.md": 12001, "/gone.md": null };
+  const chars = (p) => len[p];
+  assert.equal(SC.startCapsCheck({}, chars), null);
+  assert.equal(SC.startCapsCheck({ startCaps: { on: false } }, chars), null, "a no: no row");
+  assert.equal(SC.startCapsCheck({ startCaps: { files: [{ path: "~/a.md", cap: 1000 }] } }, chars).result, "pass");
+  const bad = SC.startCapsCheck({ startCaps: { files: [{ path: "~/a.md", cap: 1000 }, { path: "/p/CLAUDE.md", cap: 12000 }, { path: "/gone.md", cap: 5 }, { path: "x", cap: 0 }] } }, chars);
+  assert.equal(bad.result, "fail");
+  assert.equal(bad.reason, "/p/CLAUDE.md is 12,001 characters, cap 12,000; /gone.md can't be read");
+  const real = require("fs").readFileSync(require("path").join(__dirname, "../src/main/selfcheck.js"), "utf8");
+  assert.match(real, /SC\.startCapsCheck\(d\.setupConfig\(\), d\.fileChars \|\| fileChars\)/);
 });
