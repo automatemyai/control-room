@@ -1114,3 +1114,13 @@ test("add an account: the wrong account or a config that can't be written keeps 
   assert.match(w.sw.view().signin.error, /couldn't keep it \(disk full\)/);
   assert.ok(!w.sw.view().accounts.some((a) => a.email === "third@example.com"), "not listed");
 });
+
+test("already ready: the last switch note answered Ready with nothing since; a newer prompt or an old note asks again", () => {
+  const t = 10 * 3600000, note = { kind: "user", text: L.SWITCH_NOTE, ts: t - 5 * 60000 };
+  const end = { kind: "stophook", blocked: false }, ready = { kind: "assistant", text: "Ready to switch." };
+  assert.equal(L.alreadyReady([note, ready, end], { now: t }), true);
+  assert.equal(L.alreadyReady([note, ready, end, { kind: "user", text: "do the next thing", ts: t - 60000 }], { now: t }), false);
+  assert.equal(L.alreadyReady([note, { kind: "assistant", text: "Not ready: mid-import" }, end], { now: t }), false);
+  assert.equal(L.alreadyReady([{ ...note, ts: t - L.READY_KEEP_MS - 60000 }, ready, end], { now: t }), false, "too old");
+  assert.equal(L.alreadyReady([], { now: t }), false);
+});

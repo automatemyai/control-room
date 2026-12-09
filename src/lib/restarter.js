@@ -94,6 +94,16 @@ function sum(text) {
   return h.toString(16);
 }
 // An account before email+org ("a@b.c") and the same one now ("a@b.c|org"): not a switch.
+// Claude Code's "This session belongs to another account" menu (2.1.341, the laptop 2026-12-09: a session started
+// before an account switch asks at its next message; fixture menu-account-moved). d: dialog.js parseDialog's menu;
+// account: the Mac's "email|org". → the index of "Continue, and don't ask again …" when the menu's "Logged in as" is
+// this Mac's account (the switch the user made), else -1: Exit, Change login and Copy are never ours to pick.
+function movedPick(d, account) {
+  if (!d || d.kind !== "menu" || !/^This session belongs to another account$/.test(d.title || "") || !account) return -1;
+  const line = (d.body || []).map((l) => /^Logged in as\s+(\S+@\S+)/.exec(String(l).trim())).find(Boolean);
+  if (!line || line[1].toLowerCase() !== String(account).split("|")[0].toLowerCase()) return -1;
+  return (d.options || []).findIndex((o) => /^Continue, and don't ask again\b/.test(o.label));
+}
 const sameAccount = (was, now) => was === now || (!String(was).includes("|") && String(now).startsWith(`${was}|`));
 
 // in: {
@@ -111,7 +121,7 @@ const sameAccount = (was, now) => was === now || (!String(was).includes("|") && 
 //   team: null, or a team of agents (the integrator add-on, bin teamOf): { lead (key | null), lines: { lead, boot,
 //     profile } (each optional), drift (profile drift on), profileWakes: { NAME: { profile, wakePending, at } } }; with
 //     drift, each live agent may carry drift (why its launch differs from its profile now, or null) and wantId }
-// → { state, acts: [{ do: "launch"|"restart"|"exit"|"wake"|"enter", key, row?, line?, why, done?, then?, owe? }], log,
+// → { state, acts: [{ do: "launch"|"restart"|"exit"|"wake"|"enter"|"moved", key, pick?, row?, line?, why, done?, then?, owe? }], log,
 //   mode } — the lead's acts last. A restart's `then` is typed once it is back; not landed → wakeDue[key] = owe.
 function plan(inp) {
   const { now, boot, crUp, power, account, sessionUp } = inp;
@@ -281,6 +291,11 @@ function plan(inp) {
   for (const a of live) {
     const r = st.rows[a.key];
     if (account && r.account && r.account !== account && sameAccount(r.account, account)) r.account = account;
+    // An agent started on the old account, asking whose it is: "Continue, and don't ask again" (movedPick).
+    if (a.moved) {
+      const pick = movedPick(a.moved, account);
+      if (pick >= 0) { acts.push({ do: "moved", key: a.key, pick, why: "it was started on the old account" }); continue; }
+    }
     // The login-done screen, two ticks running: Enter (only finishes the user's own /login).
     if (a.login) {
       if (st.loginSeen[a.key] === a.pid) { delete st.loginSeen[a.key]; acts.push({ do: "enter", key: a.key, why: "the login finished" }); }
@@ -301,6 +316,9 @@ function plan(inp) {
         delete st.bgSince[a.key];
         // Cut off by the old account's limit: woken right after (that reset is the old account's).
         const cut = cutOf(a);
+        // Back with Remote Control on, linked before or not (ruled 2026-12-09 3:29 PM CST: "Switch doesn't seem to be
+        // turning on remote control"); rc then sticks, so a dropped link is restarted like any other.
+        st.rows[a.key].rc = true;
         restart(a, stopTasks ? "the account changed; only background tasks kept it busy for 5 minutes (they were stopped)" : "the account changed",
           { wakeLead: true, ...(stopTasks ? { stopTasks: true } : {}), ...(cut && !st.woke[cut.id] ? { then: lineFor(a.key, "limitSwitched"), done: { woke: cut.id }, owe: "limitSwitched" } : {}) });
       }
@@ -425,4 +443,4 @@ function plistXml({ label, exec, script, logFile }) {
 `;
 }
 
-module.exports = { plan, applyDone, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };
+module.exports = { plan, applyDone, movedPick, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };

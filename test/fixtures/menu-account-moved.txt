@@ -1,0 +1,22 @@
+✻ Worked for 1s · done 3:27 PM
+
+∷ Remote Control disconnected — signed-in claude.ai account or
+  organization changed on this machine — run /remote-control to start a
+  session for the current account, or /login to switch back, then
+  /remote-control
+
+❯ You on a@?
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  This session belongs to another account
+
+  Started as    b@example.com (Org)
+  Logged in as  a@example.com (Org)
+
+  ❯ Exit Claude Code
+    Change login
+    Copy to a@example.com (Org) and continue
+    Continue, and don't ask again for b@example.com (Org) →
+    a@example.com (Org)
+
+
+  enter to confirm · esc to exit

@@ -53,7 +53,7 @@ const SPECIES = {
 
 // One creature per agent, the same every day: config `fish` ({ agent key: species id }), set by setAssign in every
 // context that draws (main at load; the Mac and phone pages from the snapshot's `fish`; the mail sidebar's page from its
-// <html data-fish>). Unknown agents, and everyone when it is unset, get a guppy. Kept as one object, filled in place,
+// <html data-fish>). Unknown agents get a guppy; unset, config fills it from the roster (defaultAssign). Kept as one object, filled in place,
 // so the exported ASSIGN stays live.
 const ASSIGN = {};
 const ASSIGN_KEY = /^[A-Za-z0-9][A-Za-z0-9 _:.-]{0,63}$/;
@@ -68,6 +68,20 @@ function assignFrom(map) {
 function setAssign(map) {
   for (const k of Object.keys(ASSIGN)) delete ASSIGN[k];
   Object.assign(ASSIGN, assignFrom(map));
+}
+
+// A machine with no config `fish` at all (a new install): each roster agent, in roster order, its own creature, the
+// swimmers in this order then round again. Only when `fish` is empty: a set table, even a partial one, is never filled in,
+// so a user's chosen creatures never move. The crab and the turtle are left out (the crab walks the edge; the turtle is a prop).
+const DEFAULT_ORDER = ["manta", "tang", "angel", "puffer", "betta", "parrot", "idol", "shark", "octopus", "jelly", "guppy"];
+function defaultAssign(keys) {
+  const out = {};
+  let i = 0;
+  for (const k of Array.isArray(keys) ? keys : []) {
+    if (typeof k !== "string" || !ASSIGN_KEY.test(k) || Object.prototype.hasOwnProperty.call(out, k)) continue;
+    out[k] = DEFAULT_ORDER[i++ % DEFAULT_ORDER.length];
+  }
+  return out;
 }
 
 function speciesFor(key) {
@@ -1017,7 +1031,7 @@ function rubStep(r, x, y, at) {
   return { r: n, tickled: false };
 }
 
-const api = { RUB_SPAN, TICKLE_S, TICKLE_KICK, rubStep, DRAG_LEAN_MAX, SAND_CLEAR, sandBot, dragStep, HAND_WIN, handV, FLING_TOP, flingOf, GLIDE_END, GLIDE_MAX_S, glideStep, scareOf, FISH_GAGS, FISH_GAG_S, FISH_LEVEL_MAX, fishGag, fishLevel, fishGagS, fishBox, fishAt, tapTarget, GAGS, GAG_S, PROP_MIN, nextGag, gagEnv, propsOf, propAt, HOLIDAYS, easterOf, seasonOf, tankNeeds, tankKey, tankMove, DUNE_MAX, duneOf, duneWidth, duneAt, faceLimit, steer, spacing, flipOf, tiltOf, isTap, TAP_PX, packScene, validScene, carriedFish, followsPointer, emptyWater, limitMoment, limitSpot, REVIVE, reviveAt, reviveEnd, limitSign, limitOverlays, SPECIES, CRITTERS, ASSIGN, assignFrom, setAssign, PALETTE, speciesFor, personalityOf, roamNext, SHY_PX, shyPoint, behaviour, changes, looksOf, homeOf, nextVisit, fpsFor, sleepSpot, lazyPoint, focusOf,
+const api = { RUB_SPAN, TICKLE_S, TICKLE_KICK, rubStep, DRAG_LEAN_MAX, SAND_CLEAR, sandBot, dragStep, HAND_WIN, handV, FLING_TOP, flingOf, GLIDE_END, GLIDE_MAX_S, glideStep, scareOf, FISH_GAGS, FISH_GAG_S, FISH_LEVEL_MAX, fishGag, fishLevel, fishGagS, fishBox, fishAt, tapTarget, GAGS, GAG_S, PROP_MIN, nextGag, gagEnv, propsOf, propAt, HOLIDAYS, easterOf, seasonOf, tankNeeds, tankKey, tankMove, DUNE_MAX, duneOf, duneWidth, duneAt, faceLimit, steer, spacing, flipOf, tiltOf, isTap, TAP_PX, packScene, validScene, carriedFish, followsPointer, emptyWater, limitMoment, limitSpot, REVIVE, reviveAt, reviveEnd, limitSign, limitOverlays, SPECIES, CRITTERS, ASSIGN, assignFrom, defaultAssign, setAssign, PALETTE, speciesFor, personalityOf, roamNext, SHY_PX, shyPoint, behaviour, changes, looksOf, homeOf, nextVisit, fpsFor, sleepSpot, lazyPoint, focusOf,
   focused, FOCUS_EASE, focusEase, openBand,
   FEED_FRESH_MS, feeding, pellets, pelletCount, nearestPellet, FOODS, validFood, nextFood, FOOD_MOVE, foodLikes, flakeFloor, foodMix, PROP_K, TIN, tinSpot, flushMoments, flushSeen, schoolOf, SCHOOL_LEAD, schoolLead, schoolSlot, schoolPace, BABY_CAP, babyPlan,
   STUCK_MS, stuckOf, TAP_EVERY_MS, taps, centralHour, nightLevel, nightVeil,

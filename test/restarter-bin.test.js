@@ -340,3 +340,21 @@ test("#51 resetFromTranscript: two notices, the last wins", () => {
     quotaLimits: { status: "rejected", resetsAt: sec, rateLimitType: "five_hour" }, message: { content: [{ type: "text", text: "You've hit your session limit" }] } });
   assert.equal(B.resetFromTranscript([n(1765249200), n(1765260000)]), 1765260000 * 1000);
 });
+
+test("the account-moved menu: ↓ to Continue, Enter only once ❯ is on it; ❯ that never moves → nothing pressed", async () => {
+  const scr = fs.readFileSync(path.join(__dirname, "fixtures", "menu-account-moved.txt"), "utf8");
+  const { parseDialog } = require("../src/lib/dialog");
+  const lines = scr.split("\n"), opts = lines.map((l, i) => (/^ {2}(❯| ) \S/.test(l) && i > lines.findIndex((x) => /Logged in as/.test(x)) ? i : -1)).filter((i) => i >= 0);
+  const at = (n) => lines.map((l, i) => (opts.includes(i) ? (i === opts[n] ? "  ❯ " : "    ") + l.slice(4) : l)).join("\n");
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "b@example.com", pid: 100 } } };
+  let pos = 0;
+  const o = { prev, up: true, account: "a@example.com", screen: at(0), live: [live({ idle: false, empty: false, moved: parseDialog(at(0)) })] };
+  o.onKeys = (args) => { const k = args[args.length - 1]; if (k === "Down") { pos++; o.screen = at(pos); } };
+  const m = fakeMac(o);
+  await B.tick(m.d);
+  assert.deepEqual(m.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]), ["Down", "Down", "Down", "Enter"]);
+  const o2 = { prev, up: true, account: "a@example.com", screen: at(0), live: [live({ idle: false, empty: false, moved: parseDialog(at(0)) })] };
+  const m2 = fakeMac(o2);
+  await B.tick(m2.d);
+  assert.deepEqual(m2.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]), ["Down", "Down", "Down"], "no Enter when ❯ stayed on Exit");
+});

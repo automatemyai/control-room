@@ -104,6 +104,14 @@ function laneAnswer(items, { note = SWITCH_NOTE, after, quietMs = 0, stop = null
   return { state: "replied", reason: replyHead(v.reply) };
 }
 
+// Already ready for a new switch (2026-12-09 3:27 PM CST: "even if a lane says Ready to switch it's getting told to get
+// ready again when I hit switch again"): a switch note from the last READY_KEEP_MS answered "Ready to switch." with no
+// prompt since. Such a lane is counted ready at Prepare and not sent the note again.
+const READY_KEEP_MS = 60 * 60 * 1000;
+function alreadyReady(items, { now = Date.now(), quietMs = 0, stop = null } = {}) {
+  return laneAnswer(items, { after: now - READY_KEEP_MS, quietMs, stop }).state === "ready";
+}
+
 // The first non-empty line of a reply, plain and short (shown inline: "Replied something else: <this>").
 function replyHead(text) {
   const line = String(text ?? "").split("\n").map((l) => l.replace(/[*_`#>]+/g, "").trim()).find(Boolean) || "";
@@ -285,6 +293,6 @@ function summaryText({ ok, to, lanes, restores = 0, warnings = [], sched = "", c
   return head + (cut ? " " + cut : "") + (sched ? " " + sched : "") + fix + (warnings.length ? " " + warnings.join(" ") : "");
 }
 
-module.exports = { wordsOf, replyHead, autoSwapDue, liveUsage, keptUsage, readingOf, leftLiveAt, backfillReading, addSwitch, MAX_SWITCHES, armDue, SWITCH_NOTE, isReadyToSwitch, LIVE_SERVICE, serviceFor, copyService, shortEmail, emailOf, oauthOf, withOauth,
+module.exports = { alreadyReady, READY_KEEP_MS, wordsOf, replyHead, autoSwapDue, liveUsage, keptUsage, readingOf, leftLiveAt, backfillReading, addSwitch, MAX_SWITCHES, armDue, SWITCH_NOTE, isReadyToSwitch, LIVE_SERVICE, serviceFor, copyService, shortEmail, emailOf, oauthOf, withOauth,
   swapOauth, blobOk, blobExpires, blobSignInEnds, fingerprint, guardCall, laneAnswer,
   suggestion, recordFor, laneProgress, notBackWhy, summaryText, central, limitLane, limitSwapDue };

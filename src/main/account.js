@@ -252,6 +252,16 @@ function createAccountSwitch(d) {
     };
     sw = mine;
     inner = new Map(running.map((l) => [l.key, innerOf(l)]));
+    // A lane whose last switch note it already answered "Ready to switch." (nothing since) is not asked again.
+    const start = now();
+    const ask = running.filter((r) => {
+      let ok = false;
+      try { ok = L.alreadyReady(d.itemsOf(r.key), { now: start, quietMs: d.quietMsOf(r.key), stop: hookOf(r.key, "lastStop") }); } catch { ok = false; }
+      if (!ok) return true;
+      const l = mine.lanes.find((x) => x.key === r.key);
+      l.state = "ready"; l.askedAt = start - L.READY_KEEP_MS; inner.get(r.key).sentAt = start - L.READY_KEEP_MS;
+      return false;
+    });
     changed();
     const at = now();
     let results = {};
@@ -269,16 +279,18 @@ function createAccountSwitch(d) {
       changed();
       readAnswers();
     };
-    if (running.length) {
-      try { results = (await d.broadcast(running.map((l) => l.key), L.SWITCH_NOTE, onEach)) || {}; }
-      catch (e) { results = Object.fromEntries(running.map((l) => [l.key, String(e && e.message || e)])); }
+    if (ask.length) {
+      try { results = (await d.broadcast(ask.map((l) => l.key), L.SWITCH_NOTE, onEach)) || {}; }
+      catch (e) { results = Object.fromEntries(ask.map((l) => [l.key, String(e && e.message || e)])); }
     }
     if (sw !== mine) return fail("The switch was cancelled.");
     for (const l of mine.lanes) {
       if (l.state === "sending") flip(l, results[l.key], at);
     }
-    log(`prepare: ${running.length} ${ww().one}(s) asked to get ready (${mine.door})`);
+    log(`prepare: ${ask.length} ${ww().one}(s) asked to get ready, ${running.length - ask.length} already ready (${mine.door})`);
     changed();
+    // Every lane already ready: nothing left to hear back from, so a Mac switch goes now.
+    if (mine.door === "mac" && !ask.length && L.autoSwapDue(mine.lanes, bgOf)) await swap();
     return { ok: true, token: mine.token };
   }
 

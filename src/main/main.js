@@ -880,6 +880,13 @@ function nudgeWatchdog() {
   }, modelPick.NUDGE_EVERY_MS);
 }
 
+// The background restarter's pass now (the account swap), not at its next minute: kickstart without -k only starts a job
+// that is not running, and its tick holds its own lock (2026-12-09: the laptop's agents sat "restarts by" a full minute).
+function kickRestarter() {
+  if (!restarterJob) return;
+  execFile("/bin/launchctl", ["kickstart", `gui/${process.getuid()}/${restarterJob.label}`], { timeout: 5000 }, () => {});
+}
+
 // ---------- renderer sync ----------
 
 let dirty = false;
@@ -1641,7 +1648,7 @@ app.whenReady().then(async () => {
   account = createAccountSwitch({ home: accountIo.HOME, parkedDirs: accountIo.PARKED_DIRS, files: accountIo.files,
     keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, loginWorks: accountIo.loginWorks, startLogin: accountIo.startLogin, newParkedDir: accountIo.newParkedDir, rememberParked: accountIo.rememberParked, sessions: accountIo.sessions, words: CONFIG.groupNames,
     statusReadings: accountIo.statusReadings, // the account screen's backfill (an account with no kept reading)
-    alive: accountIo.alive, watchdog: () => accountIo.watchdog(restarterOn()), watchdogLine: accountIo.watchdogLine, kickWatchdog: () => nudgeWatchdog(),
+    alive: accountIo.alive, watchdog: () => accountIo.watchdog(restarterOn()), watchdogLine: accountIo.watchdogLine, kickWatchdog: () => (restarterOn() ? kickRestarter() : nudgeWatchdog()),
     // lanes, idleOf, broadcast, itemsOf, quietMsOf, bgOf, laneNow: main's live state (account-lanes.js).
     ...accountLaneDeps({ agents: AGENTS, nameOf: agentName, sessionOf: (key) => sessionInfo.get(key), isRunning, projectsDir: PROJECTS_DIR,
       records, transcripts, capture: (key) => runTmux(["capture-pane", "-p", "-e", "-t", `=${SESSION}:=${key}`]),

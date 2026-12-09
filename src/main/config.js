@@ -73,7 +73,7 @@
 //   screenshotsDir   the user's screenshots folder (absolute; src/keeper/screenshots.md is how the keeper sets it up).
 //                    Unset → Screenshots is off: no part, icon, phone tab, + menu row, Find action or folder read.
 //   fish             the aquarium's creature per agent: { agent key: species id from lib/aquarium.js SPECIES } (e.g.
-//                    { "A": "tang", "Fixer": "crab" }); lib/aquarium.js assignFrom checks it. Unset → every agent a guppy.
+//                    { "A": "tang", "Fixer": "crab" }); lib/aquarium.js assignFrom checks it. Unset → each roster agent its own creature in roster order (defaultAssign).
 //   groupNames       the sidebar's two headings (also the phone's Agents screen, Find's group and Broadcast's quick
 //                    pick): { agents: the roster rows not on the desk, desk: the rows with desk true }, each a short
 //                    plain name (letters, digits, spaces, ' and -; at most 24). Unset or bad → "Agents" and "Desk".
@@ -319,7 +319,11 @@ const tmuxSession = () => tmuxName(config(), "tmuxSession");
 const dbWriteWordsFrom = (cfg) => (Array.isArray(cfg && cfg.dbWriteWords) ? [...new Set(cfg.dbWriteWords.filter((w) => typeof w === "string"
   && /^[A-Za-z0-9_][A-Za-z0-9._-]{2,59}$/.test(w)))].slice(0, 20) : []);
 const dbWriteWords = () => dbWriteWordsFrom(config());
-const fish = () => require("../lib/aquarium").assignFrom(config().fish);
+// The set table; when none is set (a new install), every roster agent its own creature in roster order.
+function fish() {
+  const A = require("../lib/aquarium"), set = A.assignFrom(config().fish);
+  return Object.keys(set).length ? set : A.defaultAssign(rosterRows().map((r) => r && r.key));
+}
 
 const devServers = () => require("../lib/devservers").parseDevServers(config().devServers);
 

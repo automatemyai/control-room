@@ -41,6 +41,16 @@ test("config fish: only species ids and agent-shaped keys stay; unset means ever
   } finally { A.setAssign(require("./fixtures/fish.json")); }
 });
 
+test("no config fish (a new install): each roster agent its own creature, in roster order", () => {
+  const d = A.defaultAssign(["Hymnal", "WeeklyFit", "LBC Giving", "Hymnal", "bad\nkey", 7, "Keeper"]);
+  assert.deepEqual(d, { Hymnal: "manta", WeeklyFit: "tang", "LBC Giving": "angel", Keeper: "puffer" });
+  const many = A.defaultAssign(Array.from({ length: 12 }, (_, i) => "a" + i));
+  assert.equal(new Set(Object.values(many).slice(0, 11)).size, 11, "the first eleven all differ");
+  assert.equal(many.a11, "manta", "then round again");
+  for (const id of Object.values(many)) assert.ok(A.SPECIES[id] && id !== "crab" && id !== "turtle");
+  assert.deepEqual(A.defaultAssign(null), {});
+});
+
 test("state maps to behaviour: working roams, needs comes to the glass, compacted sleeps, idle goes home", () => {
   const b = (look, extra = {}) => A.behaviour({ key: "A", look, muted: false, running: true, ...extra });
   assert.equal(b("working").mode, "roam");

@@ -223,7 +223,7 @@ const UNTAGGED = [
   { file: "main/main.js", has: "send: (key, text) => composer.sendText(key, text, { note: true })", why: "the Run result note: a quiet 'ran' line of its own (runnotes.js)" },
   { file: "main/composer.js", has: "sendText(key, text, opts = {}) {", why: "the door's definition" },
   { file: "main/state-api.js", has: "//         notes (notes.js", why: "a comment naming the dep" },
-  { file: "main/account.js", has: "d.broadcast(running.map(", why: "passes through account-lanes.js, which names the switch button" },
+  { file: "main/account.js", has: "d.broadcast(ask.map(", why: "passes through account-lanes.js, which names the switch button" },
   { file: "main/account.js", has: "d.broadcast([key], L.SWITCH_NOTE)", why: "passes through account-lanes.js, which names the switch button" },
 ];
 

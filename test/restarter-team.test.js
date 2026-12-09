@@ -256,7 +256,7 @@ test("shadow tick: logs what it would do, drives nothing, writes no registry or 
   assert.ok(!fs.existsSync(m.d.signedOutPath));
   const log = fs.readFileSync(m.d.logPath, "utf8");
   assert.match(log, /would: registry A: 1111.* -> 4444.* \(cleared by hand\)/);
-  assert.match(log, /would: restart b \(the account changed\)/);
+  assert.match(log, /would: restart b with Remote Control \(the account changed\)/);
   assert.match(log, /would: wake L with "continue lead \(the Mac restarted\)"/);
   // The wake is applied as landed: not owed again next minute.
   assert.equal((JSON.parse(fs.readFileSync(m.d.statePath, "utf8")).wakeDue || {}).L, undefined);

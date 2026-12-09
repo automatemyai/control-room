@@ -39,7 +39,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `browsersDir` | Browser live view | The folder their project's browser launcher registers its browsers in. |
 | `parkedDirs` | Account switch | A list of folders, each signed in once with `CLAUDE_CONFIG_DIR=<folder> claude /login`. |
 | `weatherStation` | The aquarium's weather | A National Weather Service station, 4 letters or digits (`KORD`). |
-| `fish` | The aquarium's creature per agent | `{ "<roster key>": "<species>" }`; unset = every agent a guppy. |
+| `fish` | The aquarium's creature per agent | `{ "<roster key>": "<species>" }`; unset = each roster agent its own creature, in roster order. |
 | `groupNames` | The sidebar's two headings (also the phone's Agents screen, Find and Broadcast's quick pick) | `{ "agents": "Team", "desk": "Helpers" }`: the roster rows not on the desk, then the desk rows; unset = "Agents" and "Desk". Add `"one": "helper", "many": "helpers"` (both or neither) to change the word Self-check's sentences and Notes' labels ("From agents", "Set agent only", "No agent") and the account switch's sentences, Find, Broadcast's button and the Today page use for an agent; unset = "agent" and "agents". |
 | `compactPrep` | What Compact's message asks an agent to do before it signs off (`permissions.md`) | One plain line that follows "Before you compact: "; unset = "save anything from this session that must not be lost, wherever this project keeps its notes". |
 | `dbWriteWords` | Which commands Run's confirm flags as "Writes to the database" | A list of their own script names that write to their database (`["db-push", "_sql.mjs"]`); unset = only the built-in signs (`psql`, `supabase db`, SQL write verbs). |

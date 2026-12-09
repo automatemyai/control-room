@@ -23,7 +23,9 @@
 
 const { plain, inputBox, digitCard } = require("./prompt");
 
-const isRule = (l) => /^\s*─{8,}\s*$/.test(l);
+// "─" rules, or the "▔" one Claude Code 2.1.341 draws over a dialog that opens on a sent message (the laptop's
+// "This session belongs to another account", 2026-12-09, fixture menu-account-moved).
+const isRule = (l) => /^\s*(?:─{8,}|▔{8,})\s*$/.test(l);
 const NAMED_RULE = /^\s*─{8,}\s+\S.*?\s─+\s*$/;
 const OPTION = /^\s*(?:❯\s*)?(\d)\.\s+(.*)$/;
 const squash = (s) => String(s ?? "").replace(/\s+/g, "");
@@ -89,16 +91,22 @@ function readMenu(body) {
   while (b + 1 < body.length && isOpt(body[b + 1])) b++;
   const row = a === b ? menuRow(body[c]) : null;
   if (a === b && !row) return null;
-  const options = row ? row.options : body.slice(a, b + 1).map((l) => {
+  // A label too long for the pane wraps onto the next row at the same column after a trailing "→" ("Continue, and don't
+  // ask again for a@x (Org) →" / "b@x (Org)", fixture menu-account-moved): one option, not two.
+  let cursor = row ? row.cursor : c - a;
+  const options = row ? row.options : body.slice(a, b + 1).reduce((acc, l, i) => {
     const [label, ...hint] = l.slice(col).trim().split(/\s{2,}/);
-    return { label: label.trim(), hint: hint.join(" ").trim() };
-  });
+    const prev = acc[acc.length - 1];
+    if (prev && !prev.hint && /→$/.test(prev.label) && !/❯/.test(l)) { prev.label += " " + l.trim(); if (a + i <= c) cursor--; return acc; }
+    acc.push({ label: label.trim(), hint: hint.join(" ").trim() });
+    return acc;
+  }, []);
   const above = body.slice(0, a), filled = above.map((l, i) => (l.trim() ? i : -1)).filter((i) => i >= 0);
   if (options.length < 2 || !filled.length || options.some((o) => !o.label)) return null;
   const mid = above.slice(filled[0] + 1);
   while (mid.length && !mid[0].trim()) mid.shift();
   while (mid.length && !mid[mid.length - 1].trim()) mid.pop();
-  return { kind: "menu", title: above[filled[0]].trim(), body: dedent(mid), options, cursor: row ? row.cursor : c - a };
+  return { kind: "menu", title: above[filled[0]].trim(), body: dedent(mid), options, cursor };
 }
 
 // A question taller than the pane (fixtures question-tall-*, measured 2026-11-11 on 2.1.285 at 80x24): the top rule

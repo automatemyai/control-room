@@ -746,3 +746,17 @@ test("cantReadEntry: head names lane, pane size and version; the whole screen fo
   const none = cantReadEntry({ at, key: "B", size: null, version: "", screen: null });
   assert.match(none, /pane -, claude -\n\n---\n$/);
 });
+
+test("the account-moved menu (2.1.341): a ▔ rule over it, its wrapped last option one option, ❯ anywhere", () => {
+  const d = parseDialog(fx("menu-account-moved"));
+  assert.equal(d.kind, "menu");
+  assert.equal(d.title, "This session belongs to another account");
+  assert.deepEqual(d.body, ["Started as    b@example.com (Org)", "Logged in as  a@example.com (Org)"]);
+  assert.deepEqual(d.options.map((o) => o.label), ["Exit Claude Code", "Change login", "Copy to a@example.com (Org) and continue",
+    "Continue, and don't ask again for b@example.com (Org) → a@example.com (Org)"]);
+  assert.equal(d.cursor, 0);
+  assert.equal(cardFor(d).answerable, true);
+  const on4 = fx("menu-account-moved").replace("  ❯ Exit Claude Code", "    Exit Claude Code").replace("    Continue, and", "  ❯ Continue, and");
+  assert.equal(parseDialog(on4).cursor, 3);
+  assert.equal(fingerprint(parseDialog(on4)), fingerprint(d), "the cursor is not part of what is asked");
+});

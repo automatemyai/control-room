@@ -485,3 +485,25 @@ test("#82/#87/#88/#91/#93 Quit and restart's modes (the watchdog's powerPlan cas
   const b2 = tick({ prev: b1.state, boot: 2, now: T0 + R.GRACE_MS, crUp: false, sessionUp: false, power: STOP });
   assert.deepEqual([b2.mode, b2.acts], ["stop", []]);
 });
+
+test("an account switch restarts with Remote Control on, linked before or not (ruled 2026-12-09)", () => {
+  const s1 = tick({ live: [agent("a", { rc: false })] }).state;
+  const r = tick({ prev: s1, account: "n@y.z", live: [agent("a", { rc: false })] });
+  assert.equal(r.acts.find((x) => x.do === "restart").rc, true);
+  assert.equal(r.state.rows.a.rc, true, "sticks, so a dropped link restarts later");
+});
+
+test("the account-moved menu: Continue, and don't ask again, only when it is logged in as this Mac's account", () => {
+  const { parseDialog } = require("../src/lib/dialog");
+  const scr = require("fs").readFileSync(require("path").join(__dirname, "fixtures", "menu-account-moved.txt"), "utf8");
+  const d = parseDialog(scr);
+  assert.equal(R.movedPick(d, "a@example.com|org1"), 3);
+  assert.equal(R.movedPick(d, "A@example.com"), 3);
+  assert.equal(R.movedPick(d, "b@example.com|org1"), -1, "logged in as another account than the Mac's: never ours");
+  assert.equal(R.movedPick({ ...d, title: "Something else" }, "a@example.com"), -1);
+  assert.equal(R.movedPick(null, "a@example.com"), -1);
+  const s1 = tick({ account: "b@example.com", live: [agent("a")] }).state;
+  const t = tick({ prev: s1, account: "a@example.com", live: [agent("a", { idle: false, empty: false, moved: d })] });
+  assert.deepEqual(t.acts.map((x) => `${x.do}:${x.key}:${x.pick}`), ["moved:a:3"]);
+  assert.deepEqual(tick({ prev: s1, account: "c@example.com", live: [agent("a", { idle: false, empty: false, moved: d })] }).acts, []);
+});

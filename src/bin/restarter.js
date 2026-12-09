@@ -16,9 +16,10 @@ const http = require("http");
 const { execFile } = require("child_process");
 
 const R = require("../lib/restarter");
-const { TMUX_SESSION, PANE_FORMAT, createRoster, sessionName, looksLikeClaude } = require("../lib/agents");
-const { pidsFromSessionFiles, sessionsByKey } = require("../lib/sessions");
+const { TMUX_SESSION, PANE_FORMAT, createRoster, sessionName, looksLikeClaude, buildSockMap } = require("../lib/agents");
+const { pidsFromSessionFiles, sessionsByKey, mergeSockMaps, needsPs } = require("../lib/sessions");
 const { inputBox } = require("../lib/prompt");
+const { parseDialog } = require("../lib/dialog");
 const OB = require("../lib/onboard");
 const { limitOfRow } = require("../lib/limits");
 const { loggedInOf } = require("../lib/signalcheck");
@@ -192,7 +193,10 @@ async function readMac(d) {
   const panes = sessionUp ? roster.parsePaneList(await tmux(["list-panes", "-a", "-F", PANE_FORMAT]).catch(() => ""), session) : { panes: new Map(), agents: new Map() };
   const windows = sessionUp ? String(await tmux(["list-windows", "-t", `=${session}`, "-F", "#{window_name}"]).catch(() => "")).split("\n").filter(Boolean) : [];
   const sessionsDir = path.join(HOME, ".claude", "sessions");
-  const pidToKey = pidsFromSessionFiles(sessionsDir, panes.panes, session);
+  // The session files' tmux field first; an agent none names (a Claude Code started without it: the laptop's Keeper,
+  // 2026-12-09, so an account switch never restarted it) is found as a child of its pane's process, as main.js does.
+  const fromFiles = pidsFromSessionFiles(sessionsDir, panes.panes, session);
+  const pidToKey = needsPs(fromFiles, panes.agents.keys()) ? mergeSockMaps(fromFiles, buildSockMap(await (d.ps || ((args) => run("/bin/ps", args)))(["-A", "-o", "pid=,ppid="]).catch(() => ""), panes.agents)) : fromFiles;
   const live = [];
   const now = d.now();
   for (const [key, s] of sessionsByKey(pidToKey, sessionsDir)) {
@@ -208,7 +212,7 @@ async function readMac(d) {
     const scr = String(await tmux(["capture-pane", "-p", "-e", "-t", p.paneId]).catch(() => ""));
     const box = boxOf(inputBox(scr)), flat = scr.replace(ANSI, "");
     live.push({ key, pane: p.paneId, pid: s.pid, sessionId: s.sessionId, cwd: s.cwd, name: s.name || "", rc, idle, box, age,
-      bgOnly: !idle && bgOnlyScreen(flat, box), login: LOGIN_DONE.test(flat), notice: R.limitNotice(flat), ...(await driftOf(d, key, s)) });
+      bgOnly: !idle && bgOnlyScreen(flat, box), login: LOGIN_DONE.test(flat), moved: /belongs to another account/.test(flat) ? parseDialog(scr) : null, notice: R.limitNotice(flat), ...(await driftOf(d, key, s)) });
   }
   const liveKeys = new Set(live.map((a) => a.key));
   const shells = [...panes.agents].filter(([k, p]) => !liveKeys.has(k) && SHELLS.has(String(p.command || "").trim())).map(([k]) => k);
@@ -303,6 +307,21 @@ async function exitOne(d, a) {
   return true;
 }
 
+// The "belongs to another account" menu: ↑/↓ to the pick, Enter only once the screen shows ❯ on it (else nothing more
+// is pressed and the menu stays for the user, who also sees it as a card).
+async function answerMoved(d, a, act) {
+  const read = async () => parseDialog(String(await d.tmux(["capture-pane", "-p", "-t", a.pane]).catch(() => "")));
+  const same = (x) => !!x && x.kind === "menu" && /^This session belongs to another account$/.test(x.title || "") && !!x.options[act.pick] && /^Continue, and don't ask again\b/.test(x.options[act.pick].label);
+  let m = await read();
+  if (!same(m)) return `${act.key}: its account question was gone; nothing pressed`;
+  const moves = act.pick - m.cursor;
+  for (let i = 0; i < Math.abs(moves); i++) await d.tmux(["send-keys", "-t", a.pane, moves > 0 ? "Down" : "Up"]);
+  if (moves) { await d.sleep(300); m = await read(); }
+  if (!same(m) || m.cursor !== act.pick) return `${act.key}: its account question didn't move to Continue; left for the user`;
+  await d.tmux(["send-keys", "-t", a.pane, "Enter"]);
+  return `${act.key}: answered its account question with Continue, and don't ask again (${act.why})`;
+}
+
 // A wake line typed and sent, and seen to land: the box empty first (else "busy": nothing typed, never touching the
 // user's text), the line seen in the box (else "missed": the keys never arrived), then Enter and the box empty again
 // within 3 s; a second Enter, then C-u (only ever our own line) and "missed". → "landed" | "busy" | "missed"
@@ -389,6 +408,8 @@ async function tick(d) {
           R.applyDone(st, act.done, d.now());
           if (!more.landed && act.owe) st.wakeDue = { ...(st.wakeDue || {}), [act.key]: act.owe };
         }
+      } else if (act.do === "moved") {
+        lines.push(await answerMoved(d, a, act));
       } else if (act.do === "enter") {
         await d.tmux(["send-keys", "-t", a.pane, "Enter"]);
         lines.push(`${act.key}: pressed Enter on the login-done screen (${act.why})`);
@@ -433,6 +454,7 @@ function actWords(act) {
   if (act.do === "exit") return `stop ${act.key} (${act.why})`;
   if (act.do === "restart") return `restart ${act.key}${act.rc ? " with Remote Control" : ""}${act.stopTasks ? ", stopping its background tasks" : ""} (${act.why})${then}`;
   if (act.do === "enter") return `press Enter in ${act.key} (${act.why})`;
+  if (act.do === "moved") return `answer ${act.key}'s account question: Continue, and don't ask again (${act.why})`;
   if (act.do === "wake") return `wake ${act.key} with "${act.line}" (${act.why})`;
   return `${act.do} ${act.key}`;
 }
