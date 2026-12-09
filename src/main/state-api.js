@@ -372,6 +372,8 @@ function createStateApi(d) {
     // Sign an account in from the card (SPEC "Sign in from the card"), both doors, on the user's tap: start, the code the
     // sign-in page showed, cancel. The address it returns is in the snapshot; the code is typed in and never kept.
     accountSignIn: async (email) => (d.account ? d.account.signInStart(typeof email === "string" ? email.slice(0, 320) : "") : NO_ACCOUNT),
+    // "Add an account": a new email, a fresh folder, the same sign-in card (kept only once it signs in and answers).
+    accountAdd: async (email) => (d.account ? d.account.addStart(typeof email === "string" ? email.slice(0, 320) : "") : NO_ACCOUNT),
     accountSignInCode: async (code) => (d.account ? d.account.signInCode(typeof code === "string" ? code.slice(0, 1000) : "") : NO_ACCOUNT),
     accountSignInCancel: async () => (d.account ? d.account.signInCancel() : NO_ACCOUNT),
     // The first-open page (SPEC "First open"), the app window only: each step on the user's click. The sign-in code is
@@ -529,6 +531,7 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:account-cancel", () => api.accountCancel());
   ipc.handle("cr:account-dismiss", (_e, what) => api.accountDismiss(what));
   ipc.handle("cr:account-signin", (_e, email) => api.accountSignIn(email));
+  ipc.handle("cr:account-add", (_e, email) => api.accountAdd(email));
   ipc.handle("cr:account-signin-code", (_e, code) => api.accountSignInCode(code));
   ipc.handle("cr:account-signin-cancel", () => api.accountSignInCancel());
   ipc.handle("cr:onboard-install", (e) => (app(e) ? api.onboardInstall() : NOT_APP));

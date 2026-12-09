@@ -17,6 +17,7 @@ let acctEl = null;       // the open account screen (an overlay the user closes 
 let acctAsk = null;      // { email } while the screen shows the confirm step (no switch yet)
 let acctErr = "";        // the last refused call, shown in the screen or the card
 let acctFolded = false;  // the rail card shows only its summary line
+let acctAdding = false;  // the screen's "Add an account" row is open (an email box) — SPEC "Add an account"
 let acctArmed = { token: "", at: 0 }; // phone: when the Face ID check for Switch now was last fetched
 let acctArmPrep = { email: "", at: 0 }; // phone: when the Face ID check for an arm was last fetched
 
@@ -184,9 +185,10 @@ function acctSignInCardHtml(si) {
   const head = (cls, title) => `<div class="rn ${cls} acct-si" role="status"><div class="rn-row"><span class="rn-text"><b>${esc(title)}</b></span>${x}</div>`;
   if (si.phase === "starting") return head("", `Signing in as ${si.short}…`) + `<div class="rn-line">Getting the sign-in page ready…</div></div>`;
   if (si.phase === "checking") return head("", `Signing in as ${si.short}…`) + `<div class="rn-line">Checking the sign-in works…</div></div>`;
-  if (si.phase === "done") return head("rn-ok", `${si.short} is signed in`) + `<div class="rn-line">All set. Nothing else to do.</div></div>`;
-  if (si.phase === "failed") return head("rn-bad", `Sign-in for ${si.short} didn't finish`) + `<div class="rn-line">${esc(si.error)}</div>` +
-    `<div class="acct-si-acts"><button type="button" class="btn primary" data-acct-signin="${esc(si.email)}">Try again</button></div></div>`;
+  if (si.phase === "done") return si.adding ? head("rn-ok", `${si.short} added`) + `<div class="rn-line">It's in Accounts and usage. Switch to it there any time.</div></div>`
+    : head("rn-ok", `${si.short} is signed in`) + `<div class="rn-line">All set. Nothing else to do.</div></div>`;
+  if (si.phase === "failed") return head("rn-bad", `${si.adding ? "Adding" : "Sign-in for"} ${si.short} didn't finish`) + `<div class="rn-line">${esc(si.error)}</div>` +
+    `<div class="acct-si-acts"><button type="button" class="btn primary" ${si.adding ? "data-acct-add-retry" : "data-acct-signin"}="${esc(si.email)}">Try again</button></div></div>`;
   return head("", `Sign in as ${si.short}`) +
     `<ol class="acct-si-steps"><li><a class="btn primary acct-si-open" href="${esc(si.url)}" target="_blank" rel="noopener noreferrer">Open the sign-in page</a></li>` +
     `<li>Sign in as <b>${esc(si.email)}</b>, then copy the code the last page shows.</li>` +
@@ -273,9 +275,10 @@ function acctOpen(email) {
   acctEl = openOverlay(`<div data-acct-body></div>`, () => { acctEl = null; }, "Claude account");
   acctEl.querySelector(".run-dlg").classList.add("acct-dlg");
   acctEl.addEventListener("click", acctClick);
+  acctEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches?.("[data-acct-add-email]")) { e.preventDefault(); acctAddGo(); } });
   acctDraw();
 }
-function acctClose() { closeOverlay(); acctEl = null; }
+function acctClose() { closeOverlay(); acctEl = null; acctAdding = false; }
 
 // Phone: keep Face ID checks ready (each lasts 2 minutes; re-fetched every 90 s) so Face ID starts from the user's tap:
 // Switch now's while the lanes are asked, an arm's while "Switch when the flush ends" is offered.
@@ -376,7 +379,29 @@ function acctBodyHtml() {
     (v.armed.waiting ? ` <b>Now:</b> ${esc(v.armed.wait)}.` : "") +
     ` <button type="button" class="acct-mini-btn" data-acct-disarm>Cancel</button></div>` : "";
   if (sw) return `${top}${armed}<div class="acct-sec">Accounts</div>${acctAccountsHtml(v, sw)}`;
-  return `<div class="run-title">Claude account</div>${armed}${acctAccountsHtml(v, sw)}${err}<div class="confirm-actions">${close}</div>`;
+  return `<div class="run-title">Claude account</div>${armed}${acctAccountsHtml(v, sw)}${acctAddHtml(v)}${err}<div class="confirm-actions">${close}</div>`;
+}
+
+// "Add an account" (SPEC "Add an account"): a quiet row under the cards; open, one email box and Continue. Continue
+// closes the screen and the rail's sign-in card carries the steps, as a switch's card does.
+function acctAddHtml(v) {
+  const si = v.signin;
+  if (si && si.adding && ["starting", "open", "checking"].includes(si.phase)) return `<div class="acct-add-note">Adding ${esc(si.short)}: finish the steps in the sidebar.</div>`;
+  if (!acctAdding) return `<button type="button" class="acct-add" data-acct-add><span aria-hidden="true">+</span>Add an account</button>`;
+  return `<div class="acct-add-form"><label class="acct-add-l" for="acct-add-email">Email of the Claude account to add</label>` +
+    `<div class="acct-add-row"><input id="acct-add-email" class="acct-add-in" data-acct-add-email type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com">` +
+    `<button type="button" class="btn" data-acct-add-cancel>Cancel</button><button type="button" class="btn primary" data-acct-add-go>Continue</button></div>` +
+    `<div class="acct-add-hint">You'll sign in to it on Claude's page. Your agents stay on ${esc(v.liveShort || "this account")} until you switch.</div></div>`;
+}
+async function acctAddGo() {
+  const box = acctEl && acctEl.querySelector("[data-acct-add-email]");
+  const email = box ? box.value.trim() : "";
+  if (!email) { box && box.focus(); return; }
+  acctErr = "";
+  const r = await window.cr.accountAdd(email).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+  if (r && r.ok) { acctAdding = false; if (acctEl) acctClose(); renderNotice(); return; }
+  acctErr = (r && r.error) || "Couldn't start adding it.";
+  acctDraw();
 }
 
 function acctDraw() {
@@ -384,7 +409,12 @@ function acctDraw() {
   const body = acctEl.querySelector("[data-acct-body]");
   if (!body) return;
   const html = acctBodyHtml();
-  if (body.dataset.key !== html) { body.dataset.key = html; body.innerHTML = html; } // spinners keep their phase (util.js)
+  if (body.dataset.key === html) return; // spinners keep their phase (util.js)
+  // The email box keeps its text and focus across redraws (a new usage reading redraws the screen).
+  const was = body.querySelector("[data-acct-add-email]"), text = was ? was.value : "", focused = !!was && document.activeElement === was;
+  body.dataset.key = html; body.innerHTML = html;
+  const now = body.querySelector("[data-acct-add-email]");
+  if (now) { now.value = text; if (focused || !was) now.focus(); }
 }
 
 // One handler for the screen and the rail card. Every button that sends, swaps, arms or cancels needs a pointer
@@ -394,6 +424,9 @@ async function acctAct(e, b) {
   if (b.matches("[data-acct-back]")) { acctAsk = null; acctErr = ""; acctDraw(); return; }
   if (b.matches("[data-acct-confirm]")) { acctAsk = { email: b.dataset.acctConfirm }; acctErr = ""; acctDraw(); return; }
   if (b.matches("[data-acct-done]")) { window.cr.accountDismiss("result"); acctClose(); return; }
+  if (b.matches("[data-acct-add]")) { acctAdding = true; acctErr = ""; acctDraw(); return; }
+  if (b.matches("[data-acct-add-cancel]")) { acctAdding = false; acctErr = ""; acctDraw(); return; }
+  if (b.matches("[data-acct-add-go]")) { b.disabled = true; await acctAddGo(); b.disabled = false; return; }
   if (b.matches("[data-acct-screen]")) { acctOpen(""); return; }
   if (b.matches("[data-acct-fold]")) { acctFolded = !acctFolded; renderNotice(); return; }
   if (b.matches("[data-acct-chat]")) { const k = b.dataset.acctChat; if (acctEl) acctClose(); openHere(k); return; }
@@ -434,6 +467,12 @@ document.addEventListener("click", (e) => {
   if (x) { e.stopPropagation(); window.cr.accountDismiss(x.dataset.acctDismiss); return; }
   const sg = e.target.closest?.("#notice [data-acct-signin]");
   if (sg) { e.stopPropagation(); acctSignIn(sg.dataset.acctSignin || ""); return; }
+  const ar = e.target.closest?.("#notice [data-acct-add-retry]");
+  if (ar) {
+    e.stopPropagation(); acctErr = "";
+    Promise.resolve(window.cr.accountAdd(ar.dataset.acctAddRetry || "")).then((r) => { if (!r || !r.ok) { acctErr = (r && r.error) || "Couldn't start again."; renderNotice(); } }).catch(() => {});
+    return;
+  }
   if (e.target.closest?.("#notice [data-acct-signin-code]")) { e.stopPropagation(); acctSignInCode(); return; }
   if (e.target.closest?.("#notice [data-acct-signin-cancel]")) { e.stopPropagation(); acctErr = ""; window.cr.accountSignInCancel(); return; }
   const mo = e.target.closest?.("#notice [data-acct-opus]");

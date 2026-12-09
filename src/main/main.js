@@ -1639,7 +1639,7 @@ app.whenReady().then(async () => {
   // The Claude account switch. The dev snapshot reads which email is where and never a keychain item.
   const accountIo = require("./account-io");
   account = createAccountSwitch({ home: accountIo.HOME, parkedDirs: accountIo.PARKED_DIRS, files: accountIo.files,
-    keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, loginWorks: accountIo.loginWorks, startLogin: accountIo.startLogin, sessions: accountIo.sessions, words: CONFIG.groupNames,
+    keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, loginWorks: accountIo.loginWorks, startLogin: accountIo.startLogin, newParkedDir: accountIo.newParkedDir, rememberParked: accountIo.rememberParked, sessions: accountIo.sessions, words: CONFIG.groupNames,
     statusReadings: accountIo.statusReadings, // the account screen's backfill (an account with no kept reading)
     alive: accountIo.alive, watchdog: () => accountIo.watchdog(restarterOn()), watchdogLine: accountIo.watchdogLine, kickWatchdog: () => nudgeWatchdog(),
     // lanes, idleOf, broadcast, itemsOf, quietMsOf, bgOf, laneNow: main's live state (account-lanes.js).

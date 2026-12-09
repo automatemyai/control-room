@@ -277,4 +277,34 @@ function scheduleLines(file, since) {
   });
 }
 
-module.exports = { files, authStatus, loginWorks, startLogin, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, signedOutFile, signedOutPath, laneEnv, scheduleLines, PARKED_DIRS, HOME };
+// "Add an account" (SPEC "Add an account"): a fresh folder for the new sign-in under ~/.control-room, named for the
+// email's first part (claude-<name>, then claude-<name>-2 …); a folder already holding a sign-in is never reused.
+// Made private to the user (0700). → absolute path
+function newParkedDir(email, { base = path.join(HOME, ".control-room"), exists = (p) => fs.existsSync(p) } = {}) {
+  const slug = String(email || "").split("@")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "account";
+  for (let n = 1; n < 100; n++) {
+    const dir = path.join(base, `claude-${slug}${n > 1 ? `-${n}` : ""}`);
+    if (exists(path.join(dir, ".claude.json"))) continue;
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return dir;
+  }
+  throw new Error("No free folder for the new account.");
+}
+
+// Keep a newly signed-in folder in config.json's parkedDirs (the account screen lists it from then on, after a restart
+// too). Every other setting is kept as it is; the file stays private (0600); a file that does not read as JSON is left
+// alone and this fails.
+function rememberParked(dir, file = CONFIG.FILE) {
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch { /* none yet */ }
+  const c = text.trim() ? CONFIG.strictConfig(text) : {};
+  if (!c) throw new Error("config.json doesn't read as settings; left as it is.");
+  const list = Array.isArray(c.parkedDirs) ? c.parkedDirs.filter((p) => typeof p === "string") : [];
+  if (list.includes(dir)) return;
+  c.parkedDirs = [...list, dir];
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  files.writeAtomic(file, JSON.stringify(c, null, 2) + "\n");
+  try { fs.chmodSync(file, 0o600); } catch { /* best effort */ }
+}
+
+module.exports = { files, authStatus, loginWorks, startLogin, newParkedDir, rememberParked, signedIn, sessions, statusReadings, alive, watchdog, watchdogLine, signedOutFile, signedOutPath, laneEnv, scheduleLines, PARKED_DIRS, HOME };

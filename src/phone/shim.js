@@ -489,6 +489,7 @@
     accountCancel: () => call("accountCancel", []),
     accountDismiss: (what) => call("accountDismiss", [what]),
     accountSignIn: (email) => call("accountSignIn", [email]),
+    accountAdd: (email) => call("accountAdd", [email]),
     accountSignInCode: (code) => call("accountSignInCode", [code]),
     accountSignInCancel: () => call("accountSignInCancel", []),
     // The first-open page is the Mac's own (a first open has no paired phone).

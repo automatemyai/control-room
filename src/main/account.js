@@ -170,7 +170,7 @@ function createAccountSwitch(d) {
         at: endsAt[a.email], login: a.slot.dir ? `CLAUDE_CONFIG_DIR="${a.slot.dir}" claude /login` : "" })),
       outage: (() => { try { const o = d.signedOut && d.signedOut(); return o ? { since: o.since, alertedAt: o.alertedAt } : null; } catch { return null; } })(),
       // A sign-in started from the card (signInStart): display words and the page's address only.
-      signin: signin ? { ...signin } : null,
+      signin: signin ? (({ dir, ...rest }) => rest)(signin) : null,
     };
   }
 
@@ -737,29 +737,55 @@ function createAccountSwitch(d) {
   let signin = null;   // { email, short, phase: starting|open|checking|done|failed, url, error } (display only)
   let signinRun = null;
   function signInStart(email) {
+    const a = accounts.find((x) => x.email === email);
+    if (!a) return fail("That account isn't one Control Room knows.");
+    return runSignIn(a.slot, email, false);
+  }
+  // "Add an account" (his yes 2026-12-09): a fresh folder (d.newParkedDir), the same sign-in card, and only once the
+  // new sign-in names that email and answers a real request is the folder kept (d.rememberParked → config parkedDirs)
+  // and listed. A sign-in that fails keeps nothing; Try again reuses the folder.
+  const EMAIL_OK = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+  function addStart(email) {
+    const e = String(email || "").trim().toLowerCase();
+    if (!d.newParkedDir || !d.rememberParked) return fail("Adding an account isn't available here.");
+    if (!EMAIL_OK.test(e) || e.length > 320) return fail("Type the account's whole email address.");
+    if (accounts.some((x) => x.email.toLowerCase() === e)) return fail(`${L.shortEmail(e)} is already here.`);
+    if (signin && ["starting", "open", "checking"].includes(signin.phase)) return fail("A sign-in is already open.");
+    if (sw && ACTIVE.has(sw.phase)) return fail("Wait for the switch to finish first.");
+    const pending = signin && signin.adding && signin.email === e && signin.dir ? signin.dir : null;
+    let dir;
+    try { dir = pending || d.newParkedDir(e); } catch (err) { return fail(String(err && err.message || err)); }
+    return runSignIn({ id: dir, dir, file: path.join(dir, ".claude.json"), service: L.serviceFor(dir) }, e, true);
+  }
+  function runSignIn(slot, email, adding) {
     if (!d.startLogin) return fail("Signing in from here isn't available.");
     if (signin && ["starting", "open", "checking"].includes(signin.phase)) return fail("A sign-in is already open.");
     if (sw && ACTIVE.has(sw.phase)) return fail("Wait for the switch to finish first.");
-    const a = accounts.find((x) => x.email === email);
-    if (!a) return fail("That account isn't one Control Room knows.");
-    const mine = { email, short: L.shortEmail(email), phase: "starting", url: "", error: "" };
+    const mine = { email, short: L.shortEmail(email), phase: "starting", url: "", error: "", ...(adding ? { adding: true, dir: slot.dir } : {}) };
     signin = mine;
-    const run = d.startLogin(a.slot.dir, email);
+    const run = d.startLogin(slot.dir, email);
     signinRun = run;
-    log(`sign-in started for ${mine.short}`);
+    log(`${adding ? "add" : "sign-in"} started for ${mine.short}`);
     run.url.then((u) => { if (signin !== mine || mine.phase !== "starting") return; if (u) { mine.url = u; mine.phase = "open"; changed(); } });
     run.done.then(async (r) => {
       if (signin !== mine) return;
       signinRun = null;
       if (!r.ok) { mine.phase = "failed"; mine.error = r.why || "It didn't finish."; log(`sign-in for ${mine.short} failed`); changed(); return; }
       mine.phase = "checking"; changed();
-      const who = d.authStatus ? await d.authStatus(a.slot.dir).catch(() => null) : email;
-      const works = await loginResult(a.slot.dir);
+      const who = d.authStatus ? await d.authStatus(slot.dir).catch(() => null) : email;
+      const works = await loginResult(slot.dir);
       if (signin !== mine) return;
-      if (who && who !== email) { mine.phase = "failed"; mine.error = `That signed in as ${who}, not ${email}. Sign in again as ${email}.`; }
+      if (who && who.toLowerCase() !== email.toLowerCase()) { mine.phase = "failed"; mine.error = `That signed in as ${who}, not ${email}. Sign in again as ${email}.`; }
       else if (!works.ok) { mine.phase = "failed"; mine.error = `Signed in, but it doesn't answer yet (${works.why || "no answer"}).`; }
+      else if (adding) {
+        try {
+          d.rememberParked(slot.dir);
+          if (!slots.some((s) => s.dir === slot.dir)) slots.push(slot);
+          mine.phase = "done";
+        } catch (e) { mine.phase = "failed"; mine.error = `Signed in, but Control Room couldn't keep it (${String(e && e.message || e)}).`; }
+      }
       else mine.phase = "done";
-      log(`sign-in for ${mine.short}: ${mine.phase}`);
+      log(`${adding ? "add" : "sign-in"} for ${mine.short}: ${mine.phase}`);
       readAccounts(); lastEnds = 0; await readEnds(); changed();
     });
     changed();
@@ -819,7 +845,7 @@ function createAccountSwitch(d) {
   }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { view, prepare, cancel, switchNow, phoneCheck, askAgain, skip, arm, phoneArmCheck, armPhone, disarm, usageFor, dismiss, signInStart, signInCode, signInCancel,
+  return { view, prepare, cancel, switchNow, phoneCheck, askAgain, skip, arm, phoneArmCheck, armPhone, disarm, usageFor, dismiss, signInStart, addStart, signInCode, signInCancel,
     tick, start, stop, readAccounts, readEnds };
 }
 

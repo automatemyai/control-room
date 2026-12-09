@@ -439,7 +439,7 @@ const SAMPLE = {
   inboxDesk: [], inboxNext: [], inboxDrafts: [], inboxList: [], inboxBatch: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxPeek: ["0a1b2c3d-1111-4222-8333-444455556666"],
   inboxSay: ["hi", null, null], inboxSteps: ["desk"], inboxModel: [null, "fable"], inboxClear: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxStop: [null],
   inboxUpload: [null, "a.png", "AQID"], inboxAnswer: ["m1", "[clear] Clear", ["0a1b2c3d-1111-4222-8333-444455556666"]], inboxAct: ["0a1b2c3d-1111-4222-8333-444455556666", "archive"],
-  accountCancel: [], accountDismiss: ["suggest"], accountSignIn: ["me@example.com"], accountSignInCode: ["abc123#def456"], accountSignInCancel: [], phoneAccountPrepare: ["me@example.com"], phoneAccountCheck: ["0123abcd"],
+  accountCancel: [], accountDismiss: ["suggest"], accountSignIn: ["me@example.com"], accountAdd: ["new@example.com"], accountSignInCode: ["abc123#def456"], accountSignInCancel: [], phoneAccountPrepare: ["me@example.com"], phoneAccountCheck: ["0123abcd"],
   phoneAccountSwitch: ["0123abcd", { id: "cred-1", challenge: "x" }],
   accountAskAgain: ["A"], accountSkip: ["A", true], accountDisarm: [], phoneAccountArmCheck: ["me@example.com"],
   phoneAccountArm: ["0123abcd", { id: "cred-1", challenge: "x" }],

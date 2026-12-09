@@ -102,6 +102,7 @@ const ROUTES = {
   accountDismiss: { channel: "cr:account-dismiss", args: (l) => (["suggest", "result", "armError"].includes(l[0]) ? [l[0]] : null) },
   // Sign in from the card: the same three as the Mac (start, the page's code, cancel), each the user's tap.
   accountSignIn: { channel: "cr:account-signin", args: (l) => (str(l[0], 320) ? [l[0]] : null) },
+  accountAdd: { channel: "cr:account-add", args: (l) => (str(l[0], 320) ? [l[0]] : null) },
   accountSignInCode: { channel: "cr:account-signin-code", args: (l) => (str(l[0], 1000) ? [l[0]] : null) },
   accountSignInCancel: { channel: "cr:account-signin-cancel", args: () => [] },
   accountAskAgain: { channel: "cr:account-ask", args: (l) => (str(l[0], 40) ? [l[0]] : null) },

@@ -50,6 +50,9 @@ function world({ now = Date.parse("2026-11-05T17:00:00Z"), incomingExpires, lane
   w.store = store;
   w.sw = createAccountSwitch({
     home: HOME, parkedDirs: [PARK], keychain, files,
+    // "Add an account": a fresh folder per call (account-io.js newParkedDir) and the config's parkedDirs (rememberParked).
+    newParkedDir: (email) => { w.made = (w.made || []).concat(email); return `${HOME}/.control-room/claude-new`; },
+    rememberParked: (dir) => { if (w.keepFails) throw new Error("disk full"); w.kept = (w.kept || []).concat(dir); },
     authStatus: async (dir) => w.authWrong ? "someone@example.org" : L.emailOf(w.files.get(dir ? path.join(dir, ".claude.json") : LIVE_FILE)),
     // The real request (account-io.js loginWorks): works unless a test sets w.login(dir) → { ok, why }.
     loginWorks: async (dir) => { w.loginCalls.push(dir); return w.login ? w.login(dir) : { ok: true }; },
@@ -427,6 +430,36 @@ test("keychain.js: reads -w, writes hex on `security -i` stdin (never argv), ver
   await assert.rejects(kc.write('a"b', ACCT, secret), /character/);
   const failing = createKeychain({ execFile: (b, a, o, cb) => { const e = new Error("boom " + MARK); e.code = 51; cb(e); }, spawn: f.spawn });
   await assert.rejects(failing.read("x", ACCT), (e) => e.message === "Keychain read failed (status 51)." );
+});
+
+test("keychain.js: a sign-in past security -i's line limit goes on argv (as Claude Code's does), read back; failures carry a status only", async () => {
+  const store = new Map();
+  const f = fakeSecurity(store);
+  const argvWrites = [];
+  const execFile = (bin, args, opts, cb) => {
+    if (args[0] === "add-generic-password") {
+      argvWrites.push({ bin, args });
+      store.set(args[args.indexOf("-s") + 1], Buffer.from(args[args.indexOf("-X") + 1], "hex").toString("utf8"));
+      cb(null, ""); return;
+    }
+    f.execFile(bin, args, opts, cb);
+  };
+  const kc = createKeychain({ execFile, spawn: f.spawn });
+  const big = JSON.stringify({ claudeAiOauth: { accessToken: MARK + "x".repeat(3000) } }); // ~6,000 hex: the laptop's case (12-09)
+  await kc.write("Claude Code-credentials", ACCT, big);
+  assert.equal(store.get("Claude Code-credentials"), big);
+  assert.equal(f.spawns.length, 0, "no security -i for a line it would drop");
+  assert.equal(argvWrites[0].bin, "/usr/bin/security");
+  assert.deepEqual(argvWrites[0].args.slice(0, 6), ["add-generic-password", "-U", "-a", ACCT, "-s", "Claude Code-credentials"]);
+  assert.ok(!argvWrites[0].args.join(" ").includes(MARK), "hex on argv, never the text");
+  // A small one still goes on stdin.
+  await kc.write("small", ACCT, blob("me", 1));
+  assert.equal(f.spawns.length, 1);
+  // A failed argv write is an error with a status, never the tool's output; an absurd size is refused unwritten.
+  const failing = createKeychain({ execFile: (b, a, o, cb) => { const e = new Error("boom " + a.join(" ")); e.code = 45; cb(e); }, spawn: f.spawn });
+  await assert.rejects(failing.write("x", ACCT, big), (e) => e.message === "Keychain write failed (status 45).");
+  await assert.rejects(kc.write("x", ACCT, "y".repeat(150000)), /too large/);
+  assert.equal(store.has("x"), false);
 });
 
 // ---------- the rethought flow (ruled 2026-11-05 after the first real switch) ----------
@@ -1035,4 +1068,49 @@ test("sign in from the card: a refused code, the wrong account, Cancel kills the
   assert.equal(w.run.dir, null, "live: the lanes' own folder");
   const run = w.run; w.sw.signInCancel();
   assert.equal(run.killed, true); assert.equal(w.sw.view().signin, null);
+});
+
+test("add an account: a new email signs in a fresh folder; kept and listed only once it answers; refusals", async () => {
+  const flush = () => new Promise((r) => setImmediate(r));
+  const w = world();
+  const NEW = "Third@example.com", DIR = `${HOME}/.control-room/claude-new`;
+  assert.match(w.sw.addStart("not an email").error, /whole email/);
+  assert.match(w.sw.addStart(JG).error, /already here/, "an account it knows is not added twice");
+  assert.equal(w.sw.addStart(NEW).ok, true);
+  assert.deepEqual(w.made, ["third@example.com"], "one fresh folder, the email lower-cased");
+  assert.equal(w.run.dir, DIR); assert.equal(w.run.email, "third@example.com");
+  const v0 = w.sw.view().signin;
+  assert.equal(v0.adding, true); assert.equal(v0.dir, undefined, "the folder is not in the view");
+  assert.equal(w.sw.addStart("fourth@example.com").ok, false, "one sign-in at a time");
+  // Fails: nothing kept, nothing listed; Try again reuses the same folder.
+  w.run.page("https://claude.example/a"); await flush();
+  w.sw.signInCode("bad#x"); w.run.exit({ ok: false, why: "Login failed: no." }); await flush();
+  assert.equal(w.sw.view().signin.phase, "failed");
+  assert.equal(w.kept, undefined);
+  assert.equal(w.sw.addStart(NEW).ok, true);
+  assert.deepEqual(w.made, ["third@example.com"], "Try again: no second folder");
+  // Signs in: the folder now names the email; kept in config and listed.
+  w.files.set(`${DIR}/.claude.json`, JSON.stringify({ oauthAccount: { emailAddress: "third@example.com" } }));
+  w.run.page("https://claude.example/b"); await flush();
+  w.sw.signInCode("ok#x"); w.run.exit({ ok: true }); await flush(); await flush(); await flush();
+  assert.equal(w.sw.view().signin.phase, "done");
+  assert.deepEqual(w.kept, [DIR]);
+  assert.ok(w.sw.view().accounts.some((a) => a.email === "third@example.com" && !a.live), "listed as a parked account");
+  assert.match(w.sw.addStart(NEW).error, /already here/);
+});
+
+test("add an account: the wrong account or a config that can't be written keeps nothing", async () => {
+  const flush = () => new Promise((r) => setImmediate(r));
+  const w = world();
+  w.sw.addStart("third@example.com"); w.authWrong = true; w.run.page("https://claude.example/a"); await flush();
+  w.sw.signInCode("ok#x"); w.run.exit({ ok: true }); await flush(); await flush(); await flush();
+  assert.match(w.sw.view().signin.error, /^That signed in as someone@example\.org/);
+  assert.equal(w.kept, undefined);
+  w.authWrong = false; w.keepFails = true;
+  w.files.set(`${HOME}/.control-room/claude-new/.claude.json`, JSON.stringify({ oauthAccount: { emailAddress: "third@example.com" } }));
+  w.sw.addStart("third@example.com"); w.run.page("https://claude.example/b"); await flush();
+  w.sw.signInCode("ok#x"); w.run.exit({ ok: true }); await flush(); await flush(); await flush();
+  assert.equal(w.sw.view().signin.phase, "failed");
+  assert.match(w.sw.view().signin.error, /couldn't keep it \(disk full\)/);
+  assert.ok(!w.sw.view().accounts.some((a) => a.email === "third@example.com"), "not listed");
 });

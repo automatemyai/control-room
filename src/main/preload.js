@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld("cr", {
   accountDismiss: (what) => ipcRenderer.invoke("cr:account-dismiss", what),
   // Sign in from the card: start (email), the code the sign-in page showed, cancel. The page opens as a link does.
   accountSignIn: (email) => ipcRenderer.invoke("cr:account-signin", email),
+  accountAdd: (email) => ipcRenderer.invoke("cr:account-add", email),
   accountSignInCode: (code) => ipcRenderer.invoke("cr:account-signin-code", code),
   accountSignInCancel: () => ipcRenderer.invoke("cr:account-signin-cancel"),
   // The first-open page (SPEC "First open"): the app window only, each the user's click.
