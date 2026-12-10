@@ -414,11 +414,12 @@ showPlusMenu = function (btn, k) {
   // type row scrolls on its own, touch-action: pan-x); downward moves it only from the grabber / header, or from
   // anywhere while the sheet's content is at its top.
   let drag = null;
-  const sheetOf = (t) => t.closest?.("#bc .bc-sheet, .menu.settings-menu, .menu.confirm, .menu.plus-menu");
+  // A note's or a screenshot's sheet too (notes.js's #nt-sheet host; it closes through ntSheetDown, as its veil does).
+  const sheetOf = (t) => t.closest?.("#bc .bc-sheet, .menu.settings-menu, .menu.confirm, .menu.plus-menu, #nt-sheet .nt-sheet-in");
   document.addEventListener("touchstart", (e) => {
     const el = sheetOf(e.target);
     if (!el || e.touches.length !== 1) { drag = null; return; }
-    const fromHead = !!e.target.closest?.(".bc-head") || e.target === el;
+    const fromHead = !!e.target.closest?.(".bc-head, .nt-grab") || e.target === el;
     drag = (fromHead || el.scrollTop <= 0) ? { el, x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, axis: null } : null;
   }, { passive: true });
   document.addEventListener("touchmove", (e) => {
@@ -434,33 +435,39 @@ showPlusMenu = function (btn, k) {
   document.addEventListener("touchend", () => {
     if (!drag) return;
     const { el, dy } = drag; drag = null;
-    if (dy > 80) { if (el.matches(".bc-sheet")) closeBc(); else closeMenu(); }
+    if (dy > 80) { if (el.matches(".bc-sheet")) closeBc(); else if (el.matches(".nt-sheet-in")) ntSheetDown(); else closeMenu(); }
     else el.style.transform = "";
   });
 })();
 
 // Pull to refresh on the Agents list (a home-screen app has no reload): pulled down past PULL px from the top, a
 // spinner shows and the shim re-reads everything and reopens the stream (crResync); it ends when the state lands.
+// Notes and Screenshots too (G8): the same spinner under the screen's title; each list is read again (ntLoad, shLoad).
 (function pullToRefresh() {
-  const PULL = 70, sc = document.querySelector(".rail .pscroll"), ind = document.getElementById("ppull");
-  if (!sc || !ind) return;
-  let y0 = null, dy = 0, busy = false;
-  const show = (h) => { ind.style.height = h ? h + "px" : ""; ind.classList.toggle("ready", dy >= PULL); };
-  sc.addEventListener("touchstart", (e) => { dy = 0; y0 = !busy && sc.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
-  sc.addEventListener("touchmove", (e) => {
-    if (y0 === null) return;
-    dy = sc.scrollTop > 0 ? 0 : Math.max(0, e.touches[0].clientY - y0);
-    show(Math.min(Math.round(dy * 0.5), 56));
-  }, { passive: true });
-  const end = async () => {
-    if (y0 === null) return;
-    y0 = null;
-    if (dy < PULL || typeof window.crResync !== "function") { dy = 0; show(0); return; }
-    busy = true; ind.classList.add("busy"); show(44);
-    try { await window.crResync(); } finally { busy = false; dy = 0; ind.classList.remove("busy", "ready"); show(0); }
-  };
-  sc.addEventListener("touchend", end);
-  sc.addEventListener("touchcancel", end);
+  const PULL = 70;
+  function pullOn(sc, ind, refresh) {
+    if (!sc || !ind) return;
+    let y0 = null, dy = 0, busy = false;
+    const show = (h) => { ind.style.height = h ? h + "px" : ""; ind.classList.toggle("ready", dy >= PULL); };
+    sc.addEventListener("touchstart", (e) => { dy = 0; y0 = !busy && !ind.classList.contains("busy") && sc.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+    sc.addEventListener("touchmove", (e) => {
+      if (y0 === null) return;
+      dy = sc.scrollTop > 0 ? 0 : Math.max(0, e.touches[0].clientY - y0);
+      show(Math.min(Math.round(dy * 0.5), 56));
+    }, { passive: true });
+    const end = async () => {
+      if (y0 === null) return;
+      y0 = null;
+      if (dy < PULL) { dy = 0; show(0); return; }
+      busy = true; ind.classList.add("busy"); show(44);
+      try { await refresh(); } catch { /* the list says what failed */ } finally { busy = false; dy = 0; ind.classList.remove("busy", "ready"); show(0); }
+    };
+    sc.addEventListener("touchend", end);
+    sc.addEventListener("touchcancel", end);
+  }
+  pullOn(document.querySelector(".rail .pscroll"), document.getElementById("ppull"), () => (typeof window.crResync === "function" ? window.crResync() : null));
+  const both = () => Promise.all([typeof ntLoad === "function" ? ntLoad() : null, typeof shLoad === "function" ? shLoad() : null]);
+  for (const id of ["nt-list", "sh-list"]) pullOn(document.getElementById(id), document.getElementById("ppull-n"), both);
 })();
 
 // The shell's size and the keyboard (body.kb): viewport.js. Refit now that fitDraft exists.
@@ -471,6 +478,15 @@ if (typeof fitViewport === "function") fitViewport();
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-pv-back]")) { e.preventDefault(); back(); return; }
   if (e.target.closest("[data-pv-flush]")) { showFlush(false); return; }
+  // A tap on a screen's top bar, off its buttons, jumps that screen's list or chat to its top (G7: iOS's status-bar
+  // tap, which a home-screen app's inner scrollers do not get).
+  if (e.target.closest(".ptop, .phead") && !e.target.closest("button, a, input, textarea, select, [role='button'], .usage")) {
+    const sc = PV.view === "chat" ? (panes[0] && logEl(panes[0])) : PV.view === "notes"
+      ? document.getElementById(document.getElementById("notes")?.dataset.side === "shots" ? "sh-list" : "nt-list")
+      : PV.view === "agents" ? document.querySelector(".rail .pscroll") : null;
+    if (sc) sc.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
   // The bar's Lanes tab: back to the list; on the list already, to its top. Notes and Screenshots are notes.js's (ntIcon).
   if (e.target.closest('[data-ptab="lanes"]')) { if (PV.view !== "agents") back(); else document.querySelector(".rail .pscroll")?.scrollTo({ top: 0, behavior: "smooth" }); return; }
   const ag = e.target.closest("[data-ag]");

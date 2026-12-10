@@ -134,12 +134,33 @@
 .fv-btn:hover { background: var(--hover); }
 .fv-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .fv-btn.primary:hover { filter: brightness(.94); }
-/* Image: fitted; the Mac zooms to real size on a click (scrolls inside), the phone pinches. */
+/* Image: fitted; the phone pinches. On the Mac files.js fvMacZoom sizes and places it (.fv-z): pinch, scroll and drag,
+   with a quiet zoom bar at the bottom. */
 .fv-img { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 12px; box-sizing: border-box; }
-.fv-img img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; -webkit-user-drag: none; transform-origin: center; }
-.fv-img.zoom { display: block; overflow: auto; }
-.fv-img.zoom img { max-width: none; max-height: none; cursor: zoom-out; }
+.fv-img img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; transform-origin: center; }
+.fv-img.fv-z { display: block; padding: 0; overscroll-behavior: contain; }
+.fv-img.fv-z img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; object-fit: fill; transform-origin: 0 0; will-change: transform; }
+.fv-img.fv-pan img { cursor: grab; }
+.fv-img.fv-drag img { cursor: grabbing; }
+.fv-zbar { position: absolute; left: 50%; bottom: 14px; z-index: 1; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 9px; border: 1px solid var(--line-strong); background: var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.fv-zbar button { display: grid; place-items: center; min-width: 28px; height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--fg); font: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer; }
+.fv-zbar button:hover:not(:disabled) { background: var(--hover); }
+.fv-zbar button:disabled { color: var(--faint); cursor: default; }
+.fv-zbar button:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.fv-zbar .fv-zpct { min-width: 48px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fv-zbar .fv-zfit { padding: 0 9px; font-size: 12px; }
+.fv-zsep { width: 1px; height: 16px; margin: 0 2px; background: var(--line); }
 .fv-pdf { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+/* An HTML file as the page: a browser's white canvas in every theme (a page with no background of its own expects it); Page | Code in the head. */
+.fv-page { display: block; width: 100%; height: 100%; border: 0; background: white; color-scheme: light; }
+.fv-seg { flex: none; display: inline-flex; padding: 2px; border-radius: 8px; background: var(--hover); }
+.fv-seg > button { font: inherit; font-size: 12px; font-weight: 500; line-height: 20px; padding: 1px 11px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.fv-seg > button[aria-pressed="true"] { background: var(--panel); color: var(--fg); box-shadow: 0 0 0 .5px var(--line), 0 1px 2px rgb(0 0 0 / .12); }
+.fv-seg > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.phone .fv-seg > button { font-size: 13px; line-height: 28px; padding: 1px 13px; }
 .fv-pre { margin: 0; padding: 14px 16px; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12.5px; line-height: 1.55;
   white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); tab-size: 4; }
 .fv-md { max-width: 760px; margin: 0 auto; padding: 18px 22px 28px; }

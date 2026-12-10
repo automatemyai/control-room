@@ -81,7 +81,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
   color: var(--on-primary); background: var(--primary); box-shadow: var(--shadow); }
 .pfab:active { filter: brightness(.92); }
 /* Pull to refresh: grows with the pull, spins while the fresh state is read (phone.js). */
-.ppull { height: 0; overflow: hidden; display: grid; place-items: center; transition: height .2s ease-out; }
+.ppull { height: 0; flex: none; overflow: hidden; display: grid; place-items: center; transition: height .2s ease-out; }
 .ppull .spin { width: 18px; height: 18px; border-width: 2px; opacity: 0; animation: none; }
 .ppull.ready .spin { opacity: 1; }
 .ppull.busy .spin { opacity: 1; animation: spin .9s linear infinite; }

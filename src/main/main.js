@@ -142,7 +142,7 @@ const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lan
 const Themes = require("../lib/themes");
 const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, railShut: [true, false], layout: null, phoneServer: [true, false],
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
-  notesOpen: [true, false], notesWidth: null, paneWeights: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
+  notesOpen: [true, false], notesWidth: null, paneWeights: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
   lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false], appIcon: require("../lib/appicons").IDS }; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
 
 // Light or dark for the whole window (vibrancy and the page's prefers-color-scheme follow it): a dark-only theme
@@ -151,6 +151,22 @@ function applyAppearance() {
   if (devSnapshot.snapshotMode() && process.env.CR_SNAPSHOT_THEME) return;
   const s = store.get("settings") || {};
   require("electron").nativeTheme.themeSource = Themes.themeSource(s.theme, s.appearance);
+}
+
+// Text size (SPEC "Polish › Text size"): the whole window at the saved step, 1 when none. The dev snapshot never
+// reads the saved step: it is 1 there, or CR_SNAPSHOT_ZOOM.
+function savedZoom() {
+  const z = devSnapshot.snapshotMode() ? Number(process.env.CR_SNAPSHOT_ZOOM) : ((store && store.get("settings")) || {}).zoom;
+  return require("../lib/sizes").validZoom(z) ? z : 1;
+}
+// The page scales, the window's own three buttons do not: they are re-centred in the title row, and the page is told
+// the step (--zoom) so the row keeps their room clear (styles.css .titlebar, .railopen).
+function applyZoom() {
+  if (!win || win.isDestroyed()) return;
+  const z = savedZoom();
+  win.webContents.setZoomFactor(z);
+  win.setWindowButtonPosition(require("../lib/sizes").zoomLights(z));
+  win.webContents.executeJavaScript(`document.documentElement.style.setProperty("--zoom", "${z}"); true`).catch(() => {});
 }
 
 let win = null;
@@ -169,6 +185,19 @@ const chatFiles = createChatFiles({ shell,
   downloadsDir: () => app.getPath("downloads") });
 // Registered before ready (Electron's rule): standard + secure so an <img> or the PDF viewer's frame can load it.
 protocol.registerSchemesAsPrivileged([{ scheme: "crfile", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+// The sink the window's session is proxied to (see whenReady): a server on this Mac that drops every connection.
+// → true once the session's proxy points at it.
+let pageSeal = false;
+function sealNetwork() {
+  return new Promise((resolve) => {
+    const sink = require("net").createServer((c) => c.destroy());
+    sink.on("error", () => resolve(false));
+    sink.listen(0, "127.0.0.1", () => {
+      session.defaultSession.setProxy({ mode: "fixed_servers", proxyRules: `http://127.0.0.1:${sink.address().port}`, proxyBypassRules: "<-loopback>" })
+        .then(() => resolve(true), () => resolve(false));
+    });
+  });
+}
 let focusedKey = null;              // the desktop's focused pane (window.cr.focus)
 let phoneFocus = null;              // { key, at }: the chat open on a visible phone page, as last reported (phoneFocus)
 
@@ -222,6 +251,7 @@ let started = false;                // the window may be made (whenReady's setup
 let selfCheck = null;               // the self-check of Claude Code's signals (selfcheck.js)
 let selfSwitch = null;              // no lanes watchdog: the model switch's own restarter { tick(), result(key) } (whenReady)
 let claudeAct = null;               // the self-check card's Switch / Restart idle buttons (claudeact.js), set at whenReady
+let workflows = null;               // the workflows add-on (src/addons/workflows/main.js): open runs read from their folders; null when off
 let robots = null;                  // The user's Mac automations, read only (robots.js)
 let signalCheck = null;             // Claude Code's hook signals re-measured on a mock API (signalcheck.js)
 let laptop = null;                  // Open on laptop: the user's laptop opens a link over SSH (laptop.js)
@@ -418,10 +448,17 @@ function openTranscript(key, file) {
   let prior = [], load = null, older = [];
   if (old && old.path !== file) {
     const label = PastChats.labelFor(old.startPid, pid, { switches: store.get("accountSwitches"), started: info.startedAt || 0 }), at = Date.now(), tokens = old.ctx && old.ctx.tokens;
-    const divider = PastChats.dividerItem(label, at, ++itemSeq, tokens);
-    dividerPast.set(divider, { path: old.path, label, at, ...(Number.isFinite(tokens) ? { tokens } : {}) });
-    const kept = capPrior([...old.prior, ...old.items, divider]);
-    prior = kept.prior; older = [...(old.older || []), ...kept.back];
+    const entry = { path: old.path, label, at, ...(Number.isFinite(tokens) ? { tokens } : {}) };
+    // Replaced before its start's read finished (a /clear a second after the app opened): nothing of it is held yet, so
+    // the sessions that read was for, and the replaced one, are read for the new session instead (pastchats.js carryLoad).
+    load = PastChats.carryLoad(old.load || old.loading, entry);
+    if (load) { prior = old.prior; older = old.older || []; }
+    else {
+      const divider = PastChats.dividerItem(label, at, ++itemSeq, tokens);
+      dividerPast.set(divider, entry);
+      const kept = capPrior([...old.prior, ...old.items, divider]);
+      prior = kept.prior; older = [...(old.older || []), ...kept.back];
+    }
     const past = store.get("pastChats") || {};
     store.set("pastChats", { ...past, [key]: PastChats.remember(past[key], old.path, label, at, undefined, tokens) });
   } else if (old) { prior = old.prior; older = old.older || []; }
@@ -558,8 +595,9 @@ async function pollTranscripts() {
   for (const key of Object.keys(transcripts)) {
     const t = transcripts[key];
     if (t.load) { // first, so the earlier sessions' items take the lower seqs (paging reads them in order)
-      const list = t.load; t.load = null;
+      const list = t.load; t.load = null; t.loading = list; // loading: openTranscript carries it if this session is replaced mid-read
       const kept = capPrior(await loadPast(list));
+      t.loading = null;
       if (transcripts[key] !== t) continue;
       t.prior = kept.prior;
       t.older = [...t.older, ...kept.back];
@@ -673,6 +711,7 @@ function refreshLimit() {
 // (lib/dialog.js promptWatch): it never outlives the prompt on screen.
 const promptGoneSince = {};          // key -> when the input box was first seen while in needs-you
 const phantomLogged = {};            // key -> the needs-you (since) already written to phantom-holds.log
+const needsCardAt = {};              // key -> when a needs-you lane last had a card drawn (phantomHold's clock)
 function clearNeedsNow(key, status) {
   const r = records[key];
   if (!r || r.status !== "needs") return;
@@ -760,10 +799,11 @@ async function pollDialogs() {
       if (refuseChrome(key, d)) delete promptGoneSince[key];
       else {
         try { card = screen === null ? null : cardFor(d, r.ask); } catch { card = null; }
+        if (card || (permit && permit.cardOf(key))) needsCardAt[key] = Date.now();
         const w = promptWatch(promptGoneSince[key] ?? null, { needsAt: r.since, box: screen !== null && inputBox(screen).found, now: Date.now() });
         promptGoneSince[key] = w.since;
         if (w.clear && !(permit && permit.cardOf(key))) { delete promptGoneSince[key]; card = null; clearNeedsNow(key, laneStatus(key) === "busy" ? "working" : "read"); }
-        else if (screen !== null && phantomHold({ needsAt: r.since, now: Date.now(), card: card || (permit && permit.cardOf(key)), loggedAt: phantomLogged[key] })) {
+        else if (screen !== null && phantomHold({ needsAt: r.since, now: Date.now(), card: card || (permit && permit.cardOf(key)), loggedAt: phantomLogged[key], cardAt: needsCardAt[key] })) {
           phantomLogged[key] = r.since;
           const tail = screen.split("\n").slice(-40).join("\n");
           try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "phantom-holds.log"), `${phantomHead({ at: Date.now(), key, r, now: Date.now(), box: inputBox(screen).found })}\n${tail}\n---\n`, { mode: 0o600 }); } catch { /* evidence only */ }
@@ -822,6 +862,7 @@ async function pollStatus() {
   refreshLimit();
   sweepWaits();
   if (flushWatch) { await flushWatch.pollGit(); if (flushWatch.update()) dirty = true; }
+  if (workflows && await workflows.poll()) dirty = true;
   if (alertWatch) alertWatch.tick();
   if (dirty) schedulePush();
 }
@@ -993,6 +1034,7 @@ function snapshot() {
     folders: { state: FA.stateOf(store.get("folderAccess")), blocked: FA.names((store.get("folderAccess") || {}).folders, false) }, // Settings › Folder access: names only
     selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null, settingsRestart,
     addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only: the page loads each one's renderer (renderer/addons.js)
+    workflows: workflows ? workflows.view() : null, // one strip's words per open run (addons/workflows/lib.js stripOf)
     robots: robots ? robots.view() : null, // counts only: the menu row's badge and the gear's dot
     browsers: browsers ? browsers.view() : [], // who holds a browser and its tab's host: never a URL or a frame
     browsersUnlisted: browsers ? browsers.unlisted() : [], // Chromes no registry entry covers: profile name, memory, age only
@@ -1094,6 +1136,7 @@ const stateApi = createStateApi({
   devRemoteHost: () => require("../lib/devservers").remoteHost(CONFIG.phoneHost(), os.networkInterfaces()),
   afterSetting: (name, value) => {
     if (name === "theme" || name === "appearance") applyAppearance();
+    if (name === "zoom") applyZoom();
     if (name === "phoneServer" && phone) (value ? phone.start() : phone.stop());
     if (LanePower.KEYS.includes(name)) LanePower.writeLanePower(LANE_POWER_FILE, store.get("settings"));
     if (name === "restarter") setRestarter(value);
@@ -1134,7 +1177,7 @@ function createWindow() {
     ...savedBounds(), minWidth: MIN_W, minHeight: MIN_H,
     title: "Control Room",
     titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 16, y: 16 },
+    trafficLightPosition: require("../lib/sizes").zoomLights(savedZoom()),
     // Frosted sidebar: native vibrancy behind a transparent page. The page paints everything but the
     // sidebar opaque, and the sidebar's own tint (--side-glass) keeps it mostly solid.
     vibrancy: "sidebar",
@@ -1147,6 +1190,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      zoomFactor: savedZoom(), // the first paint is already at the saved text size; did-finish-load sets it again
       webviewTag: false, // no page is embedded: the Inbox pane is drawn natively (inboxview.js)
       // Chromium's built-in PDF view, for a PDF in the file viewer (SPEC "Files in chat"); no other plugin exists.
       plugins: true,
@@ -1155,12 +1199,16 @@ function createWindow() {
   // A deep link waits for the page (SPEC "Deep links"); a reload or a closed window holds the next one again.
   deepLinks.notReady();
   win.webContents.on("did-start-loading", () => deepLinks.notReady());
-  win.webContents.on("did-finish-load", () => deepLinks.ready());
+  win.webContents.on("did-finish-load", () => { applyZoom(); deepLinks.ready(); }); // Chromium may remember another level for the page: the setting wins
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) openLink(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  // The Page view's locks (lib/chatfiles.js frameNavOk; whenReady's sink): a frame showing a page never goes anywhere
+  // else, no frame leaves for the network, and WebRTC opens no socket of its own.
+  win.webContents.on("will-frame-navigate", (e) => { if (!e.isMainFrame && !CRFiles.frameNavOk(e.frame ? e.frame.url : "", e.url)) e.preventDefault(); });
+  win.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
   if (!devSnapshot.snapshotMode()) {
     win.once("ready-to-show", () => win.show());
     win.webContents.once("did-finish-load", () => showBackstop(win)); // ready-to-show never came (11-13): show anyway
@@ -1186,6 +1234,10 @@ function createWindow() {
       e.preventDefault();
       send("cr:shortcut", "close-split");
     }
+    // Text size: Cmd + / Cmd - / Cmd 0, caught here so the default menu's own zoom never also steps. The page
+    // decides what it scales: an open image in the file viewer, else the window (keys.js).
+    const zk = require("../lib/sizes").zoomKey(input);
+    if (zk) { e.preventDefault(); send("cr:shortcut", "zoom-" + zk); }
   });
   win.on("focus", () => { if (mailWatch) mailWatch.poll(true); if (mailOnScreen) mailOnScreen.tick(); });
   win.on("closed", () => { win = null; deepLinks.notReady(); });
@@ -1194,7 +1246,7 @@ function createWindow() {
   const query = { skin: (store.get("settings") || {}).theme || Themes.DEFAULT };
   if (freshFromUpdate) { query.updated = "1"; freshFromUpdate = false; }
   win.loadFile(path.join(__dirname, "..", "renderer", "index.html"), { query });
-  if (devSnapshot.snapshotMode()) devSnapshot.run(win, app);
+  if (devSnapshot.snapshotMode()) devSnapshot.run(win, app, { chatFiles });
 }
 
 if (devSnapshot.snapshotMode()) devSnapshot.prepare(app);
@@ -1232,11 +1284,19 @@ if (isBuiltApp() && !devSnapshot.snapshotMode()) {
 
 app.whenReady().then(async () => {
   shots.watch(); // the Screenshots folder's changes bump the state push's stamp
-  // Files in chat on the Mac: crfile://f/<id>[?dl=1], GET only, for the window's own session; the same checks and
+  // Files in chat on the Mac: crfile://f/<id>[?dl=1 | ?page=1], GET only, for the window's own session; the same checks and
   // headers as the phone's route (chatfiles.js serve). Anything else answers 404.
+  // 🚨 The Page view's last lock (SPEC "Files in chat" › HTML as the page; measured 2026-12-10): Chromium does not know
+  // the CSP `webrtc` directive, so a framed page could still send STUN packets. Every connection Chromium would make
+  // for this session goes to a sink on this Mac that drops it, and WebRTC may use nothing but that proxy (createWindow
+  // sets its half). The app's own page loads only its files and crfile:, and main never uses Chromium's network.
+  // Not in the dev snapshot (its windows load the local phone server; made-up files only) unless CR_SNAPSHOT_SEAL=1
+  // asks for it (the files snapshot, to look at the app with the sink on). No sink: `?page=1` answers the source as
+  // plain text.
+  pageSeal = devSnapshot.snapshotMode() && !process.env.CR_SNAPSHOT_SEAL ? true : await sealNetwork();
   protocol.handle("crfile", (req) => {
-    const m = /^crfile:\/\/f\/([0-9a-f]{32})(\?dl=1)?$/.exec(req.url);
-    const s = m && req.method === "GET" ? chatFiles.serve(m[1], { download: !!m[2] }) : null;
+    const u = CRFiles.crfileUrl(req.url);
+    const s = u && req.method === "GET" ? chatFiles.serve(u.id, { download: u.download, page: u.page && pageSeal }) : null;
     if (!s || !s.ok) return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain", "X-Content-Type-Options": "nosniff" } });
     const body = require("stream").Readable.toWeb(fs.createReadStream(null, { fd: s.fd, autoClose: true }));
     return new Response(body, { status: 200, headers: s.headers });
@@ -1263,6 +1323,10 @@ app.whenReady().then(async () => {
   // Chips saved before only reply-wanted asks counted (2026-11-04) were mostly FYIs: drop them once.
   if (store.get("waitRule") !== 2) { for (const k of Object.keys(records)) records[k] = { ...records[k], waitingOn: {} }; store.set("agents", records); store.set("waitRule", 2); }
   if (ADDON_ON.has("flush")) ({ flushWatch, clock: waitClock } = require("../addons/flush/main").createFlushWatch({ store, records, isRunning })); // the shared-repo queue add-on: off = no flush view, no clock
+  // The workflows add-on: read only. A run's lead is matched to a roster key or name; its last finished turn dates a stale file.
+  if (ADDON_ON.has("workflows")) workflows = require("../addons/workflows/main").createWorkflows({ entries: CONFIG.workflows(),
+    leadTurnAt: (lead) => { const l = String(lead || "").toLowerCase(), a = l && AGENTS.find((x) => String(x.key).toLowerCase() === l || String(x.name || "").toLowerCase() === l);
+      return (a && records[a.key] && records[a.key].lastStop && records[a.key].lastStop.at) || null; } });
   // The dev snapshot gets fake counts and never touches the network.
   mailWatch = DeskAddon && DeskAddon.createMailWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
   weatherWatch = createWeatherWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });

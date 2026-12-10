@@ -120,7 +120,7 @@ function createChatFiles(deps = {}) {
     const r = current(id);
     if (!r.ok) return { ok: false, reason: r.reason };
     const name = path.basename(r.e.path), p = CF.previewOf(name);
-    if (p !== "text" && p !== "markdown" && p !== "csv") return { ok: false, reason: "binary" };
+    if (p !== "text" && p !== "markdown" && p !== "csv" && p !== "html") return { ok: false, reason: "binary" };
     const o = openFd(r);
     if (!o) return { ok: false, reason: "missing" };
     try {
@@ -134,13 +134,13 @@ function createChatFiles(deps = {}) {
   }
 
   // The bytes for a door: { ok, headers, fd, size } (the caller streams fd and closes it) | { ok: false, reason }.
-  function serve(id, { download = false, frameAncestors = null } = {}) {
+  function serve(id, { download = false, frameAncestors = null, page = false, scripts = true, pageAncestors = null } = {}) {
     const r = current(id);
     if (!r.ok) return { ok: false, reason: r.reason };
     const o = openFd(r);
     if (!o) return { ok: false, reason: "missing" };
     const name = path.basename(r.e.path);
-    return { ok: true, fd: o.fd, size: o.size, headers: CF.headersFor({ name, size: o.size }, { download, frameAncestors }) };
+    return { ok: true, fd: o.fd, size: o.size, headers: CF.headersFor({ name, size: o.size }, { download, frameAncestors, page, scripts, pageAncestors }) };
   }
 
   // The Mac's buttons (the app window only; the phone has no route to these). Each takes the id, never a path.

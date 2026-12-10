@@ -106,6 +106,8 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
   (off by default; with it on, links clicked in Control Room open in Dia or Safari, never their own default browser).
 - `remote-agents.md`: the remote add-on: an agent running on another Mac, its chat and status read over ssh (off by
   default; read-only for now, read its limits first).
+- `workflows.md`: the workflows add-on: a strip per open run of a named process that one agent leads and others
+  help with (off by default; read-only, the lead writes the run file; it ships one template).
 - `flush.md`: two add-ons for several agents on one project: a lead agent, and the shared-repo queue's progress
   view (off by default; the view fits one fixed team protocol and no other, read what it expects first).
 - A mail add-on's guide is `keeper.md` in that add-on's own folder under `src/addons/`, not here. The one for the

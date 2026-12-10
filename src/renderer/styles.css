@@ -41,6 +41,19 @@ body.sizing iframe, body.sizing webview { pointer-events: none; }
 .titlebar { height: 44px; display: flex; align-items: center; padding: 0 16px; flex: none; }
 
 .rows { flex: 1; overflow-y: auto; padding: 0 8px 14px; display: flex; flex-direction: column; gap: 1px; }
+/* A row's swipe tray (rowtray.js), both doors: Mute, Compact, Broadcast under the row's right end, as wide as the row
+   has slid. The phone's finger swipe: phone/swipe.js + extras.css; the Mac's two-finger swipe: rowtray.js, smaller. */
+.sw-tray { position: absolute; z-index: 0; display: flex; justify-content: flex-end; overflow: hidden; width: 0; border-radius: 0 12px 12px 0; }
+.sw-tray button { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 12px; color: var(--on-blue); background: var(--blue); }
+.sw-tray button[data-sw="compact"] { background: var(--amber); color: var(--fg); }
+.sw-tray button.sw-bc { background: var(--primary); color: var(--on-primary); }
+body:not(.phone) .rows { position: relative; }
+body:not(.phone) .sw-tray { border-radius: 0 6px 6px 0; }
+body:not(.phone) .sw-tray button { width: 56px; gap: 2px; font-size: 10px; line-height: 12px; }
+body:not(.phone) .sw-tray button svg { width: 15px; height: 15px; }
+body:not(.phone) .sw-tray button:focus-visible { outline: 2px solid var(--fg); outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { body:not(.phone) .rows .row, body:not(.phone) .sw-tray { transition: none !important; } }
 .group { font-size: 11px; line-height: 16px; font-weight: 600; color: var(--faint-text); letter-spacing: .03em; padding: 14px 8px 4px; }
 
 .row { position: relative; display: grid; grid-template-columns: 16px minmax(0,1fr) auto; column-gap: 8px;
@@ -158,8 +171,13 @@ body.sizing iframe, body.sizing webview { pointer-events: none; }
 .pane.needs::before { background: var(--orange); }
 .pane.working::before { background: var(--mint); animation: soft 4s ease-in-out infinite; }
 @keyframes soft { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
-.pane.drag-over { box-shadow: inset 3px 0 0 var(--blue); }
-.pane.dragging { opacity: .45; }
+/* Moving a split (panedrag.js): the grabbed pane rides the pointer above the rest, the others glide aside. */
+.stage.pd-moving > .pane { transition: transform .2s cubic-bezier(.2,.8,.3,1); }
+.stage.pd-moving > .pane[data-pd-grab] { transition: none; z-index: 20; box-shadow: 0 10px 34px rgba(0,0,0,.22), 0 0 0 .5px var(--line-strong); }
+.stage.pd-moving > .pane[data-pd-drop] { z-index: 20; }
+body.pd-on, body.pd-on * { cursor: grabbing !important; user-select: none !important; }
+body.pd-on iframe, body.pd-on webview { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .stage.pd-moving > .pane { transition: none; } }
 
 /* The header's empty space drags the window (like Safari's tab bar); with splits, the title itself is the
    grip that reorders them. */
@@ -266,7 +284,7 @@ body.drop-file::after { position: fixed; }
 
 /* ---------- App additions (not in the mockup) ---------- */
 body { margin: 0; overflow: hidden; user-select: none; }
-.titlebar { -webkit-app-region: drag; padding: 0 10px 0 84px; justify-content: flex-end; gap: 6px; }
+.titlebar { -webkit-app-region: drag; padding: 0 10px 0 calc(84px / var(--zoom, 1)); justify-content: flex-end; gap: 6px; }
 /* The rail's top row (layout rethink, his "Build it all" 5:24 PM CST 2026-11-30): Find as a box that reads "type here",
    Broadcast as its own button beside it. The box is see-through, so no theme gets a solid surface here. */
 .findbox { flex: 1; min-width: 0; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 7px; border-radius: 7px; font: inherit; font-size: 12px;
@@ -535,6 +553,14 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .quote-ask:hover, .quote-ask:focus-visible { box-shadow: 0 2px 8px rgba(0,0,0,.16), 0 0 0 1px var(--line-strong); }
 .quote-ask[hidden] { display: none; }
 .phone .quote-ask { padding: 8px 16px; font-size: 14px; }
+/* The phone's pill (gesture G9): Ask about this · Copy message · Quote message, one segmented pill. */
+.phone .quote-seg { display: flex; padding: 0; overflow: hidden; font-size: 13px; max-width: calc(100vw - 16px); }
+.phone .quote-seg[hidden], .quote-seg > button[hidden] { display: none; }
+.quote-seg > button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 8px 11px; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.quote-seg > button + button { box-shadow: inset .5px 0 0 var(--line-strong); }
+.quote-seg > button:active { background: var(--hover); }
+/* One read of a message's own words (quoteask.js messageText): its buttons, file cards and status lines sit out. */
+.turn.qa-plain :is(button, .heldnote, .heldfail, .imgnote, .mf, .fc-list, .cb-head, .cb-run, .ed-card, [data-ed]) { display: none !important; }
 .phone .held-now::after { inset: -9px -6px; }
 .held-x { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
   background: var(--menu); color: var(--muted); box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.12); user-select: none; }
@@ -911,7 +937,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
   .findbox { flex: none; width: 26px; padding: 0; justify-content: center; }
   .findbox span, .findbox kbd { display: none; }
 }
-.railopen { position: fixed; top: 9px; left: 84px; z-index: 6; -webkit-app-region: no-drag; }
+.railopen { position: fixed; top: 9px; left: calc(84px / var(--zoom, 1)); z-index: 6; -webkit-app-region: no-drag; }
 .app:not(.rail-shut) .railopen { display: none; }
 .app.rail-shut { --rail-w: 0px !important; }
 .app.rail-shut > .rail { visibility: hidden; overflow: hidden; border-right: 0; }

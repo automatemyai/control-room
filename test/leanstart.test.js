@@ -162,6 +162,8 @@ test("denyExtra: the keys merged into lean-extra.json; nothing unused = nothing 
 test("self-check setup-steps: a step an update added and nobody answered fails, naming its guide; a no counts as answered", () => {
   const SC = require("../src/lib/selfcheck");
   assert.equal(SC.setupStepsCheck({}), null, "no keeper: the row is left out");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", setupSteps: false }), null, "setupSteps false: this Mac is never asked");
+  assert.ok(SC.setupStepsCheck({ keeper: "K", setupSteps: true }), "any other value still asks");
   const owed = SC.setupStepsCheck({ keeper: "K" });
   assert.equal(owed.result, "fail");
   assert.match(owed.reason, /self-clear\.md .*lean-start\.md.*hook-templates\.md/);

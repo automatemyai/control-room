@@ -812,3 +812,27 @@ test("createBrowsers: no folder (config browsersDir unset) is refused, never a g
   assert.throws(() => createBrowsers({ keys: [] }), /no dir/);
   assert.equal(require("../src/main/browsers").DIR, undefined);
 });
+
+test("Mac: a pinch on the enlarged live view zooms the picture, a scroll pans it while zoomed, and at 1x still scrolls the browser (G3)", () => {
+  const fs = require("fs"), path = require("path"), vm = require("vm");
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "browserview.js"), "utf8");
+  const from = src.indexOf("let bvWheelAt = 0"), fn = src.slice(from, src.indexOf("document.addEventListener(\"wheel\", bvWheel", from));
+  const calls = [], bvPinch = { z: 1, x: 0, y: 0 };
+  const ctx = { window: {}, bvOverlay: {}, bvPinch, CRImgZoom: require("../src/lib/imgzoom"), Date,
+    bvZoomTo: (z, x, y) => { calls.push(["zoom", Math.round(z * 100) / 100, x, y]); bvPinch.z = Math.max(1, Math.min(4, z)); },
+    bvZoomApply: () => calls.push(["pan", bvPinch.x, bvPinch.y]), bvTakes: () => true, bvFrac: () => ({ x: 0.5, y: 0.5 }), bvSend: (ev) => calls.push(["send", ev.dy]) };
+  vm.runInNewContext(fn + "; this.bvWheel = bvWheel;", ctx);
+  let stopped = 0;
+  const ev = (o) => ({ deltaX: 0, deltaY: 0, deltaMode: 0, clientX: 200, clientY: 150, ctrlKey: false, preventDefault: () => stopped++,
+    target: { closest: (q) => (q === "[data-bv-stage]" || q === "[data-bv-big]" ? {} : null) }, ...o });
+  ctx.bvWheel(ev({ deltaY: 30 }));
+  assert.deepEqual(calls, [["send", 30]], "at 1x a scroll goes into the browser, as before");
+  ctx.bvWheel(ev({ ctrlKey: true, deltaY: -40 }));
+  assert.deepEqual(calls[1], ["zoom", 1.49, 200, 150], "a pinch out zooms about the pointer");
+  ctx.bvWheel(ev({ deltaX: 10, deltaY: 25 }));
+  assert.deepEqual(calls[2], ["pan", -10, -25], "zoomed: a two-finger scroll pans the picture");
+  assert.equal(calls.filter((c) => c[0] === "send").length, 1, "and nothing more is sent to the browser");
+  ctx.window.CR_PHONE = true; bvPinch.z = 1;
+  ctx.bvWheel(ev({ ctrlKey: true, deltaY: -40 }));
+  assert.equal(calls.filter((c) => c[0] === "zoom").length, 1, "never on the phone, which has its own fingers");
+});

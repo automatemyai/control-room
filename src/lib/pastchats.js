@@ -46,6 +46,12 @@ function splitLoad(list, n = LOAD_AT_START) {
   return { load: all.slice(cut), older: all.slice(0, cut) };
 }
 
+// A session replaced while its start's read still waits (or is mid-read): none of its own lines are held either, so the
+// replacing session reads those sessions and the replaced one (entry, the newest). null: the read had finished.
+function carryLoad(waiting, entry) {
+  return Array.isArray(waiting) && waiting.length ? [...waiting.filter((p) => p && p.path !== entry.path), entry] : null;
+}
+
 // Once, at start: earlier sessions the store never kept (it kept only 4 per lane until 2026-12-03), rebuilt from the
 // events log, which names each event's pane and transcript. seen: the lane's pane's transcripts in first-seen order
 // ({ path, at: ms }); each one ended when the next began. Only sessions older than the oldest remembered are added
@@ -110,4 +116,4 @@ const capped = (list, max) => (list.length > max ? list.slice(list.length - max)
 
 const isWake = (text) => String(text || "").trim() === WAKE;
 
-module.exports = { MAX_PAST, LOAD_AT_START, splitLoad, backfill, panePaths, seqsBelow, capSessions, SWITCH_MS, WAKE, dividerItem, labelFor, remember, capped, isWake };
+module.exports = { MAX_PAST, LOAD_AT_START, splitLoad, carryLoad, backfill, panePaths, seqsBelow, capSessions, SWITCH_MS, WAKE, dividerItem, labelFor, remember, capped, isWake };

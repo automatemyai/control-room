@@ -371,7 +371,10 @@ function plan(inp) {
       let stopTasks = false;
       if (!a.idle && a.bgOnly) {
         if (st.bgSince[a.key] === undefined) st.bgSince[a.key] = now;
-        stopTasks = now - st.bgSince[a.key] >= BG_GRACE_MS;
+        // Its newest turn ended "Ready to switch." (the note told it to stop its tasks first): no wait (2026-12-10: a
+        // lane said Ready with a browser hold still running and sat "waiting for its background task" after the swap).
+        const ev = turns[a.sessionId];
+        stopTasks = !!(ev && ev.saidReady) || now - st.bgSince[a.key] >= BG_GRACE_MS;
       } else delete st.bgSince[a.key];
       if (restartable(a) || stopTasks) {
         st.tries[a.key] = { to: account, n: t.n + 1 };
@@ -382,7 +385,7 @@ function plan(inp) {
         // turning on remote control"); rc then sticks, so a dropped link is restarted like any other.
         st.rows[a.key].rc = true;
         st.switched[a.key] = { from: r.account, to: account, at: now };
-        restart(a, stopTasks ? "the account changed; only background tasks kept it busy for 5 minutes (they were stopped)" : "the account changed",
+        restart(a, stopTasks ? (turns[a.sessionId] && turns[a.sessionId].saidReady) ? "the account changed; it said Ready with a background task still running (stopped)" : "the account changed; only background tasks kept it busy for 5 minutes (they were stopped)" : "the account changed",
           { wakeLead: true, ...(stopTasks ? { stopTasks: true } : {}), ...(cut && !st.woke[cut.id] ? { then: lineFor(a.key, "limitSwitched"), done: { woke: cut.id }, owe: "limitSwitched" } : {}) });
       }
       continue;
@@ -470,7 +473,7 @@ function turnEnds(lines) {
     let e;
     try { e = JSON.parse(l); } catch { continue; }
     if (!e || !TURN_EVENTS.has(e.event) || typeof e.session_id !== "string") continue;
-    last[e.session_id] = { event: e.event, ts: e.ts, planLimit: e.plan_limit === true, transcript: typeof e.transcript_path === "string" ? e.transcript_path : null };
+    last[e.session_id] = { event: e.event, ts: e.ts, planLimit: e.plan_limit === true, transcript: typeof e.transcript_path === "string" ? e.transcript_path : null, ...(e.event === "Stop" && e.signoff === "switch" ? { saidReady: true } : {}) };
   }
   return last;
 }

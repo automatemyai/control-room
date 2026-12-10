@@ -12,6 +12,8 @@ const path = require("path");
 const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus", "selfCheckView"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
+// Settings › Updates has nothing to show on a dev run: light gets a checked "Up to date", dark an update to get.
+const UPD = (mode) => `update = { kind: "none", id: "snap", version: "0.1.14"${mode === "dark" ? ', source: { state: "available", id: "0.1.15" }' : ""} }; updCheck = { ok: true }; 0`;
 const PAGES = ["appearance", "alerts", "usage"], MAC_PAGES = [...PAGES, "phone"]; // Phone is the Mac's only (its page has a switch)
 const OPEN = `closeMenu(); document.getElementById("settings").click()`;
 const PAGE = (id) => `menuEl.querySelector('[data-sm-page="${id}"]').click()`;
@@ -26,6 +28,12 @@ const DEV = `{ const t = devsrvTake; devsrvTake = (s) => t({ ...s, devServers: [
 // Robots › the first robot's page, then the header's Back (the page's one header carries both).
 const ROBOT = `document.querySelector(".settings-menu [data-rb-open]")?.click()`;
 const BACK = `document.querySelector(".settings-menu [data-sm-back]")?.click()`;
+// A row whose dialog draws inside Settings (looked at, never confirmed): Phone › Forget phones…, the account screen.
+// Appearance's two Aquarium rows, shown without switching the theme.
+const AQ = `document.querySelector(".settings-menu .sm-aq").hidden = false`;
+const INSIDE = { phone: `[data-phone="forget"]`, account: `[data-acct-screen]`, desk: `[data-desk-link], [data-mi-key]` };
+const BANNER = `{ const b = document.createElement("button"); b.setAttribute("data-sc-open", ""); document.body.appendChild(b); b.click(); b.remove(); }`;
+const ROW = (sel) => `document.querySelector('.settings-menu .sm-sec ${sel.split(", ").join("', '.settings-menu .sm-sec ")}')?.click()`;
 
 async function runSettingsSteps({ win, wait, shot, errors, dir }) {
   const { nativeTheme, BrowserWindow } = require("electron");
@@ -41,8 +49,16 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
       await js(win, OPEN); await wait(600); await shot(`settings-${mode}.png`);
       check.mac = await rows(win);
       const ids = process.env.CR_SNAPSHOT_ALL_PAGES ? JSON.parse(await win.webContents.executeJavaScript("JSON.stringify(smPageIds())")) : MAC_PAGES;
-      for (const id of ids) { await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id === "phone" ? "phonepage" : id}-${mode}.png`); // "phone" would collide with the phone door's shots
+      for (const id of ids) { if (id === "updates") await js(win, UPD(mode)); await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id === "phone" ? "phonepage" : id}-${mode}.png`); // "phone" would collide with the phone door's shots
+        if (id === "appearance") { await js(win, AQ); await wait(200); await shot(`settings-appearance-aq-${mode}.png`); }
+        if (INSIDE[id]) { await js(win, ROW(INSIDE[id])); await wait(600); await shot(`settings-${id}-inside-${mode}.png`); await js(win, BACK); await wait(300); await shot(`settings-${id}-inside-back-${mode}.png`); }
         if (id === "mac") { await js(win, ROBOT); await wait(400); await shot(`settings-mac-robot-${mode}.png`); await js(win, BACK); await wait(300); await shot(`settings-mac-robot-back-${mode}.png`); } }
+      await js(win, "closeMenu()");
+      // The self-check banner sits outside Settings: a real click on one (a stand-in button, the same listener) must
+      // leave Settings open on Self-check once the click has passed.
+      await js(win, BANNER); await wait(500);
+      check.banner = await win.webContents.executeJavaScript(`(menuEl && menuEl.querySelector(".sm-pane") || {}).dataset?.page || ""`);
+      await shot(`settings-banner-${mode}.png`);
       await js(win, "closeMenu()");
     } catch (e) { errors.push("settings mac: " + e.message); }
   }
@@ -74,7 +90,9 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
         await js(pw, OPEN); await wait(600); await pshot(`settings-phone-${mode}.png`);
         check.phone = await rows(pw);
         const ids = process.env.CR_SNAPSHOT_ALL_PAGES ? JSON.parse(await pw.webContents.executeJavaScript("JSON.stringify(smPageIds())")) : PAGES;
-        for (const id of ids) { await js(pw, `${OPEN}; ${PAGE(id)}`); await wait(500); await pshot(`settings-phone-${id}-${mode}.png`);
+        for (const id of ids) { if (id === "updates") await js(pw, UPD(mode)); await js(pw, `${OPEN}; ${PAGE(id)}`); await wait(500); await pshot(`settings-phone-${id}-${mode}.png`);
+          if (id === "appearance") { await js(pw, AQ); await wait(200); await pshot(`settings-phone-appearance-aq-${mode}.png`); }
+          if (INSIDE[id]) { await js(pw, ROW(INSIDE[id])); await wait(600); await pshot(`settings-phone-${id}-inside-${mode}.png`); await js(pw, BACK); await wait(300); await pshot(`settings-phone-${id}-inside-back-${mode}.png`); }
           if (id === "mac") { await js(pw, ROBOT); await wait(400); await pshot(`settings-phone-mac-robot-${mode}.png`); await js(pw, BACK); await wait(300); await pshot(`settings-phone-mac-robot-back-${mode}.png`); } }
         await js(pw, "closeMenu()");
       } catch (e) { errors.push("settings phone: " + e.message); }

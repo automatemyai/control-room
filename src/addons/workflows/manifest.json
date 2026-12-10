@@ -1,0 +1,5 @@
+{
+  "name": "workflows",
+  "needs": ["workflows"],
+  "settings": []
+}

@@ -4,11 +4,11 @@
 // dimmed app (System Settings style): a left nav (who is signed in, a search box, the grouped sections with plain line
 // icons and a count pill) and the picked section's page on the right. The phone: a bottom sheet listing one row per
 // section (line icon, name, value, chevron), each opening its page inside the same sheet (a Back control in its header;
-// a swipe right too). A section with `go` opens its screen directly on both doors.
+// a swipe right too). Every section is a page; a row that opens a dialog (Pair phone…, an account screen) draws it
+// inside Settings as a screen of that page (smScreen), never as a second window.
 // A section: { id, label, html() → "" when it has nothing on this door (the row is then left out), click(e, el) →
 // "keep" to stay open (a toggle redraws its own row; el is the page's element), fill(el)? for what needs an await,
-// value()? → the row's right-hand text, badge()? → html for a count pill, go? → the attributes of a row that opens a
-// screen directly, back()? → true when the header's Back went up a screen inside the page (Robots › one robot) }.
+// value()? → the row's right-hand text, badge()? → html for a count pill, back()? → true when the header's Back went up a screen inside the page (Robots › one robot) }.
 
 const settingsSections = {};
 function settingsSection(sec) { settingsSections[sec.id] = sec; }
@@ -21,6 +21,11 @@ function smRow(attrs, label, state = "", why = "") {
 const smLabel = (label, why) => (why ? `<span class="sm-t"><span class="sm-l">${esc(label)}</span><small class="sm-why">${esc(why)}</small></span>`
   : `<span class="sm-l">${esc(label)}</span>`);
 const smCheck = (on) => (on ? "✓" : "");
+// A row that DOES something (opens the tank, asks macOS): its words left, a real button right, as System Settings draws
+// one (ruled 2026-12-10: "Not obviously buttons yet"). attrs go on the button.
+function smAct(attrs, label, btn, why = "") {
+  return `<div class="sm-row sm-act">${smLabel(label, why)}<button type="button" class="btn" ${attrs}>${esc(btn)}</button></div>`;
+}
 // An on/off setting: a switch (role switch, aria-checked) in the state column. Its .sm-s stays for a line saying why
 // it cannot be flipped (the phone's Lock-screen alerts). smSetToggle flips the drawn state in place.
 function smToggle(attrs, label, on, why = "") {
@@ -48,6 +53,7 @@ const SM_ICON = {
   laptop: '<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
   folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   selfcheck: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  updates: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
 };
 const SM_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>';
 const SM_CHEV = '<svg class="sm-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>';
@@ -69,6 +75,7 @@ function smSetHead(host, title = "", back = "") {
 // Back on a page: up a screen inside it when its section says so, else (the phone) the list.
 function smBack(el) {
   const s = settingsSections[el.dataset.page];
+  if (typeof ovl !== "undefined" && ovl && ovl.embed) { cancelOverlay(); return; } // a screen inside the page: back to the page
   if (s && s.back && s.back()) return;
   if (!el.classList.contains("sm-pane")) smGo(el, "");
 }
@@ -80,8 +87,7 @@ const smPresent = () => Object.keys(settingsSections).filter((id) => settingsSec
 // the Mac's nav only the pill.
 function smTop(s, nav = false) {
   const badge = s.badge ? s.badge() : "", value = badge || nav ? "" : (s.value ? s.value() : "");
-  const attrs = s.go ? s.go : `data-sm-page="${s.id}"`;
-  return `<button type="button" class="sm-top" data-sec="${s.id}" ${attrs}><span class="sm-tile">${SM_SVG(SM_ICON[s.id] || "")}</span>` +
+  return `<button type="button" class="sm-top" data-sec="${s.id}" data-sm-page="${s.id}"><span class="sm-tile">${SM_SVG(SM_ICON[s.id] || "")}</span>` +
     `<span class="sm-l">${esc(s.label)}</span>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}${badge}${nav ? "" : SM_CHEV}</button>`;
 }
 
@@ -120,6 +126,7 @@ function smDrawPage(el, id) {
 // id: a section's page, "" the list (the phone) or the first page (the Mac's pane). The phone slides like a pushed
 // iOS screen: a page comes in from the right, Back brings the list in from the left; the Mac's pane only fades.
 function smGo(el, id) {
+  if (typeof dropInsideOverlay === "function") dropInsideOverlay();
   const pane = el.classList.contains("sm-pane"), from = el.dataset.page || "";
   if (pane && !id) id = smFirstPage();
   if (id) smDrawPage(el, id); else smDrawTop(el);
@@ -131,10 +138,11 @@ function smGo(el, id) {
   for (const c of kids) Motion.play(c, frames, { dur: pane ? 140 : 220 });
 }
 
-// A row that opens its own screen (Robots, an account dialog, a setup dialog) leaves Settings; closing that screen
-// brings Settings back on the page it was opened from, as Back does in any settings app. The click marks the page
-// (smMark), the screen takes the mark as it opens (smTake: only within a second of the click, so a screen opened any
-// other way never returns to Settings) and calls smResume when the user closes it.
+// A row that opens a dialog (an account screen, Pair phone…, a setup dialog) stays in Settings: the click marks the
+// page (smMark), the dialog takes the mark as it opens (run.js openOverlay → smTake: only within a second of the click,
+// so a dialog opened any other way is its own window) and is drawn in the page's place (smScreen). Its close, the
+// header's Back or Esc draws the page again (smScreenEnd). Settings already gone by then (a slow answer after the user
+// closed it): the dialog opens as its own window and its close brings Settings back on that page (smResume).
 let smMarked = null;
 function smMark(page) { smMarked = { page: page || "", at: Date.now() }; }
 function smTake() { const m = smMarked; smMarked = null; return m && Date.now() - m.at < 1000 ? { page: m.page } : null; }
@@ -147,6 +155,34 @@ function smResume(from) {
     if (from.page) smLast = from.page;
     showSettingsWindow();
   }, 0);
+}
+
+// The dialog's place inside Settings: the pane (Mac) or the sheet (phone) while it shows the page the click came from.
+// → the screen's element (its first child is the dialog's body), or null when Settings is not there.
+function smScreen(from, html, label) {
+  const host = menuEl && (menuEl.querySelector(".sm-pane") || (menuEl.matches(".menu.settings-menu") ? menuEl : null));
+  const s = host && from.page && host.dataset.page === from.page ? settingsSections[from.page] : null;
+  const sec = s && host.querySelector(":scope > .sm-sec");
+  if (!sec) return null;
+  host.querySelector(":scope > .sm-screen")?.remove();
+  sec.hidden = true;
+  const el = document.createElement("div"); el.className = "sm-screen"; el.innerHTML = html;
+  host.appendChild(el);
+  const t = el.querySelector(".run-dlg > .run-title");
+  if (t && t.textContent.trim() === label) t.remove(); // the header says it
+  smSetHead(sec, label, host.classList.contains("sm-pane") ? s.label : "Back"); // the phone's header has no room for both names
+  host.scrollTop = 0;
+  if (typeof Motion !== "undefined") Motion.play(el, [{ opacity: 0 }, { opacity: 1 }], { dur: 140 });
+  return el;
+}
+// restore false: another dialog takes its place next. resume false: the close leads out of Settings.
+let smScreenEnded = 0;
+function smScreenEnd(el, restore, resume) {
+  const host = el.parentElement;
+  el.remove(); smScreenEnded = Date.now();
+  if (!host || !restore) return;
+  if (!resume) { closeMenu(); return; }
+  if (host.dataset.page) smDrawPage(host, host.dataset.page);
 }
 
 // Opens Settings on one section's page (the rail's robot rows, the self-check banner): the Mac's window or the phone's
@@ -162,7 +198,7 @@ function openSettingsAt(id) {
 // ---------- The Mac's Settings window ----------
 
 let smLast = ""; // the page the window last showed, opened again next time (this run only)
-const smPageIds = () => CRSettings.layout(smPresent()).flatMap((g) => g.ids).filter((id) => !settingsSections[id].go);
+const smPageIds = () => CRSettings.layout(smPresent()).flatMap((g) => g.ids);
 const smFirstPage = () => { const ids = smPageIds(); return ids.includes(smLast) ? smLast : ids[0] || ""; };
 
 // Who is signed in, at the top of the nav: the plan's short name and the two meters (account.js acctView, usage).
@@ -215,6 +251,7 @@ function showSettingsWindow() {
     e.preventDefault(); win.querySelector(".sm-nav .sm-top:not([hidden])")?.click();
   };
   win.onclick = (e) => {
+    if (smInScreen(e)) return;
     if (e.target.closest(".sm-pane [data-sm-back]")) { e.stopPropagation(); smBack(pane); return; } // the button leaves the DOM
     const page = e.target.closest(".sm-nav [data-sm-page]")?.dataset.smPage;
     if (page) { smLast = page; smGo(pane, page); return; }
@@ -223,8 +260,21 @@ function showSettingsWindow() {
     smMark(pane.dataset.page);
     // A row that redrew its page (Quit and restart's switch) left the DOM: stop here, or app.js reads it as outside.
     if (sec.click && sec.click(e, pane) === "keep") { if (!e.target.isConnected) e.stopPropagation(); return; }
-    closeMenu(); // a row that opens a screen: its own handler (a document click listener) opens it
+    if (smStays(e)) return;
+    closeMenu(); // a row that leaves Settings (Just the tank): its own handler does the rest
   };
+}
+// A click inside a dialog drawn in Settings is that dialog's own (its handler ran first, deeper); a control it redrew
+// has left the DOM, which the document's click-outside check (app.js) would read as outside and close Settings.
+function smInScreen(e) {
+  const up = (typeof ovl !== "undefined" && ovl && ovl.embed) || Date.now() - smScreenEnded < 100; // its Close ran in this same click
+  if (!e.target.closest(".sm-screen") && (e.target.isConnected || !up)) return false;
+  e.stopPropagation(); return true;
+}
+// The row's click opened a dialog inside Settings: stay.
+function smStays(e) {
+  if (typeof ovl === "undefined" || !ovl || !ovl.embed) return false;
+  e.stopPropagation(); return true;
 }
 
 // ---------- The phone's sheet ----------
@@ -239,6 +289,7 @@ function showSettingsMenu(btn) {
   placeMenu(b.left, b.bottom + 6);
   el.onclick = (e) => {
     if (e.target.closest(".menu-done")) { closeMenu(); return; }
+    if (smInScreen(e)) return;
     // Going to a page or back redraws the menu, so the clicked row leaves the DOM: the document's click-outside check
     // (app.js) would read it as outside the menu and close it. The event stops here.
     if (e.target.closest("[data-sm-back]")) { e.stopPropagation(); smBack(el); return; }
@@ -248,7 +299,8 @@ function showSettingsMenu(btn) {
     if (!sec || !e.target.closest("button:not(:disabled)")) return; // a label or a gap: stay open
     smMark(el.dataset.page);
     if (sec.click && sec.click(e, el) === "keep") { if (!e.target.isConnected) e.stopPropagation(); return; }
-    closeMenu(); // a row that opens a screen: its own handler (a document click listener) opens it
+    if (smStays(e)) return;
+    closeMenu(); // a row that leaves Settings: its own handler does the rest
   };
 }
 
@@ -274,7 +326,7 @@ settingsSection({
   value: () => CRSettings.appearanceValue(CRThemes.byId(settings.theme), window.CR_PHONE ? "" : settings.appearance),
   // With the Aquarium on: "Just the tank" (scene.js tankOn: the app steps back) and a row that opens the feeding
   // leaderboard's card (themes/aquarium/board.js), the phone's only door to it.
-  html: () => Themer.pickerHtml() + `<div class="sm-aq"${settings.theme === "aquarium" ? "" : " hidden"}><hr>${smRow("data-aq-tank", "Just the tank", "", "Esc returns")}${smRow("data-aq-board", "Feeding leaderboard")}</div>`,
+  html: () => Themer.pickerHtml() + `<div class="sm-aq"${settings.theme === "aquarium" ? "" : " hidden"}><hr>${smAct("data-aq-tank", "Just the tank", "Show", "Esc returns")}${smAct("data-aq-board", "Feeding leaderboard", "Open")}</div>`,
   fill: (el) => { Themer.syncPicker(el, settings.theme, settings.appearance); const r = el.querySelector(".sm-aq"); if (r) r.hidden = settings.theme !== "aquarium"; },
   click(e, el) {
     if (e.target.closest("[data-aq-tank]")) { setTimeout(() => globalThis.AquaTank?.on?.(), 0); return; }

@@ -129,6 +129,7 @@
 /* Waiting on you: the picture takes clicks, a row below it takes typing (SPEC "Browser live view › Waiting on you"). */
 .bv-stage:focus { outline: none; }
 .bv-stage img.bv-click { cursor: pointer; }
+.bv-stage img.bv-zoomed { will-change: transform; }   /* the Mac's pinch (browserview.js bvWheel); the phone styles its own below */
 .bv-foot.bv-foot-on { color: var(--blue-ink); }
 .bv-type { display: flex; gap: 6px; align-items: center; padding: 8px 16px; border-top: .5px solid var(--line); min-width: 0; }
 .bv-type[hidden] { display: none; }

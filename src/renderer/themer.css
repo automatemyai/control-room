@@ -56,6 +56,22 @@
 .sm-v { flex: 0 1 auto; min-width: 0; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .sm-chev { flex: none; color: var(--faint-text); }
 .sm-sec { display: flex; flex-direction: column; flex: none; }
+.sm-sec[hidden] { display: none; }
+/* A dialog drawn inside Settings (run.js openOverlay → settings-menu.js smScreen): it takes the page's place, with no
+   second frame; the header names it and carries its Back. */
+.sm-screen { flex: none; display: flex; flex-direction: column; }
+.sm-screen > .run-dlg { width: auto; max-width: none; max-height: none; background: none; box-shadow: none; border-radius: 0; padding: 0; outline: 0; overflow: visible; }
+.sm-pane .sm-screen { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 12px; }
+.phone .sm-screen { margin: 0 4px; padding: 14px 16px 12px; border-radius: 12px; background: var(--menu); }
+/* The account screen redraws its body: its own "Accounts" title repeats the header, and a lone Close repeats Back. */
+.sm-screen .acct-stack > .run-title, .sm-screen .acct-stack > .confirm-actions:has(> [data-acct-close]:only-child) { display: none; }
+/* A page that is a small form (the mail sidebar's address) and Folder access's lines. */
+.sm-pane:has(> .sm-screen) .sm-phead .sm-v { display: none; }
+.sm-row.sm-act { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 6px 10px; cursor: default; }
+.sm-row.sm-act > .btn { flex: none; }
+.phone .sm-row.sm-act { min-height: 52px; padding: 6px 16px; }
+.sm-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 8px; }
+.sm-pane [data-fa-body] > .sm-note { padding: 8px 10px 4px; font-size: 12px; line-height: 16px; }
 .menu .sm-row { align-items: center; min-height: 30px; padding: 0 10px; gap: 12px; }
 .sm-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sm-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -120,3 +136,14 @@
 .rail.has-scene { isolation: isolate; }
 .app.has-scene { position: relative; isolation: isolate; }   /* a layer: "window" scene, behind the panes too */
 .theme-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+
+/* Settings › Updates: the app's name and version, one status line, one button. */
+.up-page { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 10px; }
+.up-id b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
+.up-id span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.up-line { font-size: 13px; line-height: 18px; }
+.up-line:empty { display: none; }
+.up-page .up-go { height: 28px; padding: 0 16px; border-radius: 14px; line-height: 28px; }
+.menu .up-page .up-check, .menu .up-page .up-go { justify-content: center; text-align: center; width: auto; }
+.phone .up-page { padding: 14px 16px; }
+.phone .up-page .up-check, .phone .up-page .up-go { align-self: stretch; min-height: 44px; border-radius: 10px; font-size: 15px; }

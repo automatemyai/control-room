@@ -25,6 +25,8 @@ function tmpHome(t) {
   return { home, put };
 }
 
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
+
 // ---------- the markers ----------
 
 test("markers count only as bare lines at the very end of a reply", () => {
@@ -43,6 +45,7 @@ test("markers count only as bare lines at the very end of a reply", () => {
   assert.deepEqual(CF.parseTail(`Done.\n\n[cr-file:${ID1}]\nReady to clear.`), { text: "Done.\n\nReady to clear.", files: [ID1], threads: [], subjects: {} });
   assert.deepEqual(CF.parseTail(`[cr-file:${ID1}]\n\nReady to compact.\n`).files, [ID1]);
   assert.equal(CF.parseTail(`[cr-file:${ID1}]\nReady to clear. Thanks`), null);
+  assert.deepEqual(CF.parseTail(`Done.\n\n[cr-file:${ID1}]\n\nClearing now — back on the next step.`), { text: "Done.\n\nClearing now — back on the next step.", files: [ID1], threads: [], subjects: {} });
   assert.equal(CF.swapFiles(`a\n[file:/Users/x/a.png]\nReady to clear.`, () => "[cr-file:X]"), "a\n[cr-file:X]\nReady to clear.");
   // An uppercase thread id is not ours (lowercase only); indented 4 spaces is markdown code.
   assert.equal(CF.parseTail(`a\n[postbox-thread:${T1.toUpperCase()}]`), null);
@@ -248,6 +251,81 @@ test("serve: headers by type; HTML and SVG as plain text; the bytes come through
   assert.equal(files.text(id("x.zip", "PK")).reason, "binary");
 });
 
+test("an HTML file as the page: text/html under the seal, only for .html/.htm, never a download", (t) => {
+  const { home, put } = tmpHome(t);
+  const files = createChatFiles({ home });
+  const id = (rel, body) => /\[cr-file:([0-9a-f]{32})\]$/.exec(files.rewrite(`x\n[file:${put(rel, body)}]`))[1];
+  const close = (s) => { fs.closeSync(s.fd); return s.headers; };
+  const h = close(files.serve(id("report.html", "<script>1</script>"), { page: true }));
+  assert.equal(h["Content-Type"], "text/html; charset=utf-8");
+  assert.equal(h["Content-Security-Policy"], CF.PAGE_CSP);
+  assert.equal(h["X-Content-Type-Options"], "nosniff");
+  assert.equal(close(files.serve(id("old.HTM", "<b>"), { page: true }))["Content-Type"], "text/html; charset=utf-8");
+  // The seal: an opaque origin (no allow-same-origin), nothing fetched, no frames, forms, workers or base.
+  assert.match(CF.PAGE_CSP, /^sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';/);
+  assert.doesNotMatch(CF.PAGE_CSP, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-downloads|https?:|\*|'self'|'unsafe-eval'/);
+  for (const d of ["connect-src 'none'", "frame-src 'none'", "worker-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "img-src data: blob:", "font-src data:"]) assert.ok(CF.PAGE_CSP.includes(d), d);
+  // Scripts off (the phone): the same seal with no script at all; who may frame it rides along only for a page.
+  const still = close(files.serve(id("report.html"), { page: true, scripts: false, frameAncestors: "'none'", pageAncestors: "'self'" }));
+  assert.equal(still["Content-Security-Policy"], `${CF.PAGE_CSP_STILL}; frame-ancestors 'self'`);
+  assert.match(CF.PAGE_CSP_STILL, /^sandbox; default-src 'none'; script-src 'none';/);
+  assert.doesNotMatch(CF.PAGE_CSP_STILL, /allow-|unsafe-inline'; style-src 'unsafe-inline'; img.*script/);
+  // Never a download, never SVG, XHTML, XML or anything else: the plain answer.
+  const dl = close(files.serve(id("report.html"), { page: true, download: true }));
+  assert.equal(dl["Content-Type"], "text/plain; charset=utf-8");
+  assert.match(dl["Content-Security-Policy"], /^sandbox; default-src 'none'/);
+  for (const n of ["pic.svg", "doc.xhtml", "feed.xml", "note.txt", "a.html.txt", "page.mhtml", "x.shtml"]) {
+    const o = close(files.serve(id(n, "<svg onload=alert(1)>"), { page: true, pageAncestors: "'self'", frameAncestors: "'none'" }));
+    assert.equal(o["Content-Type"], "text/plain; charset=utf-8", n);
+    assert.match(o["Content-Security-Policy"], /^sandbox; default-src 'none'.*frame-ancestors 'none'$/, n);
+    assert.equal(CF.pageable(n), false, n);
+  }
+  assert.equal(CF.previewOf("a.html"), "html");
+  assert.equal(files.text(id("report.html")).ok, true, "Code still reads the source");
+});
+
+test("the Mac's byte address and the frame lock: a page frame never navigates, no frame leaves for the network", () => {
+  const u = `crfile://f/${ID1}`;
+  assert.deepEqual(CF.crfileUrl(u), { id: ID1, download: false, page: false });
+  assert.deepEqual(CF.crfileUrl(u + "?dl=1"), { id: ID1, download: true, page: false });
+  assert.deepEqual(CF.crfileUrl(u + "?page=1"), { id: ID1, download: false, page: true });
+  for (const bad of [u + "?page=1&dl=1", u + "?page=2", u + "#x", u + "/", "crfile://g/" + ID1, "crfile://f/" + ID1.toUpperCase(), "https://f/" + ID1, "", null, u + "?page=1\n"]) assert.equal(CF.crfileUrl(bad), null, String(bad));
+  // A frame's first load (from "") and a PDF's own viewer are allowed; a page frame goes nowhere, not even to another file.
+  assert.equal(CF.frameNavOk("", u + "?page=1"), true);
+  assert.equal(CF.frameNavOk("", u), true);
+  assert.equal(CF.frameNavOk(u, "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html"), true);
+  assert.equal(CF.frameNavOk(u, "about:blank"), true);
+  for (const to of [`crfile://f/${ID2}`, `crfile://f/${ID2}?page=1`, u + "?page=1", "about:blank", "https://example.com/", "http://127.0.0.1:4180/", "file:///etc/passwd", "data:text/html,x", "javascript:1", ""]) {
+    assert.equal(CF.frameNavOk(u + "?page=1", to), false, to);
+  }
+  for (const to of ["https://example.com/", "http://127.0.0.1:4180/", "file:///etc/passwd", "data:text/html,x", "blob:null/1", "about:srcdoc", "", null]) assert.equal(CF.frameNavOk("", to), false, String(to));
+  // Main uses both, on its window and its protocol; the session is proxied to the sink before a page is served.
+  const main = read("main/main.js");
+  assert.match(main, /on\("will-frame-navigate", \(e\) => \{ if \(!e\.isMainFrame && !CRFiles\.frameNavOk\(e\.frame \? e\.frame\.url : "", e\.url\)\) e\.preventDefault\(\); \}\)/);
+  assert.match(main, /setWebRTCIPHandlingPolicy\("disable_non_proxied_udp"\)/);
+  assert.match(main, /setProxy\(\{ mode: "fixed_servers", proxyRules: `http:\/\/127\.0\.0\.1:\$\{sink\.address\(\)\.port\}`, proxyBypassRules: "<-loopback>" \}\)/);
+  assert.match(main, /chatFiles\.serve\(u\.id, \{ download: u\.download, page: u\.page && pageSeal \}\)/);
+  assert.ok(main.indexOf("pageSeal = devSnapshot.snapshotMode() ? true : await sealNetwork();") < main.indexOf('protocol.handle("crfile"'), "sealed before the protocol answers");
+});
+
+test("the viewer draws an HTML file as a sealed frame with Page | Code; the mail sidebar's door shows the source only", () => {
+  const page = read("renderer/files.js");
+  // Every frame the viewer makes for a page: scripts on the Mac only, never allow-same-origin or any other power.
+  const frames = page.match(/<iframe class="fv-page"[^>]*>/g);
+  assert.deepEqual(frames, ['<iframe class="fv-page" sandbox="${window.CR_PHONE ? "" : "allow-scripts"}" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}">']);
+  assert.doesNotMatch(page, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms|srcdoc/);
+  assert.match(page, /const fvPages = \(i\) => !!i && i\.preview === "html" && !window\.CR_MAIL_DOOR;/);
+  assert.match(page, /data-fv-view="page" aria-pressed="\$\{!v\.code\}">Page<\/button>/);
+  assert.match(page, /data-fv-view="code" aria-pressed="\$\{v\.code\}">Code<\/button>/);
+  assert.match(page, /\(dl \? "\?dl=1" : page \? "\?page=1" : ""\)/);
+  assert.match(page, /Scripts are off on the phone\./);
+  // The mail door's own byte address never asks for a page.
+  // (An add-on file the shared copy does not carry: found by its ending, checked where it exists.)
+  const deskDir = path.join(__dirname, "..", "src", "addons", "desk");
+  const mailFiles = fs.existsSync(deskDir) ? fs.readdirSync(deskDir).filter((n) => /-files\.js$/.test(n)) : [];
+  for (const n of mailFiles) assert.doesNotMatch(read("addons/desk/" + n), /page/);
+});
+
 test("the Mac's buttons take an id: Open refuses what would run something; Show in Finder and Save a copy use the realpath", async (t) => {
   const { home, put } = tmpHome(t);
   const opened = [], shown = [];
@@ -323,7 +401,7 @@ test("names, sizes, folders, kinds, CSV and the mail app's link", () => {
   const H = "/Users/j";
   assert.deepEqual([`${H}/a.txt`, `${H}/Downloads/a.txt`, `${H}/x/y/reports/a.txt`, "/tmp/a.txt"].map((p) => CF.shortDir(p, H)), ["~", "~/Downloads", "~/…/reports", "/tmp"]);
   assert.deepEqual(["a.PNG", "b.pdf", "c.xlsx", "d.docx", "e.log", "f.zip", "g.bin", "noext"].map(CF.kindOf), ["image", "pdf", "sheet", "doc", "text", "archive", "other", "other"]);
-  assert.deepEqual(["a.png", "b.pdf", "c.md", "d.csv", "e.json", "f.html", "g.docx"].map(CF.previewOf), ["image", "pdf", "markdown", "csv", "text", "text", "none"]);
+  assert.deepEqual(["a.png", "b.pdf", "c.md", "d.csv", "e.json", "f.html", "g.docx"].map(CF.previewOf), ["image", "pdf", "markdown", "csv", "text", "html", "none"]);
   assert.equal(CF.mimeOf("x.svg"), "text/plain; charset=utf-8");
   assert.equal(CF.mimeOf("x.bin"), "application/octet-stream");
   assert.deepEqual(CF.csvRows('a,"b,c"\n"say ""hi""",2\r\n3,"multi\nline"').rows, [["a", "b,c"], ['say "hi"', "2"], ["3", "multi\nline"]]);

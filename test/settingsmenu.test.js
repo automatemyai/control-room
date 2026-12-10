@@ -8,12 +8,12 @@ const fs = require("fs");
 const path = require("path");
 const S = require("../src/lib/settingsmenu");
 
-const ALL = ["account", "usage", "alerts", "appearance", "mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
+const ALL = ["account", "usage", "alerts", "appearance", "updates", "mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
 
 test("layout: most-used first, in groups; what this door lacks is left out and an empty group dropped", () => {
   assert.deepEqual(S.layout(ALL), [
     { label: "Claude", ids: ["account", "usage"] },
-    { label: "This app", ids: ["alerts", "appearance"] },
+    { label: "This app", ids: ["alerts", "appearance", "updates"] },
     { label: "Your Mac", ids: ["mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop"] },
     { label: "Troubleshooting", ids: ["selfcheck"] },
   ]);
@@ -204,7 +204,7 @@ test("Settings window (the Mac): a veil holds the window; the nav opens pages in
   assert.ok(!/go:/.test(today) && !/today-wrap/.test(today), "Today is a page, not a panel");
   // The snapshot's selectors still find the nav's group headers, items and page links.
   assert.match(menu, /class="sm-glabel" data-sm-g/);
-  assert.match(menu, /class="sm-top" data-sec="\$\{s\.id\}" \$\{attrs\}/);
+  assert.match(menu, /class="sm-top" data-sec="\$\{s\.id\}" data-sm-page="\$\{s\.id\}"/);
   const vm = require("vm"), ctx = { esc: (s) => String(s) };
   vm.createContext(ctx);
   vm.runInContext(menu.slice(menu.indexOf("function smRow"), menu.indexOf("// Each section's plain line icon")), ctx);
@@ -238,6 +238,44 @@ test("Robots and Self-check are Settings pages, not screens of their own (ruled 
   const menu = fs.readFileSync(path.join(__dirname, "..", "src/renderer/settings-menu.js"), "utf8");
   assert.match(menu, /if \(s && s\.back && s\.back\(\)\) return;/);
   // Self-check is a page on the phone too: the banner opens Settings there, never a centred card.
-  assert.match(sc, /if \(!fake\) \{ scThen = window\.CR_PHONE \? null : thenAct; openSettingsAt\("selfcheck"\); return null; \}/);
+  assert.match(sc, /if \(!fake\) \{ openSettingsAt\("selfcheck"\); return null; \}/);
   assert.doesNotMatch(sec(sc, "selfcheck"), /CR_PHONE/);
+  // The banner sits outside the Settings window: it opens Settings after its own click has passed, or app.js's
+  // click-outside closes the window in that same click (reported 2026-12-10 9:59 AM CST).
+  assert.match(sc, /\[data-sc-open\]"\)\) \{ e\.stopPropagation\(\); closeMenu\(\); setTimeout\(\(\) => showSelfCheck\(\), 0\); \}/);
+});
+
+test("every setting is inside the one Settings window (ruled 2026-12-10): no row opens a second window", () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, "..", "src", p), "utf8");
+  const menu = read("renderer/settings-menu.js"), run = read("renderer/run.js"), app = read("renderer/app.js");
+  // No section opens a screen of its own: every registered section is a page.
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(path.join(d, f.name)) : f.name.endsWith(".js") ? [path.join(d, f.name)] : []));
+  let seen = 0;
+  for (const f of walk(path.join(__dirname, "..", "src"))) {
+    const src = fs.readFileSync(f, "utf8");
+    // A section's head: its first lines, where id, label and (once) go sat.
+    for (const part of src.split("settingsSection({").slice(1)) { seen++; assert.doesNotMatch(part.split("\n").slice(0, 3).join("\n"), /\bgo:/, `${f} has a go row`); }
+  }
+  assert.ok(seen >= 10, `only ${seen} sections found`);
+  assert.doesNotMatch(menu, /s\.go\b|\]\.go\b/);
+  // A dialog opened from a Settings row is drawn in the page's place; its close draws the page again.
+  assert.match(run, /const inside = from && typeof smScreen === "function" \? smScreen\(from, /);
+  assert.match(run, /if \(inside\) \{ ovl = \{ el: inside, onCancel, back, from, embed: true \};/);
+  assert.match(run, /if \(o\.embed\) \{ ovl = null; smScreenEnd\(o\.el, restore, resume\); return; \}/);
+  // Settings closing, or going to another page, ends a screen inside it.
+  assert.match(app, /function closeMenu\(\) \{\n  if \(typeof dropInsideOverlay === "function"\) dropInsideOverlay\(\);/);
+  assert.match(menu, /function smGo\(el, id\) \{\n  if \(typeof dropInsideOverlay === "function"\) dropInsideOverlay\(\);/);
+  // Back on a screen inside a page returns to the page.
+  assert.match(menu, /if \(typeof ovl !== "undefined" && ovl && ovl\.embed\) \{ cancelOverlay\(\); return; \}/);
+});
+
+test("smAct: a row that does something is its words and a real button (ruled 2026-12-10)", () => {
+  const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  const vm = require("vm"), ctx = { esc: (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;") };
+  vm.createContext(ctx);
+  vm.runInContext(menu.slice(menu.indexOf("function smRow"), menu.indexOf("// Each section's plain line icon")), ctx);
+  assert.equal(ctx.smAct("data-x", "Just the tank", "Show", "Esc returns"),
+    '<div class="sm-row sm-act"><span class="sm-t"><span class="sm-l">Just the tank</span><small class="sm-why">Esc returns</small></span><button type="button" class="btn" data-x>Show</button></div>');
+  assert.equal(ctx.smAct("data-y", "A <b>", "Open"), '<div class="sm-row sm-act"><span class="sm-l">A &lt;b></span><button type="button" class="btn" data-y>Open</button></div>');
+  assert.match(menu, /smAct\("data-aq-tank", "Just the tank", "Show", "Esc returns"\)\}\$\{smAct\("data-aq-board", "Feeding leaderboard", "Open"\)/);
 });

@@ -26,7 +26,7 @@ test("the page: one magnifier opens Find on both doors; Broadcast is its own but
   assert.match(keys, /=== "k"\) \{ e\.preventDefault\(\); toggleFind\(\); return; \}/, "⌘K toggles Find");
   assert.doesNotMatch(keys, /openSw|closeSw|sw\.open/, "the old switcher is gone");
   assert.match(read("renderer/bcast.js"), /typeof fd !== "undefined" && fd\.el/, "Broadcast's keys stand aside while Find is open");
-  assert.match(read("phone/swipe.js"), /data-sw="bcast"/, "the phone's swipe-row Broadcast stays");
+  assert.match(read("renderer/rowtray.js"), /data-sw="bcast"/, "the phone's swipe-row Broadcast stays");
 });
 
 function sandbox(lanes, hits, shotsOn = true) {

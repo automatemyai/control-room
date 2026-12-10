@@ -50,8 +50,9 @@ const CSV_ROWS = 500;
 // A marker line: no indent past 3 spaces (4 would be markdown code), trailing spaces ignored.
 const lineOf = (l) => (/^ {0,3}\S/.test(l) ? l.trim() : null);
 
-// A lane's sign-off, which must be its reply's last line (compact.js), so it may follow the markers.
-const SIGNOFF_RE = /^Ready to (clear|compact)\.$/;
+// A lane's sign-off, which must be its reply's last line (compact.js; a self-clear's "Clearing now — back on …",
+// selfclear.js), so it may follow the markers.
+const SIGNOFF_RE = /^(?:Ready to (?:clear|compact)\.|Clearing now\b.{0,300})$/;
 
 // The trailing block of marker lines: { lines, at, signoff } (lines[at..] are the block, blank lines allowed), or null
 // when the block sits inside a code fence left open above it. raw: also count `[file:<path>]` lines (main), else
@@ -244,11 +245,40 @@ const RUNS = new Set(("command tool terminal sh bash zsh csh ksh fish app pkg mp
 
 const extOf = (name) => { const m = /\.([A-Za-z0-9]{1,10})$/.exec(String(name ?? "")); return m ? m[1].toLowerCase() : ""; };
 const kindOf = (name) => EXT_KIND[extOf(name)] || "other";
-// How the viewer shows it: image · pdf · markdown · csv · text · none.
+// Opens as the page in the viewer (SPEC "Files in chat" › HTML as the page). SVG, XHTML and XML never do.
+const PAGES = new Set(["html", "htm"]);
+const pageable = (name) => PAGES.has(extOf(name));
+// 🚨 The seal a page runs under, sent with its bytes (the frame's own `sandbox="allow-scripts"` says the same):
+// its own scripts and styles only; an opaque origin (no allow-same-origin: no storage, no cookies, nothing of the
+// app's or the phone's); nothing fetched from anywhere (pictures, fonts and media only as data: or blob:); no frames,
+// workers, forms, popups, downloads, top navigation or WebRTC.
+const PAGE_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+  "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; child-src 'none'; " +
+  "worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'";
+// The same seal with scripts off (the phone: Safari cannot keep a scripted frame's WebRTC off the network).
+const PAGE_CSP_STILL = PAGE_CSP.replace("sandbox allow-scripts", "sandbox").replace("script-src 'unsafe-inline'", "script-src 'none'");
+// The Mac's byte address: crfile://f/<id>, `?dl=1` a download, `?page=1` the Page view → { id, download, page } | null.
+const CRFILE_RE = /^crfile:\/\/f\/([0-9a-f]{32})(\?dl=1|\?page=1)?$/;
+function crfileUrl(url) {
+  const m = CRFILE_RE.exec(String(url ?? ""));
+  return m ? { id: m[1], download: m[2] === "?dl=1", page: m[2] === "?page=1" } : null;
+}
+// 🚨 The second lock on a Page view (main's will-frame-navigate, for every frame but the window's own): a frame that
+// shows a page never goes anywhere else (measured 2026-12-10: the app page's `frame-src` does not stop a framed page
+// from navigating itself), and no frame ever leaves for the network. from: the frame's address now ("" on its first
+// load); to: where it wants to go.
+function frameNavOk(from, to) {
+  const f = crfileUrl(from);
+  if (f && f.page) return false;
+  const t = String(to ?? "");
+  return !!crfileUrl(t) || t === "about:blank" || t.startsWith("chrome-extension://");
+}
+// How the viewer shows it: image · pdf · html · markdown · csv · text · none.
 function previewOf(name) {
   const e = extOf(name), k = EXT_KIND[e];
   if (k === "image") return "image";
   if (k === "pdf") return "pdf";
+  if (PAGES.has(e)) return "html";
   if (e === "md" || e === "markdown") return "markdown";
   if (e === "csv" || e === "tsv") return "csv";
   if (k === "text") return "text";
@@ -267,13 +297,18 @@ const runs = (name) => RUNS.has(extOf(name));
 // The response headers for one file, both doors. download: an attachment (Save / Download); else inline.
 // 🚨 nosniff always; a sandbox CSP on everything but an inline PDF (Chrome's and Safari's PDF views do not load under
 // it; a PDF goes out as application/pdf and is never sniffed into a page). frameAncestors: the phone never frames a file.
-function headersFor(f, { download = false, frameAncestors = null } = {}) {
+// page: the viewer's Page view of an HTML file (never a download): text/html under PAGE_CSP (scripts: false → with
+// scripts off; pageAncestors: who may frame the page, in place of frameAncestors). Asked for anything else, it is the
+// plain answer.
+function headersFor(f, { download = false, frameAncestors = null, page = false, scripts = true, pageAncestors = null } = {}) {
   const name = String(f.name || "file"), ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
   const pdf = extOf(name) === "pdf" && !download;
-  const csp = [pdf ? "" : "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-    frameAncestors ? `frame-ancestors ${frameAncestors}` : ""].filter(Boolean).join("; ");
+  const asPage = page === true && !download && pageable(name);
+  const ancestors = asPage && pageAncestors ? pageAncestors : frameAncestors;
+  const csp = [asPage ? (scripts === false ? PAGE_CSP_STILL : PAGE_CSP) : pdf ? "" : "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+    ancestors ? `frame-ancestors ${ancestors}` : ""].filter(Boolean).join("; ");
   return {
-    "Content-Type": mimeOf(name),
+    "Content-Type": asPage ? "text/html; charset=utf-8" : mimeOf(name),
     "Content-Length": String(f.size),
     "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     "X-Content-Type-Options": "nosniff",
@@ -372,7 +407,7 @@ const mailWebUrl = (id) => (MAIL && validThread(id) ? MAIL.web + id : null);
 const mailAppName = () => (MAIL ? MAIL.name : "");
 
 const api = { FILE_RE, get THREAD_RE() { return THREAD_RE; }, MAX_FILES, MAX_BYTES, TEXT_MAX, CSV_ROWS, swapFiles, swapImages, localImagePath, parseTail, swapHis, hisTail,
-  extOf, kindOf, previewOf, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
+  extOf, kindOf, previewOf, pageable, PAGE_CSP, PAGE_CSP_STILL, crfileUrl, frameNavOk, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFiles = api;
 }

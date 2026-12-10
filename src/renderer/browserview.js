@@ -385,8 +385,19 @@ document.addEventListener("pointermove", (e) => {
 // A move that fails says nothing (the next click or key reports it).
 function bvMove(ev) { const o = bvOverlay; try { bvApi.input(o.id, BV_LARGE, o.ans.target, ev)?.catch?.(() => {}); } catch { /* next one */ } }
 
+// The Mac's trackpad on the enlarged picture (G3): a pinch (a wheel with ctrlKey) zooms it 1–4× about the pointer, as
+// the phone's fingers do (bvZoomTo, below); while zoomed a two-finger scroll pans it; at 1× a scroll still goes into
+// the browser. A click on a zoomed picture lands right: bvFrac reads the transformed box.
 let bvWheelAt = 0, bvWheelDy = 0;
-document.addEventListener("wheel", (e) => {
+function bvWheel(e) {
+  const stage = bvOverlay && !window.CR_PHONE && e.target.closest?.("[data-bv-stage]");
+  if (stage && (e.ctrlKey || bvPinch.z > 1)) {
+    e.preventDefault();
+    const line = e.deltaMode === 1 ? 16 : 1;
+    if (e.ctrlKey) bvZoomTo(bvPinch.z * CRImgZoom.pinchFactor(e.deltaY * line), e.clientX, e.clientY);
+    else { bvPinch.x -= e.deltaX * line; bvPinch.y -= e.deltaY * line; bvZoomApply(); }
+    return;
+  }
   const img = bvTakes() && e.target.closest?.("[data-bv-big]");
   if (!img) return;
   e.preventDefault();
@@ -397,7 +408,8 @@ document.addEventListener("wheel", (e) => {
   bvWheelAt = Date.now();
   const dy = bvWheelDy; bvWheelDy = 0;
   bvSend({ kind: "wheel", x: at.x, y: at.y, dy });
-}, { passive: false, capture: true });
+}
+document.addEventListener("wheel", bvWheel, { passive: false, capture: true });
 
 document.addEventListener("submit", (e) => {
   const form = bvOverlay && e.target.closest?.("[data-bv-type]");

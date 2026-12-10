@@ -40,4 +40,16 @@ window.addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "w") { e.preventDefault(); closeFocusedSplit(); } // main normally catches it first
 }, true);
 
-window.cr.onShortcut((name) => { if (name === "close-split") { if (fd.el) closeFind(); else closeFocusedSplit(); } });
+// Text size (main catches the keys: main.js before-input-event). An image open in the file viewer takes them as its
+// own zoom (files.js); anywhere else the whole window steps and the step is kept on this Mac (settings.zoom).
+function winZoom(act) {
+  if (typeof fcViewer !== "undefined" && fcViewer && fcViewer.zoom) { fcViewer.zoom.act(act === "reset" ? "fit" : act); return; }
+  const z = CRSizes.zoomStep(settings.zoom, act === "in" ? 1 : act === "out" ? -1 : 0);
+  if (z === (CRSizes.validZoom(settings.zoom) ? settings.zoom : 1)) return;
+  settings.zoom = z; window.cr.setSetting("zoom", z);
+}
+
+window.cr.onShortcut((name) => {
+  if (name === "close-split") { if (fd.el) closeFind(); else closeFocusedSplit(); }
+  else if (name.startsWith("zoom-")) winZoom(name.slice(5));
+});

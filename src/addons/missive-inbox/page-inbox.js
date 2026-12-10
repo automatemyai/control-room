@@ -158,7 +158,7 @@ function inboxPaneHtml() {
   const m = miModel();
   return `<section class="pane inbox-pane read${focusedId === INBOX ? " focused" : ""}" data-pane="${esc(INBOX)}">
     <div class="pane-head window-drag">
-      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` draggable="true" data-drag="${esc(INBOX)}" title="Drag to reorder"` : ""}><span class="ib-icon sm">${MI_ICON}</span><b>Inbox</b><span class="pane-st" data-pstatus>${esc(m.line)}</span></div>
+      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` data-drag="${esc(INBOX)}" title="Drag to move"` : ""}><span class="ib-icon sm">${MI_ICON}</span><b>Inbox</b><span class="pane-st" data-pstatus>${esc(m.line)}</span></div>
       ${miTabsHtml()}
       ${panes.length > 1 ? `<button class="ghost" data-close="${esc(INBOX)}" title="Close split (⌘W)">${ICON.close}</button>` : ""}
     </div>

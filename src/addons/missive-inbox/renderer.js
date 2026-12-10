@@ -40,7 +40,7 @@
   settingsSection({ id: "desk", label: "Inbox", value: () => (isSet() ? "Linked" : "Not set"),
     html: () => (window.CR_PHONE ? "" : smRow("data-mi-key", "Missive API token…", smCheck(isSet())) +
       smRow("data-mi-rules", "Missive rules…")),
-    click(e) { if (e.target.closest("[data-mi-key]")) show(); else if (e.target.closest("[data-mi-rules]")) rules(); },
+    click(e) { if (e.target.closest("[data-mi-key]")) show(); else if (e.target.closest("[data-mi-rules]")) rules(); return "keep"; }, // both open inside Settings
   });
 
   // Step (6): each Clear or Snooze action's code word, the text the user's own Missive rule fires on. A button shows only

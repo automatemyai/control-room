@@ -434,9 +434,11 @@ function startCapsCheck(cfg, chars) {
   return check("start-caps", name, "fail", bad.join("; "));
 }
 
-// cfg: the whole config.json object. No keeper in it → null (no one to run the steps; the row is left out).
+// cfg: the whole config.json object. No keeper in it → null (no one to run the steps; the row is left out). Config
+// `setupSteps: false` leaves it out too (ruled 2026-12-10 10:57 AM CST): the Mac where the steps themselves are
+// written has its own rules for what they cover, and is never asked.
 function setupStepsCheck(cfg) {
-  if (!cfg || typeof cfg !== "object" || !cfg.keeper) return null;
+  if (!cfg || typeof cfg !== "object" || !cfg.keeper || cfg.setupSteps === false) return null;
   const name = "Setup steps from updates";
   const owed = SETUP_STEPS.filter((s) => !s.done(cfg));
   if (!owed.length) return check("setup-steps", name, "pass", `${plural(SETUP_STEPS.length, "step")} done or answered`);

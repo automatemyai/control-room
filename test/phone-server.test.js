@@ -447,7 +447,7 @@ const SAMPLE = {
   runOutput: ["abcd1234ef"], runStop: ["abcd1234ef"], runReply: ["abcd1234ef", "y"], runSentFull: ["abcd1234ef"],
   proposals: [], proposalCancel: ["0123abcd"], proposalForget: ["render-invoice-pdfs"], phoneProposalPrepare: ["0a1b2c3d-1111-4222-8333-444455556666", "a".repeat(64)],
   phoneProposalConfirm: ["0123abcd", { id: "cred-1", challenge: "x" }], phoneProposalDecline: ["0a1b2c3d-1111-4222-8333-444455556666", "a".repeat(64)],
-  phoneUpdateApply: [], phoneUpdateStatus: [], phoneUpdateFetch: [], laptopOpen: ["https://acme.ledgerly.example/x"],
+  phoneUpdateApply: [], phoneUpdateStatus: [], phoneUpdateFetch: [], phoneUpdateCheck: [], laptopOpen: ["https://acme.ledgerly.example/x"],
   phoneShots: [], phoneShotAct: ["keep", "Screenshot 1.png", false],
   pushKey: [], pushSubscribe: [{ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "a", auth: "b" } }], pushUnsubscribe: ["https://web.push.apple.com/x"],
 };
@@ -463,7 +463,7 @@ test("every phone route runs the very function its IPC door runs, with the same 
     assert.equal((name in d.stateApi) + (name in d.actionsApi) + (name in d.runApi) + (name in d.updateApi) + (name in d.shotsApi), 1, name);
     // The phone's own alert subscription and open-chat report have no IPC door (the Mac's window never subscribes, and its
     // focus is its own); every other route has one.
-    if (ROUTES[name].phoneOnly) { assert.equal(ROUTES[name].channel, undefined, name); assert.ok(/^push[A-Z]|^phone(Focus|Presence|ScrollNote)$|^phoneRun(Prepare|Start)$|^phoneAccount(Prepare|Check|Switch|ArmCheck|Arm)$|^phoneUpdate(Apply|Status|Fetch)$|^phoneProposal(Prepare|Confirm|Decline)$|^phoneShot(s|Act)$/.test(name), name); continue; }
+    if (ROUTES[name].phoneOnly) { assert.equal(ROUTES[name].channel, undefined, name); assert.ok(/^push[A-Z]|^phone(Focus|Presence|ScrollNote)$|^phoneRun(Prepare|Start)$|^phoneAccount(Prepare|Check|Switch|ArmCheck|Arm)$|^phoneUpdate(Apply|Status|Fetch|Check)$|^phoneProposal(Prepare|Confirm|Decline)$|^phoneShot(s|Act)$/.test(name), name); continue; }
     assert.equal(typeof d.handlers[ROUTES[name].channel], "function", `IPC channel ${ROUTES[name].channel} for ${name}`);
   }
   assert.deepEqual(Object.keys(SAMPLE).sort(), Object.keys(ROUTES).sort(), "the sample covers every route");
@@ -631,11 +631,52 @@ test("desk calls on the phone: signed-in session, the ts.net Origin and X-CR, el
   assert.ok(!ctx.logs.lines.join("\n").includes(TOKEN), "no log line holds the token");
 });
 
-test("the phone page may frame the desk page and nothing else", async (t) => {
+test("the phone page frames only itself, and is framed by nothing", async (t) => {
   const ctx = await setup(t);
   const csp = (await request(ctx.port, "GET", "/")).headers["content-security-policy"];
-  assert.doesNotMatch(csp, /frame-src/, "the phone frames nothing");
+  assert.match(csp, /; frame-src 'self';/, "its one frame: the Page view of a file");
   assert.match(csp, /frame-ancestors 'none'/);
+});
+
+test("GET /api/file/<id>?page=1: an HTML file as the page, scripts off, framable by this page only; nothing else is ever framed", async (t) => {
+  const { createChatFiles } = require("../src/main/chatfiles");
+  const CF = require("../src/lib/chatfiles");
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(require("os").tmpdir(), "cr-files-page-")));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "page.html"), "<h1>Hi</h1><script>alert(1)</script>");
+  fs.writeFileSync(path.join(home, "pic.svg"), "<svg onload=alert(1)>");
+  fs.writeFileSync(path.join(home, "report.pdf"), "%PDF-1.4 fake");
+  const files = createChatFiles({ home });
+  const id = (name) => /\[cr-file:([0-9a-f]{32})\]/.exec(files.rewrite(`Here.\n[file:${path.join(home, name)}]`))[1];
+  const html = id("page.html"), svg = id("pic.svg"), pdf = id("report.pdf");
+  const ctx = await setup(t, { files });
+  assert.equal((await request(ctx.port, "GET", `/api/file/${html}?page=1`)).status, 401, "a signed-in session only");
+  const { sid } = await pair(ctx);
+  const get = (p, dest) => request(ctx.port, "GET", p, { headers: { Cookie: `${COOKIE}=${sid}`, ...(dest ? { "Sec-Fetch-Dest": dest } : {}) } });
+  const r = await get(`/api/file/${html}?page=1`, "iframe");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["content-type"], "text/html; charset=utf-8");
+  assert.equal(r.headers["content-security-policy"], `${CF.PAGE_CSP_STILL}; frame-ancestors 'self'`);
+  assert.match(r.headers["content-security-policy"], /^sandbox; default-src 'none'; script-src 'none';/, "scripts stay off on the phone");
+  assert.equal(r.headers["x-content-type-options"], "nosniff");
+  assert.match(r.headers["content-disposition"], /^inline;/);
+  // Not an HTML file: the plain answer, never framed.
+  for (const other of [svg, pdf]) {
+    const o = await get(`/api/file/${other}?page=1`);
+    assert.notEqual(o.headers["content-type"], "text/html; charset=utf-8");
+    assert.match(o.headers["content-security-policy"], /frame-ancestors 'none'/);
+  }
+  // The file without ?page=1 is still plain text, never framed.
+  const plain = await get(`/api/file/${html}`);
+  assert.equal(plain.headers["content-type"], "text/plain; charset=utf-8");
+  assert.match(plain.headers["content-security-policy"], /frame-ancestors 'none'/);
+  // A request made for a frame is refused everywhere else: the page itself, a file, a download, an asset.
+  for (const dest of ["iframe", "frame", "embed", "object"]) {
+    for (const p of ["/", "/phone/", `/api/file/${html}`, `/api/file/${html}?dl=1`, `/api/file/${html}?page=1&x=1`, `/api/file/${pdf}`, "/phone/phone.js"]) {
+      assert.equal((await get(p, dest)).status, 404, `${dest} ${p}`);
+    }
+  }
+  assert.equal((await get("/", "document")).status, 200);
 });
 
 // ---------- updates ----------

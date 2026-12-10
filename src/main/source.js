@@ -60,8 +60,12 @@ function createSource({ stamp, exec = defaultExec, log = defaultLog, onChange = 
   const set = (s, e = null) => { state = s; error = e; onChange(); };
   const git = (args) => exec("git", ["-C", source.dir, ...args], { cwd: source.dir, timeout: GIT_MS });
 
-  async function check() {
-    if (!source || checking || state === "working" || state === "done") return;
+  // manual: the user's "Check for updates" (a hidden update shows again). Answers what it found: { ok, state } or
+  // { ok: false, error } (the hourly check ignores it).
+  async function check(manual = false) {
+    if (!source) return { ok: true, state: "none" };
+    if (manual === true && dismissed) { dismissed = null; onChange(); }
+    if (checking || state === "working" || state === "done") return { ok: true, state };
     checking = true;
     try {
       await git(["fetch", "--quiet"]);
@@ -70,11 +74,13 @@ function createSource({ stamp, exec = defaultExec, log = defaultLog, onChange = 
       if (/^[0-9a-f]{40}$/.test(up) && up !== source.commit) {
         try { await git(["merge-base", "--is-ancestor", source.commit, up]); newer = true; } catch { newer = false; }
       }
-      if (state === "working" || state === "done") return;
+      if (state === "working" || state === "done") return { ok: true, state };
       if (newer && (state !== "available" || upstream !== up)) { upstream = up; set(state === "failed" ? "failed" : "available", error); }
       else if (!newer && state !== "none") { upstream = null; set("none"); }
+      return { ok: true, state };
     } catch (e) {
       log("check failed: " + lastLine(e));
+      return { ok: false, error: lastLine(e) };
     } finally { checking = false; }
   }
 
@@ -95,7 +101,7 @@ function createSource({ stamp, exec = defaultExec, log = defaultLog, onChange = 
     on: !!source,
     start() {
       if (!source || first) return;
-      first = timers.setTimeout(() => { check(); every = timers.setInterval(check, everyMs); }, firstMs);
+      first = timers.setTimeout(() => { check(); every = timers.setInterval(() => check(), everyMs); }, firstMs);
     },
     stop() { timers.clearTimeout(first); timers.clearInterval(every); first = every = null; },
     check,

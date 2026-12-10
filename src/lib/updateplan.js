@@ -110,7 +110,27 @@ function updateModal({ bar = null, phone = false, laterId = null } = {}) {
   return id && id !== laterId ? id : null;
 }
 
-const api = { updateModal, macPlan, phonePlan, createRelaunchWait, macOutcome, phoneOutcome, createAckWatch, updateBar, ACK_MS };
+// Settings › Updates (ruled 2026-12-10: "a Check for updates button somewhere in settings"), both doors: the page's
+// version, its one status line and its one button. update: the snapshot's; plan: this door's (macPlan / phonePlan);
+// check: the last Check now's answer ({ ok, error? }, null before one); checking: one is running.
+// → { version, line, go: "apply" (Update: load the new version) | "fetch" (Update: get it) | null, check: bool (the
+// Check for updates button shows) }. An update found always wins over the check's own words.
+function updatesPage({ update = null, plan = "none", check = null, checking = false } = {}) {
+  const version = update && typeof update.version === "string" ? update.version : "";
+  if (!update) return { version, line: "This copy runs from its source folder.", go: null, check: false };
+  if (plan !== "none") return { version, line: "New version ready", go: "apply", check: false };
+  const s = update.source;
+  if (s && s.state === "working") return { version, line: "Getting the update…", go: null, check: false };
+  if (s && s.state === "failed") return { version, line: "Couldn't update: " + (s.error || "unknown error"), go: "fetch", check: false };
+  if (s && s.state === "available" && s.id) return { version, line: "Update available", go: "fetch", check: false };
+  if (checking) return { version, line: "Checking…", go: null, check: true };
+  if (check && check.ok === false) return { version, line: "Couldn't check: " + (check.error || "no answer"), go: null, check: true };
+  return { version, line: check ? "Up to date" : "", go: null, check: true };
+}
+// The Settings row's right-hand word.
+function updatesValue(page) { return page.go ? "Update ready" : page.version; }
+
+const api = { updatesPage, updatesValue, updateModal, macPlan, phonePlan, createRelaunchWait, macOutcome, phoneOutcome, createAckWatch, updateBar, ACK_MS };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRUpdatePlan = api;
 }

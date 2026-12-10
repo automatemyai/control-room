@@ -20,7 +20,6 @@ let settings = { theme: "studio", railWidth: 272 };
 const items = {};         // key -> chat items
 let panes = [];           // keys shown, left to right
 let focusedId = null;
-let dragId = null;
 let lastWorking = {};      // key -> working flag last drawn in its pane
 let lastSubs = {};         // key -> running sub-agent ids (and peers waited on) last drawn in its pane
 
@@ -231,7 +230,7 @@ function paneHtml(k) {
   const a = byKey[k];
   return `<section class="pane ${lookOf(k)}${focusedId === k ? " focused" : ""}" data-pane="${esc(k)}">
     <div class="pane-head window-drag">
-      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` draggable="true" data-drag="${esc(k)}" title="Drag to reorder"` : ""}>${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<b>${esc(a.name)}</b><span class="pane-st" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></div>
+      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` data-drag="${esc(k)}" title="Drag to move"` : ""}>${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<b>${esc(a.name)}</b><span class="pane-st" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></div>
       ${panes.length > 1 ? `<button class="ghost" data-close="${esc(k)}" title="Close split (⌘W)">${ICON.close}</button>` : ""}
     </div>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
@@ -359,6 +358,7 @@ let menuEl = null;
 // A composer's menu (+, model, the ring's popup) sets dataset.returnTa: closing it with focus inside puts the caret back
 // in that box, as chat apps do after an attach or a pick (ruled 2026-12-10). A click outside already moved focus: left alone.
 function closeMenu() {
+  if (typeof dropInsideOverlay === "function") dropInsideOverlay();
   const back = menuEl?.dataset.returnTa, had = !!menuEl && menuEl.contains(document.activeElement);
   menuEl?.remove(); menuEl = null;
   if (back && had && !window.CR_PHONE && typeof focusComposer === "function") focusComposer(back);
@@ -444,25 +444,8 @@ document.addEventListener("keydown", (e) => {
   if (e.target.matches?.("[data-mute], [data-wait-lane], [data-rowmode]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
 });
 
-// Drag a pane header to reorder splits.
-document.addEventListener("dragstart", (e) => {
-  const h = e.target.closest?.("[data-drag]"); if (!h) return;
-  dragId = h.dataset.drag; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId);
-  h.closest(".pane").classList.add("dragging");
-});
-document.addEventListener("dragend", () => { dragId = null; document.querySelectorAll(".pane").forEach((p) => p.classList.remove("dragging", "drag-over")); });
-document.addEventListener("dragover", (e) => {
-  const pane = e.target.closest?.(".pane");
-  if (dragId && pane) { e.preventDefault(); document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("drag-over", p === pane && p.dataset.pane !== dragId)); }
-});
-document.addEventListener("drop", (e) => {
-  const pane = e.target.closest?.(".pane");
-  e.preventDefault(); // files dropped on the window must never navigate it
-  if (!dragId || !pane) return;
-  const to = pane.dataset.pane;
-  if (to !== dragId) { panes.splice(panes.indexOf(dragId), 1); panes.splice(panes.indexOf(to), 0, dragId); }
-  dragId = null; renderStage(); saveLayout();
-});
+// Moving a split by its title: panedrag.js (the Mac). A file dropped on the window must never navigate it.
+document.addEventListener("drop", (e) => { e.preventDefault(); });
 
 // Column sizes (SPEC "Layout › Resizing"; rules lib/sizes.js CRSizes). Three kinds of drag line, one look and one
 // behaviour: a separator that shows a thin blue line on hover or drag, double-click puts the default back, arrow keys
@@ -568,7 +551,7 @@ function takeState(s) {
   agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; lanesRestart = s.restarts !== false; restarterOffer = s.restarterOffer === true; restarterError = s.restarterError || ""; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
   faSnap = s.folders || null; // Settings › Folder access (selfcheck.js)
   selfCheck = s.selfcheck || null; update = s.update || null; updSettings = Number(s.settingsRestart) || 0;
-  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s);
+  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s); if (typeof workflowsTake === "function") workflowsTake(s);
   if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only
   if (typeof obTake === "function") obTake(s); // onboard.js: the Mac window only
   if (typeof shTake === "function") shTake(s); // shots.js: the sidebar's Screenshots tab, after ntTake (it reads nt.open)

@@ -7,7 +7,10 @@
 
 // ---------- overlay (the confirm and the send preview) ----------
 
-let ovl = null; // { el, onCancel, back, from } — from: the Settings page it was opened from (settings-menu.js smTake)
+let ovl = null; // { el, onCancel, back, from, embed } — from: the Settings page it was opened from (settings-menu.js smTake)
+// embed: opened from a Settings row while Settings shows that page, the dialog is a screen INSIDE Settings (ruled
+// 2026-12-10: "all settings should be within the same settings modal"): el sits in the page's place, the header names it
+// with a Back to the page, and closing it draws the page again (settings-menu.js smScreen / smScreenEnd).
 
 // Focus (a11y and stray typing): the dialog takes focus as it opens (a caller may then focus one of its controls), Tab
 // stays inside it, and closing hands focus back to what had it, so keys never land in the composer behind the dialog.
@@ -16,6 +19,8 @@ function openOverlay(html, onCancel, label) {
   const back = ovl ? ovl.back : document.activeElement;
   const from = ovl ? ovl.from : typeof smTake === "function" ? smTake() : null; // a dialog that replaces another keeps its way back
   closeOverlay(false);
+  const inside = from && typeof smScreen === "function" ? smScreen(from, `<div class="run-dlg" role="group" aria-label="${esc(label)}" tabindex="-1">${html}</div>`, label) : null;
+  if (inside) { ovl = { el: inside, onCancel, back, from, embed: true }; inside.firstElementChild.focus({ preventScroll: true }); return inside; }
   closeMenu();
   const el = document.createElement("div");
   el.className = "run-wrap";
@@ -30,12 +35,15 @@ function openOverlay(html, onCancel, label) {
 // resume: a dialog opened from Settings brings Settings back on its page (false when the close leads somewhere else).
 function closeOverlay(restore = true, resume = restore) {
   const o = ovl; if (!o) return;
+  if (o.embed) { ovl = null; smScreenEnd(o.el, restore, resume); return; }
   const had = o.el.contains(document.activeElement);
   o.el.remove(); ovl = null;
   if (resume && o.from && typeof smResume === "function") { smResume(o.from); return; }
   if (restore && had && o.back && o.back.isConnected && typeof o.back.focus === "function") o.back.focus({ preventScroll: true });
 }
 function cancelOverlay() { const o = ovl; closeOverlay(); o?.onCancel?.(); }
+// Settings closed, or went to another page, under a screen inside it: the screen ends with it (closeMenu, smGo).
+function dropInsideOverlay() { const o = ovl; if (!o || !o.embed) return; ovl = null; o.el.remove(); o.onCancel?.(); }
 const OVL_FOCUSABLE = "button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
 
 // While a dialog is up: Esc cancels; Enter and Space never press a button (only a typed newline in the
@@ -43,7 +51,9 @@ const OVL_FOCUSABLE = "button:not([disabled]),[href],input:not([disabled]),selec
 document.addEventListener("keydown", (e) => {
   if (!ovl) return;
   if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancelOverlay(); return; }
+  if (ovl.embed && !ovl.el.contains(e.target)) return; // a screen inside Settings: the window's own keys (its search box) stay theirs
   if (e.key === "Tab") {
+    if (ovl.embed) return; // a screen inside Settings: Tab moves through the window as on any page
     const dlg = ovl.el.firstElementChild;
     const f = [...dlg.querySelectorAll(OVL_FOCUSABLE)].filter((x) => x.offsetParent !== null || x === document.activeElement);
     if (!f.length) { e.preventDefault(); dlg.focus({ preventScroll: true }); return; }

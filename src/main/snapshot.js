@@ -38,7 +38,7 @@ function prepare(app) {
   app.setPath("userData", path.join(snapshotMode(), "userData"));
 }
 
-async function run(win, app) {
+async function run(win, app, { chatFiles = null } = {}) {
   const dir = snapshotMode();
   const errors = [];
   // Nothing in a snapshot may show on screen: a download (its Save dialog) is cancelled, a new window refused.
@@ -93,7 +93,7 @@ async function run(win, app) {
   }
   // CR_SNAPSHOT_FILES=1: file cards and the viewer on fake files (page only), light and dark, then phone width, then quit.
   if (process.env.CR_SNAPSHOT_FILES && open[0]) {
-    await require("./snapshot-files").runFilesSteps({ win, wait, shot, errors, dir, k: open[0] });
+    await require("./snapshot-files").runFilesSteps({ win, wait, shot, errors, dir, k: open[0], chatFiles });
     fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
     return app.quit();
   }

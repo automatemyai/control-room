@@ -37,7 +37,9 @@ const ZONE_TAG = '<meta name="cr-zone" content="">', OFFLINE_HTML = path.join(DI
 const zoned = (html) => String(html).replace(ZONE_TAG, `<meta name="cr-zone" content="${/^[\w+\-/]{1,64}$/.test(CENTRAL.TZ) ? CENTRAL.TZ : ""}">`);
 const isPublic = (p) => PUBLIC.has(p) || (/^\/themes\/[a-z]+\/tokens\.css$/.test(p) || p === "/themes/themes.css");
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-  "connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "connect-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// Nothing here is ever drawn in a frame but the Page view of a file (handle; SPEC "Files in chat" › HTML as the page).
+const FRAMED = new Set(["iframe", "frame", "embed", "object", "fencedframe"]);
 const MAX_SSE_BACKLOG = 8 << 20;
 
 // deps: { api (the window.cr functions), auth (auth.js), build?() (the installed page code's id, or null),
@@ -184,12 +186,14 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, fil
   }
 
   // ---------- files in chat (SPEC "Files in chat") ----------
-  // GET /api/file/<id>[?dl=1]: a signed-in session only (never the mail key: that opens the mail sidebar's page alone). main/chatfiles.js
+  // GET /api/file/<id>[?dl=1 | ?page=1]: a signed-in session only (never the mail key: that opens the mail sidebar's page alone). main/chatfiles.js
   // re-checks the file now and opens it O_NOFOLLOW; its headers: the type (HTML/SVG as text/plain), inline or attachment,
   // nosniff, a sandbox CSP (all but an inline PDF), never framed. Thumbnails load by themselves, so no auth.touch here.
+  // `?page=1`: an HTML file as the page, for the viewer's own frame alone: the seal with scripts OFF (Safari cannot keep
+  // a scripted frame's WebRTC off the network), framable by this page only. Any other file asked that way: the plain answer.
   function serveChatFile(req, res, id) {
     const q = String(req.url || "").split("?")[1] || "";
-    const s = files ? files.serve(id, { download: q === "dl=1", frameAncestors: "'none'" }) : null;
+    const s = files ? files.serve(id, { download: q === "dl=1", page: q === "page=1", scripts: false, frameAncestors: "'none'", pageAncestors: "'self'" }) : null;
     if (!s || !s.ok) { fail(res, 404, "Not found."); return; }
     res.writeHead(200, s.headers);
     const stream = fs.createReadStream(null, { fd: s.fd, autoClose: true });
@@ -296,6 +300,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, fil
     if (mailDoor && mailDoor(req, res)) return;
     const get = req.method === "GET", post = req.method === "POST";
     if (!get && !post) { fail(res, 405, "Method not allowed."); return; }
+    if (FRAMED.has(String(req.headers["sec-fetch-dest"] || "")) && !(/^\/api\/file\/[0-9a-f]{32}$/.test(p) && String(req.url).split("?")[1] === "page=1")) { fail(res, 404, "Not found."); return; }
     if (post && p === "/auth/register") return ceremony(req, res, "register");
     if (post && p === "/auth/login") return ceremony(req, res, "login");
     const id = sid(req), signedIn = !!auth.session(id);

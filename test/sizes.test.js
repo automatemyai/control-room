@@ -65,3 +65,74 @@ test("hide the sidebar: a drag well under the minimum snaps it shut; a toggle, â
   assert.match(read("renderer/keys.js"), /e\.metaKey && e\.ctrlKey && !e\.altKey && !e\.shiftKey && e\.code === "KeyS"\) \{ e\.preventDefault\(\);[^\n]*railToggle\(\)/);
   assert.match(read("main/main.js"), /railShut: \[true, false\]/, "main accepts the saved setting");
 });
+
+// Text size (SPEC "Polish â€º Text size"; G4). Measured in real Electron 2026-12-10 (a hidden scratch window): the
+// zoomFactor web preference and setZoomFactor both scale the page (1000px window: innerWidth 800 at 1.25, 1111 at
+// 0.9), a reload keeps the factor, and a key prevented in before-input-event never reaches the page.
+test("text size: Cmd + and Cmd - walk the steps and stop at the ends, Cmd 0 is normal", () => {
+  assert.deepEqual(Z.ZOOMS, [0.8, 0.9, 1, 1.1, 1.25, 1.5]);
+  assert.equal(Z.zoomStep(1, 1), 1.1);
+  assert.equal(Z.zoomStep(1, -1), 0.9);
+  assert.equal(Z.zoomStep(1.5, 1), 1.5);
+  assert.equal(Z.zoomStep(0.8, -1), 0.8);
+  assert.equal(Z.zoomStep(1.25, 0), 1);
+  assert.equal(Z.zoomStep(undefined, 1), 1.1);       // nothing saved: from normal
+  assert.equal(Z.zoomStep(3, -1), 0.9);              // a value that is no step: from normal
+  assert.ok(Z.validZoom(1.25) && !Z.validZoom(1.2) && !Z.validZoom("1") && !Z.validZoom(null));
+});
+
+test("text size: which keys, as Electron reports them", () => {
+  const k = (key, mods = {}) => Z.zoomKey({ type: "keyDown", key, meta: true, ...mods });
+  assert.equal(k("="), "in");
+  assert.equal(k("+", { shift: true }), "in");
+  assert.equal(k("-"), "out");
+  assert.equal(k("0"), "reset");
+  assert.equal(k("_", { shift: true }), "");
+  assert.equal(k("0", { shift: true }), "");
+  assert.equal(k("=", { control: true }), "");
+  assert.equal(k("-", { alt: true }), "");
+  assert.equal(k("-", { meta: false }), "");
+  assert.equal(Z.zoomKey({ type: "keyUp", key: "=", meta: true }), "");
+  assert.equal(k("a"), "");
+  assert.equal(Z.zoomKey(null), "");
+});
+
+test("text size: the window's buttons stay centred in the title row, and the row keeps their room", () => {
+  assert.deepEqual(Z.zoomLights(1), { x: 16, y: 16 });
+  assert.deepEqual(Z.zoomLights(undefined), { x: 16, y: 16 });
+  assert.ok(Z.zoomLights(0.8).y < 16 && Z.zoomLights(1.5).y > 16);
+  const css = read("renderer/styles.css");
+  assert.match(css, /\.titlebar \{[^}]*calc\(84px \/ var\(--zoom, 1\)\)/);
+  assert.match(css, /\.railopen \{[^}]*calc\(84px \/ var\(--zoom, 1\)\)/);
+});
+
+test("text size: main keeps the step, applies it at load and on change, and catches the keys before the menu", () => {
+  const main = read("main/main.js"), api = read("main/state-api.js");
+  assert.match(main, /paneWeights: null, zoom: null/);
+  assert.match(api, /name === "zoom" && !Sizes\.validZoom\(value\)/);
+  assert.match(main, /if \(name === "zoom"\) applyZoom\(\);/);
+  assert.match(main, /zoomFactor: savedZoom\(\)/);
+  assert.match(main, /"did-finish-load", \(\) => \{ applyZoom\(\);/);
+  assert.match(main, /if \(zk\) \{ e\.preventDefault\(\); send\("cr:shortcut", "zoom-" \+ zk\); \}/);
+  assert.match(read("phone/shim.js"), /MAC_ONLY = \[[^\]]*"zoom"/);
+});
+
+test("text size: the page steps the window, but an image open in the viewer takes the keys as its own zoom", () => {
+  const vm = require("node:vm");
+  const src = read("renderer/keys.js");
+  const sent = [], acts = [];
+  let onShortcut = null;
+  const ctx = { settings: {}, fcViewer: null, CRSizes: Z, fd: {}, closeFind() {}, CSS: { escape: (s) => s }, document: {},
+    window: { addEventListener() {}, cr: { onShortcut: (cb) => { onShortcut = cb; }, setSetting: (n, v) => sent.push([n, v]) } } };
+  vm.createContext(ctx); vm.runInContext(src, ctx);
+  onShortcut("zoom-in"); onShortcut("zoom-in"); onShortcut("zoom-out"); onShortcut("zoom-reset");
+  assert.deepEqual(sent, [["zoom", 1.1], ["zoom", 1.25], ["zoom", 1.1], ["zoom", 1]]);
+  onShortcut("zoom-reset");                                   // already normal: nothing saved again
+  assert.equal(sent.length, 4);
+  ctx.settings.zoom = 1.5; onShortcut("zoom-in");             // at the end: nothing
+  assert.equal(sent.length, 4);
+  vm.runInContext("fcViewer = { zoom: { act: (a) => acts.push(a) } }", Object.assign(ctx, { acts }));
+  onShortcut("zoom-in"); onShortcut("zoom-out"); onShortcut("zoom-reset");
+  assert.deepEqual(acts, ["in", "out", "fit"]);
+  assert.equal(sent.length, 4);
+});

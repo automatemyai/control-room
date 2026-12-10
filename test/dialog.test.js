@@ -121,6 +121,29 @@ test("a cut permission with \"↑ N more lines\" under its options still becomes
   assert.equal(parseDialog(down).kind, "unknown");
 });
 
+test("2.1.341's lowercase footers: a question and a headed permission scrolled by one line still become cards", () => {
+  // Field report 2026-12-10 (pane 80x24, Claude Code 2.1.341): the dialog's top rule scrolled off (" ↑ 1 more line" under
+  // the options) and the footer read "esc to cancel", which the cut-off-top check wanted capitalised. Both read unknown.
+  const q = parseDialog(fx("question-ask-multi-more-lines"));
+  assert.equal(q.kind, "question"); assert.equal(q.layout, "ask"); assert.equal(q.multi, true);
+  assert.match(q.question, /^Which start-up trims .* duplicate CLAUDE\.md\.$/);
+  assert.deepEqual(q.options.map((o) => o.label), ["1 Split plan doc", "2 Shrink read-first table", "3 Move 2 long paragraphs", "4 Delete 3 dup memories", "Type something else"]);
+  const ask = askFromInput({ questions: [{ question: q.question, header: "Trims", multiSelect: true,
+    options: q.options.slice(0, 4).map((o) => ({ label: o.label, description: o.description })) }] });
+  assert.equal(cardFor(q, { questions: ask }).answerable, true);
+  const onRow = fx("question-ask-multi-more-lines").replace("  ❯ 1. [ ]", "    1. [ ]").replace("       Submit", "  ❯    Submit");
+  assert.equal(parseDialog(onRow).onSubmit, true);
+  // The second screen's command was not kept (one stand-in line); everything else is as captured.
+  const p = parseDialog(fx("permission-bash-headed-more-lines"));
+  assert.equal(p.kind, "permission"); assert.equal(p.title, "Bash command"); assert.equal(p.cut, undefined);
+  assert.equal(p.blockIn, 120);
+  assert.deepEqual(p.options, [{ n: 1, label: "Yes" }, { n: 2, label: "No" }]);
+  assert.equal(cardFor(p).answerable, true);
+  // Rows hidden BELOW the fold are never guessed at, in either kind.
+  for (const name of ["question-ask-multi-more-lines", "permission-bash-headed-more-lines"])
+    assert.equal(parseDialog(fx(name).replace("↑ 1 more line", "↓ 1 more line")).kind, "unknown");
+});
+
 test("a permission taller than the pane: top rule cut off, wrapped option, auto-mode option, Tab to amend", () => {
   // Lane A, 2026-11-05: a 24-row pane, Claude Code in the alternate screen; the command's arguments redacted.
   const d = parseDialog(fx("permission-bash-clipped"));
@@ -723,6 +746,12 @@ test("a needs-you with no card for 3 minutes is logged once as a phantom hold; a
   assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS, card: { kind: "permission" }, loggedAt: undefined }), false);
   assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS * 2, card: null, loggedAt: needsAt }), false);
   assert.equal(phantomHold({ needsAt: needsAt + 1, now: needsAt + PHANTOM_MS * 2, card: null, loggedAt: needsAt }), true);
+  // A card drawn until a moment ago (a question open 800 s, then answered in the terminal) is not a hold; one whose
+  // card has been gone PHANTOM_MS is; a card time from before this needs-you does not shorten the wait.
+  assert.equal(phantomHold({ needsAt, now: needsAt + 800000, card: null, loggedAt: undefined, cardAt: needsAt + 799700 }), false);
+  assert.equal(phantomHold({ needsAt, now: needsAt + 800000 + PHANTOM_MS, card: null, loggedAt: undefined, cardAt: needsAt + 800000 }), true);
+  assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS - 1, card: null, loggedAt: undefined, cardAt: needsAt - 5000 }), false);
+  assert.equal(phantomHold({ needsAt, now: needsAt + PHANTOM_MS, card: null, loggedAt: undefined, cardAt: needsAt - 5000 }), true);
 });
 
 test("a phantom hold's head line names its trigger and still counts as one dated entry", () => {

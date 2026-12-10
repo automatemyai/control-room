@@ -124,3 +124,34 @@ test("panePaths: first sighting per pane and transcript, sub-agent and bad lines
   assert.deepEqual(m.get("%1"), [{ path: "/x", at: Date.parse("2026-11-21T00:00:00Z") }, { path: "/y", at: Date.parse("2026-11-21T00:03:00Z") }]);
   assert.deepEqual(m.get("%2").map((s) => s.path), ["/x"]);
 });
+
+test("a session replaced before its start's read finished hands that read, and itself, to the new session", () => {
+  const entry = { path: "/p/5.jsonl", label: "Cleared", at: 5 };
+  assert.deepEqual(P.carryLoad([{ path: "/p/3.jsonl" }, { path: "/p/4.jsonl" }], entry).map((p) => p.path), ["/p/3.jsonl", "/p/4.jsonl", "/p/5.jsonl"]);
+  assert.deepEqual(P.carryLoad([{ path: "/p/5.jsonl" }, { path: "/p/4.jsonl" }], entry).map((p) => p.path), ["/p/4.jsonl", "/p/5.jsonl"], "never read twice");
+  assert.equal(P.carryLoad(null, entry), null, "the read had finished: what is held carries over as before");
+  assert.equal(P.carryLoad([], entry), null);
+  const main = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "main", "main.js"), "utf8");
+  assert.match(main, /load = PastChats\.carryLoad\(old\.load \|\| old\.loading, entry\);/);
+  assert.match(main, /t\.load = null; t\.loading = list;[^\n]*\n\s*const kept = capPrior\(await loadPast\(list\)\);\n\s*t\.loading = null;/);
+});
+
+test("a log too short to scroll asks for what is above it by itself, once per count held (chat.js fillShort)", () => {
+  const vm = require("node:vm");
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "renderer", "chat.js"), "utf8");
+  const fn = /const fillTried = \{\};\nfunction fillShort\(k\) \{[\s\S]*?\n\}\n/.exec(src);
+  assert.ok(fn, "fillShort found");
+  assert.match(src, /setTimeout\(\(\) => fillShort\(k\), 0\);/, "every draw checks");
+  const el = { clientHeight: 600, scrollHeight: 300 }, asked = [];
+  const ctx = { el, items: { H: [1, 2] }, shownBlocks: {}, moreBlocks: {}, youGoing: {}, older: true, busy: false,
+    logEl: () => ctx.el, olderHere: () => ctx.older, scrollBusy: () => ctx.busy, loadOlder: (k) => asked.push(k) };
+  vm.createContext(ctx); vm.runInContext(fn[0], ctx);
+  ctx.fillShort("H"); assert.equal(asked.length, 1, "short, older sessions wait: asked");
+  ctx.fillShort("H"); assert.equal(asked.length, 1, "nothing new came: not asked again");
+  ctx.items.H.push(3); ctx.fillShort("H"); assert.equal(asked.length, 2, "a page landed and it is still short: asked again");
+  ctx.items.H.push(4); el.scrollHeight = 900; ctx.fillShort("H"); assert.equal(asked.length, 2, "it scrolls now: his scroll asks");
+  el.scrollHeight = 300; ctx.older = false; ctx.fillShort("H"); assert.equal(asked.length, 2, "nothing above");
+  ctx.moreBlocks.H = true; ctx.busy = true; ctx.fillShort("H"); assert.equal(asked.length, 2, "never mid-gesture");
+  ctx.busy = false; ctx.fillShort("H"); assert.equal(asked.length, 3, "undrawn blocks here count");
+  ctx.items.H.push(5); el.clientHeight = 0; ctx.fillShort("H"); assert.equal(asked.length, 3, "a hidden log asks for nothing");
+});

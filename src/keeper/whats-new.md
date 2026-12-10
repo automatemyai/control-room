@@ -8,6 +8,17 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.15
+- [everyone] An HTML file an agent shares opens as the page itself, sealed off from the network, with a Page | Code switch.
+- [everyone] Mac trackpad: swipe left on a sidebar row for Mute, Compact and Broadcast; swipe sideways in the file viewer for the next file; pinch to zoom an image or the enlarged live view. Cmd + / Cmd - / Cmd 0 change the text size.
+- [everyone] Move a split by dragging its pane anywhere, the far right included.
+- [phone] Swipe an agent's row right for Unread or Read, swipe a sheet down to close it, tap a top bar to jump to the top, pull to refresh Notes and Screenshots. A selection offers Copy message and Quote message.
+- [settings] Settings has an Updates page with Check for updates, and every row now opens inside the one Settings window.
+- [accounts] After an account switch, a restarted agent comes back with Remote Control on.
+- [addon:desk] Email draft cards have a cleaner look, no longer blink, and still appear when the agent signs off after the draft.
+- [addon:workflows] New add-on, off by default: a thin strip for each open run of a process one agent leads. Your keeper can set it up.
+- [everyone] Fixes: questions taller than the agent's window are read correctly; earlier chat is kept when an agent clears right after the app opens.
+
 ## 0.1.14
 - [addon:remote] Agents on another Mac show in Control Room: their chat and status, read over ssh. Typing to them stays in their own terminal for now.
 - [everyone] Eight ready-made hooks for rules you keep repeating to your agents (the time on every prompt, read a doc before editing, checks before a push, one heavy job at a time…). All off; your keeper offers them.

@@ -111,7 +111,7 @@ test("a new install is taken once two reads agree, then waits for his click", as
   let changes = 0, relaunched = 0, reloaded = 0;
   const u = createUpdates({ appDir: dir, loaded: () => MAIN_LOADED, settleMs: 5, onChange: () => changes++,
     relaunch: () => relaunched++, reloadWindow: () => reloaded++, shownWaitMs: 0, shownMinMs: 0 });
-  const view = (s, kind) => ({ kind, id: s.id, dismissed: false, page: St.pageId(s), run: a.id, relaunching: false });
+  const view = (s, kind) => ({ kind, id: s.id, dismissed: false, page: St.pageId(s), run: a.id, relaunching: false, version: "" });
   assert.deepEqual(u.view(), view(a, "none"));
   assert.equal(u.apply().ok, false);
 
@@ -162,7 +162,7 @@ test("a stamp that changes between the two reads waits for the newer one to sett
   await wait(170); // the second read saw a different stamp: one more round
   assert.equal(u.view().kind, "none");
   await wait(200);
-  assert.deepEqual(u.view(), { kind: "relaunch", id: c.id, dismissed: false, page: St.pageId(c), run: a.id, relaunching: false });
+  assert.deepEqual(u.view(), { kind: "relaunch", id: c.id, dismissed: false, page: St.pageId(c), run: a.id, relaunching: false, version: "" });
   u.stop();
 });
 
@@ -691,4 +691,70 @@ test("updateBar: Settings changed (Mac only) after New version ready, ahead of t
   assert.equal(updateModal({ bar: s, laterId: "settings:2" }), null);
   assert.equal(updateModal({ bar: updateBar({ settings: 3 }), laterId: "settings:2" }), "settings:3", "a later save opens it again");
   assert.equal(updateModal({ bar: updateBar({ update: u, plan: "none" }) }), null, "Update available never does");
+});
+
+// ---------- Settings › Updates: Check for updates ----------
+
+test("checkNow: reads the installed stamp now, asks the source now, shows a hidden update again, starts nothing", async (t) => {
+  const a = stamp(), dir = appDir(t, a);
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: "0.1.14" }));
+  const calls = []; let answer = { ok: true, state: "none" }, changes = 0, relaunched = 0;
+  const source = { on: true, view: () => ({ state: "none", id: null }), check: async (manual) => { calls.push("check " + manual); return answer; },
+    fetch: () => { calls.push("fetch"); return { ok: true }; }, dismiss: () => {}, start: () => {}, stop: () => {} };
+  const u = createUpdates({ appDir: dir, loaded: () => MAIN_LOADED, settleMs: 5, source, onChange: () => changes++, relaunch: () => relaunched++ });
+  assert.equal(u.view().version, "0.1.14");
+  let r = await u.checkNow();
+  assert.equal(r.ok, true); assert.equal(r.update.kind, "none"); assert.deepEqual(calls, ["check true"]);
+  assert.ok(changes >= 1, "the doors redraw");
+  // Offline or signed out: the reason comes back (the hourly check only logs it).
+  answer = { ok: false, error: "fatal: could not read Username" };
+  r = await u.checkNow();
+  assert.equal(r.ok, false); assert.equal(r.error, "fatal: could not read Username");
+  // A new install found by the click itself: taken without waiting for the 5 s poll; the source is not asked; no relaunch.
+  calls.length = 0;
+  fs.writeFileSync(path.join(dir, "build.json"), JSON.stringify(stamp({ "main/main.js": "2" })));
+  const [x, y] = await Promise.all([u.checkNow(), u.checkNow()]); // single-flight
+  assert.equal(x, y);
+  assert.equal(x.update.kind, "relaunch"); assert.deepEqual(calls, []); assert.equal(relaunched, 0);
+  // A dismissed build shows again after a check.
+  u.dismiss(x.update.id); assert.equal(u.view().dismissed, true);
+  assert.equal((await u.checkNow()).update.dismissed, false);
+  // A dev run: nothing to check. The phone's route is the same call.
+  assert.deepEqual(await createUpdates({ appDir: appDir(t, null), loaded: () => MAIN_LOADED }).checkNow(), { ok: true, update: null });
+  assert.equal((await u.phoneApi.phoneUpdateCheck()).ok, true);
+});
+
+test("source and release: a manual check answers what it found and un-hides a dismissed update", async () => {
+  const f = fakeExec();
+  const s = createSource({ stamp: SRC_STAMP, exec: f.exec, log: () => {} });
+  assert.deepEqual(await s.check(true), { ok: true, state: "available" });
+  s.dismiss(s.view().id); assert.equal(s.view().dismissed, true);
+  assert.deepEqual(await s.check(true), { ok: true, state: "available" });
+  assert.equal(s.view().dismissed, false);
+  const bad = createSource({ stamp: SRC_STAMP, exec: fakeExec({ fail: { "git fetch": "fatal: could not read Username" } }).exec, log: () => {} });
+  assert.deepEqual(await bad.check(true), { ok: false, error: "fatal: could not read Username" });
+  assert.deepEqual(await createSource({ stamp: { id: "x", files: {} }, exec: f.exec, log: () => {} }).check(true), { ok: true, state: "none" });
+});
+
+test("Settings › Updates: the page's line and its one button", () => {
+  const { updatesPage, updatesValue } = require("../src/lib/updateplan");
+  const up = (o = {}) => ({ kind: "none", id: "b1", version: "0.1.14", ...o });
+  assert.deepEqual(updatesPage({ update: up() }), { version: "0.1.14", line: "", go: null, check: true });
+  assert.deepEqual(updatesPage({ update: up(), checking: true }), { version: "0.1.14", line: "Checking…", go: null, check: true });
+  assert.equal(updatesPage({ update: up(), check: { ok: true } }).line, "Up to date");
+  assert.equal(updatesPage({ update: up(), check: { ok: false, error: "offline" } }).line, "Couldn't check: offline");
+  assert.deepEqual(updatesPage({ update: up({ kind: "relaunch" }), plan: "relaunch", check: { ok: true } }), { version: "0.1.14", line: "New version ready", go: "apply", check: false });
+  assert.equal(updatesPage({ update: up(), plan: "page" }).go, "apply", "the phone's own stale page");
+  assert.deepEqual(updatesPage({ update: up({ source: { state: "available", id: "0.1.15" } }) }), { version: "0.1.14", line: "Update available", go: "fetch", check: false });
+  assert.equal(updatesPage({ update: up({ source: { state: "working" } }) }).go, null);
+  assert.equal(updatesPage({ update: up({ source: { state: "failed", error: "x" } }) }).line, "Couldn't update: x");
+  assert.equal(updatesPage({ update: null }).check, false, "a dev run has nothing to check");
+  assert.equal(updatesValue(updatesPage({ update: up() })), "0.1.14");
+  assert.equal(updatesValue(updatesPage({ update: up({ kind: "relaunch" }), plan: "relaunch" })), "Update ready");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
+  const page = read("renderer/update.js");
+  assert.match(page, /settingsSection\(\{ id: "updates", label: "Updates"/);
+  assert.match(page, /if \(e\.target\.closest\("\[data-upd-check\]"\) && e\.detail >= 1\) updCheckNow\(el\);/, "a pointer click only");
+  assert.match(read("main/preload.js"), /updateCheck: \(\) => ipcRenderer\.invoke\("cr:update-check"\)/);
+  assert.match(read("phone/shim.js"), /updateCheck: \(\) => call\("phoneUpdateCheck", \[\]\)/);
 });

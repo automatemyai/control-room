@@ -70,6 +70,8 @@
 //   robots           the robots add-on's catalog (robotsCatalog checks it): { prefix (the launchd label prefix listed,
 //                    "com.example."), runDir (the robots' own run files, absolute), ownerKey (robotOwnersFile's key for a
 //                    robot, "{label}" filled in), names, words, purposes, runLogs }. Unset → only Control Room's own rows.
+//   workflows        the workflows add-on's list (addons/workflows/lib.js parseWorkflows checks it): up to 12 of
+//                    { id, name (the strip's words), dir (absolute: the folder the lead writes its run files in) }.
 //   screenshotsDir   the user's screenshots folder (absolute; src/keeper/screenshots.md is how the keeper sets it up).
 //                    Unset → Screenshots is off: no part, icon, phone tab, + menu row, Find action or folder read.
 //   fish             the aquarium's creature per agent: { agent key: species id from lib/aquarium.js SPECIES } (e.g.
@@ -325,9 +327,10 @@ function fish() {
   return Object.keys(set).length ? set : A.defaultAssign(rosterRows().map((r) => r && r.key));
 }
 
+const workflows = () => require("../addons/workflows/lib").parseWorkflows(config().workflows);
 const devServers = () => require("../lib/devservers").parseDevServers(config().devServers);
 
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers };
+module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };

@@ -20,7 +20,7 @@ settingsSection({ id: "phone", label: "Phone", value: () => CRSettings.phoneValu
     const b = e.target.closest("[data-phone]");
     if (!b) return;
     phoneMenu(b.dataset.phone);
-    if (b.dataset.phone !== "toggle") return;
+    if (b.dataset.phone !== "toggle") return "keep"; // its dialog opens inside Settings (Pair phone… after main answers)
     const on = settings.phoneServer !== false, pair = el.querySelector('[data-phone="pair"]');
     smSetToggle(b, on);
     if (pair) pair.disabled = !on;

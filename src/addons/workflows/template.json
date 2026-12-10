@@ -1,0 +1,24 @@
+{
+  "about": "Template: one lead, several helpers. `config` is one entry for the config's `workflows` list; `run` is the file the lead writes as <dir>/<run_id>.json (src/keeper/workflows.md).",
+  "config": { "id": "release", "name": "Release", "dir": "/absolute/path/to/release-runs" },
+  "run": {
+    "workflow": "release",
+    "run_id": "4-2",
+    "title": "4.2",
+    "status": "open",
+    "lead": "Lead",
+    "helpers": [
+      { "name": "Helper one", "state": "ready", "for": "the tests" },
+      { "name": "Helper two", "state": "asked", "for": "the notes" }
+    ],
+    "current_step": "2",
+    "steps": [
+      { "id": "1", "title": "Gather the work", "status": "done" },
+      { "id": "2", "title": "Check it", "status": "current", "applies_to": 2, "done": 1, "retry": 0 },
+      { "id": "3", "title": "Ship it", "status": "todo" },
+      { "id": "4", "title": "Wrap up", "status": "todo" }
+    ],
+    "waiting_on": [],
+    "updated_at": "2026-01-01T15:00:00Z"
+  }
+}

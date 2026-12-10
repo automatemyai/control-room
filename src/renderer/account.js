@@ -277,7 +277,7 @@ function acctOpen(email) {
   if (!v) return;
   acctAsk = email && !(v.switch && acctActive(v.switch)) ? { email } : null;
   acctMenu = "";
-  acctEl = openOverlay(`<div data-acct-body></div>`, () => { acctEl = null; }, "Claude account");
+  acctEl = openOverlay(`<div data-acct-body></div>`, () => { acctEl = null; }, "Accounts");
   acctEl.querySelector(".run-dlg").classList.add("acct-dlg");
   acctEl.addEventListener("click", acctClick);
   acctEl.addEventListener("keydown", (e) => {

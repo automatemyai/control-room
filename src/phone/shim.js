@@ -20,7 +20,7 @@
   const notHere = () => Promise.resolve({ ...NOT_HERE });
   const PREF = "cr.phone.";      // the phone's own theme and appearance (the Mac keeps its own)
   const LOCAL_SETTINGS = ["theme", "appearance"];
-  const MAC_ONLY = ["layout", "railWidth", "notesWidth", "paneWeights", "phoneServer", "sideSplit", "sideFold", "sideOrder"];
+  const MAC_ONLY = ["layout", "railWidth", "notesWidth", "paneWeights", "zoom", "phoneServer", "sideSplit", "sideFold", "sideOrder"];
   const stateCbs = [], transcriptCbs = [];
   const loaded = new Set();      // transcripts this page fetched: re-read after a dropped stream
   // A chat the page holds only from a reset push (the Mac re-sent it whole, e.g. after a clear) is not in `loaded`, so a
@@ -626,6 +626,7 @@
     // function as the Mac's button); a page-only update is this page's own reload. The × is kept on the phone.
     updateApply: () => call("phoneUpdateApply", []),
     updateFetch: () => call("phoneUpdateFetch", []), // "Update available": the Mac pulls and rebuilds
+    updateCheck: () => call("phoneUpdateCheck", []), // Settings › Updates: the Mac checks now
     updateDismiss: () => {},
     settingsRestart: notHere, // "Settings changed" shows on the Mac only
     onUpdating: () => {}, // the Mac window's own signal; the phone shows its overlay from its own tap

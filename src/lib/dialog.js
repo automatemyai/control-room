@@ -220,7 +220,7 @@ function looseBash(screen) {
   const { opts, end } = readOptions(lines, p + 1);
   const footer = lines.slice(end).find((l) => l.trim()) || "";
   if (!opts.length || opts.some((o, i) => o.n !== i + 1) || opts.filter((o) => o.cursor).length !== 1) return null;
-  if (!/^\s*Esc to cancel\b/.test(footer) || /Enter to select/.test(footer)) return null;
+  if (!/^\s*Esc to cancel\b/i.test(footer) || /Enter to select/i.test(footer)) return null;
   let h = -1;
   for (let k = p - 1; k > 0 && h < 0; k--) if (lines[k] === " Bash command" && isRule(lines[k - 1])) h = k;
   if (h < 0) return null;
@@ -260,11 +260,15 @@ function parseOne(screen) {
   // alternate screen) has its top rule cut off, and maybe its header and the start of its command too. It is
   // read from the BOTTOM: footer, every option, "Do you want …?" (permission branch below). The command's
   // hidden part is flagged (cut) so the card says so; only options that are themselves cut stay unreadable.
-  const clipped = start < 0 && /Esc to cancel/.test(lines[lines.length - 1]) && !/Enter to select/.test(lines[lines.length - 1]);
+  const clipped = start < 0 && /Esc to cancel/i.test(lines[lines.length - 1]) && !/Enter to select/i.test(lines[lines.length - 1]);
   const cutReview = start < 0 ? readCutReview(lines) : null;
   if (cutReview) return cutReview;
-  if (start < 0 && /Enter to select/.test(lines[lines.length - 1])) return readCutQuestion(lines) || { kind: "unknown" };
+  if (start < 0 && /Enter to select/i.test(lines[lines.length - 1])) return readCutQuestion(lines) || { kind: "unknown" };
   if (start < 0 && !clipped) return { kind: "unknown" };
+  // 2.1.341 scrolls any dialog taller than the pane and marks the hidden part: " ↑ 1 more line" under the options hides
+  // only the dialog's top (fixtures question-ask-multi-more-lines, permission-bash-headed-more-lines) and is passed over;
+  // a "↓" line means rows BELOW the fold, maybe options, and those are never guessed at.
+  if (lines.slice(start + 1).some((l) => /^\s*↓ \d+ more lines?\s*$/.test(l))) return { kind: "unknown" };
   const firstOpt = lines.findIndex((l, i) => i > start && OPTION.test(l));
   if (start >= 0 && firstOpt < 0) return readMenu(lines.slice(start + 1)) || { kind: "unknown" };
   const body = lines.slice(start + 1);
@@ -305,7 +309,7 @@ function parseOne(screen) {
     return { kind: "question", ...layout, tabs, question, options, multi, ...onSubmit };
   }
 
-  if (/Esc to cancel/.test(footer) && firstOpt > start && !/Enter to select/.test(footer)) {
+  if (/Esc to cancel/i.test(footer) && firstOpt > start && !/Enter to select/i.test(footer)) {
     const at = firstOpt - start - 1; // index of the first option inside body
     const { opts } = readOptions(body, at);
     const lifted = liftBlock(body.slice(0, at)), before = lifted.lines;
@@ -648,8 +652,11 @@ function promptWatch(since, { needsAt, box, now }) {
 
 // A needs-you that has drawn no card for PHANTOM_MS is a phantom hold (field report 2026-12-08): the user's send waits
 // on a prompt nobody can see. Evidence only, once per needs-you (needsAt): main appends the pane to phantom-holds.log.
-function phantomHold({ needsAt, now, card, loggedAt }) {
-  return !card && !!needsAt && loggedAt !== needsAt && now - needsAt >= PHANTOM_MS;
+// The clock starts at the last moment a card was drawn (cardAt), not only at needsAt: a question that sat open as a
+// card for minutes and was then answered in the terminal has no card for the ~1 s the input-box watch takes to clear
+// it, and that is not a hold (field report 2026-12-10: logged at 800 s, on the first poll after the answer).
+function phantomHold({ needsAt, now, card, loggedAt, cardAt }) {
+  return !card && !!needsAt && loggedAt !== needsAt && now - Math.max(needsAt, cardAt || 0) >= PHANTOM_MS;
 }
 // The log entry's head line names what raised the needs-you, so the next one shows its trigger: a tool means a
 // PermissionRequest, ask a question (PreToolUse AskUserQuestion), neither a Notification; agent = a sub-agent's id.

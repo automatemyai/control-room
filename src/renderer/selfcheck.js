@@ -139,9 +139,8 @@ async function scReviewed(id, follow) {
 // those details and never asks main. Settings › Self-check is this, as a page, on both doors (ruled 2026-12-09 5:02 PM
 // CST; the phone 2026-12-10). The phone's is read only: what each check found, from selfCheckView (main's details(),
 // which starts nothing), with no Run, fix or switch button.
-// thenAct (Settings › Folder access): a card button pressed once the details have loaded.
 let scCtx = null; // { el, fake, follow }: the details now shown
-async function scMount(el, fake, thenAct = null) {
+async function scMount(el, fake) {
   scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.acting = null; scUi.keeper = null; scUi.keeperBusy = null; scData = fake || null;
   scUi.readOnly = !!window.CR_PHONE;
   scEl = el;
@@ -157,7 +156,6 @@ async function scMount(el, fake, thenAct = null) {
   const follow = async () => { let d = await load(); while (d && (d.running || d.signalsRunning) && el.isConnected) { await new Promise((r) => setTimeout(r, 2000)); d = await load(); } };
   scCtx = { el, fake: !!fake, follow };
   if (fake) { scDraw(); return el; }
-  if (thenAct && !scUi.readOnly) { await load(); await scAct(thenAct, follow); return el; }
   await follow();
   return el;
 }
@@ -188,15 +186,13 @@ function scClick(e) {
   return true;
 }
 
-// Opens the details: Settings › Self-check on both doors (thenAct waits there for the page); the dev snapshot's fake
-// gets the overlay.
-let scThen = null;
-async function showSelfCheck(fake, thenAct = null) {
-  if (!fake) { scThen = window.CR_PHONE ? null : thenAct; openSettingsAt("selfcheck"); return null; }
+// Opens the details: Settings › Self-check on both doors; the dev snapshot's fake gets the overlay.
+async function showSelfCheck(fake) {
+  if (!fake) { openSettingsAt("selfcheck"); return null; }
   const el = openOverlay(`<div class="run-title"><b>Self-check</b></div><div class="sk-body" data-sc-body><div class="run-quiet">Loading…</div></div>`, null, "Self-check");
   el.querySelector(".run-dlg").classList.add("sk-dlg");
   el.onclick = (e) => { if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; } scClick(e); };
-  return scMount(el, fake, thenAct);
+  return scMount(el, fake);
 }
 
 document.addEventListener("click", (e) => {
@@ -213,7 +209,9 @@ document.addEventListener("click", (e) => {
     renderNotice();
     return;
   }
-  if (e.target.closest?.("[data-sc-open]")) { e.stopPropagation(); closeMenu(); showSelfCheck(); }
+  // After this click has passed: app.js's click-outside (a later listener on this same document) would close the
+  // Settings window this opens, the banner being outside it.
+  if (e.target.closest?.("[data-sc-open]")) { e.stopPropagation(); closeMenu(); setTimeout(() => showSelfCheck(), 0); }
 });
 
 // Settings → Self-check, on both doors (settings-menu.js); the banner's click above opens it.
@@ -222,20 +220,37 @@ const scChanged = () => window.CRSelfCheckView.needsWords((selfCheck ? selfCheck
 settingsSection({ id: "selfcheck", label: "Self-check",
   value: scChanged,
   html: () => `<div class="sk-body sk-inpage" data-sc-body><div class="run-quiet">Loading…</div></div>`,
-  fill: (el) => { const t = scThen, sec = el.querySelector('[data-sec="selfcheck"]'); scThen = null; if (sec) scMount(sec, null, t); },
+  fill: (el) => { const sec = el.querySelector('[data-sec="selfcheck"]'); if (sec) scMount(sec, null); },
   click: (e) => (scClick(e) ? "keep" : undefined) });
 
-// Settings › Folder access (SPEC "Folder access"), on the Mac only: any copy, set up or not, opens the self-check panel
-// and presses the folder card's own button there (Allow folders, or Open System Settings after a no), so the macOS asks
-// come while the user is looking and the answer lands on that card. Already allowed: the panel only. The row's word is
-// the snapshot's `folders` (names only).
-let faSnap = null;
+// Settings › Folder access (SPEC "Folder access"), on the Mac only: its own page (ruled 2026-12-10: every setting inside
+// the one Settings window). One line saying where it stands and the one button that moves it: Allow folders (the macOS
+// asks come now, while the user is looking) or, after a no, Open System Settings. The same acts as the self-check's
+// folder card (claudeAct); main runs the self-check again after. The row's word is the snapshot's `folders` (names only).
+let faSnap = null, faBusy = "", faNote = "";
 const faValue = () => (!faSnap ? "" : faSnap.state === "allowed" ? "Allowed" : faSnap.state === "blocked" ? "Blocked" : "Not asked");
-settingsSection({ id: "folders", label: "Folder access", go: "data-fa-go", value: faValue,
-  html: () => (window.CR_PHONE ? "" : smRow("data-fa-go", "Folder access", faValue())) });
-document.addEventListener("click", (e) => {
-  if (!e.target.closest?.("[data-fa-go]") || window.CR_PHONE) return;
-  e.stopPropagation(); closeMenu();
-  const st = faSnap && faSnap.state;
-  showSelfCheck(null, st === "allowed" ? null : st === "blocked" ? "fsettings" : "folders");
-});
+function faHtml() {
+  const st = faSnap && faSnap.state, names = ((faSnap && faSnap.blocked) || []).join(", ");
+  const line = st === "allowed" ? "Agents can open Desktop, Documents and Downloads."
+    : st === "blocked" ? `macOS blocks ${names || "a folder"}.` : "macOS asks once per folder.";
+  const act = st === "allowed" ? "" : st === "blocked" ? "fsettings" : "folders";
+  const label = act === "folders" ? (faBusy ? "Click Allow on each ask…" : "Allow folders") : faBusy ? "Opening…" : "Open System Settings";
+  return (act ? smAct(`data-fa-act="${act}"${faBusy ? " disabled" : ""}`, line, label) : `<div class="sm-note">${esc(line)}</div>`) +
+    (faNote ? `<div class="sm-note" data-fa-note>${esc(faNote)}</div>` : "");
+}
+function faDraw() { for (const b of document.querySelectorAll(".settings-menu [data-fa-body]")) b.innerHTML = faHtml(); }
+async function faAct(act) {
+  if (faBusy || typeof window.cr.claudeAct !== "function") return;
+  faBusy = act; faNote = ""; faDraw();
+  let r = null;
+  try { r = await window.cr.claudeAct(act); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  faBusy = ""; faNote = (r && (r.note || r.error)) || "The Mac did not answer.";
+  faDraw();
+}
+settingsSection({ id: "folders", label: "Folder access", value: faValue,
+  html: () => (window.CR_PHONE ? "" : `<div data-fa-body>${faHtml()}</div>`),
+  click(e) {
+    const b = e.target.closest("[data-fa-act]");
+    if (b && !b.disabled && e.detail >= 1) { e.stopPropagation(); faAct(b.dataset.faAct); } // a pointer click only; the row redraws
+    return "keep";
+  } });

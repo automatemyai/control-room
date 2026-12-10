@@ -453,6 +453,7 @@ function createStateApi(d) {
       if (allowed && !allowed.includes(value)) return;
       if (name === "railWidth" && !Sizes.validRail(value)) return;   // CRSizes (lib/sizes.js)
       if (name === "notesWidth" && !Sizes.validSide(value)) return;
+      if (name === "zoom" && !Sizes.validZoom(value)) return;
       if (name === "paneWeights") { if (!Sizes.validWeights(value, d.validKey)) return; value = { ...value }; }
       if (name === "sideSplit" && !(Number.isFinite(value) && value >= 0.2 && value <= 0.8)) return;   // CRShots.SPLIT_MIN / SPLIT_MAX
       if (name === "layout") {

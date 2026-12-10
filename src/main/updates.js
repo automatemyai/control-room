@@ -54,6 +54,13 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
   const mainFiles = () => (loaded ? loaded() : Object.keys(require.cache).filter((p) => p.startsWith(srcDir))
     .map((p) => p.slice(srcDir.length).split(path.sep).join("/")));
   const kind = () => St.updateKind({ running, windowStamp, installed, mainFiles: mainFiles() });
+  // The version Settings › Updates names: the release's, else package.json's ("" when neither reads).
+  const version = (() => {
+    const rel = parseRelease(running);
+    if (rel) return rel.version;
+    try { const v = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8")).version; return typeof v === "string" && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v) ? v : ""; } catch { return ""; }
+  })();
+  let checkingNow = null;
 
   // A changed stamp is taken only once two reads SETTLE_MS apart agree.
   function check() {
@@ -100,7 +107,29 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
       if (!running) return null;
       const k = kind();
       return { kind: k, id: installed.id, dismissed: k !== "none" && dismissed === installed.id, page: St.pageId(installed),
-        run: running.id, relaunching: pending, ...(src && src.view() ? { source: src.view() } : {}) };
+        run: running.id, relaunching: pending, version, ...(src && src.view() ? { source: src.view() } : {}) };
+    },
+    // Settings › Updates' "Check for updates" (the user's click or tap): reads the installed stamp now (two reads
+    // settleMs apart must agree, as the watch's), then asks the update source now. A hidden update shows again.
+    // Starts nothing: an update found is still the user's Update click. Answers { ok, update: view() } or
+    // { ok: false, error } when the source could not be asked (offline, signed out). Single-flight.
+    checkNow() {
+      if (!running) return Promise.resolve({ ok: true, update: null });
+      if (checkingNow) return checkingNow;
+      checkingNow = (async () => {
+        const a = read();
+        if (a && a.id !== installed.id) {
+          await new Promise((r) => timers.setTimeout(r, settleMs));
+          const b = read();
+          if (b && b.id === a.id && b.id !== installed.id) { installed = b; seen = null; }
+        }
+        if (dismissed) dismissed = null;
+        let r = { ok: true };
+        if (kind() === "none" && src && src.on) { try { r = await src.check(true); } catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 160) }; } }
+        onChange();
+        return r && r.ok === false ? { ok: false, error: r.error || "No answer.", update: self.view() } : { ok: true, update: self.view() };
+      })().finally(() => { checkingNow = null; });
+      return checkingNow;
     },
     // The page id of what is on disk now: the phone's index.html is stamped with it as it is served.
     pageNow: () => (running ? St.pageId(read() || installed) : null),
@@ -164,6 +193,7 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
         return { ...self.apply(), run: running.id };
       },
       phoneUpdateFetch: () => self.fetch(),
+      phoneUpdateCheck: () => self.checkNow(),
       phoneUpdateStatus: () => ({ ok: true, run: running ? running.id : null, page: running ? St.pageId(read() || installed) : null }),
     },
   };
@@ -180,6 +210,7 @@ function registerUpdateIpc(ipc, updates, { fromApp, onSettled = () => {} }) {
   ipc.handle("cr:update-apply", (e) => (fromApp(e) ? updates.apply() : { ok: false, error: "Not from the app window." }));
   ipc.handle("cr:settings-restart", (e) => (fromApp(e) ? updates.restart() : { ok: false, error: "Not from the app window." }));
   ipc.handle("cr:update-fetch", (e) => (fromApp(e) ? updates.fetch() : { ok: false, error: "Not from the app window." }));
+  ipc.handle("cr:update-check", (e) => (fromApp(e) ? updates.checkNow() : { ok: false, error: "Not from the app window." }));
   ipc.on("cr:update-dismiss", (e, id) => { if (fromApp(e)) updates.dismiss(id); });
 }
 

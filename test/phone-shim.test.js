@@ -178,7 +178,7 @@ test("the phone's flush steps match lib/flush.js", () => {
   assert.deepEqual(JSON.parse(m[1]), STEPS);
 });
 
-test("the phone page loads the shim first and every renderer script the desktop page loads, but keys.js, onboard.js and lanedrop.js", () => {
+test("the phone page loads the shim first and every renderer script the desktop page loads, but keys.js, onboard.js, lanedrop.js and panedrag.js", () => {
   const phone = read("phone/index.html"), desk = read("renderer/index.html");
   const srcs = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1].replace(/^\/|^\.\.\//, ""));
   const p = srcs(phone), d = srcs(desk);
@@ -195,8 +195,8 @@ test("the phone page loads the shim first and every renderer script the desktop 
     "phone/presence.js", "phone/swipe.js", "phone/alerts.js"]) assert.ok(own.includes(f), f);
   assert.ok(mid.indexOf(VENDOR) >= firstOwn && mid.indexOf(VENDOR) < mid.indexOf("phone/resign.js"));
   // The Mac also loads the phone's drafts.js (drafts survive a restart there too); the phone loads it with its own parts.
-  // The first-open page (onboard.js) is the Mac's own: a first open has no paired phone. lanedrop.js too: the phone has no rail.
-  assert.deepEqual(mid.slice(0, firstOwn), d.filter((s) => !["keys.js", "onboard.js", "lanedrop.js", "phone/drafts.js"].includes(s)));
+  // The first-open page (onboard.js) is the Mac's own: a first open has no paired phone. lanedrop.js too: the phone has no rail. panedrag.js: the phone shows one chat.
+  assert.deepEqual(mid.slice(0, firstOwn), d.filter((s) => !["keys.js", "onboard.js", "lanedrop.js", "panedrag.js", "phone/drafts.js"].includes(s)));
 });
 
 test("the shim offers pull to refresh as crResync: fresh snapshot, then the stream reopened (no page reload)", async () => {

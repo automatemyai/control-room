@@ -242,6 +242,8 @@ contextBridge.exposeInMainWorld("cr", {
   updateDismiss: (id) => ipcRenderer.send("cr:update-dismiss", id),
   // "Update available" (a copy built from the shared repo): pull, install, rebuild; "New version ready" follows.
   updateFetch: () => ipcRenderer.invoke("cr:update-fetch"),
+  // Settings › Updates' "Check for updates": asks now instead of waiting for the hourly check; starts nothing.
+  updateCheck: () => ipcRenderer.invoke("cr:update-check"),
   // The app is about to relaunch for an update (the user's click here, or the user's tap on the phone): show "Updating…".
   onUpdating: (cb) => ipcRenderer.on("cr:updating", () => cb()),
   // The veil has painted (main may now save and exit); and, in the relaunched window, it has faded out.

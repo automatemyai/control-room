@@ -9,6 +9,7 @@ const CTZ = typeof module !== "undefined" && module.exports ? require("./central
 const central = CTZ.time;
 const AFTER = new Set(["watching", "done", "failed"]);
 const after = (sw) => !!sw && AFTER.has(sw.phase) && !!sw.swapAt;
+const BG_STOP_MS = 6 * 60 * 1000; // the restarter's 5-minute wait (lib/restarter.js BG_GRACE_MS) plus its one-minute tick
 const bgN = (ag) => (ag && Array.isArray(ag.bgTasks) ? ag.bgTasks.length : 0);
 
 // "1 task" / "3 tasks" (the rows' chip beside "2 agents").
@@ -104,7 +105,9 @@ function laneState(lane, ag, sw, now = Date.now()) {
       const miss = [!l.rc && "Remote Control off", !l.account && `not on ${sw.toShort || "the new account"} yet`].filter(Boolean);
       return r("todo", `back, ${miss.join(", ")}`, "warn");
     }
-    if (bg) return r("todo", "waits for its background task", "warn");
+    // Held only by a background task: the restarter stops it 5 minutes after the swap (at once when the lane said
+    // Ready), so the line names the time instead of an open-ended wait (2026-12-10: it read as hung).
+    if (bg) return r("todo", `restarts by ${central(Math.max(sw.swapAt + BG_STOP_MS, now + 60000))}, its background task stopped`, "warn");
     if (a.status === "working" || a.status === "needs") return r("todo", "busy, restarts when it stops");
     if (sw.phase === "failed" && !sw.timedOut) return r("todo", "not back", "warn");
     // The watchdog restarts an idle lane on its next minute.

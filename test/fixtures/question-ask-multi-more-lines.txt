@@ -1,0 +1,24 @@
+  Ask · Trims
+
+  │ Which start-up trims for LBC Music Library should I apply? (1) Split the
+  │ Phase 1d plan doc into recipe vs. history, (2) replace the CLAUDE.md 'Read
+  │ before the task' table with one line since hooks already load those docs,
+  │ (3) move the pew and corrections paragraphs into pew-check.md and
+  │ sing-errata.md, (4) delete 3 memory files that duplicate CLAUDE.md.
+  ❯ 1. [ ] 1 Split plan doc
+           Recipe + rules stay in the hooked file (~4k chars); s46-s109
+           history moves to phase-1d-history.md. Biggest win.
+    2. [ ] 2 Shrink read-first table
+           One line in CLAUDE.md; hooks already load 8 of the 10 docs when
+           their tools/files are touched.
+    3. [ ] 3 Move 2 long paragraphs
+           Pew and corrections details move into their docs; one-line summary
+           stays in CLAUDE.md.
+    4. [ ] 4 Delete 3 dup memories
+           compact-often, pew-hymnal-check, record-answers-before-clear (all
+           already in CLAUDE.md).
+    5. [ ] Type something else
+       Submit
+ ↑ 1 more line
+  ↑/↓ to navigate · space to toggle · esc to cancel
+──────────────────────────────────────────────────────────────────── H: Hymnal ─

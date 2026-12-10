@@ -1,15 +1,15 @@
-/* The phone's row swipe actions (swipe.js) and the re-sign-in sheet
+/* The phone's row swipe actions (swipe.js; the tray's look is styles.css) and the re-sign-in sheet
    (resign.js). Theme tokens only; touch targets 44px. */
 
 
 /* ---------- Swipe actions ---------- */
 .rail .pscroll { position: relative; }
 #rows [data-ag] { position: relative; z-index: 1; will-change: transform; }
-.sw-tray { position: absolute; z-index: 0; display: flex; justify-content: flex-end; overflow: hidden; width: 0; border-radius: 0 12px 12px 0; }
-.sw-tray button { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  font-size: 12px; color: var(--on-blue); background: var(--blue); }
-.sw-tray button[data-sw="compact"] { background: var(--amber); color: var(--fg); }
-.sw-tray button.sw-bc { background: var(--primary); color: var(--on-primary); }
+/* The tray itself (.sw-tray and its three buttons) is shared with the Mac: styles.css. */
+/* The leading tray (a swipe right: Unread / Read) sits at the row's left end, one colour end to end; past the long
+   swipe's mark the button jumps beside the row, as Mail's does: letting go there does it. */
+.sw-tray.sw-lead { justify-content: flex-start; border-radius: 12px 0 0 12px; background: var(--blue); }
+.sw-tray.sw-lead.sw-go { justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { #rows [data-ag], .sw-tray { transition: none !important; } }
 
 /* ---------- Signed out: Face ID over the current screen ---------- */

@@ -297,6 +297,12 @@ test("account switch: background-only busy 5 minutes → restarted with its task
   const t3 = tick({ prev: t2.state, now: T0 + R.BG_GRACE_MS, account: "n@y.z", live: [bg] });
   assert.deepEqual(does(t3), ["restart:a"]);
   assert.equal(t3.acts[0].stopTasks, true);
+  // It said "Ready to switch." with the task still running: no wait.
+  const said = tick({ prev: s1, account: "n@y.z", live: [bg], turns: { [bg.sessionId]: { event: "Stop", ts: "1", saidReady: true } } });
+  assert.deepEqual(does(said), ["restart:a"]);
+  assert.equal(said.acts[0].stopTasks, true);
+  assert.equal(R.turnEnds([JSON.stringify({ event: "Stop", session_id: "s", signoff: "switch", ts: "1" })]).s.saidReady, true);
+  assert.equal(R.turnEnds([JSON.stringify({ event: "Stop", session_id: "s", signoff: "switch", ts: "1" }), JSON.stringify({ event: "Stop", session_id: "s", signoff: null, ts: "2" })]).s.saidReady, undefined);
   // A real turn in between resets the clock.
   const busy = tick({ prev: t1.state, now: T0 + 120000, account: "n@y.z", live: [agent("a", { idle: false })] });
   assert.deepEqual(tick({ prev: busy.state, now: T0 + R.BG_GRACE_MS, account: "n@y.z", live: [bg] }).acts, []);

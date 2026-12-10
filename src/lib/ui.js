@@ -80,6 +80,22 @@ function gestureAxis(dx, dy, slop = 10) {
   return ax > ay ? "x" : "y";
 }
 
+// A two-finger sideways swipe read off a trackpad's wheel events (the Mac file viewer, G2). Chromium gives no gesture
+// phase, so: a swipe is the wheel stream since the last quiet gap (WHEEL_QUIET ms); it steps ONCE, when its mostly
+// sideways travel passes WHEEL_SWIPE px, and its coasting tail is ignored. A fresh push during the tail (the speed
+// jumps back up) starts the next swipe. Fingers moving left (deltaX > 0) is next, as Preview's.
+const WHEEL_SWIPE = 60, WHEEL_QUIET = 220;
+function wheelSwipe(st, dx, dy, now) {
+  const ax = Math.abs(dx), fresh = !st || now - st.at > WHEEL_QUIET || (st.done && ax > 20 && ax > st.last * 2);
+  const s = fresh ? { sum: 0, done: false, at: now, last: ax } : { ...st, at: now, last: ax };
+  if (s.done) return { st: s, step: 0 };
+  if (ax <= Math.abs(dy)) { s.sum = 0; return { st: s, step: 0 }; }
+  s.sum += dx;
+  if (Math.abs(s.sum) < WHEEL_SWIPE) return { st: s, step: 0 };
+  s.done = true;
+  return { st: s, step: s.sum > 0 ? 1 : -1 };
+}
+
 // The phone + sheet's Mode and Model rows (SPEC "Phone"): the mode's name, and the read-only model line.
 function plusModeRows(mode, modelName, labels) {
   return { mode: (labels && labels[mode]) || "Mode", model: "Model: " + (modelName && modelName !== "Model" ? modelName : "not known yet") };
@@ -241,7 +257,7 @@ function attChip(f, x, doc, esc) {
     : `<span class="att file${f.uploading ? " uploading" : ""}" title="${esc(tip)}">${f.uploading ? '<span class="spin"></span>' : doc}<span class="att-name">${esc(f.uploading ? `Adding ${f.name}…` : f.name)}</span>${x}</span>`;
 }
 
-const api = { attChip, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, plusModeRows, sendOrStop,
+const api = { attChip, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
   nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
 if (typeof module !== "undefined" && module.exports) module.exports = api;

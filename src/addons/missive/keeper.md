@@ -107,7 +107,7 @@ Files it keeps, all in Control Room's data folder (`~/Library/Application Suppor
 5. Ask them to add it in Missive. The app's own words: Settings → Integrations → Add integration → Custom iFrame,
    for them only, paste the address. Missive's screens were not walked when this guide was written; follow what
    Missive shows where it differs. On the iPhone the same integration appears in Missive's app once Tailscale is on.
-6. Only if they want the tank: tell them the section above, then they click Settings › "Open Missive in Aquarium"
+6. Only if they want the tank: tell them the section above, then they click Settings › Missive Aquarium › Open
    or the Dock app.
 
 ## Known limits (tell the user when one applies)

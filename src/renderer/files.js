@@ -9,8 +9,8 @@
 // content. A one-line link per `[<mail>-thread:<uuid> <subject>]` line (the Inbox pane · the mail app).
 // A card opens the viewer on that file, with the reply's other files a step away (Mac: ‹ › and ←/→; phone: a sideways
 // swipe): a modal on the Mac (Esc, ×, a click outside), a full-screen sheet on the phone (×, swipe down, Back and the edge
-// swipe). Images fit (Mac: click to zoom; phone: pinch or double-tap), PDFs in Chromium's own view on the Mac, text and
-// logs as monospace, markdown through md() (sanitized), CSV as a table (500 rows at most), the rest "No preview".
+// swipe). Images fit (Mac: click to zoom; phone: pinch or double-tap), PDFs in Chromium's own view on the Mac, an HTML
+// file as the page it is, sealed (Page | Code in the head; fvPages), text and logs as monospace, markdown through md() (sanitized), CSV as a table (500 rows at most), the rest "No preview".
 // Buttons: Mac Open / Show in Finder / Save a copy (main, by id); phone Share or save (the iOS share sheet with the file
 // itself) or Download.
 // 🚨 Everything here knows an id, never a path. Bytes: crfile://f/<id> on the Mac, /api/file/<id> on the phone (signed in).
@@ -24,7 +24,7 @@ let fcViewer = null;        // { ids, idx, id, el, pushed, file?, from? }
 
 // The reads, by id (a snapshot swaps these and fcUrl for fakes; window.cr itself is frozen).
 const fcApi = { info: (id) => window.cr.fileInfo(id), text: (id) => window.cr.fileText(id) };
-let fcUrl = (id, dl) => (window.CR_PHONE ? `/api/file/${id}` : `crfile://f/${id}`) + (dl ? "?dl=1" : "");
+let fcUrl = (id, dl, page) => (window.CR_PHONE ? `/api/file/${id}` : `crfile://f/${id}`) + (dl ? "?dl=1" : page ? "?page=1" : "");
 const fcSvg = (inner, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const FC_PAGE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
 const FC_ICON = {
@@ -301,30 +301,40 @@ function fcOpen(id, from, ids) {
   el.querySelector(".fv-panel").focus({ preventScroll: true });
 }
 
+// An HTML file opens as the page it is (SPEC "Files in chat" › HTML as the page), with Page | Code in the head. The
+// page is sealed by what serves it (lib/chatfiles.js PAGE_CSP) and by its frame: the Mac runs its own scripts, the
+// phone none. The mail sidebar's door shows the source only.
+const fvPages = (i) => !!i && i.preview === "html" && !window.CR_MAIL_DOOR;
+
 // Draws file idx of the open viewer: its head (with "2 of 4"), body and buttons. Anything still loading for the file
-// shown before checks fcViewer.id and drops its answer.
-function fvShow(idx) {
+// shown before checks fcViewer.id and drops its answer. code: an HTML file's source instead of its page.
+function fvShow(idx, code) {
   const v = fcViewer;
   if (!v || idx < 0 || idx >= v.ids.length) return;
   const id = v.ids[idx], i = fcInfo[id];
   if (!i || !i.ok) return;
-  v.idx = idx; v.id = id; v.file = null;
+  v.idx = idx; v.id = id; v.file = null; v.code = !!code && fvPages(i);
+  const paged = fvPages(i) && !v.code;
+  const seg = fvPages(i) ? `<span class="fv-seg" role="group" aria-label="Show as"><button type="button" data-fv-view="page" aria-pressed="${!v.code}">Page</button>` +
+    `<button type="button" data-fv-view="code" aria-pressed="${v.code}">Code</button></span>` : "";
   v.el.setAttribute("aria-label", i.name);
   v.el.classList.toggle("fv-photo", i.preview === "image"); // the phone shows a photo over the blurred chat (files.css)
   const count = v.ids.length > 1 ? `<span class="fv-count" aria-live="polite">${idx + 1} of ${v.ids.length}</span>` : "";
   v.el.querySelector("[data-fv-head]").innerHTML = `<span class="fv-grab" aria-hidden="true"></span>${fcKindIcon(i)}` +
     `<span class="fv-h"><span class="fv-name" title="${esc(i.name)}">${esc(FC.midName(i.name, 60))}</span>` +
-    `<span class="fv-meta">${esc(fcMeta(i, true))}</span></span>${count}` +
+    `<span class="fv-meta">${esc(fcMeta(i, true))}</span></span>${seg}${count}` +
     `<button type="button" class="fv-x" data-fv-close aria-label="Close" title="Close (Esc)">${ICON.close}</button>`;
   const body = v.el.querySelector("[data-fv-body]");
   body.style.transition = ""; body.style.transform = "";
-  body.innerHTML = fvBodyHtml(id, i);
+  body.innerHTML = fvBodyHtml(id, i, paged);
   body.scrollTop = 0;
   v.el.querySelector("[data-fv-foot]").innerHTML = `<span class="fv-msg" data-fv-msg role="status"></span>${fvButtonsHtml(id, i)}`;
   for (const b of v.el.querySelectorAll("[data-fv-step]")) b.disabled = !v.ids[idx + Number(b.dataset.fvStep)];
-  if (["text", "markdown", "csv"].includes(i.preview)) fvLoadText(id, i);
+  if (paged) { if (window.CR_PHONE) fvScriptsNote(id); }
+  else if (["text", "markdown", "csv", "html"].includes(i.preview)) fvLoadText(id, i);
   if (window.CR_PHONE) fvPrepareShare(v, id, i);
-  if (window.CR_PHONE && i.preview === "image") fvPinch(body.querySelector(".fv-img"));
+  v.zoom = null;
+  if (i.preview === "image") { if (window.CR_PHONE) fvPinch(body.querySelector(".fv-img")); else fvMacZoom(v, body.querySelector(".fv-img")); }
 }
 const fvStep = (d) => { if (fcViewer) fvShow(fcViewer.idx + d); };
 
@@ -337,10 +347,12 @@ function fcClose(fromPop) {
   if (v.from && v.from.isConnected) v.from.focus({ preventScroll: true });
 }
 
-function fvBodyHtml(id, i) {
+function fvBodyHtml(id, i, paged) {
+  // 🚨 The frame's sandbox is half the seal: an opaque origin always, scripts on the Mac only, no other power.
+  if (paged) return `<iframe class="fv-page" sandbox="${window.CR_PHONE ? "" : "allow-scripts"}" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}"></iframe>`;
   if (i.preview === "image") return `<div class="fv-img"><img src="${fcUrl(id)}" alt="${esc(i.name)}" draggable="false"></div>`;
   if (i.preview === "pdf" && !window.CR_PHONE) return `<iframe class="fv-pdf" src="${fcUrl(id)}" title="${esc(i.name)}"></iframe>`;
-  if (["text", "markdown", "csv"].includes(i.preview)) return `<div class="fv-wait"><span class="spin" aria-hidden="true"></span>Loading…</div>`;
+  if (["text", "markdown", "csv", "html"].includes(i.preview)) return `<div class="fv-wait"><span class="spin" aria-hidden="true"></span>Loading…</div>`;
   const why = i.preview === "pdf" ? (fvCanShare() ? "Tap Share to view." : "Download it to read it.")
     : "No preview";
   return `<div class="fv-none">${fcKindIcon(i)}<span class="fv-none-n">${esc(FC.midName(i.name, 60))}</span><span class="fv-none-w">${esc(why)}</span></div>`;
@@ -355,6 +367,14 @@ function fvButtonsHtml(id, i) {
   return (i.canOpen ? `<button type="button" class="fv-btn" data-fv-open="${id}">${FC_ICON.open}Open</button>` : "") +
     `<button type="button" class="fv-btn" data-fv-reveal="${id}">${FC_ICON.finder}Show in Finder</button>` +
     `<button type="button" class="fv-btn primary" data-fv-save="${id}">${FC_ICON.down}Save a copy</button>`;
+}
+
+// The phone draws a page with its scripts off: said once, quietly, when the page has any.
+async function fvScriptsNote(id) {
+  let r = null;
+  try { r = await fcApi.text(id); } catch { r = null; }
+  if (!fcViewer || fcViewer.id !== id || fcViewer.code) return;
+  if (r && r.ok && typeof r.text === "string" && /<script[\s>]/i.test(r.text)) fvSay("Scripts are off on the phone.");
 }
 
 async function fvLoadText(id, i) {
@@ -423,14 +443,75 @@ async function fvMac(kind, id) {
   fvSay((r && r.error) || "That didn't work.");
 }
 
-// Mac: a click on the image zooms to its real size (scrolls inside), again to fit.
-function fvZoom(box, e) {
-  const img = box.querySelector("img");
+// Mac: the image opens fitted (a long one fit-width, scrolling). A trackpad pinch (a wheel with ctrlKey) or Cmd-scroll
+// zooms about the pointer, a two-finger scroll or a drag pans, a double-click goes to real size and back, the quiet
+// bar at the bottom steps and fits (Cmd + / − / 0 too). The sums are lib/imgzoom.js; 100% is one image pixel on one
+// screen pixel. v.zoom is the open image's handle for the bar and the keys (null for anything else).
+const FV_ZBAR = `<div class="fv-zbar" data-fv-zbar><button type="button" data-fv-z="out" aria-label="Zoom out" title="Zoom out (⌘−)">−</button>` +
+  `<button type="button" class="fv-zpct" data-fv-z="real" data-fv-pct aria-label="Real size" title="Real size"></button>` +
+  `<button type="button" data-fv-z="in" aria-label="Zoom in" title="Zoom in (⌘+)">+</button><span class="fv-zsep" aria-hidden="true"></span>` +
+  `<button type="button" class="fv-zfit" data-fv-z="fit" title="Fit (⌘0)">Fit</button></div>`;
+function fvMacZoom(v, box) {
+  const img = box && box.querySelector("img");
+  v.zoom = null;
   if (!img) return;
-  const on = !box.classList.contains("zoom");
-  const rx = img.getBoundingClientRect(), fx = (e.clientX - rx.left) / Math.max(1, rx.width), fy = (e.clientY - rx.top) / Math.max(1, rx.height);
-  box.classList.toggle("zoom", on);
-  if (on) { box.scrollLeft = Math.max(0, fx * img.naturalWidth - box.clientWidth / 2); box.scrollTop = Math.max(0, fy * img.naturalHeight - box.clientHeight / 2); }
+  const Z = CRImgZoom;
+  const real = () => 1 / (window.devicePixelRatio || 1);
+  const size = () => ({ w: box.clientWidth, h: box.clientHeight });
+  const start = () => {
+    if (fcViewer !== v || !box.isConnected || !img.naturalWidth || box.classList.contains("fv-z")) return;
+    const nat = { w: img.naturalWidth, h: img.naturalHeight };
+    let z = Z.open(size(), nat, real()), drag = null;
+    box.classList.add("fv-z");
+    box.insertAdjacentHTML("beforeend", FV_ZBAR);
+    const pct = box.querySelector("[data-fv-pct]"), btn = (k) => box.querySelector(`[data-fv-z="${k}"]`);
+    const set = (n) => {
+      z = n;
+      const b = size(), lim = Z.limits(b, nat, real()), fit = Z.atFit(z, b, nat, real());
+      img.style.width = `${nat.w * z.s}px`; img.style.height = `${nat.h * z.s}px`;
+      img.style.transform = `translate(${z.x}px, ${z.y}px)`;
+      box.classList.toggle("zoomed", !fit);
+      box.classList.toggle("fv-pan", Z.pannable(z, b, nat));
+      pct.textContent = `${Z.percent(z, real())}%`;
+      btn("fit").disabled = fit; btn("out").disabled = z.s <= lim.min * 1.001; btn("in").disabled = z.s >= lim.max * 0.999;
+    };
+    const at = (e) => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    box.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const [px, py] = at(e), line = e.deltaMode === 1 ? 16 : 1;
+      if (e.ctrlKey || e.metaKey) set(Z.zoomBy(z, Z.pinchFactor(e.deltaY * line), px, py, size(), nat, real()));
+      else set(Z.pan(z, -e.deltaX * line, -e.deltaY * line, size(), nat));
+    }, { passive: false });
+    img.addEventListener("dblclick", (e) => { e.preventDefault(); const [px, py] = at(e); set(Z.toggle(z, px, py, size(), nat, real())); });
+    box.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target.closest("[data-fv-zbar]") || !Z.pannable(z, size(), nat)) return;
+      e.preventDefault();
+      drag = { x: e.clientX - z.x, y: e.clientY - z.y };
+      box.classList.add("fv-drag");
+      const move = (m) => { if (drag) set(Z.clamp({ s: z.s, x: m.clientX - drag.x, y: m.clientY - drag.y }, size(), nat)); };
+      const up = () => { drag = null; box.classList.remove("fv-drag"); window.removeEventListener("mousemove", move, true); window.removeEventListener("mouseup", up, true); };
+      window.addEventListener("mousemove", move, true); window.addEventListener("mouseup", up, true);
+    });
+    const mid = () => { const b = size(); return [b.w / 2, b.h / 2]; };
+    v.zoom = { box,
+      act: (k) => {
+        if (k === "fit") set(Z.open(size(), nat, real()));
+        else if (k === "real") set(Z.zoomTo(z, real(), ...mid(), size(), nat, real()));
+        else set(Z.step(z, k === "in" ? 1 : -1, size(), nat, real()));
+      },
+      atFit: () => Z.atFit(z, size(), nat, real()) };
+    // The window or the split changed size: a fitted image stays fitted, a zoomed one stays on the stage.
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(() => {
+        if (!box.isConnected) { ro.disconnect(); return; }
+        if (!box.clientWidth || !box.clientHeight) return;
+        set(box.classList.contains("zoomed") ? Z.clamp(z, size(), nat) : Z.open(size(), nat, real()));
+      });
+      ro.observe(box);
+    }
+    set(z);
+  };
+  if (img.complete && img.naturalWidth) start(); else img.addEventListener("load", start, { once: true });
 }
 
 // Phone: pinch to zoom (1×–6×), drag to pan while zoomed, double-tap for 2.5× or back to fit.
@@ -587,6 +668,13 @@ document.addEventListener("click", (e) => {
   if (t.closest("[data-fv-close]")) { e.stopPropagation(); fcClose(); return; }
   const step = t.closest("[data-fv-step]");
   if (step) { e.stopPropagation(); fvStep(Number(step.dataset.fvStep)); return; }
+  const view = t.closest("[data-fv-view]");
+  if (view) {
+    e.stopPropagation();
+    const code = view.dataset.fvView === "code";
+    if (code !== !!fcViewer.code) { fvShow(fcViewer.idx, code); fcViewer.el.querySelector('[data-fv-view][aria-pressed="true"]')?.focus({ preventScroll: true }); }
+    return;
+  }
   const b = t.closest("[data-fv-share],[data-fv-open],[data-fv-reveal],[data-fv-save]");
   if (b) {
     e.stopPropagation();
@@ -594,16 +682,43 @@ document.addEventListener("click", (e) => {
     else fvMac(b.dataset.fvOpen ? "open" : b.dataset.fvReveal ? "reveal" : "save", fcViewer.id);
     return;
   }
-  const box = !window.CR_PHONE && t.closest(".fv-img");
-  if (box && t.tagName === "IMG") { e.stopPropagation(); fvZoom(box, e); }
+  const zb = t.closest("[data-fv-z]");
+  if (zb && fcViewer.zoom) { e.stopPropagation(); fcViewer.zoom.act(zb.dataset.fvZ); }
 }, true);
 
-// Esc closes; ← / → step through the reply's files (not while an image is zoomed or a field has the keys).
+// Esc closes; ← / → step through the reply's files (not while an image is zoomed or a field has the keys); on an image
+// Cmd + / − zoom a step and Cmd 0 fits.
 document.addEventListener("keydown", (e) => {
   if (!fcViewer) return;
   if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); fcClose(); return; }
+  if (fcViewer.zoom && (e.metaKey || e.ctrlKey) && !e.altKey && ["+", "=", "-", "_", "0"].includes(e.key)) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    fcViewer.zoom.act(e.key === "0" ? "fit" : e.key === "-" || e.key === "_" ? "out" : "in");
+    return;
+  }
   if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || fcViewer.ids.length < 2 || e.metaKey || e.altKey || e.ctrlKey) return;
   const t = e.target;
-  if (fcViewer.el.querySelector(".fv-img.zoom") || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+  if ((fcViewer.zoom && !fcViewer.zoom.atFit()) || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
   e.preventDefault(); e.stopImmediatePropagation(); fvStep(e.key === "ArrowLeft" ? -1 : 1);
 }, true);
+
+// Mac: a two-finger swipe sideways on the viewer's content steps to the reply's next or previous file, as Preview and
+// Photos do (G2; lib/ui.js wheelSwipe: once per swipe). Only while an image is at fit: zoomed, the swipe pans it
+// (fvMacZoom). Never inside a table or text that scrolls sideways, and never a pinch or Cmd-scroll.
+let fvWheel = null;
+document.addEventListener("wheel", (e) => {
+  const v = fcViewer;
+  if (!v || window.CR_PHONE || v.ids.length < 2 || e.ctrlKey || e.metaKey) return;
+  const body = e.target.closest?.("[data-fv-body]");
+  if (!body || !v.el.contains(body)) return;
+  if (v.zoom && !v.zoom.atFit()) { fvWheel = null; return; }
+  for (let n = e.target; n; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return;
+    if (n === body) break;
+  }
+  const line = e.deltaMode === 1 ? 16 : 1, r = CRUi.wheelSwipe(fvWheel, e.deltaX * line, e.deltaY * line, e.timeStamp);
+  fvWheel = r.st;
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;   // up and down: the image's own pan, a text's scroll
+  e.preventDefault(); e.stopPropagation();
+  if (r.step && v.ids[v.idx + r.step]) fvStep(r.step);
+}, { capture: true, passive: false });

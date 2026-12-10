@@ -124,6 +124,102 @@ test("a sheet gesture's direction is locked on its first ~10 px: sideways never 
   assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.css"), "utf8"), /\.phone \.bc-cards \{[^}]*touch-action: pan-x/);
 });
 
+test("phone: a swipe down closes a note's or a screenshot's sheet, as every other sheet (G6)", () => {
+  const fs = require("fs"), path = require("path"), vm = require("vm");
+  const phone = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.js"), "utf8");
+  const from = phone.indexOf("(function swipeToClose"), src = phone.slice(from, phone.indexOf("})();", from) + 5);
+  const on = {}, calls = [];
+  const sheet = { scrollTop: 0, style: { transform: "" }, matches: (q) => q === ".nt-sheet-in" };
+  const target = (inSheet) => ({ closest: (q) => (q.includes("#nt-sheet .nt-sheet-in") ? (inSheet ? sheet : null) : null) });
+  vm.runInNewContext(src, { document: { addEventListener: (n, f) => { on[n] = f; } }, CRUi: U,
+    closeBc: () => calls.push("bc"), closeMenu: () => calls.push("menu"), ntSheetDown: () => calls.push("nt") });
+  const go = (t, pts) => { on.touchstart({ target: t, touches: [{ clientX: pts[0][0], clientY: pts[0][1] }] });
+    for (const [x, y] of pts.slice(1)) on.touchmove({ touches: [{ clientX: x, clientY: y }] }); on.touchend(); };
+  go(target(true), [[100, 300], [102, 330], [104, 420]]);
+  assert.deepEqual(calls, ["nt"], "past 80 px down: the sheet closes through notes.js");
+  go(target(true), [[100, 300], [101, 340]]);
+  assert.deepEqual(calls, ["nt"], "a short drag springs back"); assert.equal(sheet.style.transform, "");
+  go(target(true), [[100, 300], [140, 305], [100, 500]]);
+  assert.deepEqual(calls, ["nt"], "a sideways start (the lane letters) is never the sheet's");
+  sheet.scrollTop = 40; go(target(true), [[100, 300], [100, 420]]); sheet.scrollTop = 0;
+  assert.deepEqual(calls, ["nt"], "scrolled content scrolls; it does not close");
+  go(target(false), [[100, 300], [100, 420]]);
+  assert.deepEqual(calls, ["nt"], "a drag outside any sheet does nothing");
+});
+
+test("phone: a row swiped right uncovers Unread or Read; a long swipe does it; a working row does not move (G5)", () => {
+  const fs = require("fs"), path = require("path"), vm = require("vm");
+  const S = require("../src/lib/state");
+  const on = {}, calls = [];
+  const mk = () => ({ style: {}, dataset: {}, classList: { toggle() {} }, setAttribute() {}, remove() {}, isConnected: true, offsetLeft: 0, offsetTop: 0, offsetHeight: 60, offsetWidth: 370,
+    set innerHTML(v) { this.html = v; }, get innerHTML() { return this.html; }, set className(v) { this.cls = v; }, get className() { return this.cls; } });
+  const sc = Object.assign(mk(), { clientWidth: 390, appendChild(t) { t.parentNode = sc; } });
+  const recs = { A: { status: "read", seen: true }, B: { status: "unread" }, C: { status: "working" } };
+  const rows = {}; for (const k of Object.keys(recs)) { rows[k] = Object.assign(mk(), { offsetParent: sc }); rows[k].dataset.ag = k; }
+  let made = null;
+  const document = { body: { dataset: { pv: "agents" } }, addEventListener: (n, f) => { (on[n] = on[n] || []).push(f); },
+    querySelector: () => sc, createElement: () => (made = mk()) };
+  const src = (...p) => fs.readFileSync(path.join(__dirname, "..", "src", ...p), "utf8");
+  vm.runInNewContext(src("renderer", "rowtray.js") + "\n" + src("phone", "swipe.js"), { document, CRUi: U, S, byKey: {}, muted: {}, ICON: {}, ringSvg: () => "",
+    rec: (k) => recs[k], setTimeout: (f) => f(), window: { CR_PHONE: true, cr: { markUnread: (k) => calls.push("unread " + k), markRead: (k) => calls.push("read " + k) } } });
+  const fire = (n, e) => (on[n] || []).forEach((f) => f(e));
+  const tgt = (k) => ({ closest: (q) => (q.includes("#rows") ? rows[k] : null) });
+  const swipe = (k, xs) => { fire("touchstart", { target: tgt(k), touches: [{ clientX: xs[0], clientY: 200 }] });
+    for (const x of xs.slice(1)) fire("touchmove", { touches: [{ clientX: x, clientY: 201 }], preventDefault() {} }); fire("touchend", {}); };
+  swipe("A", [40, 70, 120]);
+  assert.equal(rows.A.style.transform, "translateX(76px)", "a short swipe right opens the one leading button");
+  assert.match(made.html, /data-sw="unread"[\s\S]*Unread/); assert.equal(made.cls, "sw-tray sw-lead"); assert.equal(made.style.left, "0px");
+  assert.deepEqual(calls, [], "nothing marked until his tap or a long swipe");
+  fire("click", { target: { closest: (q) => (q.includes("[data-sw]") ? { dataset: { sw: "unread" } } : null) }, stopPropagation() {}, preventDefault() {} });
+  assert.deepEqual(calls, ["unread A"]); assert.equal(rows.A.style.transform, "", "the row closes after the tap");
+  swipe("B", [40, 80, 240]);
+  assert.deepEqual(calls, ["unread A", "read B"], "a long swipe right does it on release: an unread row reads Read");
+  assert.equal(rows.B.style.transform, "");
+  swipe("C", [40, 80, 240]);
+  assert.deepEqual(calls, ["unread A", "read B"], "working: no leading action");
+  assert.ok(!rows.C.style.transform, "and the row never moves right");
+  swipe("A", [300, 260, 180]);
+  assert.equal(rows.A.style.transform, "translateX(-228px)", "the swipe left still opens Mute, Compact, Broadcast");
+  assert.match(made.html, /data-sw="mute"[\s\S]*data-sw="compact"[\s\S]*data-sw="bcast"/);
+});
+
+test("phone: pull to refresh reads Notes and Screenshots again, one spinner, never twice at once (G8)", async () => {
+  const fs = require("fs"), path = require("path"), vm = require("vm");
+  const phone = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.js"), "utf8");
+  const from = phone.indexOf("(function pullToRefresh"), src = phone.slice(from, phone.indexOf("\n})();", from) + 6);
+  const mk = () => { const on = {}, cls = new Set(); return { on, scrollTop: 0, style: {}, addEventListener: (n, f) => { on[n] = f; },
+    classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c), toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)) } }; };
+  const els = { "nt-list": mk(), "sh-list": mk(), "ppull-n": mk(), ppull: mk() }, rail = mk();
+  const calls = []; let done;
+  vm.runInNewContext(src, { document: { querySelector: () => rail, getElementById: (id) => els[id] }, window: { crResync: () => calls.push("resync") }, Promise, Math,
+    ntLoad: () => { calls.push("notes"); return new Promise((r) => { done = r; }); }, shLoad: () => { calls.push("shots"); return Promise.resolve(); } });
+  const pull = (el, to) => { el.on.touchstart({ touches: [{ clientY: 100 }] }); el.on.touchmove({ touches: [{ clientY: to }] }); return el.on.touchend(); };
+  await pull(els["nt-list"], 140);
+  assert.deepEqual(calls, [], "a short pull reads nothing");
+  const p = pull(els["sh-list"], 200);
+  assert.deepEqual(calls, ["notes", "shots"]); assert.ok(els["ppull-n"].classList.contains("busy"));
+  await pull(els["nt-list"], 200);
+  assert.deepEqual(calls, ["notes", "shots"], "the other list's pull waits while the spinner turns");
+  done(); await p;
+  assert.ok(!els["ppull-n"].classList.contains("busy")); assert.equal(els["ppull-n"].style.height, "");
+  els["sh-list"].scrollTop = 30; await pull(els["sh-list"], 200);
+  assert.deepEqual(calls, ["notes", "shots"], "scrolled down, a drag is a scroll");
+  await pull(rail, 200);
+  assert.deepEqual(calls, ["notes", "shots", "resync"], "the Agents list still resyncs");
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "phone", "index.html"), "utf8"), /pnotes-h">[^\n]*<\/header>\n\s*<div class="ppull" id="ppull-n"/);
+});
+
+test("phone: a tap on a top bar, off its buttons, jumps that screen to its top (G7)", () => {
+  const fs = require("fs"), path = require("path");
+  const phone = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.js"), "utf8");
+  const at = phone.indexOf('if (e.target.closest(".ptop, .phead")'), part = phone.slice(at, phone.indexOf("return;", at));
+  assert.ok(at > 0 && at < phone.indexOf(`e.target.closest('[data-ptab="lanes"]')`));
+  assert.match(part, /!e\.target\.closest\("button, a, input, textarea, select, \[role='button'\], \.usage"\)/);
+  assert.match(part, /PV\.view === "chat" \? \(panes\[0\] && logEl\(panes\[0\]\)\)/);
+  assert.match(part, /dataset\.side === "shots" \? "sh-list" : "nt-list"/);
+  assert.match(part, /sc\.scrollTo\(\{ top: 0, behavior: "smooth" \}\)/);
+});
+
 test("a resync keeps his place in a chat he had scrolled up in; at the bottom it lands on the newest", () => {
   const fs = require("fs"), path = require("path");
   const app = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "app.js"), "utf8");

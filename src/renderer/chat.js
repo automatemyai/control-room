@@ -193,6 +193,19 @@ function loadOlder(k) {
   lastTop[k] = el.scrollTop;
 }
 
+// A log too short to scroll cannot be scrolled up, so nothing would ever ask for what is above it (a lane just cleared;
+// ruled 2026-12-10 11:24 AM CST): it draws or fetches a page more by itself until it fills the view or nothing is left.
+// One try per count of items held, so a fetch that brings nothing (the Mac away) is not asked again in a loop.
+const fillTried = {};
+function fillShort(k) {
+  const el = logEl(k); if (!el || !el.clientHeight || el.scrollHeight - el.clientHeight > 4) return;
+  if (!(moreBlocks[k] || olderHere(k)) || scrollBusy(k) || youGoing[k]) return;
+  const mark = `${(items[k] || []).length}:${shownBlocks[k] || 0}`;
+  if (fillTried[k] === mark) return;
+  fillTried[k] = mark;
+  loadOlder(k);
+}
+
 // The app window's own door to older sessions (the phone pages them instead: paging.js). trimmed: app.js dropped this
 // log's oldest items while pinned; the Mac sends them back with the next read.
 const olderTrimmed = {}, olderAsking = new Set();
@@ -364,6 +377,7 @@ function renderLog(k, { forceBottom = false, quiet = false, mine = false } = {})
   if (jumping.has(k) && !stick) jumpToLatest(k); // a rebuild cancels a smooth scroll in flight
   else if (youGoing[k] && !stick) glideToYou(k);
   syncJump(k);
+  setTimeout(() => fillShort(k), 0); // after this draw's own scroll writes (loadOlder measures around its redraw)
 }
 
 // The first block in view and how far below the log's top edge it sits; holdAnchor puts it back there. next: the

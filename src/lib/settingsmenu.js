@@ -6,7 +6,7 @@
 // Most-used first. A section that has nothing on this door is left out, and a group left empty is dropped.
 const GROUPS = [
   { label: "Claude", ids: ["account", "usage"] },
-  { label: "This app", ids: ["alerts", "appearance", "appicon"] },
+  { label: "This app", ids: ["alerts", "appearance", "appicon", "updates"] },
   { label: "Your Mac", ids: ["mac", "lanepower", "folders", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop"] },
   { label: "Troubleshooting", ids: ["selfcheck"] },
 ];

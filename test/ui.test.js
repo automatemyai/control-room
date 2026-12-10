@@ -215,3 +215,31 @@ test("attChip: a file on its way shows at once, dimmed under a spinner; done, it
   assert.equal(attChip({ name: "b.pdf", path: "/u/b.pdf" }, "<X>", "<D>", esc), '<span class="att file" title="/u/b.pdf"><D><span class="att-name">b.pdf</span><X></span>');
   assert.equal(attChip({ name: "b.pdf" }, "<X>", "<D>", esc), '<span class="att file" title="b.pdf"><D><span class="att-name">b.pdf</span><X></span>');
 });
+
+test("wheelSwipe: one step per two-finger swipe, its coasting tail ignored, a fresh push steps again (G2)", () => {
+  const U = require("../src/lib/ui");
+  let st = null, steps = [];
+  const feed = (dx, dy, t) => { const r = U.wheelSwipe(st, dx, dy, t); st = r.st; if (r.step) steps.push(r.step); };
+  [12, 20, 25].forEach((dx, n) => feed(dx, 1, n * 16));
+  assert.deepEqual(steps, [], "under the mark: nothing yet");
+  feed(30, 2, 48);
+  assert.deepEqual(steps, [1], "fingers moving left (deltaX > 0) is next");
+  [28, 22, 15, 9, 4, 1].forEach((dx, n) => feed(dx, 0, 64 + n * 16));
+  assert.deepEqual(steps, [1], "the tail never steps a second time");
+  [3, 6, 10, 14, 18].forEach((dx, n) => feed(-dx, 0, 180 + n * 16));
+  assert.deepEqual(steps, [1], "a slow drift in the tail is not a swipe");
+  st = null; steps = [];
+  [30, 40].forEach((dx, n) => feed(dx, 0, n * 16)); [10, 5, 2].forEach((dx, n) => feed(dx, 0, 40 + n * 16));
+  [-25, -45].forEach((dx, n) => feed(dx, 0, 100 + n * 16));
+  assert.deepEqual(steps, [1, -1], "a fresh push during the tail is the next swipe, back this time");
+  st = null; steps = [];
+  for (let n = 0; n < 12; n++) feed(8, 40, n * 16);
+  assert.deepEqual(steps, [], "a mostly up-and-down scroll never steps");
+  [40, 40].forEach((dx, n) => feed(dx, 0, 2000 + n * 16)); [40, 40].forEach((dx, n) => feed(dx, 0, 3000 + n * 16));
+  assert.deepEqual(steps, [1, 1], "after a quiet gap each swipe steps once");
+  const files = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "renderer", "files.js"), "utf8");
+  const part = files.slice(files.indexOf("let fvWheel = null;"));
+  assert.match(part, /if \(v\.zoom && !v\.zoom\.atFit\(\)\) \{ fvWheel = null; return; \}/, "zoomed: the swipe pans, as before");
+  assert.match(part, /window\.CR_PHONE \|\| v\.ids\.length < 2 \|\| e\.ctrlKey \|\| e\.metaKey/);
+  assert.match(part, /if \(r\.step && v\.ids\[v\.idx \+ r\.step\]\) fvStep\(r\.step\);/);
+});

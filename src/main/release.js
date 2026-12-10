@@ -106,19 +106,24 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
   let state = "none", latest = null, error = null, dismissed = null, first = null, every = null, checking = false;
   const set = (s, e = null) => { state = s; error = e; onChange(); };
 
-  async function check() {
-    if (!on || checking || state === "working" || state === "done") return;
+  // manual: the user's "Check for updates" (a hidden version shows again). Answers { ok, state } or { ok: false, error }.
+  async function check(manual = false) {
+    if (!on) return { ok: true, state: "none" };
+    if (manual === true && dismissed) { dismissed = null; onChange(); }
+    if (checking || state === "working" || state === "done") return { ok: true, state };
     checking = true;
     try {
       const pick = pickRelease(await fetchJson(feedUrl));
-      if (state === "working" || state === "done") return;
-      if (!pick.version) { log("check: no update: " + pick.why); if (state !== "failed" && state !== "none") { latest = null; set("none"); } return; }
+      if (state === "working" || state === "done") return { ok: true, state };
+      if (!pick.version) { log("check: no update: " + pick.why); if (state !== "failed" && state !== "none") { latest = null; set("none"); } return { ok: true, state }; }
       if (newerVersion(pick.version, rel.version)) {
         if (state !== "available" || !latest || latest.version !== pick.version) { latest = pick; set(state === "failed" ? "failed" : "available", error); }
         else latest = pick;
       } else if (state !== "none") { latest = null; set("none"); }
+      return { ok: true, state };
     } catch (e) {
       log("check failed: " + lastLine(e));
+      return { ok: false, error: lastLine(e) };
     } finally { checking = false; }
   }
 
@@ -154,7 +159,7 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
     on,
     start() {
       if (!on || first) return;
-      first = timers.setTimeout(() => { check(); every = timers.setInterval(check, everyMs); }, firstMs);
+      first = timers.setTimeout(() => { check(); every = timers.setInterval(() => check(), everyMs); }, firstMs);
     },
     stop() { timers.clearTimeout(first); timers.clearInterval(every); first = every = null; },
     check,

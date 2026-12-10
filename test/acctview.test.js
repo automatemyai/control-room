@@ -103,7 +103,7 @@ test("switch card after the swap: Now on, Restarting n, a clock for an idle lane
   assert.equal(m.title, "Now on me@");
   assert.equal(m.count, "1 of 5 back");
   assert.equal(m.todoLabel, "Restarting 4");
-  assert.deepEqual(m.todo.map((x) => x.why), ["busy, restarts when it stops", "waits for its background task", "restarts by 1:35 PM", "back, Remote Control off"]);
+  assert.deepEqual(m.todo.map((x) => x.why), ["busy, restarts when it stops", "restarts by 1:35 PM, its background task stopped", "restarts by 1:35 PM", "back, Remote Control off"]);
   assert.equal(m.doneLabel, "Back");
   const all = A.card(SW("done", lanes.map((l) => ({ ...l, ...back })), { result: { ok: true, text: "" } }), () => null, at);
   assert.equal(all.allBack, true);

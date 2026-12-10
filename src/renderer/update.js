@@ -287,3 +287,41 @@ async function updSettingsGo() {
   try { r = await window.cr.settingsRestart(); } catch { r = null; }
   if (!r || !r.ok) { updAck.ack(); updWord = "Updating"; updNeedsRestart(); }
 }
+
+// ---------- Settings › Updates (SPEC "Updates"; both doors) ----------
+// The version, one status line, and one button: "Check for updates" (asks the Mac now; starts nothing), or Update once
+// there is one (the bar's own button, so its click is the bar's). CRUpdatePlan.updatesPage decides the words.
+let updCheck = null, updChecking = false;
+const updPageNow = () => CRUpdatePlan.updatesPage({ update, plan: updPlan(), check: updCheck, checking: updChecking });
+function updPageHtml() {
+  const p = updPageNow();
+  const btn = p.go ? `<button type="button" class="ub-go up-go" data-upd-go${p.go === "fetch" ? '="fetch"' : ""}>Update</button>`
+    : p.check ? `<button type="button" class="btn up-check" data-upd-check${updChecking ? " disabled" : ""}>Check for updates</button>` : "";
+  return `<div class="up-page"><div class="up-id"><b>Control Room</b>${p.version ? `<span>Version ${esc(p.version)}</span>` : ""}</div>` +
+    `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${btn}</div>`;
+}
+function updPageDraw(el) {
+  const sec = el && el.isConnected && el.dataset.page === "updates" ? el.querySelector('[data-sec="updates"]') : null;
+  if (sec) sec.innerHTML = updPageHtml();
+}
+async function updCheckNow(el) {
+  if (updChecking) return;
+  if (!window.cr || typeof window.cr.updateCheck !== "function") { updCheck = { ok: false, error: "restart Control Room once." }; updPageDraw(el); return; }
+  updChecking = true; updCheck = null; updPageDraw(el);
+  let r = null;
+  try { r = await window.cr.updateCheck(); } catch { r = null; }
+  updChecking = false;
+  // A phone page newer than the Mac's running app (the server's 404 "No such call."): the Mac needs its Update first.
+  updCheck = !r ? { ok: false, error: "the Mac didn't answer." } : /no such call/i.test(String(r.error || "")) ? { ok: false, error: "update the Mac app first." }
+    : r.ok === false ? { ok: false, error: String(r.error || "no answer") } : { ok: true };
+  if (r && r.update && typeof r.update === "object") update = r.update;
+  renderNotice(); updPageDraw(el);
+}
+if (typeof settingsSection === "function") settingsSection({ id: "updates", label: "Updates",
+  value: () => CRUpdatePlan.updatesValue(updPageNow()),
+  html: () => updPageHtml(),
+  click(e, el) {
+    if (e.target.closest("[data-upd-go]")) return; // the bar's own handler takes it; Settings closes
+    if (e.target.closest("[data-upd-check]") && e.detail >= 1) updCheckNow(el);
+    return "keep";
+  } });
