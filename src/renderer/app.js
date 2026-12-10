@@ -356,7 +356,13 @@ function toggleMute(k) { muted[k] = !muted[k]; window.cr.setMuted(k, muted[k]); 
 // ---------- Menus ----------
 
 let menuEl = null;
-function closeMenu() { menuEl?.remove(); menuEl = null; }
+// A composer's menu (+, model, the ring's popup) sets dataset.returnTa: closing it with focus inside puts the caret back
+// in that box, as chat apps do after an attach or a pick (ruled 2026-12-10). A click outside already moved focus: left alone.
+function closeMenu() {
+  const back = menuEl?.dataset.returnTa, had = !!menuEl && menuEl.contains(document.activeElement);
+  menuEl?.remove(); menuEl = null;
+  if (back && had && !window.CR_PHONE && typeof focusComposer === "function") focusComposer(back);
+}
 function placeMenu(x, y) {
   document.body.appendChild(menuEl);
   menuEl.style.maxHeight = (innerHeight - 16) + "px"; // never taller than the window: a long menu scrolls inside

@@ -38,8 +38,8 @@
   // after every Save or Remove).
   const isSet = () => !!(crAddonSnap && crAddonSnap.desk && crAddonSnap.desk.set);
   settingsSection({ id: "desk", label: "Inbox", value: () => (isSet() ? "Linked" : "Not set"),
-    html: () => (window.CR_PHONE ? "" : smRow("data-mi-key", "Missive API token…", smCheck(isSet()), "Your own token from Missive: Settings → API") +
-      smRow("data-mi-rules", "Missive rules…", "", "Clear and Snooze buttons, from rules you make in Missive")),
+    html: () => (window.CR_PHONE ? "" : smRow("data-mi-key", "Missive API token…", smCheck(isSet())) +
+      smRow("data-mi-rules", "Missive rules…")),
     click(e) { if (e.target.closest("[data-mi-key]")) show(); else if (e.target.closest("[data-mi-rules]")) rules(); },
   });
 
@@ -47,12 +47,10 @@
   // for an action config `missiveRules` names AND whose code word is saved here. Saved like the token; seen as dots.
   async function rules() {
     const el = openOverlay(`<div class="run-title">Missive rules</div>
-      <div class="run-quiet">Missive's API can't clear or snooze for you, so each button posts a secret code word that a rule
-      of yours acts on. In Missive, make a rule for each action with trigger <b>Post</b>, conditions <b>Username is
-      Control Room</b> and <b>Content contains</b> your code word, and the action: Clear = remove from Inbox for you
-      (also discard snooze), Snooze = snooze until that day. Make it as a personal rule, and as an organization rule too
-      if you have shared threads. Paste the same code word here and add the action's name to <code>missiveRules</code>
-      in your config. Control Room deletes its post after 6 seconds; anyone holding a code word can act on your inbox.</div>
+      <ol class="run-quiet"><li>In Missive, make a personal rule per action: trigger <b>Post</b>, <b>Username is Control Room</b>,
+      <b>Content contains</b> a code word.</li><li>Action: Clear = remove from Inbox; Snooze = snooze.</li>
+      <li>Paste the code word here; name the action in <code>missiveRules</code>.</li></ol>
+      <div class="run-quiet">Anyone with a code word can act on your inbox.</div>
       <div data-mi-rbody></div><div class="run-msg" data-mi-rmsg></div>
       <div class="confirm-actions"><button class="btn" data-mi-close>Close</button></div>`, null, "Missive rules");
     const body = el.querySelector("[data-mi-rbody]");
@@ -95,11 +93,11 @@
     const body = el.querySelector("[data-mi-body]");
     const draw = (masked, msg) => {
       body.innerHTML = masked
-        ? `<div class="run-quiet">Saved on this Mac in a file only your account can read. Control Room reads your Inbox and drafts with it, and never sends.</div>
+        ? `<div class="run-quiet">Read-only. Never sends.</div>
           <div class="desk-masked" aria-label="Saved token, hidden">${esc(masked)}</div>
           <div class="run-msg" data-mi-msg>${esc(msg || "")}</div>
           <div class="confirm-actions"><button class="btn" data-mi-close>Close</button><button class="btn" data-mi-remove>Remove</button><button class="btn primary" data-mi-replace>Replace…</button></div>`
-        : `<div class="run-quiet">In Missive, open Settings → API → Create a new token, then paste it here. Saved on this Mac in a file only your account can read.</div>
+        : `<div class="run-quiet">From Missive: Settings → API → Create token.</div>
           <input class="desk-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Missive API token" aria-label="Missive API token" data-mi-input>
           <div class="run-msg" data-mi-msg>${esc(msg || "")}</div>
           <div class="confirm-actions"><button class="btn" data-mi-close>Cancel</button><button class="btn primary" data-mi-save>Save</button></div>`;

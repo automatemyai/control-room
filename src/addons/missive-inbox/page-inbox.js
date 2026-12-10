@@ -100,7 +100,7 @@ function miDraftsHtml() {
 
 // The Inbox: one row per conversation, newest first.
 function miInboxHtml() {
-  if (!miSet) return `<div class="desk-msg">${esc(window.CR_PHONE ? "Add your Missive API token in Settings on the Mac to see your Inbox here." : "Add your Missive API token in Settings › Inbox to see your Inbox here.")}</div>`;
+  if (!miSet) return `<div class="desk-msg">${esc(window.CR_PHONE ? "Add your Missive token in Settings on the Mac." : "Add your Missive token in Settings › Inbox.")}</div>`;
   if (miRows === null) return `<div class="desk-msg">${esc(miErr || "Reading your inbox…")}</div>`;
   if (!miRows.length) return `<div class="desk-msg">${esc(miView && Number.isInteger(miView.count) ? "Inbox zero." : (miView && miView.subtitle) || "Reading your inbox…")}</div>`;
   return (miActLine ? `<div class="mi-more" role="status">${esc(miActLine)}</div>` : "") + `<ul class="mi-list">` + miRows.map((r) => {

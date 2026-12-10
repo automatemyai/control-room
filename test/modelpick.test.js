@@ -83,7 +83,7 @@ test("no watchdogDir: Control Room restarts the lane itself (selfSwitch); only w
   assert.doesNotMatch(comp, /the lane restarts on it/);
   assert.match(comp, /the \$\{esc\(CRUi\.agentWords\(groupNames\)\.one\)\} restarts on it when idle/);
   assert.match(src("phone/phone.js"), /modelSwitch \? plusRow\(`data-pm-model data-ps-open="model"`/);
-  assert.match(U.MODEL_FIXED, /^The model this agent runs on\. It can be switched once Control Room has started/);
+  assert.match(U.MODEL_FIXED, /^Switchable after Control Room starts\./);
 });
 
 test("each ok switch is logged once per lane and shows as a note line 'Switched to Fable' at its time", () => {

@@ -106,7 +106,7 @@
 .bv-lock .bv-why { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .bv-lock { min-width: 0; }
 .bv-ctl { flex: none; margin-left: auto; height: 22px; padding: 0 10px; border: 0; border-radius: 11px; font: inherit; font-size: 11px; font-weight: 600;
-  color: var(--on-blue, white); background: var(--blue); cursor: pointer; white-space: nowrap; }
+  color: var(--on-primary); background: var(--primary); cursor: pointer; white-space: nowrap; }
 .bv-ctl.bv-ctl-on { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); }
 .bv-ctl:not([hidden]) + .bv-lock { margin-left: 0; }
 .bv-ctl:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -302,7 +302,6 @@
 .bv-ntabs[hidden] { display: none; }
 .bv-card:has(.bv-ntabs:not([hidden])) .bv-meta { padding-right: 58px; }
 /* The picture's right-click menu: one row, Paste (browserview.js contextmenu). */
-.bv-menu { position: fixed; z-index: 5; padding: 4px; border-radius: 8px; background: var(--panel); border: .5px solid var(--line-strong);
-  box-shadow: 0 6px 24px color-mix(in srgb, black 35%, transparent); }
-.bv-menu button { display: block; min-width: 112px; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 5px; color: var(--fg); }
-.bv-menu button:hover { background: var(--blue); color: var(--on-blue); }
+.bv-menu { position: fixed; z-index: 5; padding: 5px; border-radius: var(--pop-radius); background: var(--menu); box-shadow: var(--shadow); }
+.bv-menu button { display: block; min-width: 112px; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: var(--pop-row-radius); color: var(--fg); }
+.bv-menu button:hover { background: var(--hover); color: var(--fg); }

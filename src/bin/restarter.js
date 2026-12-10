@@ -212,7 +212,7 @@ async function readMac(d) {
     const scr = String(await tmux(["capture-pane", "-p", "-e", "-t", p.paneId]).catch(() => ""));
     const box = boxOf(inputBox(scr)), flat = scr.replace(ANSI, "");
     live.push({ key, pane: p.paneId, pid: s.pid, sessionId: s.sessionId, cwd: s.cwd, name: s.name || "", rc, idle, box, age,
-      bgOnly: !idle && bgOnlyScreen(flat, box), login: LOGIN_DONE.test(flat), moved: /belongs to another account/.test(flat) ? parseDialog(scr) : null, notice: R.limitNotice(flat), ...(await driftOf(d, key, s)) });
+      bgOnly: !idle && bgOnlyScreen(flat, box), login: LOGIN_DONE.test(flat), moved: /belongs to another account/.test(flat) ? parseDialog(scr) : null, consent: R.consentOf(flat), notice: R.limitNotice(flat), ...(await driftOf(d, key, s)) });
   }
   const liveKeys = new Set(live.map((a) => a.key));
   const shells = [...panes.agents].filter(([k, p]) => !liveKeys.has(k) && SHELLS.has(String(p.command || "").trim())).map(([k]) => k);
@@ -322,6 +322,65 @@ async function answerMoved(d, a, act) {
   return `${act.key}: answered its account question with Continue, and don't ask again (${act.why})`;
 }
 
+// Claude Code's "Continue this session as <account>?" (lib consentOf / consentPick): the same ❯-then-Enter as answerMoved.
+async function answerConsent(d, a, act) {
+  const read = async () => R.consentOf(String(await d.tmux(["capture-pane", "-p", "-t", a.pane]).catch(() => "")));
+  const same = (x) => !!x && !!x.options[act.pick] && x.options[act.pick].label === "Continue";
+  let m = await read();
+  if (!same(m)) return `${act.key}: its account question was gone; nothing pressed`;
+  const moves = act.pick - m.cursor;
+  for (let i = 0; i < Math.abs(moves); i++) await d.tmux(["send-keys", "-t", a.pane, moves > 0 ? "Down" : "Up"]);
+  if (moves) { await d.sleep(300); m = await read(); }
+  if (!same(m) || m.cursor !== act.pick) return `${act.key}: its account question didn't move to Continue; left for the user`;
+  await d.tmux(["send-keys", "-t", a.pane, "Enter"]);
+  return `${act.key}: answered "Continue this session as ${m.email}?" with Continue (${act.why})`;
+}
+
+// Remote Control off on an idle agent: its record read first (linked → nothing typed: the linked menu is another one),
+// /remote-control typed and sent, its menu's "Enable Remote Control" picked only once ❯ is on it (any other menu → Esc),
+// then the link read back. Linked under another name than its roster one → /rename <name>. → log lines.
+const RC_LINK_WAIT_MS = 15000;
+async function enableRc(d, a, act) {
+  const recOf = d.rec || ((pid) => { try { return JSON.parse(readText(path.join(HOME, ".claude", "sessions", `${pid}.json`))); } catch { return null; } });
+  const linked = () => { const r = recOf(a.pid); return r && r.bridgeSessionId ? r : null; };
+  if (linked()) return [`${act.key}: Remote Control already on; nothing typed`];
+  // Typed and sent once (not typeLine: its second Enter would land on the menu).
+  const b0 = await boxNow(d, a.pane);
+  if (!(b0.found && b0.empty && !b0.card)) return [`${act.key}: its box isn't empty any more; Remote Control not turned on yet`];
+  await d.tmux(["send-keys", "-t", a.pane, "-l", "/remote-control"]);
+  if (!(await waitBox(d, a.pane, (x) => x.found && !x.empty))) return [`${act.key}: /remote-control didn't land; restarted with it next tick if still off`];
+  await d.tmux(["send-keys", "-t", a.pane, "Enter"]);
+  const plain = async () => String(await d.tmux(["capture-pane", "-p", "-t", a.pane]).catch(() => ""));
+  let m = null;
+  for (let i = 0; i < POLLS && !m; i++) { await d.sleep(POLL_MS); m = R.rcMenuOf(await plain()); }
+  if (!m) {
+    if (linked()) return [`${act.key}: Remote Control turned on (${act.why})`];
+    // Still in the box (the Enter only closed a suggestion list): cleared, our own text only.
+    const bx = await boxNow(d, a.pane);
+    if (bx.found && !bx.empty && /^\/remote-control\s*$/.test(String(bx.text))) await d.tmux(["send-keys", "-t", a.pane, "C-u"]);
+    return [`${act.key}: /remote-control showed no menu it knows; nothing more pressed`];
+  }
+  const want = m.options.findIndex((o) => o.label === "Enable Remote Control");
+  if (want < 0) { await d.tmux(["send-keys", "-t", a.pane, "Escape"]); return [`${act.key}: /remote-control showed another menu; closed it with Esc`]; }
+  const moves = want - m.cursor;
+  for (let i = 0; i < Math.abs(moves); i++) await d.tmux(["send-keys", "-t", a.pane, moves > 0 ? "Down" : "Up"]);
+  if (moves) { await d.sleep(300); m = R.rcMenuOf(await plain()); }
+  if (!m || m.cursor !== want) { await d.tmux(["send-keys", "-t", a.pane, "Escape"]); return [`${act.key}: the Remote Control menu didn't move to Enable; closed it with Esc`]; }
+  await d.tmux(["send-keys", "-t", a.pane, "Enter"]);
+  const end = d.now() + RC_LINK_WAIT_MS;
+  let rec = linked();
+  while (!rec && d.now() < end) { await d.sleep(1000); rec = linked(); }
+  if (!rec) return [`${act.key}: Remote Control enabled but not linked yet; restarted with it next tick if still off`];
+  const out = [`${act.key}: Remote Control turned on (${act.why})`];
+  const row = d.roster.agents.find((x) => x.key === act.key);
+  const name = row ? sessionName(row) : "";
+  if (name && rec.name !== name) {
+    const t = await typeLine(d, a.pane, `/rename ${name}`);
+    out.push(t === "landed" ? `${act.key}: renamed back to ${name}` : `${act.key}: /rename ${name} didn't land`);
+  }
+  return out;
+}
+
 // A wake line typed and sent, and seen to land: the box empty first (else "busy": nothing typed, never touching the
 // user's text), the line seen in the box (else "missed": the keys never arrived), then Enter and the box empty again
 // within 3 s; a second Enter, then C-u (only ever our own line) and "missed". → "landed" | "busy" | "missed"
@@ -375,7 +434,8 @@ async function wake(d, a, line) {
 
 // deps: { tmux(args, opts?), session, roster (createRoster), claude (path|null), profile ({ of(row) }), restartOne, now(),
 //   sleep(ms), statePath, logPath, read(): readMac's result, signedOutPath (unset: no sign-in check), notify(title, body),
-//   team (addons/integrator teamFrom: null = no team), ps(args) (tests; else /bin/ps) }
+//   team (addons/integrator teamFrom: null = no team), ps(args) (tests; else /bin/ps), rec(pid) (tests; else the
+//   session record ~/.claude/sessions/<pid>.json) }
 async function tick(d) {
   const inp = await d.read(d);
   let prev = null;
@@ -413,6 +473,10 @@ async function tick(d) {
         }
       } else if (act.do === "moved") {
         lines.push(await answerMoved(d, a, act));
+      } else if (act.do === "consent") {
+        lines.push(await answerConsent(d, a, act));
+      } else if (act.do === "rc") {
+        lines.push(...await enableRc(d, a, act));
       } else if (act.do === "enter") {
         await d.tmux(["send-keys", "-t", a.pane, "Enter"]);
         lines.push(`${act.key}: pressed Enter on the login-done screen (${act.why})`);
@@ -458,6 +522,8 @@ function actWords(act) {
   if (act.do === "restart") return `restart ${act.key}${act.rc ? " with Remote Control" : ""}${act.stopTasks ? ", stopping its background tasks" : ""} (${act.why})${then}`;
   if (act.do === "enter") return `press Enter in ${act.key} (${act.why})`;
   if (act.do === "moved") return `answer ${act.key}'s account question: Continue, and don't ask again (${act.why})`;
+  if (act.do === "consent") return `answer ${act.key}'s "Continue this session as …?" with Continue (${act.why})`;
+  if (act.do === "rc") return `type /remote-control in ${act.key} and enable it (${act.why})`;
   if (act.do === "wake") return `wake ${act.key} with "${act.line}" (${act.why})`;
   return `${act.do} ${act.key}`;
 }

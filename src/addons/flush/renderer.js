@@ -42,8 +42,8 @@ function lockOf(k) {
 // whole sentence (its tooltip on the Mac, a tap on the line on either door). Nothing when the lane is not held.
 function lockWhy(k) {
   const L = shortName(k), stage = lockOf(k);
-  if (stage === "Signed off") return { line: "Signed off · a message now makes it sign off again before its clear", full: `${L} is signed off. A message now makes it sign off again before its clear.` };
-  return stage ? { line: "Waiting on the push", full: `${L} is waiting on the push. A message now can change what ships.`, wait: true } : null;
+  if (stage === "Signed off") return { line: "Signed off", full: `${L} is signed off. Messaging it restarts its sign-off.` };
+  return stage ? { line: "Waiting on the push", full: "Waiting on the push.", wait: true } : null;
 }
 
 // The flush's three sidebar groups while grouped (empty ones left out), else null (core's Lanes and Desk).

@@ -269,7 +269,7 @@ runCompact = async function (k) { await loadItems(k); return deskRunCompact(k); 
 const namesLane = (k, msg) => { const n = byKey[k] && byKey[k].name; return !!(n && msg.includes(n)) || msg.split(/\W+/).includes(shortName(k)); };
 say = function (k, msg) { deskSay(k, msg); if (msg && !panes.includes(k)) showToast(namesLane(k, msg) ? msg : `${shortName(k)}: ${msg}`, null, 5000); };
 
-// Every sheet has a visible way out: Settings (settings-menu.js) and the + menu get a Done / Cancel row (Broadcast
+// Every sheet has a visible way out: Settings (settings-menu.js) has Done in its header, the + menu a Cancel row (Broadcast
 // has its ×, the compact confirm its Cancel), and each closes on a swipe down.
 // The + button: a short sheet (Attach, Screenshots, Notes, Prompts, Commands, Mode, Model); Notes, Prompts and Commands each open a full-width list, one
 // row per item, the name over its description (wrapped, never sideways). Picking does what the desktop menu does.

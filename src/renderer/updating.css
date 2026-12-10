@@ -9,7 +9,7 @@
 .upd-title { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
 .upd-sub { font-size: 13px; line-height: 18px; color: var(--muted); text-wrap: balance; }
 .upd-act { margin-top: 14px; min-height: 44px; min-width: 120px; padding: 0 22px; border-radius: 22px; border: 0; cursor: pointer;
-  background: var(--blue); color: var(--on-blue); font: inherit; font-size: 15px; font-weight: 600; }
+  background: var(--primary); color: var(--on-primary); font: inherit; font-size: 15px; font-weight: 600; }
 .upd-act:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .upd-pulse { width: 40px; height: 40px; margin-bottom: 16px; border-radius: 50%; background: var(--blue);

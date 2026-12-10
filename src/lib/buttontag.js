@@ -29,6 +29,7 @@ const BUTTONS = {
   feedbackDismissed: { name: "Dismiss feedback", line: "Feedback dismissed" },
   tookBrowser: { name: "Take control", line: "Browser taken" },
   doneBrowser: { name: "Done with browser", line: "Browser handed back" },
+  emailSent: { name: "Email sent", line: "Email sent" },
   boards: { name: "Work board posts", line: "Read and answer unread board posts",
     lineFrom: (body) => { const m = /^Work your (\d+) unread/.exec(body); return m ? `Read and answer ${m[1]} unread board post${m[1] === "1" ? "" : "s"}` : null; } },
 };

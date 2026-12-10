@@ -21,7 +21,6 @@ const robotsNote = {}; // id → a refusal from the user's click that main did n
 const RB_WORD = { ok: "OK", failed: "Failed", stale: "Stale", notloaded: "Not loaded", running: "Running", tested: "Test run only", waiting: "Fixed, waiting" };
 const RB_GROUPS = [["look", "Needs a look"], ["running", "Running"], ["tested", "Waiting on next run"]];
 const RB_CHEV = '<svg class="rb-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>';
-const RB_BACK = '<svg width="9" height="15" viewBox="0 0 10 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5 1.5 8.5l7 7"/></svg>';
 
 // The gear's dot (both doors): a robot Failed or Not loaded. Stale counts on the menu row only.
 function robotsTake(s) {
@@ -60,7 +59,7 @@ function robotsRailHtml() {
   return head + (rbRailOpen ? list.map((b) =>
     `<button type="button" class="srobot" data-rb-rail="${esc(b.id)}" title="${esc([b.name, RB_WORD[b.health] || b.health, rbBrowser(b) ? "browser open" : "", b.purpose].filter(Boolean).join(" · "))}">${robotRailInner(b)}</button>`).join("") : "");
 }
-async function openRobot(id) { await showRobots(); if (robotsEl) robotsGo(id); }
+function openRobot(id) { showRobots(id); }
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-rb-groupfold]")) {
     rbRailOpen = !rbRailOpen;
@@ -104,7 +103,7 @@ function robotsListHtml(r) {
       `<span class="rb-dot rb-ok"></span><span class="rb-name">${ok.length} healthy</span><span class="rb-line">${robotsFold ? "Show" : "Hide"}</span>` +
       `${RB_CHEV}</button>${robotsFold ? "" : ok.map(rbRow).join("")}</div>`;
   }
-  return html + `<p class="today-note">Read ${esc(centralTime(r.at))}, ${esc(CRCentral.label)}. Reading only: start or stop a robot in Terminal.</p>` + rbServer(r.serverLink);
+  return html + `<p class="today-note">Read ${esc(centralTime(r.at))}.</p>` + rbServer(r.serverLink);
 }
 // The server's robots are not listed here: the user's own site already shows each one's health (the user's ruling
 // 2026-11-06: "just link to the page"). Config serverRobotsUrl (https only, checked in main); none → no link. A plain
@@ -141,14 +140,14 @@ function robotPageHtml(b) {
   if (f && f.busy) {
     acts.push(`<button type="button" class="rb-act" disabled>${esc(f.text)}</button>`);
   } else if (b.ask && b.owner && !waiting) {
-    acts.push(`<button type="button" class="rb-act rb-primary" data-rb-fix="${esc(b.id)}" title="Sends ${esc(owner)} a message about it; the chat stays closed">Have ${esc(owner)} fix it</button>`);
+    acts.push(`<button type="button" class="rb-act rb-primary" data-rb-fix="${esc(b.id)}">Have ${esc(owner)} fix it</button>`);
   }
   if (f && (f.busy || f.open) && b.owner) acts.push(`<button type="button" class="rb-link" data-rb-chat="${esc(b.owner)}">Open chat</button>`);
   if (b.hasLogs && !window.CR_PHONE) acts.push(`<button type="button" class="rb-link" data-rb-logs="${esc(b.id)}" title="Shows its log file in Finder">Show log</button>`);
   if (acts.length) html += `<div class="rb-acts">${acts.join("")}</div>`;
   if (f && !f.busy && !waiting) html += `<p class="rb-said rb-tone-${esc(f.tone || "none")}">${esc(f.text)}</p>`;
   else if (note) html += `<p class="rb-said rb-tone-bad">${esc(note)}</p>`;
-  if (b.unregistered) html += `<p class="today-note">No lane is listed for this robot in the project's owner registry, so there is no one to ask.</p>`;
+  if (b.unregistered) html += `<p class="today-note">No owner lane.</p>`;
   return html;
 }
 
@@ -157,19 +156,11 @@ function robotsBodyHtml() {
   return robotPageHtml(robotsData && robotsData.robots.find((x) => x.id === robotsPage));
 }
 
+// The page's one header is Settings' own (smSetHead): on a robot's page it reads that robot's name and "‹ Robots".
 function robotsHead() {
-  const el = robotsEl;
-  if (!el) return;
+  if (!robotsEl || typeof smSetHead !== "function") return;
   const b = robotsPage && robotsData && robotsData.robots.find((x) => x.id === robotsPage);
-  el.querySelector("[data-rb-title]").textContent = robotsPage ? (b ? b.name : "Robot") : "Robots";
-  const back = el.querySelector("[data-rb-back]");
-  back.hidden = !robotsPage && !robotsFrom;
-  back.querySelector("span").textContent = robotsPage ? "Robots" : "Settings";
-  back.setAttribute("aria-label", robotsPage ? "Back to Robots" : "Back to Settings");
-  const sum = el.querySelector("[data-rb-sum]");
-  if (robotsPage || !robotsData) { sum.textContent = ""; return; }
-  const bad = robotsData.robots.filter((x) => ["failed", "notloaded", "stale"].includes(x.health)).length;
-  sum.textContent = `${robotsData.robots.length} robots · ${bad ? `${bad} need${bad === 1 ? "s" : ""} a look` : "all OK"}`;
+  smSetHead(robotsEl, robotsPage ? (b ? b.name : "Robot") : "", robotsPage ? "Robots" : "");
 }
 
 function robotsDraw(force) {
@@ -190,28 +181,23 @@ async function robotsRead() {
   // While a fix is under way, look again every 10 s; else every 30 s (main reads launchd at most every 5 s).
   clearTimeout(robotsTimer);
   const busy = !!(robotsData && robotsData.robots.some((b) => b.fix && b.fix.busy));
-  robotsTimer = setTimeout(() => { if (robotsEl === el) robotsRead(); }, busy ? 10000 : 30000);
+  robotsTimer = setTimeout(() => { if (robotsEl === el && el.isConnected) robotsRead(); else if (robotsEl === el) closeRobots(); }, busy ? 10000 : 30000);
 }
 
-let robotsFrom = null; // the Settings page Robots was opened from: Back at its top returns there (settings-menu.js)
-async function showRobots() {
-  const from = typeof smTake === "function" ? smTake() : null;
-  closeMenu();
-  closeRobots();
-  robotsFrom = from;
-  robotsPage = ""; robotsFold = true;
-  robotsEl = document.createElement("div");
-  robotsEl.className = "today-wrap"; robotsEl.setAttribute("role", "dialog"); robotsEl.setAttribute("aria-label", "Robots");
-  robotsEl.innerHTML = `<div class="today-veil" data-rb-close></div><div class="today-panel rb-panel"><div class="today-head rb-head">` +
-    `<button type="button" class="rb-back" data-rb-back hidden aria-label="Back to Robots">${RB_BACK}<span>Robots</span></button>` +
-    `<b data-rb-title>Robots</b><span class="rb-sum" data-rb-sum></span><button type="button" class="today-x" data-rb-close aria-label="Close">Done</button></div>` +
-    `<div data-rb-body><p class="today-note">Loading…</p></div></div>`;
-  document.body.appendChild(robotsEl);
-  await robotsRead();
+// Robots is a Settings page on both doors (ruled 2026-12-09 5:02 PM CST): its own overlay is gone. showRobots opens
+// Settings on it; robotsMount (the section's fill) draws into the page; id opens that robot's page within it.
+let robotsWant = "";
+function showRobots(id = "") { robotsWant = id || ""; openSettingsAt("mac"); }
+function robotsMount(host) {
+  clearTimeout(robotsTimer); robotsTimer = null;
+  robotsEl = host; robotsData = null; robotsDrawn = "";
+  robotsPage = robotsWant; robotsWant = ""; robotsFold = true;
+  robotsRead();
 }
-function closeRobots() { clearTimeout(robotsTimer); robotsTimer = null; robotsEl?.remove(); robotsEl = null; robotsData = null; robotsPage = ""; robotsDrawn = ""; robotsFrom = null; }
-// Back at Robots' top, opened from Settings: Settings again, on the page it came from.
-function robotsBack() { if (robotsPage) { robotsGo(""); return; } const from = robotsFrom; closeRobots(); if (from) smResume(from); }
+const robotsShellHtml = () => `<div class="rb-inpage" data-rb-host><div data-rb-body><p class="today-note">Loading…</p></div></div>`;
+function closeRobots() { clearTimeout(robotsTimer); robotsTimer = null; robotsEl = null; robotsData = null; robotsPage = ""; robotsDrawn = ""; }
+// Settings' Back while on a robot's page: the list. At the list it is Settings' own (false).
+function robotsBack() { if (!robotsPage) return false; robotsGo(""); return true; }
 function robotsGo(id) {
   robotsPage = id || "";
   robotsDraw(true);
@@ -244,31 +230,31 @@ async function robotLogs(id) {
   if (!r || !r.ok) { robotsNote[id] = (r && r.error) || "Could not show its log."; robotsDraw(); }
 }
 
-document.addEventListener("click", (e) => {
-  if (e.target.closest?.("[data-robots]")) { showRobots(); return; }
-  if (!robotsEl || !robotsEl.contains(e.target)) return;
-  const t = e.target.closest?.("[data-rb-open],[data-rb-fold],[data-rb-back],[data-rb-fix],[data-rb-chat],[data-rb-logs],[data-rb-close]");
-  if (!t) return;
-  e.stopPropagation();
+// A click inside the Robots page (the section's click, before Settings' own handling): true = handled, Settings stays.
+function robotsClick(e) {
+  const t = robotsEl && robotsEl.contains(e.target) && e.target.closest("[data-rb-open],[data-rb-fold],[data-rb-fix],[data-rb-chat],[data-rb-logs]");
+  if (!t) return false;
   if (t.dataset.rbOpen) robotsGo(t.dataset.rbOpen);
   else if (t.hasAttribute("data-rb-fold")) { robotsFold = !robotsFold; robotsDraw(); }
-  else if (t.hasAttribute("data-rb-back")) robotsBack();
   else if (t.dataset.rbFix) fixRobot(t.dataset.rbFix);
-  else if (t.dataset.rbChat) { const k = t.dataset.rbChat; closeRobots(); openHere(k); }
   else if (t.dataset.rbLogs) robotLogs(t.dataset.rbLogs);
-  else closeRobots();
-});
+  else if (t.dataset.rbChat) { const k = t.dataset.rbChat; closeRobots(); closeMenu(); openHere(k); }
+  return true;
+}
+// Esc on a robot's own page goes back to the list; on the list it closes Settings as anywhere else.
 document.addEventListener("keydown", (e) => {
-  if (!robotsEl || e.key !== "Escape") return;
+  if (e.key !== "Escape" || !robotsEl || !robotsEl.isConnected || !robotsPage) return;
   e.stopImmediatePropagation();
   robotsBack();
 }, true);
 
 // Settings → Robots, on both doors (settings-menu.js), with the count of robots that need a look; the row opens the panel.
 const robotsBadge = () => (robotsView && robotsView.problems ? `<span class="rb-badge${robotsView.alert ? " alert" : ""}">${robotsView.problems}</span>` : "");
-settingsSection({ id: "mac", label: "Robots", go: 'data-robots title="Your Mac automations: schedule, last run, health"', badge: robotsBadge,
-  html: () => `<button type="button" class="sm-row" data-robots title="Your Mac automations: schedule, last run, health"><span class="sm-l">Robots…</span>` +
-    `<span class="sm-s">${robotsBadge()}</span></button>` });
+settingsSection({ id: "mac", label: "Robots", badge: robotsBadge,
+  html: robotsShellHtml,
+  fill: (el) => { const host = el.querySelector("[data-rb-host]"); if (host) robotsMount(host); },
+  back: () => !!robotsEl && robotsEl.isConnected && robotsBack(),
+  click: (e) => (robotsClick(e) ? "keep" : undefined) });
 
 // Loaded after the first snapshot (renderer/addons.js): take it now and redraw the rail with the robots group.
 (window.crAddonReady = window.crAddonReady || {}).robots = (s) => { robotsTake(s); if (typeof renderRail === "function") renderRail(); };

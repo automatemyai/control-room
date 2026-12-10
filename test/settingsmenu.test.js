@@ -124,7 +124,7 @@ test("Phone: a Mac with no phone address says Not set up, never On", () => {
   assert.equal(S.phoneValue(true, true), "On");
   assert.equal(S.phoneValue(true, false), "Off");
   assert.equal(S.phoneValue(undefined, true), "On"); // before the first snapshot
-  assert.match(S.PHONE_UNSET, /say “put it on my phone”/);
+  assert.match(S.PHONE_UNSET, /Ask your keeper/);
   const fs = require("node:fs"), path = require("node:path");
   const page = fs.readFileSync(path.join(__dirname, "../src/renderer/pairing.js"), "utf8");
   assert.match(page, /if \(typeof phoneSet !== "undefined" && !phoneSet\) return `<div class="sm-note" data-phone-unset>/);
@@ -136,7 +136,7 @@ test("alert rows: a kind whose add-on is off has no row; the words for an agent 
   const lane = { one: "lane", many: "lanes", a: "a lane" };
   // His Mac (flush + desk on, lane / lanes): today's four rows, word for word.
   assert.deepEqual(S.alertRows(["robots", "flush", "desk"], lane), [
-    ["alertStuck", "Flush delayed", "Waited on you 15 minutes"],
+    ["alertStuck", "Flush delayed", ""],
     ["alertDone", "Flush done", ""],
     ["alertNeeds", "A lane needs you", ""],
     ["alertProposal", "A thread agent asks you", ""],
@@ -147,7 +147,7 @@ test("alert rows: a kind whose add-on is off has no row; the words for an agent 
   assert.deepEqual(S.alertRows(["flush"], lane).map((r) => r[0]), ["alertStuck", "alertDone", "alertNeeds"]);
   assert.deepEqual(S.alertRows(["desk"], lane).map((r) => r[0]), ["alertNeeds", "alertProposal"]);
   // A Mac whose lanes watchdog reports a sign-out (config watchdogDir): one more row, last.
-  assert.deepEqual(S.alertRows(["desk"], lane, true).slice(-1), [["alertSignedOut", "Signed out", "Or a sign-in ends within 3 days"]]);
+  assert.deepEqual(S.alertRows(["desk"], lane, true).slice(-1), [["alertSignedOut", "Signed out", ""]]);
   // Every row's setting is one main sends by (lib/alerts.js KINDS), and the page reads its rows from here alone.
   const kinds = require("../src/lib/alerts").KINDS.map((k) => k.setting);
   for (const [k] of S.alertRows(["flush", "desk"], lane, true)) assert.ok(kinds.includes(k), k);
@@ -161,7 +161,7 @@ test("Alerts: a Mac with no phone address says Phone not set up, never On, and s
   assert.equal(S.alertsValue({ a: false, b: false }, ["a", "b"], false), "Phone not set up");
   assert.equal(S.alertsValue({}, ["a", "b"], true), "On");
   assert.equal(S.alertsValue({}, ["a", "b"], undefined), "On"); // before the first snapshot, and on the phone
-  assert.match(S.ALERTS_UNSET, /not set up on this Mac yet\. Set it up in Settings › Phone\.$/);
+  assert.match(S.ALERTS_UNSET, /^Set up Phone first\.$/);
   const page = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
   assert.match(page, /alertsValue\(settings, smAlertRows\(\)\.map\(\(\[k\]\) => k\), typeof phoneSet === "undefined" \|\| phoneSet\)/);
   assert.match(page, /html: \(\) => typeof phoneSet !== "undefined" && !phoneSet \? `<div class="sm-note" data-alerts-unset>\$\{esc\(CRSettings\.ALERTS_UNSET\)\}<\/div>` :/);
@@ -219,4 +219,25 @@ test("Link Router's Settings click is sync, so its toggle keeps the window open"
   const r = fs.readFileSync(path.join(__dirname, "../src/addons/linkrouter/renderer.js"), "utf8");
   assert.doesNotMatch(r, /async click\(e\)/);
   assert.match(r, /window\.cr\.linksSet\(!linksSt\.on\)\.catch\(\(\) => null\)\.then\(/);
+});
+
+test("Robots and Self-check are Settings pages, not screens of their own (ruled 2026-12-09 5:02 PM CST)", () => {
+  const rb = fs.readFileSync(path.join(__dirname, "..", "src/addons/robots/renderer.js"), "utf8");
+  const sc = fs.readFileSync(path.join(__dirname, "..", "src/renderer/selfcheck.js"), "utf8");
+  const sec = (src, id) => src.slice(src.indexOf(`settingsSection({ id: "${id}"`)).split("});")[0];
+  for (const [src, id] of [[rb, "mac"], [sc, "selfcheck"]]) {
+    assert.doesNotMatch(sec(src, id), /\bgo:/, `${id} still opens its own screen`);
+    assert.match(sec(src, id), /fill:/);
+    assert.match(sec(src, id), /click: \(e\) => \(\w+Click\(e\) \? "keep" : undefined\)/);
+  }
+  assert.doesNotMatch(rb, /today-wrap|rb-panel/);
+  // One header (ruled 2026-12-10): Robots draws none of its own; a robot's page writes its name and Back into Settings'.
+  assert.doesNotMatch(rb, /rb-subhead|data-rb-back|data-rb-title/);
+  assert.match(rb, /smSetHead\(robotsEl, robotsPage \? \(b \? b\.name : "Robot"\) : "", robotsPage \? "Robots" : ""\)/);
+  assert.match(sec(rb, "mac"), /back: \(\) => !!robotsEl && robotsEl\.isConnected && robotsBack\(\)/);
+  const menu = fs.readFileSync(path.join(__dirname, "..", "src/renderer/settings-menu.js"), "utf8");
+  assert.match(menu, /if \(s && s\.back && s\.back\(\)\) return;/);
+  // Self-check is a page on the phone too: the banner opens Settings there, never a centred card.
+  assert.match(sc, /if \(!fake\) \{ scThen = window\.CR_PHONE \? null : thenAct; openSettingsAt\("selfcheck"\); return null; \}/);
+  assert.doesNotMatch(sec(sc, "selfcheck"), /CR_PHONE/);
 });

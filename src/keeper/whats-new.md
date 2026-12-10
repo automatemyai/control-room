@@ -8,6 +8,13 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.14
+- [addon:remote] Agents on another Mac show in Control Room: their chat and status, read over ssh. Typing to them stays in their own terminal for now.
+- [everyone] Eight ready-made hooks for rules you keep repeating to your agents (the time on every prompt, read a doc before editing, checks before a push, one heavy job at a time…). All off; your keeper offers them.
+- [settings] Renaming, re-lettering, muting or reordering agents in settings takes effect without a restart.
+- [settings] Robots and Self-check open as pages inside Settings instead of their own windows.
+- [settings] Dev servers has a Settings page to start, stop and open one. The sidebar shows a dev server only while it runs.
+
 ## 0.1.13
 - [everyone] After an update, your keeper tells you what changed that touches you, once.
 

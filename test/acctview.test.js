@@ -311,7 +311,7 @@ test("signed-out card: the watchdog's outage at any time, the switch card's word
   assert.equal(c.line, "Since 7:34 AM. Sign in as a@example.com and the lanes restart on it.");
   assert.equal(c.email, "a@example.com", "the card's Sign in button signs in the live account");
   const bare = A.outageCard({ since: Date.parse("2026-12-03T13:34:00Z"), alertedAt: "x" }, "", null, now);
-  assert.match(bare.line, /^Since Thu 7:34 AM\. Type \/login in any agent's window and sign in; /, "no live email: the hand way");
+  assert.match(bare.line, /^Since Thu 7:34 AM\. Run \/login in any agent\.$/, "no live email: the hand way");
   assert.equal(bare.email, "");
   const page = fs.readFileSync(path.join(__dirname, "../src/renderer/account.js"), "utf8");
   assert.match(page, /CRAcct\.outageCard\(v\.outage, v\.live/);

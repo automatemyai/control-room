@@ -35,7 +35,7 @@ function createRunNotes(d) {
     notes[id] = { ...n0, phase: "sending", triedAt: now() };
     save();
     let r;
-    try { r = await d.send(n0.key, text); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+    try { r = await d.send(n0.key, text, n0.button || null); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
     if (notes[id] && notes[id].phase === "sending") notes[id] = N.sent(notes[id], r, now());
     save();
   }
@@ -66,9 +66,10 @@ function createRunNotes(d) {
 
   // A note with its words already written and no run behind it (an add-on's, e.g. the Sent note): the same life —
   // sent once when the lane is free, never over the user's typing, kept across a relaunch. A second tell for one id is ignored.
-  function tell(id, key, text) {
+  // button (lib/buttontag.js of()): the note goes under that tag, so the chat draws one quiet line, never the user's bubble.
+  function tell(id, key, text, button = null) {
     if (typeof id !== "string" || !id || typeof key !== "string" || !key || typeof text !== "string" || !text || notes[id]) return false;
-    notes[id] = { ...N.begin(id, key, now()), text };
+    notes[id] = { ...N.begin(id, key, now()), text, ...(button ? { button } : {}) };
     save();
     return true;
   }

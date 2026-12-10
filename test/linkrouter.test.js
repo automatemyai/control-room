@@ -200,7 +200,7 @@ test("parseLinkBrowser: a bundle id and the name Settings shows; unset, bad or t
 
 test("Settings and the helper follow linkBrowser: the restore row names status().browser; the helper reads the key per call", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "src", "addons", "linkrouter", "renderer.js"), "utf8");
-  assert.match(src, /linksSt\.browser && linksSt\.browser !== "Safari" \? `\$\{linksSt\.browser\} \(Safari when \$\{linksSt\.browser\} is not installed\)` : "Safari"\} becomes the default again`/);
+  assert.match(src, /`Give links back to \$\{linksSt\.browser \|\| "Safari"\}…`/);
   const sw = fs.readFileSync(path.join(__dirname, "..", "linkrouter", "main.swift"), "utf8");
   assert.match(sw, /conf\["linkBrowser"\] as\? String/);
   assert.doesNotMatch(sw, /thebrowser/, "no browser but Safari is named in the helper");

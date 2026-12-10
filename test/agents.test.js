@@ -98,6 +98,27 @@ test("createRoster: an empty roster knows nobody; a lane letter must be on the r
   assert.deepEqual(r.defaultMuted, ["ops"]);
 });
 
+test("createRoster.update: renames, letters, desk, muted and order apply in place; a key or launch change refuses", () => {
+  const r = createRoster([{ key: "a", letter: "A", name: "Alpha", dir: "~/x" }, { key: "b", name: "Beta", muted: true }]);
+  const rowA = r.agents[0], list = r.agents, muted = r.defaultMuted;
+  assert.equal(r.update([{ key: "b", letter: "Q", name: "Bravo", desk: true }, { key: "a", letter: "A", name: "Able", dir: "~/x", muted: true }]), true);
+  assert.equal(r.agents, list, "the same array");
+  assert.equal(r.agents[1], rowA, "the same row object");
+  assert.deepEqual(r.agents.map((a) => [a.key, a.letter, a.name, a.desk, a.muted]), [["b", "Q", "Bravo", true, false], ["a", "A", "Able", false, true]]);
+  assert.equal(r.defaultMuted, muted);
+  assert.deepEqual(r.defaultMuted, ["a"]);
+  assert.equal(r.keyFromLabel("Q: Bravo"), "b");
+  const before = JSON.stringify(r.agents);
+  for (const rows of [
+    [{ key: "b" }], // a key removed
+    [{ key: "b" }, { key: "a", dir: "~/x" }, { key: "c" }], // a key added
+    [{ key: "b" }, { key: "a", dir: "~/y" }], // a launch folder changed
+    [{ key: "b", env: { M: "1" } }, { key: "a", dir: "~/x" }], // launch env changed
+    [{ key: "b" }, { key: "c", dir: "~/x" }], // a key swapped
+  ]) assert.equal(r.update(rows), false, JSON.stringify(rows));
+  assert.equal(JSON.stringify(r.agents), before, "a refused save changes nothing");
+});
+
 test("a pane runs Claude Code: npm's claude or claude.exe, or the native installer's bare version", () => {
   for (const c of ["claude", "claude.exe", "2.1.283", " 2.1.322 "]) assert.equal(looksLikeClaude(c), true, c);
   for (const c of ["zsh", "-zsh", "node", "2.1", "v2.1.283", "", null]) assert.equal(looksLikeClaude(c), false, String(c));

@@ -69,7 +69,7 @@ button.nt-tick:hover { opacity: 1; }
 .nt-pick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .nt-pick button { font-family: var(--mono); font-size: 11px; min-width: 26px; max-width: 100%; padding: 3px 7px; border-radius: 6px; background: var(--panel);
   border: .5px solid var(--line-strong); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nt-pick button:hover:not(:disabled) { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.nt-pick button:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 .nt-pick button:disabled { opacity: .5; }
 .nt-slip .nt-err { margin-top: 5px; }
 /* A word back to the lane, sent with Done (a lane's slip only). */
@@ -106,7 +106,7 @@ button.nt-tick:hover { opacity: 1; }
 .app > .nt-panel { position: relative; }
 .nt-sheet { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: flex-end; }
 .nt-sheet[hidden] { display: none; }
-.nt-veil { position: absolute; inset: 0; background: rgba(8,20,26,.3); }
+.nt-veil { position: absolute; inset: 0; background: var(--bc-veil); }
 .nt-sheet-in { position: relative; display: flex; flex-direction: column; gap: 8px; max-height: 85%; overflow-y: auto; padding: 2px 12px 12px;
   border-radius: 12px 12px 0 0; background: var(--menu); color: var(--fg); box-shadow: var(--shadow); }
 .nt-sheet-in > * { flex-shrink: 0; }
@@ -116,7 +116,7 @@ button.nt-tick:hover { opacity: 1; }
 .nt-sheet-head .nt-txt { font-weight: 600; max-height: 9em; overflow-y: auto; }
 .nt-sheet-lab { font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); }
 .nt-sheet .nt-pick { margin-top: 0; }
-.nt-send button[aria-pressed="true"] { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.nt-send button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 .nt-rows { display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: var(--panel); border: .5px solid var(--line-strong); }
 .nt-rows button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 0 10px; text-align: left; font-weight: 500; border-radius: 0; }
 .nt-rows button + button { border-top: .5px solid var(--line); }
@@ -141,4 +141,4 @@ button.nt-tick:hover { opacity: 1; }
    grabber; the host lets every click through but the menu's own. */
 .nt-sheet.nt-pop { pointer-events: none; }
 .nt-pop .nt-veil, .nt-pop .nt-grab { display: none; }
-.nt-pop .nt-sheet-in { position: absolute; pointer-events: auto; width: 230px; max-height: calc(100% - 16px); padding: 8px; border-radius: 10px; }
+.nt-pop .nt-sheet-in { position: absolute; pointer-events: auto; width: 230px; max-height: calc(100% - 16px); padding: 8px; border-radius: var(--pop-radius); }

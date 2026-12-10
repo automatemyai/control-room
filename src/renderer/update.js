@@ -33,9 +33,9 @@ let updWord = "Updating"; // the veil's verb: "Restarting" for a settings restar
 function updateBarHtml() {
   const b = updBarNow();
   if (!b) return "";
-  const go = b.go === "settings" ? `<button type="button" class="ub-go" data-upd-go="settings" title="Restart Control Room to use the new settings (drafts are kept)">Restart</button>`
+  const go = b.go === "settings" ? `<button type="button" class="ub-go" data-upd-go="settings" title="Restart Control Room to use the new settings">Restart</button>`
     : b.go === "fetch" ? `<button type="button" class="ub-go" data-upd-go="fetch" title="Get the new version and build it (the app keeps running)">Update</button>`
-    : b.go ? `<button type="button" class="ub-go" data-upd-go title="Load the new version (drafts are kept)">Update</button>` : "";
+    : b.go ? `<button type="button" class="ub-go" data-upd-go title="Load the new version">Update</button>` : "";
   const x = b.x === "settings" ? `<button type="button" class="ub-x" data-upd-settings-x aria-label="Hide until settings change again">×</button>`
     : b.x === "restart" ? `<button type="button" class="ub-x" data-upd-restart-x aria-label="Hide">×</button>`
     : b.x ? `<button type="button" class="ub-x" data-upd-x="${esc(b.x === "fetch" ? b.id : b.go)}" aria-label="Hide until the next version">×</button>` : "";
@@ -55,9 +55,9 @@ function renderUpdateModal() {
   m.dataset.id = id;
   const set = id.startsWith("settings:");
   const title = set ? "Settings changed" : "New version ready";
-  const sub = set ? "Restart Control Room to use them. Your drafts are kept." : "Control Room restarts in a moment. Your drafts are kept.";
-  const go = set ? `<button type="button" class="ub-go um-go" data-upd-go="settings" title="Restart Control Room to use the new settings (drafts are kept)">Restart</button>`
-    : `<button type="button" class="ub-go um-go" data-upd-go title="Load the new version (drafts are kept)">Update</button>`;
+  const sub = set ? "Restart Control Room to use them." : "Control Room restarts in a moment.";
+  const go = set ? `<button type="button" class="ub-go um-go" data-upd-go="settings" title="Restart Control Room to use the new settings">Restart</button>`
+    : `<button type="button" class="ub-go um-go" data-upd-go title="Load the new version">Update</button>`;
   m.innerHTML = `<div class="um-veil" data-upd-later></div><div class="um-card" role="dialog" aria-modal="true" aria-labelledby="um-t">` +
     `<div class="um-t" id="um-t">${title}</div><div class="um-sub">${sub}</div>` +
     `<div class="um-acts"><button type="button" class="um-later" data-upd-later>Later</button>${go}</div></div>`;
@@ -112,12 +112,12 @@ function updVeil(state = "updating", message = "", instant = false) {
   v.classList.toggle("upd-tankveil", updAquarium());
   document.documentElement.classList.toggle("upd-tank", updAquarium() && state === "updating"); // the app steps back
   const body = state === "late"
-    ? `<div class="upd-title">The Mac app hasn't come back yet</div><div class="upd-sub">Your drafts are kept.</div>` +
+    ? `<div class="upd-title">The Mac app hasn't come back yet</div>` +
       `<button type="button" class="upd-act" data-upd-retry>Retry</button>`
     : state === "error"
       ? `<div class="upd-title">Couldn't update</div><div class="upd-sub">${esc(message || "The Mac didn't answer.")}</div>` +
         `<button type="button" class="upd-act" data-upd-close>Close</button>`
-      : `<div class="upd-title">${updWord} Control Room…</div><div class="upd-sub">Your drafts are kept.</div>`;
+      : `<div class="upd-title">${updWord} Control Room…</div>`;
   v.dataset.state = state;
   const html = `<div class="upd-card">${state === "updating" ? updSceneHtml() : ""}${body}</div>`;
   if (v.dataset.html !== state) { v.dataset.html = state; v.innerHTML = html; } // a redraw would restart the pulse

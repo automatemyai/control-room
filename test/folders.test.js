@@ -47,8 +47,8 @@ test("the folder card: its own button, no \"Have X fix it\"", () => {
 
 test("the banner when folders are the only problem says so, not 'after Claude Code'", () => {
   const v = { runId: 1, failed: 1, setup: 0, folders: true, version: "2.1.337", dismissed: false };
-  assert.match(SC.noticeText(v), /open your folders/);
-  assert.deepEqual(V.banner({ ...v, notice: SC.noticeText(v) }), { title: "Let your agents open your folders", sub: "So macOS never stops them mid-work" });
+  assert.match(SC.noticeText(v), /^Allow folder access\./);
+  assert.deepEqual(V.banner({ ...v, notice: SC.noticeText(v) }), { title: "Allow folder access", sub: "Agents stall on macOS prompts" });
   const two = { ...v, failed: 2 };
-  assert.match(V.banner({ ...two, notice: SC.noticeText(two) }).title, /2 things need a look/);
+  assert.match(V.banner({ ...two, notice: SC.noticeText(two) }).title, /2 need a look/);
 });

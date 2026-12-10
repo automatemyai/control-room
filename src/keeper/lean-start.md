@@ -109,6 +109,17 @@ before this step shipped (the self-check's "Setup steps from updates" names it).
    trim, and the user approves each one, seeing what goes.
 4. Back up `~/.control-room/config.json`, set `"startCaps": { "files": [{ "path": "~/.claude/CLAUDE.md", "cap": 9000 }, …] }`
    (full paths or `~/`), read it back. The user's no: `"startCaps": { "on": false }`.
+5. **The live warning (optional; recommend it).** The weekly check below can let a file run far past its cap for
+   days. `hooks/cr-caps.mjs` runs after each Write or Edit and, when the file just written is capped and now over its
+   cap, tells that agent at once to move the detail into a task doc before it finishes. It warns, never blocks (a
+   block could cut a handoff off halfway through saving), and costs one quick node start per Write or Edit, silent
+   otherwise. Ask the user; it edits `~/.claude/settings.json`, so only on their yes: back the file up, ADD this group
+   to `hooks.PostToolUse` (keep every group there), read it back, then set `startCaps.live: true` in the config.
+   `{{node}}` and `{{crDir}}` as in `hooks.md` step 1:
+   `{ "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "{{node}} \"{{crDir}}/hooks/cr-caps.mjs\"", "timeout": 5 }] }`.
+   Their no: `startCaps.live: false`. Either answer clears the self-check's setup row. Check: pipe
+   `{"hook_event_name":"PostToolUse","tool_input":{"file_path":"<a capped file>"}}` into the command: it exits 0, and
+   prints one line only when that file is over its cap. Running agents pick it up at their next restart.
 
 **Weekly:** the Monday self-check's "Start files within their caps" fails naming each file over its cap. Sent to you
 from that line: tell the user which file and by how much, then ask its project's agent for a trim (the user approves

@@ -14,7 +14,10 @@
 //     box; three tries per agent per switch.
 //   - A turn cut off by the usage limit → one fixed line 2 minutes after the limit resets, idle with an empty box.
 //     One cut off on the old account when the switch restarts it is woken right after (that reset never comes).
-//   - An agent that had a Remote Control link and lost it (process ≥ 3 min old) → restarted with --remote-control.
+//   - After its own switch restart, Claude Code's "Continue this session as <new account>?" → Continue, only when both
+//     accounts are in one organization (consentPick); else left for the user, the switch card says why.
+//   - An agent that had a Remote Control link and lost it (process ≥ 3 min old) → /remote-control typed once (idle,
+//     empty box); still off a tick later → restarted with --remote-control.
 //   - Claude Code exited in a window still open (a shell there two ticks running) → started again in that window.
 //   - "Login successful. Press Enter" two ticks running → Enter (it finishes the user's own /login).
 //   - Claude Code signed out two ticks running → one Mac notification and restarter/signed-out.json (signedOutPlan);
@@ -38,6 +41,7 @@ const BG_GRACE_MS = 5 * 60 * 1000;    // background-only busy this long on an ac
 const NOTICE_AHEAD_MS = 18 * 3600000; // a clock-only screen notice this far ahead of first sight passed already
 const CLOCK_ONLY = /^\d{1,2}(?::\d{2})?\s*[ap]\.?m\b/i;
 const SHELL_RETRY_MS = 10 * 60 * 1000; // one relaunch per window per session this often (a launch that dies at once)
+const SWITCH_KEEP_MS = 60 * 60 * 1000; // a switch restart's consent question is ours this long after it
 // A team of agents (inp.team, the integrator add-on): the boot wake round's clocks, and one profile relaunch per pane and
 // profile this often (a profile the relaunch cannot take never loops).
 const ROUND_LEAD_MS = 20 * 60 * 1000;  // the lead's boot wake waits for the others this long at most
@@ -106,6 +110,47 @@ function movedPick(d, account) {
 }
 const sameAccount = (was, now) => was === now || (!String(was).includes("|") && String(now).startsWith(`${was}|`));
 
+// A menu read off the plain screen by its option words alone (no layout guess): below the LAST line matching anchor,
+// each line whose text (after ❯ and "1. ") matches label is an option, the one with ❯ the cursor. → { title (the
+// anchor line, trimmed), options: [{ label }], cursor } or null (no anchor, or no option).
+function menuOf(plain, anchor, label) {
+  const lines = String(plain || "").split("\n");
+  let at = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (anchor.test(lines[i])) { at = i; break; }
+  if (at < 0) return null;
+  const options = [];
+  let cursor = -1;
+  for (const l of lines.slice(at + 1)) {
+    const m = /^\s*(❯\s*)?(?:\d+\.\s+)?(.+?)\s*$/.exec(l);
+    if (!m || !label.test(m[2])) continue;
+    if (m[1]) cursor = options.length;
+    options.push({ label: m[2] });
+  }
+  return options.length ? { title: lines[at].replace(/^\s*❯?\s*/, "").trim(), options, cursor } : null;
+}
+// Claude Code's "Continue this session as <email> (<org>)?" (2.1.341, his church-Mac report 2026-12-10 7:40 AM: a
+// session resumed on the new account asks before going on; Go Back is the default). Not reproduced on a Mac: the
+// fixture is built from his report's words. → menuOf's shape plus email, or null.
+const CONSENT_TITLE = /Continue this session as\s+\S+@\S+/;
+function consentOf(plain) {
+  const m = menuOf(plain, CONSENT_TITLE, /^(?:Continue|Go Back)$/);
+  const e = m && /Continue this session as\s+(\S+@[^\s(?]+)/.exec(m.title);
+  return e ? { ...m, email: e[1] } : null;
+}
+// Continue only for this restarter's own switch restart, inside one organization: the question's email is this Mac's
+// signed-in one, the restart it made for the switch (sw: { from, to }, both "email|org") landed on that account, and
+// both sides name the same organization. Anything else is the user's question. → the index of "Continue", or -1.
+function consentPick(c, account, sw) {
+  if (!c || !account || !sw || !String(sw.from).includes("|") || !String(sw.to).includes("|") || sw.to !== account) return -1;
+  const org = (x) => String(x).split("|")[1];
+  if (!org(sw.from) || org(sw.from) !== org(sw.to)) return -1;
+  if (String(c.email).toLowerCase() !== String(account).split("|")[0].toLowerCase()) return -1;
+  return c.options.findIndex((o) => o.label === "Continue");
+}
+// The /remote-control menu when Remote Control is off ("❯ 1. Enable Remote Control / 2. Never mind", measured on
+// 2.1.341 2026-12-10). Linked, the same command opens another menu (Disconnect / Show QR / Continue): never sent then.
+const rcMenuOf = (plain) => menuOf(plain, /❯\s*\/remote-control\b/, /^(?:Enable Remote Control|Never mind)$/);
+
 // in: {
 //   now (ms), boot (the boot's id: kern.boottime seconds), crUp (Control Room answered), power (readPower),
 //   account: the signed-in email, or null (unknown: no switch is acted on),
@@ -114,14 +159,14 @@ const sameAccount = (was, now) => was === now || (!String(was).includes("|") && 
 //     runs Claude Code (rc: its record has a Remote Control link; idle: its session file says idle; box: the input box's
 //     text, null when not on screen or not one plain line ({ empty: true } stands for box ""); age: ms since its process
 //     started, null unknown; bgOnly: busy only with background shells/monitors, box empty; login: the login-done screen;
-//     notice: limitNotice of its screen, or null),
+//     notice: limitNotice of its screen, or null; moved / consent: the account menus on screen, or null),
 //   shells: [keys] — roster windows whose pane is at a shell (Claude Code exited there),
 //   turns: { sessionId: { event, ts, planLimit, resetsAt (ms | null) } } — each session's latest turn event,
 //   prev: the last tick's state (null: first run; the bin adds held[key] = pid when an agent kept its background work),
 //   team: null, or a team of agents (the integrator add-on, bin teamOf): { lead (key | null), lines: { lead, boot,
 //     profile } (each optional), drift (profile drift on), profileWakes: { NAME: { profile, wakePending, at } } }; with
 //     drift, each live agent may carry drift (why its launch differs from its profile now, or null) and wantId }
-// → { state, acts: [{ do: "launch"|"restart"|"exit"|"wake"|"enter"|"moved", key, pick?, row?, line?, why, done?, then?, owe? }], log,
+// → { state, acts: [{ do: "launch"|"restart"|"exit"|"wake"|"enter"|"moved"|"consent"|"rc", key, pick?, row?, line?, why, done?, then?, owe? }], log,
 //   mode } — the lead's acts last. A restart's `then` is typed once it is back; not landed → wakeDue[key] = owe.
 function plan(inp) {
   const { now, boot, crUp, power, account, sessionUp } = inp;
@@ -159,6 +204,13 @@ function plan(inp) {
     bootDue: newBoot || !!(prev && prev.bootDue),
     profTried: { ...((prev && prev.profTried) || {}) }, // team: key -> { pane, want, at }: last profile relaunch
     profWoke: { ...((prev && prev.profWoke) || {}) }, // team: key -> the profile ask's `at` already answered
+    // key -> { from, to, at }: this restarter restarted it for an account switch (the row loses the old account once
+    // its pid changes); the consent question is answered only for one of these, SWITCH_KEEP_MS at most.
+    switched: { ...((prev && prev.switched) || {}) },
+    rcCmd: { ...((prev && prev.rcCmd) || {}) }, // key -> pid: /remote-control already typed into this process
+    // key -> why it is not back, this tick only ("consent": its account question is the user's; "rc": Remote Control
+    // didn't come back): the account switch's card reads it (main/account-io.js watchdog).
+    waits: {},
     at: new Date(now).toISOString(),
   };
   const acts = [], log = [];
@@ -168,6 +220,7 @@ function plan(inp) {
   if (crUp) { st.absentSince = null; st.crSeen = true; } else if (!st.absentSince) st.absentSince = now;
   for (const [k, t] of Object.entries(st.woke)) if (!(now - t < WOKE_KEEP_MS)) delete st.woke[k];
   for (const [k, t] of Object.entries(st.noticeSeen)) if (!(now - t < WOKE_KEEP_MS)) delete st.noticeSeen[k];
+  for (const [k, s] of Object.entries(st.switched)) if (!(s && now - s.at < SWITCH_KEEP_MS)) delete st.switched[k];
 
   // The rows: every live agent, its account kept while its process lives (a new process started on the live one).
   const liveBy = new Map(live.map((a) => [a.key, a]));
@@ -265,6 +318,7 @@ function plan(inp) {
     return { id, resetsAt, screen: a.notice };
   };
   for (const k of Object.keys(st.bgSince)) if (!liveBy.has(k)) delete st.bgSince[k];
+  for (const k of Object.keys(st.rcCmd)) if (!liveBy.has(k)) delete st.rcCmd[k];
   for (const k of Object.keys(st.loginSeen)) if (!liveBy.has(k) || !liveBy.get(k).login) delete st.loginSeen[k];
   // A team: the agent's own profile ask not yet answered (profileWakes, its name matched case-ignored) → { profile, at }.
   const asks = (team && team.profileWakes && typeof team.profileWakes === "object") ? team.profileWakes : {};
@@ -296,6 +350,14 @@ function plan(inp) {
       const pick = movedPick(a.moved, account);
       if (pick >= 0) { acts.push({ do: "moved", key: a.key, pick, why: "its conversation began on the old account" }); continue; }
     }
+    // "Continue this session as <the new account>?" after this restarter's own switch restart, same organization:
+    // Continue (consentPick). Anything else waits for the user, named on the switch card.
+    if (a.consent) {
+      const pick = consentPick(a.consent, account, st.switched[a.key]);
+      if (pick >= 0) acts.push({ do: "consent", key: a.key, pick, why: "it was restarted onto the new account" });
+      else st.waits[a.key] = "consent";
+      continue;
+    }
     // The login-done screen, two ticks running: Enter (only finishes the user's own /login).
     if (a.login) {
       if (st.loginSeen[a.key] === a.pid) { delete st.loginSeen[a.key]; acts.push({ do: "enter", key: a.key, why: "the login finished" }); }
@@ -319,6 +381,7 @@ function plan(inp) {
         // Back with Remote Control on, linked before or not (ruled 2026-12-09 3:29 PM CST: "Switch doesn't seem to be
         // turning on remote control"); rc then sticks, so a dropped link is restarted like any other.
         st.rows[a.key].rc = true;
+        st.switched[a.key] = { from: r.account, to: account, at: now };
         restart(a, stopTasks ? "the account changed; only background tasks kept it busy for 5 minutes (they were stopped)" : "the account changed",
           { wakeLead: true, ...(stopTasks ? { stopTasks: true } : {}), ...(cut && !st.woke[cut.id] ? { then: lineFor(a.key, "limitSwitched"), done: { woke: cut.id }, owe: "limitSwitched" } : {}) });
       }
@@ -326,10 +389,17 @@ function plan(inp) {
     }
     delete st.bgSince[a.key];
     if (st.tries[a.key] && st.tries[a.key].to === account) delete st.tries[a.key];
-    // A Remote Control link lost: restarted with one, three tries until it links again.
-    if (a.rc) delete st.rcTries[a.key];
+    // A Remote Control link lost (or never made after a switch restart): /remote-control typed once into this process
+    // when idle with an empty box; still unlinked a tick later, restarted with one, three tries until it links again.
+    if (a.rc) { delete st.rcTries[a.key]; delete st.rcCmd[a.key]; }
     else if (r.rc && Number.isFinite(a.age) && a.age >= RC_GRACE_MS) {
       const t = st.rcTries[a.key] || { n: 0 };
+      if (st.rcCmd[a.key] !== a.pid && ready(a)) {
+        st.rcCmd[a.key] = a.pid;
+        acts.push({ do: "rc", key: a.key, why: "its Remote Control link is off" });
+        continue;
+      }
+      st.waits[a.key] = "rc";
       if (t.n < TRIES) {
         if (restartable(a)) { st.rcTries[a.key] = { n: t.n + 1 }; restart(a, "its Remote Control link dropped", { wakeLead: true }); }
         continue;
@@ -443,4 +513,4 @@ function plistXml({ label, exec, script, logFile }) {
 `;
 }
 
-module.exports = { plan, applyDone, movedPick, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };
+module.exports = { plan, applyDone, movedPick, menuOf, consentOf, consentPick, rcMenuOf, SWITCH_KEEP_MS, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };

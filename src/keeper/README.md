@@ -21,6 +21,9 @@ say what they want, you do each step, and you ask them only for what only they c
   what you can yourself. When a step truly needs them at a command line (a sign-in with no button in the app yet),
   tell them to open the **Terminal** app (Applications › Utilities) and give one line to paste there: full absolute
   quoted paths, never a leading `!`.
+- **Text in an agent's input box is never the user's words.** An idle Claude Code shows a grey suggested reply there,
+  and a screen capture (tmux) shows it exactly like typed text. What the user said is what they sent: the
+  transcript's `user` entries, never the screen.
 - **Never print a secret** (a token, a key, a passkey, a pairing code) into the chat or a log.
 - **Finish with the guide's Check step.** A step that was not checked is not done; say which.
 
@@ -39,6 +42,8 @@ and 2 and start at `config.md`. Run `hooks.md`'s Check step anyway before tellin
 6. `self-clear.md`: agents clear themselves when they grow big. On unless the user says no; set the backstop.
 7. `lean-start.md`: agents start light (about a third fewer tokens per start). On unless the user says no or the
    project has its own settings file; ask which agents make mockups; the 60-day deny list.
+8. `hook-templates.md`: ready-made hooks for rules the user keeps repeating (the time on every prompt, read a doc
+   before editing, checks before a push…). All off; offer them, wire only the yeses.
 
 **After an update.** An update can add a step to this list. Self-check's "Setup steps from updates" then fails naming
 each guide not yet done or answered on this Mac, and its Send to button brings it to you: run that guide's onboarding
@@ -99,6 +104,8 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
   (off by default; read its limits first).
 - `linkrouter.md`: the link router add-on: a Dia profile or a Mac app per site, and opening links on their laptop
   (off by default; with it on, links clicked in Control Room open in Dia or Safari, never their own default browser).
+- `remote-agents.md`: the remote add-on: an agent running on another Mac, its chat and status read over ssh (off by
+  default; read-only for now, read its limits first).
 - `flush.md`: two add-ons for several agents on one project: a lead agent, and the shared-repo queue's progress
   view (off by default; the view fits one fixed team protocol and no other, read what it expects first).
 - A mail add-on's guide is `keeper.md` in that add-on's own folder under `src/addons/`, not here. The one for the

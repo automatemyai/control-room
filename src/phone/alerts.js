@@ -49,7 +49,7 @@
         (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) }));
       const s = await window.crPush.subscribe(sub.toJSON());
       if (!s || !s.ok) throw new Error((s && s.error) || "The Mac did not keep it.");
-      showToast("Lock-screen alerts on, only while you're away from the Mac", null, 4000);
+      showToast("Alerts on · when away from the Mac", null, 4000);
     } catch (e) { showToast("Alerts not turned on: " + (e && e.message || e), null, 6000); }
   }
 
@@ -62,7 +62,7 @@
     smSetToggle(b, s.on); b.querySelector(".sm-s").textContent = s.can ? "" : s.label; // why it cannot flip, beside the switch
   }).catch(() => {});
   window.crPushRow = {
-    html: () => smToggle("data-alerts disabled", "Lock-screen alerts", false, "This phone's alerts, only while you're away from the Mac"),
+    html: () => smToggle("data-alerts disabled", "Lock-screen alerts", false),
     fill,
     click(e, m) {
       const b = e.target.closest("[data-alerts]");

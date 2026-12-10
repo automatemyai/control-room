@@ -16,7 +16,7 @@ const OTHER_MAX = 500;
 const otherLen = (text) => String(text || "").replace(/\s+/g, " ").trim().length;
 // What to say when a typed answer is too long to send, else "". name: the question's short header.
 const tooLongText = (name, text) => (otherLen(text) > OTHER_MAX
-  ? `Your typed answer to “${name}” is ${otherLen(text)} characters; ${OTHER_MAX} is the most this card can send. Shorten it, or send it as a message.` : "");
+  ? `Too long (${otherLen(text)}/${OTHER_MAX}). Shorten it or send as a message.` : "");
 
 // A card of several questions shows one at a time (card.js askStepsHtml; ruled 1:35 PM CST 2026-12-01), then a
 // Review step. These word and place its steps; nothing here changes what is sent (card.js answersFrom).

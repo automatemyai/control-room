@@ -5,8 +5,10 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 
 ## How it behaves
 
-- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish` and `selfClear` take effect at once.
-  Any other key needs a restart: Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
+- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish` and `selfClear` take effect at once,
+  and so does a `roster` edit that only renames, re-letters, moves to or from the desk, mutes or reorders existing
+  rows. Adding or removing a row, or changing a row's `dir`, `settings` or `env`, needs a restart, as does any other key:
+  Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
   When the user asked you for the change, you may restart Control Room yourself (quit it and open it again); otherwise
   leave the Restart button to them.
 - **A missing or wrong value turns its part off, silently.** It is never guessed and nothing warns. So after every
@@ -42,6 +44,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `weatherStation` | The aquarium's weather | A National Weather Service station, 4 letters or digits (`KORD`). |
 | `fish` | The aquarium's creature per agent | `{ "<roster key>": "<species>" }`; unset = each roster agent its own creature, in roster order. |
 | `groupNames` | The sidebar's two headings (also the phone's Agents screen, Find and Broadcast's quick pick) | `{ "agents": "Team", "desk": "Helpers" }`: the roster rows not on the desk, then the desk rows; unset = "Agents" and "Desk". Add `"one": "helper", "many": "helpers"` (both or neither) to change the word Self-check's sentences and Notes' labels ("From agents", "Set agent only", "No agent") and the account switch's sentences, Find, Broadcast's button and the Today page use for an agent; unset = "agent" and "agents". |
+| `hookTemplates` | The hook templates (`hook-templates.md`) | `{ "<id>": true \| false \| { options } }`; a template runs only when it is also wired in Claude Code's settings. Any value answers the setup step; unset = never asked. |
 | `compactPrep` | What Compact's message asks an agent to do before it signs off (`permissions.md`) | One plain line that follows "Before you compact: "; unset = "save anything from this session that must not be lost, wherever this project keeps its notes". |
 | `dbWriteWords` | Which commands Run's confirm flags as "Writes to the database" | A list of their own script names that write to their database (`["db-push", "_sql.mjs"]`); unset = only the built-in signs (`psql`, `supabase db`, SQL write verbs). |
 | `appIdPrefix` | The installed apps' hidden names (bundle ids) to macOS (`lib/appid.js`, read at install) | Reverse-DNS they own (`com.example`); unset = `local`. Changing it later makes macOS treat the app as new: keychain prompts, the phone passkey and the default-browser choice are granted again once. |

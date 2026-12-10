@@ -163,7 +163,8 @@ function alive(pid) {
 const RS_STATE = path.join(HOME, ".control-room", "restarter", "state.json");
 function watchdog(restarterOn = false) {
   if (!WD_MANIFEST && !restarterOn) return { none: true };
-  if (!WD_MANIFEST) { try { const at = Date.parse(JSON.parse(fs.readFileSync(RS_STATE, "utf8")).at); return Number.isFinite(at) ? { at, restarter: true } : { restarter: true }; } catch { return { restarter: true }; } }
+  // waits: the restarter's per-agent "why not back" this tick (lib/restarter.js state.waits: "consent" | "rc").
+  if (!WD_MANIFEST) { try { const j = JSON.parse(fs.readFileSync(RS_STATE, "utf8")), at = Date.parse(j.at); const waits = j.waits && typeof j.waits === "object" ? j.waits : {}; return Number.isFinite(at) ? { at, restarter: true, waits } : { restarter: true }; } catch { return { restarter: true }; } }
   try { const m = JSON.parse(fs.readFileSync(WD_MANIFEST, "utf8")); const at = Date.parse(m.at); return Number.isFinite(at) ? { at } : null; } catch { return null; }
 }
 

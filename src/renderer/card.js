@@ -258,6 +258,8 @@ async function sendAnswer(k, answer, choice) {
   const s = askState(k, d);
   if (s.busy) return;
   const el = askSlot(k), h = el?.querySelector(".ask")?.getBoundingClientRect().height || 0;
+  // Answered by a click on the card (not typed): the redraw drops that button, so the caret goes back to the box (ruled 2026-12-10).
+  const a = document.activeElement, fromCard = !a || a === document.body || !!el?.contains(a);
   s.busy = true; s.msg = ""; s.choice = choice;
   const f = askFrozen[k] = CRAskFreeze.start(d, choice, Date.now());
   if (el) {
@@ -269,6 +271,7 @@ async function sendAnswer(k, answer, choice) {
     const body = card?.querySelector(".ask-body, .ask-stack"); if (body) body.scrollTop = bodyTop;
   }
   armAskTimer(k);
+  if (fromCard && !window.CR_PHONE && typeof focusComposer === "function") focusComposer(k);
   let r;
   try { r = await window.cr.answer(k, d.fp, answer); } catch { r = null; }
   if (askFrozen[k] !== f) return; // the in-flight limit already let it go

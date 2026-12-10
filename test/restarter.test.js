@@ -231,10 +231,15 @@ test("a wake still needs an empty box; text never gets a wake line", () => {
 test("Remote Control lost: a process ≥ 3 min old restarted with it, three tries, then left; a link clears the count", () => {
   const s1 = tick({ live: [agent("a", { rc: true, age: 600000 })] }).state;
   assert.deepEqual(tick({ prev: s1, live: [agent("a", { rc: false, age: 60000 })] }).acts, [], "a new process gets 3 minutes");
-  let s = s1;
+  // First /remote-control, once per process; still off a tick later → the restarts.
+  const c = tick({ prev: s1, live: [agent("a", { rc: false, age: 600000 })] });
+  assert.deepEqual(does(c), ["rc:a"]);
+  assert.deepEqual(tick({ prev: c.state, live: [agent("a", { rc: false, age: 600000, empty: false, box: "half" })] }).acts.length, 0, "text in its box: nothing typed, not restarted yet (it isn't unchanged since last tick)");
+  let s = c.state;
   for (let i = 0; i < 3; i++) {
     const x = tick({ prev: s, live: [agent("a", { rc: false, age: 600000 })] });
     assert.deepEqual(does(x), ["restart:a"]);
+    assert.equal(x.state.waits.a, "rc");
     assert.equal(x.acts[0].rc, true);
     s = x.state;
   }
@@ -506,4 +511,44 @@ test("the account-moved menu: Continue, and don't ask again, only when it is log
   const t = tick({ prev: s1, account: "a@example.com", live: [agent("a", { idle: false, empty: false, moved: d })] });
   assert.deepEqual(t.acts.map((x) => `${x.do}:${x.key}:${x.pick}`), ["moved:a:3"]);
   assert.deepEqual(tick({ prev: s1, account: "c@example.com", live: [agent("a", { idle: false, empty: false, moved: d })] }).acts, []);
+});
+
+test("consentOf / consentPick: Continue only after its own switch restart, inside one organization", () => {
+  const scr = require("fs").readFileSync(require("path").join(__dirname, "fixtures", "menu-account-consent.txt"), "utf8");
+  const c = R.consentOf(scr);
+  assert.equal(c.email, "a@example.com");
+  assert.deepEqual(c.options.map((o) => o.label), ["Continue", "Go Back"]);
+  assert.equal(c.cursor, 1, "Go Back is the default");
+  const sw = { from: "b@example.com|org1", to: "a@example.com|org1" };
+  assert.equal(R.consentPick(c, "a@example.com|org1", sw), 0);
+  assert.equal(R.consentPick(c, "a@example.com|org1", { ...sw, from: "b@example.com|org2" }), -1, "two organizations: the user's");
+  assert.equal(R.consentPick(c, "a@example.com|org1", { from: "b@example.com", to: "a@example.com|org1" }), -1, "an org not known: the user's");
+  assert.equal(R.consentPick(c, "a@example.com|org1", null), -1, "not this restarter's restart");
+  assert.equal(R.consentPick(c, "c@example.com|org1", { from: "b@example.com|org1", to: "c@example.com|org1" }), -1, "asks for another account than the Mac's");
+  assert.equal(R.consentPick(c, "a@example.com|org1", { ...sw, to: "d@example.com|org1" }), -1, "the switch went elsewhere");
+  assert.equal(R.consentOf("❯ hi\n  nothing here"), null);
+});
+
+test("an account switch: the consent question after its own restart is answered; one it didn't cause waits for the user", () => {
+  const scr = require("fs").readFileSync(require("path").join(__dirname, "fixtures", "menu-account-consent.txt"), "utf8");
+  const c = R.consentOf(scr);
+  const s1 = tick({ account: "b@example.com|org1", live: [agent("a")] }).state;
+  const r = tick({ prev: s1, account: "a@example.com|org1", live: [agent("a")] });
+  assert.deepEqual(does(r), ["restart:a"]);
+  assert.deepEqual(r.state.switched.a, { from: "b@example.com|org1", to: "a@example.com|org1", at: T0 });
+  const t = tick({ prev: r.state, account: "a@example.com|org1", live: [agent("a", { pid: 200, idle: false, empty: false, consent: c })] });
+  assert.deepEqual(t.acts.map((x) => `${x.do}:${x.key}:${x.pick}`), ["consent:a:0"]);
+  const u = tick({ prev: s1, account: "b@example.com|org1", live: [agent("a", { pid: 200, idle: false, empty: false, consent: c })] });
+  assert.deepEqual(u.acts, []);
+  assert.equal(u.state.waits.a, "consent");
+  const late = tick({ prev: r.state, now: T0 + R.SWITCH_KEEP_MS, account: "a@example.com|org1", live: [agent("a", { pid: 200, idle: false, empty: false, consent: c })] });
+  assert.deepEqual(late.acts, [], "an hour on: no longer this restart's question");
+});
+
+test("rcMenuOf: the menu under the last /remote-control line, ❯ the cursor", () => {
+  const m = R.rcMenuOf("❯ /remote-control\n  Remote Control\n\n  ❯ 1. Enable Remote Control\n    2. Never mind\n\n  enter to confirm");
+  assert.deepEqual(m.options.map((o) => o.label), ["Enable Remote Control", "Never mind"]);
+  assert.equal(m.cursor, 0);
+  assert.equal(R.rcMenuOf("❯ /remote-control\n    1. Disconnect\n  ❯ 3. Continue"), null, "the linked menu is not this one");
+  assert.equal(R.rcMenuOf("  ❯ 1. Enable Remote Control"), null, "no /remote-control line");
 });

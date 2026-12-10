@@ -40,7 +40,7 @@ const { execFile, execFileSync, spawn } = require("child_process");
 
 const { createRoster, TMUX_SESSION, PANE_FORMAT, looksLikeClaude, buildSockMap, resolveAgentKey, peerFromPrompt } = require("../lib/agents");
 // The user's agents, from private config (config.js roster); read once at launch, a change needs a restart.
-const { agents: AGENTS, defaultMuted: DEFAULT_MUTED, parsePaneList, keyFromAddress, keyFromPeer, keyFromLabel } =
+const { agents: AGENTS, defaultMuted: DEFAULT_MUTED, update: updateRoster, parsePaneList, keyFromAddress, keyFromPeer, keyFromLabel } =
   createRoster(require("./config").rosterRows());
 const { initialRecord, applyEvent, applyCompacted, applyPeerAsk, applyPeerNotes, applyHisMessage, applyPeerDone, doneAtOf, setLastTool, replyLine, lookingAt, limitPaused, hookLimit, laneRunning, applyLaneSession, applyIdleSession, applyStopped, adoptVerdict, wakeSnooze } = require("../lib/state");
 const { stepLimit, noticeText, modelName } = require("../lib/limits");
@@ -155,6 +155,7 @@ function applyAppearance() {
 
 let win = null;
 let store = null;
+let remote = null;                  // the remote add-on (src/addons/remote/link.js): agents on another Mac, read over ssh; null when off
 let appIcon = null;                 // this Mac's app icon (main/appicon.js; SPEC "App icon")
 // Files in chat (SPEC "Files in chat"): a reply's trailing [file:<path>] lines become opaque ids before anything keeps or
 // sends the item; the page asks by id (state-api.js), the Mac's bytes come from crfile://f/<id>, the phone's from
@@ -250,7 +251,8 @@ function exec(bin, args, envPath) {
     execFile(bin, args, { timeout: 3000, maxBuffer: 8 << 20, env }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
   });
 }
-const runTmux = (args, opts) => exec(tmuxBin, args, opts && opts.path);
+// A key or paste aimed at a remote agent's window is refused here, whoever asked (SPEC § Remote agents: sends stay off).
+const runTmux = (args, opts) => { const no = remote && remote.blockedCall(args); return no ? Promise.reject(new Error(no)) : exec(tmuxBin, args, opts && opts.path); };
 
 async function pollTmux() {
   // Only the pane list failing means tmux is down; a fault after it (session files, ps, adopting transcripts) keeps
@@ -261,6 +263,7 @@ async function pollTmux() {
   tmuxOk = true;
   paneToKey = parsed.panes;
   tmuxAgents = parsed.agents;
+  if (remote) { const r = remote.merged(); for (const [k, v] of r.panes) paneToKey.set(k, v); for (const [k, v] of r.agents) tmuxAgents.set(k, v); remoteNow = r; }
   try {
     // Claude Code's session files name their pane ("tmux": "cc:@7.%7"); ps (the pane's child process) covers the rest.
     const fromFiles = pidsFromSessionFiles(SESSIONS_DIR, paneToKey, SESSION);
@@ -278,10 +281,12 @@ async function pollTmux() {
 
 // A chat shows on app open (and follows a resume) without waiting for the agent's next hook event.
 const SESSIONS_DIR = path.join(os.homedir(), ".claude", "sessions");
+let remoteNow = null; // the remote add-on's last merge (pollTmux)
 function adoptSessionTranscripts() {
   let dirty = false;
   sessionInfo.clear();
-  for (const [key, info] of sessionsByKey(sockMap, SESSIONS_DIR)) {
+  const remoteSessions = remoteNow ? [...remoteNow.sessions] : [];
+  for (const [key, info] of [...sessionsByKey(sockMap, SESSIONS_DIR), ...remoteSessions]) {
     if (!validKey(key)) continue;
     sessionInfo.set(key, info);
     // A restarted process took its sub-agents with it, even when it resumed the same transcript.
@@ -297,8 +302,8 @@ function adoptSessionTranscripts() {
     // A stopped turn sends no Stop hook: Claude Code's own "idle" ends "working" (state.js applyIdleSession).
     const idled = applyIdleSession(records[key], info);
     if (idled !== records[key]) { records[key] = idled; dirty = true; schedulePush(); }
-    const file = path.join(PROJECTS_DIR, projectDirName(info.cwd), `${info.sessionId}.jsonl`);
-    if (!fs.existsSync(file)) continue;
+    const file = info.remoteTranscript !== undefined ? info.transcript : path.join(PROJECTS_DIR, projectDirName(info.cwd), `${info.sessionId}.jsonl`); // a remote one: its local mirror
+    if (!file || !fs.existsSync(file)) continue;
     const rec = records[key] || initialRecord();
     if (rec.transcriptPath === file) continue;
     records[key] = { ...rec, transcriptPath: file };
@@ -335,10 +340,13 @@ async function pollEvents() {
   const { lines } = await eventsTailer.poll();
   const queue = heldEvents;
   heldEvents = [];
-  for (const line of lines) {
+  const remoteEvs = remote ? remote.takeEvents() : []; // already parsed, pane and transcript renamed (remote/lib-remote.js rewriteEvent)
+  for (const line of [...lines, ...remoteEvs]) {
     let ev;
-    try { ev = JSON.parse(line); } catch { continue; }
+    if (typeof line !== "string") ev = line;
+    else try { ev = JSON.parse(line); } catch { continue; }
     if (!ev || typeof ev !== "object") continue;
+    if (typeof line === "string" && ev.remoteHost !== undefined) continue; // only the add-on may say an event is remote
     const key = resolveAgentKey(ev, paneToKey, records);
     if (!key) continue; // not one of the tmux agents (e.g. the desktop app)
     enrich(ev);
@@ -398,7 +406,9 @@ const byName = (name) => keyFromSessionName(name, sessionInfo);
 const PROJECTS_DIR = path.join(os.homedir(), ".claude", "projects") + path.sep;
 
 // Only Claude Code session transcripts, never an arbitrary path that landed in the events log.
-const transcriptFile = (file) => { const r = path.resolve(String(file)); return r.startsWith(PROJECTS_DIR) && r.endsWith(".jsonl") ? r : null; };
+// A remote agent's transcript is read from its local mirror (the remote add-on's folder).
+const REMOTE_DIR = path.join(os.homedir(), ".control-room", "remote") + path.sep;
+const transcriptFile = (file) => { const r = path.resolve(String(file)); return (r.startsWith(PROJECTS_DIR) || (remote && r.startsWith(REMOTE_DIR))) && r.endsWith(".jsonl") ? r : null; };
 
 function openTranscript(key, file) {
   const resolved = transcriptFile(file);
@@ -925,6 +935,13 @@ function lastSeqOf(t) {
   return (last && last.seq) || 0;
 }
 
+// A remote agent's link when it is not up: "On <host>: <why>". Up, or a local agent: null.
+function remoteLine(key) {
+  const l = remote && remote.remoteKeys.has(key) ? remote.linkOf(key) : null;
+  if (!l || l.state === "up") return null;
+  return l.state === "connecting" ? `On ${l.host}: connecting…` : `On ${l.host}: ${l.why || "not connected"}`;
+}
+
 function snapshot() {
   const agents = {}, SC = CONFIG.selfClear();
   for (const a of AGENTS) {
@@ -938,8 +955,9 @@ function snapshot() {
       ...rec,
       limit: paused ? limit : null,
       running: laneRunning(raw, isRunning(a.key)), // the pane, or offline at once on a SessionEnd (state.js laneRunning)
-      // Automatic subtitle: the in-progress todo when there is one, else the user's latest prompt.
-      subtitle: (t && t.todo) || firstLine(rec.lastPrompt) || "",
+      // Automatic subtitle: the in-progress todo when there is one, else the user's latest prompt. A remote agent whose
+      // link is not up says so instead (SPEC § Remote agents).
+      subtitle: remoteLine(a.key) || (t && t.todo) || firstLine(rec.lastPrompt) || "",
       mode: liveModes[a.key] || screenModes[a.key] || (t && t.mode) || null,
       model: laneModel(a.key),
       modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
@@ -1255,7 +1273,7 @@ app.whenReady().then(async () => {
   // never runs the reader (no network); its cards are faked in the page.
   // A lane's draft first seen Sent: that lane hears it once, through Run notes (made below with the runs; none in the dev snapshot).
   emailDrafts = DeskAddon && DeskAddon.createEmailDrafts({ store, onChange: schedulePush, open: (url) => shell.openExternal(url),
-    who: CONFIG.userName(), onSent: ({ id, key, text }) => { if (runNotes) runNotes.tell("sent:" + id, key, text); },
+    who: CONFIG.userName(), onSent: ({ id, key, text }) => { if (runNotes) runNotes.tell("sent:" + id, key, text, Button.of("emailSent")); },
     ...(devSnapshot.snapshotMode() ? { exec: (_f, _a, _o, cb) => cb(Object.assign(new Error("snapshot"), { code: 1 }), "", "") } : {}) });
   for (const [k, rec] of Object.entries(records)) if (rec.transcriptPath) openTranscript(k, rec.transcriptPath);
   let deskTokens = null;
@@ -1529,7 +1547,7 @@ app.whenReady().then(async () => {
     // refuses a dialog or any text in its box. Never in the dev snapshot.
     note: devSnapshot.snapshotMode() ? null : { store,
       who: CONFIG.userName(),
-      send: (key, text) => composer.sendText(key, text, { note: true }).catch((e) => ({ ok: false, error: String(e && e.message || e) })),
+      send: (key, text, button) => composer.sendText(key, text, { note: true, ...(button ? { button } : {}) }).catch((e) => ({ ok: false, error: String(e && e.message || e) })),
       lane: (key) => (validKey(key) && isRunning(key) && records[key] ? { status: records[key].status, since: records[key].since } : null) },
   });
   // A thread agent's proposals (proposals.js): the user's Confirm runs on the same runner as Run; one table with Run's calls.
@@ -1551,6 +1569,12 @@ app.whenReady().then(async () => {
   if (!devSnapshot.snapshotMode()) {
     CONFIG.watchConfig((old, next) => {
       const ch = require("../lib/configlive").configChange(old, next);
+      // A roster save that only renames, re-letters, moves to or from the desk, mutes or reorders is applied in place.
+      if (ch.restart.includes("roster") && updateRoster(next.roster)) {
+        LETTERS.splice(0, LETTERS.length, ...AGENTS.map((a) => a.letter).filter(Boolean));
+        ch.restart = ch.restart.filter((k) => k !== "roster");
+        ch.live.push("roster");
+      }
       if (ch.live.includes("fish")) require("../lib/aquarium").setAssign(CONFIG.fish());
       if (ch.restart.length) settingsRestart += 1;
       if (ch.live.length || ch.restart.length) schedulePush();
@@ -1589,6 +1613,11 @@ app.whenReady().then(async () => {
     // A sign-in ending within 3 days (lib/acctview.js endsCard): one alert per account and date.
     ending: () => { try { const c = account ? require("../lib/acctview").endsCard(account.view().ends) : null; return c ? { tag: c.tag, title: c.title } : null; } catch { return null; } } });
 
+  if (ADDON_ON.has("remote") && AGENTS.some((a) => a.remote)) { // agents on another Mac (SPEC § Remote agents)
+    remote = require("../addons/remote/link").createRemote(AGENTS.filter((a) => a.remote), { store, onChange: () => schedulePush() });
+    remote.start();
+    app.on("will-quit", () => remote.stop());
+  }
   await pollTmux(); // pane ids must be known before replaying events
   // Rotated only here, at start; lines a hook appended across the rename are still read (lib/eventlog.js).
   eventsTailer = openEventLog(EVENTS_FILE, { offset: store.get("eventsOffset") ?? 0, rotateBytes: EVENTS_ROTATE_BYTES });

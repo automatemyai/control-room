@@ -28,8 +28,8 @@ const prefix = () => CAT.prefix;
 
 // Control Room's own two rows: their purposes; their owner is the keeper (setOwners).
 const OWN_PURPOSES = {
-  "control-room.selfcheck": "Checks every Monday that Control Room can still read what Claude Code writes.",
-  "control-room.signals": "Tests each new Claude Code version still tells Control Room what an agent is doing.",
+  "control-room.selfcheck": "Weekly check that Claude Code output still reads.",
+  "control-room.signals": "Checks Claude Code's status signals after each update.",
 };
 const purposeOf = (id) => OWN_PURPOSES[id] || (isRobot(id) && CAT.purposes[short(id)]) || "";
 

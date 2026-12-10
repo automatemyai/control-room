@@ -39,7 +39,7 @@ async function runSelfCheckSteps({ win, wait, shot: rawShot, errors }) {
   const fixUi = `scUi.fixes = { "control-room.signals": { busy: false, text: "Have Researcher fix it" } };`;
   // The rail's banner card (made-up numbers), then the panel read only, as the phone opens it.
   const banner = `selfCheck = { runId: 1, at: Date.now(), version: "2.1.337", failed: 1, setup: 0, dismissed: false, running: false,
-    notice: "Self-check: 1 thing needs a look after Claude Code 2.1.337. Settings › Self-check for details." }; renderNotice()`;
+    notice: "Self-check: 1 needs a look." }; renderNotice()`;
   const steps = async (suffix) => {
     // A state push redraws the rail from the real snapshot, so the made-up banner is put back just before the shot.
     await js(`closeOverlay(); ${banner}`); await wait(300); await js(banner); await rawShot(`selfcheck-banner${suffix}.png`);

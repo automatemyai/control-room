@@ -11,30 +11,30 @@ const TZ = ((typeof module !== "undefined" && module.exports ? require("./centra
 // id → plain name, and what a problem with it means for the user. `fixRobot`: the Robots row whose "Have X fix it" covers it;
 // every other check's is the self-check's own row (ruled 2026-11-12 11:27 AM CST: a "Have H fix" button).
 const PLAIN = {
-  signals: { name: "Claude Code's warning signals", bad: "After a Claude Code update, the app may miss when {a} hits a limit, errors out, or starts and stops.",
+  signals: { name: "Claude Code's warning signals", bad: "May miss limits, errors, starts and stops.",
     fixRobot: "control-room.signals" },
-  version: { name: "Claude Code is installed", bad: "The app couldn't tell which Claude Code version is installed." },
-  "version-current": { name: "Claude Code is up to date", bad: "Claude Code is older than the newest release, so {s} can stop with a \"version too old\" error. Update it, then restart each {one} when it is idle." },
-  "held-sends": { name: "Your messages go out", bad: "A message you sent waited on a question the app couldn't see. The app saved what the screen showed so it can be fixed." },
-  "cant-read": { name: "Questions show as cards", bad: "{S} asked several questions today that the app couldn't read, so they had to be answered in Terminal." },
-  hooks: { name: "{S} report what they're doing", bad: "{S} aren't reporting to the app, so their status may lag or be wrong.",
-    setup: "Setup isn't finished. Until this app's hooks are added to Claude Code, {s} can't report to it, so their status may lag or be wrong. Ask the agent setting up this app to add them." },
-  "hooks-listen": { name: "Quick status updates", bad: "Some quick updates are switched off. Status still shows, just more slowly." },
-  "hook-activity": { name: "Every busy {one} is reporting", bad: "{A} that has been working isn't reporting, so its status may be out of date." },
-  events: { name: "Status messages read correctly", bad: "Claude Code changed how its status messages look, so some {one} states may show wrong." },
-  compact: { name: "Compacting shows in chats", bad: "The app may not notice when {a} compacts." },
-  stophook: { name: "End-of-turn checks", bad: "The app may not notice when {a}'s stop was held back, which the Compact button relies on." },
-  mode: { name: "Permission mode shows correctly", bad: "The composer may show the wrong mode (Auto, Plan and so on)." },
-  "agent-launch": { name: "Helpers {a} starts", bad: "The app may not show when {a} starts a helper." },
-  "task-notification": { name: "Helpers finishing", bad: "The app may not show when {a}'s helper finishes." },
-  peer: { name: "Messages between {s}", bad: "A message one {one} sends another may show without who sent it." },
-  "idle-notice": { name: "{One}-idle notices", bad: "Notices that {a} went quiet may not say which {one}." },
-  folders: { name: "{S} can open your folders", bad: "macOS asks before {a} reads Desktop, Documents or Downloads, and {a} waits on that ask until someone answers it on this Mac's screen. Allow them once here.",
+  version: { name: "Claude Code is installed", bad: "Couldn't tell which version is installed." },
+  "version-current": { name: "Claude Code is up to date", bad: "Outdated: {s} may stop with \"too old\"." },
+  "held-sends": { name: "Your messages go out", bad: "A message waited on an unseen prompt." },
+  "cant-read": { name: "Questions show as cards", bad: "Some questions today needed Terminal." },
+  hooks: { name: "{S} report what they're doing", bad: "{S} aren't reporting; status may be wrong.",
+    setup: "Hooks not added yet. Ask your keeper to add them." },
+  "hooks-listen": { name: "Quick status updates", bad: "Some quick updates are off; status is slower." },
+  "hook-activity": { name: "Every busy {one} is reporting", bad: "{A} that's working isn't reporting." },
+  events: { name: "Status messages read correctly", bad: "Status messages changed; some states may show wrong." },
+  compact: { name: "Compacting shows in chats", bad: "May miss when {a} compacts." },
+  stophook: { name: "End-of-turn checks", bad: "May miss a held-back stop; Compact relies on it." },
+  mode: { name: "Permission mode shows correctly", bad: "The composer may show the wrong mode." },
+  "agent-launch": { name: "Helpers {a} starts", bad: "May miss when {a} starts a helper." },
+  "task-notification": { name: "Helpers finishing", bad: "May miss when a helper finishes." },
+  peer: { name: "Messages between {s}", bad: "May not show who sent a message." },
+  "idle-notice": { name: "{One}-idle notices", bad: "May not say which {one} went quiet." },
+  folders: { name: "{S} can open your folders", bad: "{S} stall on macOS folder prompts. Allow once.",
     fixRobot: null }, // only the user can answer macOS: no "Have X fix it"
-  "session-status": { name: "Busy or idle status", bad: "{A} may show as busy when it is idle, or the other way round." },
-  "setup-steps": { name: "Setup steps from updates", bad: "An update added a setup step this Mac hasn't done yet. Send it to the agent that set up this app; it walks you through it." },
-  "start-caps": { name: "Start files within their caps", bad: "A file your agents read at every start has grown past the size you agreed. Send it to the agent that set up this app; it offers a trim." },
-  "start-read": { name: "Fresh starts stay light", bad: "{A} now starts noticeably bigger than it did this week, so every start and clear costs more. Usually a file it reads at start has grown." },
+  "session-status": { name: "Busy or idle status", bad: "Busy and idle may show swapped." },
+  "setup-steps": { name: "Setup steps from updates", bad: "An update added a setup step." },
+  "start-caps": { name: "Start files within their caps", bad: "A file agents read at every start grew past its cap." },
+  "start-read": { name: "Fresh starts stay light", bad: "Starts are bigger than earlier this week." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";
 // A card's own button (scvModel rows' `act`); the first-open page's switch says the same words.
@@ -44,9 +44,7 @@ const ACT_BUSY = { switch: "Installing…", restart: "Restarting…", folders: "
 const ACT_OK = new Set(["switch", "restart", "folders", "fsettings", "reviewed"]);
 // The chip's word and tone, in the app's status colours (Robots: mint OK, red Failed, blue Running).
 const WORD = { pass: "Working", fail: "Needs a look", setup: "Not set up", unknown: "Not checked", running: "Checking…" };
-const SCHEDULE = "Runs Mondays 3:30 AM and after Claude Code updates";
-const PRIVACY = "Reads shapes and counts only, never message text.";
-const MAC_ONLY = "To run it again or fix a problem, open Settings › Self-check on the Mac.";
+// Footer: one line (his 2026-12-09 7:41 PM CST: cut explainer text that serves no purpose).
 
 // The table's words for an agent ({a} {A} {s} {S} {one} {One}) filled from config groupNames' one / many (w; unset = agent / agents).
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -162,7 +160,9 @@ function scvBodyHtml(m, ui = {}) {
     // No robot covers it here (the Robots add-on off): the core's own "Send to <keeper>". Not where only the user can act.
     else if (ui.keeper && c.fixRobot && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Sending…" : `Send to ${ui.keeper}`)}</button>`);
     acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Run again"}</button>`);
-    if (ui.readOnly) acts.length = 0; // the phone: what each check found, no button (running and fixing stay the Mac's)
+    // The phone: only "Send to <keeper>" (his 2026-12-09 7:40 PM CST: a card that asks him to act needs a button there);
+    // running, fixing and switching stay the Mac's.
+    if (ui.readOnly) acts.splice(0, acts.length, ...acts.filter((a) => a.includes("data-sk-keeper=")));
     // While a run goes, last run's problem reads "Checking…", not a fail the user must act on (it may already be fixed).
     const chip = m.running ? `<span class="sk-chip sk-running">${WORD.running}</span>` : `<span class="sk-chip sk-fail">${c.setup ? WORD.setup : WORD.fail}</span>`;
     html += `<div class="sk-card${m.running ? " sk-card-running" : ""}"><div class="sk-card-h">${chip}<b class="sk-name">${esc(c.name)}</b></div>` +
@@ -185,8 +185,7 @@ function scvBodyHtml(m, ui = {}) {
     }
     html += `</div>`;
   }
-  html += `</div><div class="sk-foot"><div>${SCHEDULE}</div><div>${PRIVACY}</div>${ui.readOnly ? `<div>${MAC_ONLY}</div>` : ""}</div>`;
-  html += `<div class="confirm-actions"><button class="btn${ui.readOnly ? " primary" : ""}" data-run-cancel>Close</button>` +
+  html += `</div><div class="confirm-actions"><button class="btn${ui.readOnly ? " primary" : ""}" data-run-cancel>Close</button>` +
     (ui.readOnly ? "" : `<button class="btn primary" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check now"}</button>`) + `</div>`;
   return html;
 }
@@ -199,11 +198,11 @@ const needsWords = (n) => (n ? `${n} need${n === 1 ? "s" : ""} a look` : "");
 function scvBanner(v) {
   if (!v || !v.notice || v.dismissed || !v.failed) return null;
   if (v.setup && v.setup === v.failed) return { title: "Setup isn't finished", sub: "Claude Code isn't reporting to this app yet" };
-  if (v.folders && v.failed === 1) return { title: "Let your agents open your folders", sub: "So macOS never stops them mid-work" };
-  return { title: `Self-check: ${v.failed === 1 ? "1 thing needs" : `${v.failed} things need`} a look`, sub: `After Claude Code ${v.version || "(version unknown)"}` };
+  if (v.folders && v.failed === 1) return { title: "Allow folder access", sub: "Agents stall on macOS prompts" };
+  return { title: `Self-check: ${needsWords(v.failed)}`, sub: `After Claude Code ${v.version || "(version unknown)"}` };
 }
 
-const api = { PLAIN, worded, SCHEDULE, order: scvOrder, summary: scvSummary, checkedWords: scvCheckedWords,
+const api = { PLAIN, worded, order: scvOrder, summary: scvSummary, checkedWords: scvCheckedWords,
   model: scvModel, bodyHtml: scvBodyHtml, keeperAsk: scvKeeperAsk, needsWords, banner: scvBanner };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSelfCheckView = api;

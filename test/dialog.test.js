@@ -653,7 +653,7 @@ test("a typed answer past the limit is refused by name, never as 'unanswered'", 
   assert.ok(planAnswers(ask, fits), "exactly the limit still goes");
   assert.equal(planAnswers(ask, long), null);
   assert.equal(planRefusal(ask, long), tooLongText("Card Call", long[1].other));
-  assert.match(planRefusal(ask, long), /“Card Call” is 640 characters; 500 is the most/);
+  assert.match(planRefusal(ask, long), /^Too long \(640\/500\)\./);
   assert.equal(planRefusal(ask, [{ pick: [0] }, { pick: [] }]), "Pick an answer for every question first.");
   assert.equal(tooLongText("Card Call", "  short \n answer "), "");
 });

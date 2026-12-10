@@ -86,7 +86,10 @@ test("an account switch: the lead's restart carries its wake line; a lane's carr
 
 test("a lost Remote Control link: the lead is woken after its restart", () => {
   const s1 = tick({ live: [agent("L", { rc: true, age: 10 * MIN })] }).state;
-  const r = tick({ prev: s1, live: [agent("L", { rc: false, age: 10 * MIN })] });
+  // /remote-control first (no restart, so no wake); still off a tick later → the restart, then the wake.
+  const c = tick({ prev: s1, live: [agent("L", { rc: false, age: 10 * MIN })] });
+  assert.deepEqual(does(c), ["rc:L"]);
+  const r = tick({ prev: c.state, live: [agent("L", { rc: false, age: 10 * MIN })] });
   assert.deepEqual(does(r), ["restart:L"]);
   assert.equal(r.acts[0].then, "continue lead (its Remote Control link dropped)");
 });

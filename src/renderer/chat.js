@@ -103,7 +103,7 @@ function liveCardHtml(b) {
   return `<div class="live-card${b.held ? " held" : ""}"${desc ? ` title="${esc(desc)}"` : ""}><span class="spin" aria-hidden="true"${phase(900)}></span>` +
     `<span class="lc-t"><span class="lc-h">Running a command<span class="lc-time"> · <span class="tick" data-since="${b.since || ""}">${b.since ? CRFold.elapsed(Date.now() - b.since) : ""}</span></span></span>` +
     `${cmd || desc ? `<span class="lc-cmd${cmd ? "" : " words"}">${esc(cmd || desc)}</span>` : ""}</span>` +
-    `<button class="live-bg" data-livebg${b.held ? " disabled" : ""} title="Ctrl+B in Claude Code: the command keeps running and the agent reads your messages">${BG_ICON}<span class="lbg-l">Background</span></button></div>`;
+    `<button class="live-bg" data-livebg${b.held ? " disabled" : ""} title="Run in background">${BG_ICON}<span class="lbg-l">Background</span></button></div>`;
 }
 
 // Run in background (SPEC § Run in background): his click → main presses Ctrl+B in that lane's pane. The button

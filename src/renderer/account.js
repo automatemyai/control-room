@@ -323,7 +323,7 @@ function acctSwitchHtml(a, warn) {
   const go = warn ? "Switch anyway" : "Switch";
   const main = `<button type="button" class="btn primary" data-acct-confirm="${esc(a.email)}" aria-label="${esc(`${go} to ${a.short}`)}">${go}</button>`;
   if (!acctOffered()) return `<div class="acct-acc-b">${main}</div>`;
-  const arm = `<button type="button" class="btn" data-acct-arm="${esc(a.email)}" title="Asks the lanes once the flush is done (every lane cleared), then switches when all are ready">Switch when the flush ends</button>`;
+  const arm = `<button type="button" class="btn" data-acct-arm="${esc(a.email)}" title="After the flush">Switch when the flush ends</button>`;
   if (window.CR_PHONE) return `<div class="acct-acc-b">${main}${arm}</div>`;
   const open = acctMenu === a.email;
   return `<div class="acct-acc-b acct-split">${main}<button type="button" class="btn primary acct-caret" data-acct-menu="${esc(a.email)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="More ways to switch">` +
@@ -368,11 +368,11 @@ function acctConfirmHtml(v, to, err) {
   let line, note = "";
   if (v.limit) {
     // At the limit no lane gets the note: the lanes it stopped can't answer. A busy lane still holds the swap.
-    line = `${v.liveShort} is out of ${v.limit.scope === "week" ? "weekly" : "session"} usage, so the lanes aren't asked first. Each one restarts on ${to.short} as soon as it's free.` +
+    line = `Out of usage: each lane restarts on ${to.short} when free.` +
       (phone ? " You'll confirm with Face ID." : "");
   } else {
-    line = phone ? `Each lane finishes what it's doing; then tap Switch now (Face ID) and they restart on ${to.short}. Progress shows in the sidebar.`
-      : `Each lane finishes what it's doing, then restarts on ${to.short}. Keep working: progress shows in the sidebar.`;
+    line = phone ? `Lanes finish, then restart on ${to.short}. Tap Switch now.`
+      : `Lanes finish, then restart on ${to.short}.`;
     note = `<details class="acct-note"><summary>${ACCT_DCHEV}What the lanes are told</summary><div class="acct-quote">${esc(v.note || "")}</div></details>`;
   }
   return `<div class="acct-stack"><div class="run-title">Switch to ${esc(to.short)}?</div><div class="acct-p acct-lede">${esc(line)}</div>${ft}${note}${roomWarn}${err}` +
@@ -404,7 +404,7 @@ function acctBodyHtml() {
     top = `<div class="run-title">The switch didn't finish</div>${sw.result ? `<div class="run-risk">${esc(sw.result.text)}</div>` : ""}` +
       `<div class="confirm-actions"><button type="button" class="btn primary" data-acct-done>Done</button></div>`;
   }
-  const armed = v.armed ? `<div class="acct-p acct-armed"><b>Switch armed:</b> after ${esc(v.armed.title)}, to ${esc(v.armed.toShort)}. When the flush is done (every lane and the Integrator cleared), no lane is messaged: the switch runs once every running lane has sat idle for a minute (empty prompt, nothing open, no background task).` +
+  const armed = v.armed ? `<div class="acct-p acct-armed"><b>Switch armed:</b> to ${esc(v.armed.toShort)} after ${esc(v.armed.title)}, once all lanes are idle.` +
     (v.armed.waiting ? ` <b>Now:</b> ${esc(v.armed.wait)}.` : "") +
     ` <button type="button" class="acct-mini-btn" data-acct-disarm>Cancel</button></div>` : "";
   if (sw) return `${top}${armed}<div class="acct-sec">Accounts</div>${acctAccountsHtml(v, sw)}`;
@@ -419,8 +419,7 @@ function acctAddHtml(v) {
   if (!acctAdding) return `<button type="button" class="acct-add" data-acct-add><span class="acct-plus" aria-hidden="true">+</span>Add an account</button>`;
   return `<div class="acct-add-form"><label class="acct-add-l" for="acct-add-email">Email of the Claude account to add</label>` +
     `<div class="acct-add-row"><input id="acct-add-email" class="acct-add-in" data-acct-add-email type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com">` +
-    `<button type="button" class="btn" data-acct-add-cancel>Cancel</button><button type="button" class="btn primary" data-acct-add-go>Continue</button></div>` +
-    `<div class="acct-add-hint">You'll sign in to it on Claude's page. Your agents stay on ${esc(v.liveShort || "this account")} until you switch.</div></div>`;
+    `<button type="button" class="btn" data-acct-add-cancel>Cancel</button><button type="button" class="btn primary" data-acct-add-go>Continue</button></div>` + "</div>";
 }
 async function acctAddGo() {
   const box = acctEl && acctEl.querySelector("[data-acct-add-email]");

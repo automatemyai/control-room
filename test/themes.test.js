@@ -17,9 +17,11 @@ const TOKENS = ["bg", "side", "side-glass", "panel", "menu", "line", "line-stron
   "orange", "orange-ink", "orange-soft", "red", "red-ink", "red-soft", "on-red", "amber", "amber-ink", "amber-soft",
   "hover", "sel", "bubble", "shadow", "focus", "bc-veil", "bc-shadow"].map((t) => "--" + t);
 // Not colors: set once in styles.css or inline by the code.
-const LAYOUT = ["--sans", "--mono", "--p", "--n", "--rail-w", "--nt-w", "--vvh", "--vvt", "--log-min", "--kb-bar", "--cb-fade", "--cr-asof", "--cr-bar-h", "--top-safe", "--bv-f", "--sh-notes", "--sh-shots", "--ptabs-h"];
+const LAYOUT = ["--sans", "--mono", "--p", "--n", "--rail-w", "--nt-w", "--vvh", "--vvt", "--log-min", "--kb-bar", "--cb-fade", "--cr-asof", "--cr-bar-h", "--top-safe", "--bv-f", "--sh-notes", "--sh-shots", "--ptabs-h", "--pop-radius", "--pop-row-radius", "--sheet-radius"];
 // The Notes slip's paper (notes.css): the same in every theme, so no theme defines it; its contrast is checked below.
 const NOTE = ["--nt-note", "--nt-note-line", "--nt-note-ink"];
+// The primary-button fill (themes.css): brand teal unless a theme sets its own; contrast checked below.
+const PRIMARY = ["--primary", "--on-primary"];
 const INKS = ["--fg", "--muted", "--faint-text", "--mint-ink", "--blue-ink", "--orange-ink", "--red-ink", "--amber-ink"];
 const MIN = 4.5;
 
@@ -87,7 +89,7 @@ test("renderer and phone CSS and code use only theme tokens (or layout variables
   const files = [...fs.readdirSync(R).map((f) => path.join(R, f)), ...fs.readdirSync(P).map((f) => path.join(P, f))]
     .filter((f) => /\.(css|js)$/.test(f));
   assert.ok(files.some((f) => f.endsWith("phone.css")), "the phone's CSS is checked too");
-  const known = new Set([...TOKENS, ...LAYOUT, ...NOTE]);
+  const known = new Set([...TOKENS, ...LAYOUT, ...NOTE, ...PRIMARY]);
   for (const file of files) {
     const f = path.relative(path.join(R, ".."), file), src = fs.readFileSync(file, "utf8");
     for (const m of src.matchAll(/var\((--[\w-]+)/g)) assert.ok(known.has(m[1]), `${f} uses ${m[1]}, which no theme defines`);
@@ -107,6 +109,22 @@ test(`the Notes slip's ink clears ${MIN}:1 on its paper, light and dark, and onl
     assert.ok(r >= MIN, `${mode}: --nt-note-ink on --nt-note = ${r.toFixed(2)}`);
   }
   for (const t of T.THEMES) assert.ok(!/--nt-note/.test(read(T.assets(t.id).tokens)), `${t.id} redefines the slip's paper`);
+});
+
+test(`the primary button's label clears ${MIN}:1 on its fill, light and dark, default and any theme's own`, () => {
+  const blocks = C.tokenBlocks(read("themes/themes.css").replace(/@import[^;]*;/g, ""));
+  assert.deepEqual(Object.keys(blocks).sort(), ["dark", "light"]);
+  for (const [mode, m] of Object.entries(blocks)) {
+    const r = C.ratio(col(m, "--on-primary"), col(m, "--primary"));
+    assert.ok(r >= MIN, `${mode}: --on-primary on --primary = ${r.toFixed(2)}`);
+  }
+  // A theme may set its own button colour (ruled 2026-12-10); then it sets both tokens and they clear the bar.
+  for (const t of T.THEMES) for (const [mode, m] of Object.entries(modesOf(t))) {
+    if (!("--primary" in m) && !("--on-primary" in m)) continue;
+    assert.ok("--primary" in m && "--on-primary" in m, `${t.id} ${mode}: sets one of --primary / --on-primary without the other`);
+    const r = C.ratio(col(m, "--on-primary"), col(m, "--primary"));
+    assert.ok(r >= MIN, `${t.id} ${mode}: --on-primary on --primary = ${r.toFixed(2)}`);
+  }
 });
 
 test(`text clears ${MIN}:1 on every surface it sits on, in every theme and mode`, () => {

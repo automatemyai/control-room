@@ -11,3 +11,9 @@
 @import url("rose/tokens.css");
 @import url("midnight/tokens.css");
 @import url("aquarium/tokens.css");
+
+/* The primary-button fill, Send included (ruled 2026-12-09, 2026-12-10): brand teal, a touch greener than the reference
+   site's #287f9b. A theme may set its own --primary / --on-primary in its tokens.css; else teal. Mint stays the
+   "working" state color. Contrast: test/themes.test.js. */
+:root { --primary: #227e88; --on-primary: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --primary: #4db2bd; --on-primary: #0f1315; } }

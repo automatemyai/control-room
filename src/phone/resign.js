@@ -57,7 +57,6 @@
     el = document.createElement("div");
     el.className = "rs-wrap"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Sign in again");
     el.innerHTML = `<div class="rs-veil"></div><div class="rs-sheet"><b>Signed out</b>
-      <p>Sign in with Face ID to pick up where you were. Your drafts are kept; nothing was sent while you were signed out.</p>
       <button type="button" class="btn primary rs-go" data-rs-go>Sign in with Face ID</button>
       <p class="rs-msg" data-rs-msg role="status"></p></div>`;
     document.body.appendChild(el);

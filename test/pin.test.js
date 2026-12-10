@@ -68,7 +68,7 @@ test("Send's popover: Send when free is the default (Enter, highlighted, nearest
   assert.match(pop, /e\.key === "Enter" && !e\.isComposing\) \{ [^}]*pickSend\("free"\); \}/);
   assert.match(pop, /pointerdown", \(e\) => \{\n  if \(!sendPop \|\| sendPop\.el\.contains\(e\.target\) \|\| sendPop\.btn\.contains\(e\.target\)\) return;\n  closeSendPop\(\);/);
   assert.doesNotMatch(pop, /\.focus\(/, "never takes focus: the keyboard stays up");
-  assert.match(read("renderer/styles.css"), /\.send-pop \.sp-free, \.send-pop \.sp-free:hover \{ background: var\(--blue\);/);
+  assert.match(read("renderer/styles.css"), /\.send-pop \.sp-free, \.send-pop \.sp-free:hover \{ background: var\(--primary\);/);
   for (const f of ["renderer/index.html", "phone/index.html"]) assert.match(read(f), /compose\.js"><\/script>\n<script src="\/?sendpop\.js"><\/script>/, f);
   assert.match(read("phone/viewport.js"), /const KEEP = "\[data-send\], \[data-sp\],/, "a tap on its choices keeps the keyboard up");
 });

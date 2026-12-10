@@ -411,6 +411,11 @@ const SETUP_STEPS = [
   { guide: "self-clear.md", what: "agents clear themselves when they grow big", done: (c) => "selfClear" in c },
   { guide: "lean-start.md", what: "agents start light", done: (c) => "leanStart" in c || c.launchSettings != null },
   { guide: "lean-start.md § Size caps", what: "a size cap on each file agents read at start", done: (c) => "startCaps" in c },
+  // Step 5 of the same guide (the live warning hook, hooks/cr-caps.mjs): owed only once caps are set with files; the
+  // answer is startCaps.live, true or false. Caps unset or off: the step above covers it.
+  { guide: "lean-start.md § Size caps step 5", what: "a warning the moment a capped file grows past its cap",
+    done: (c) => { const s = c.startCaps; return !s || typeof s !== "object" || s.on === false || !Array.isArray(s.files) || !s.files.length || "live" in s; } },
+  { guide: "hook-templates.md", what: "ready-made hooks for rules the user keeps repeating", done: (c) => "hookTemplates" in c },
 ];
 // Start-file caps (lean-start.md § Size caps; ruled 2026-12-09 4:43 PM CST): config startCaps.files = [{ path, cap }],
 // each cap in characters, agreed with the project's own agent. chars(path) → the file's length now (null: unreadable).
@@ -456,14 +461,14 @@ function summarize(checks) {
   return { failed: n("fail"), unknown: n("unknown"), passed: n("pass"), setup: (checks || []).filter((c) => c.result === "fail" && c.setup).length };
 }
 
-const FOLDERS_NOTICE = "Let your agents open your folders, so macOS never stops them mid-work. Settings › Folder access.";
-const SETUP_NOTICE = "Setup isn't finished: Claude Code isn't reporting to this app yet. Settings › Self-check for details.";
+const FOLDERS_NOTICE = "Allow folder access.";
+const SETUP_NOTICE = "Setup isn't finished.";
 // The rail's banner while a run has fails and the user has not dismissed it; "" otherwise.
 function noticeText(view) {
   if (!view || !view.failed || view.dismissed) return "";
   if (view.setup && view.setup === view.failed) return SETUP_NOTICE;
   if (view.folders && view.failed === 1) return FOLDERS_NOTICE;
-  return `Self-check: ${view.failed === 1 ? "1 thing needs" : view.failed + " things need"} a look after Claude Code ${view.version || "(version unknown)"}. Settings › Self-check for details.`;
+  return `Self-check: ${view.failed} need${view.failed === 1 ? "s" : ""} a look.`;
 }
 
 module.exports = {

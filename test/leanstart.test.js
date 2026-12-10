@@ -164,12 +164,17 @@ test("self-check setup-steps: a step an update added and nobody answered fails, 
   assert.equal(SC.setupStepsCheck({}), null, "no keeper: the row is left out");
   const owed = SC.setupStepsCheck({ keeper: "K" });
   assert.equal(owed.result, "fail");
-  assert.match(owed.reason, /self-clear\.md .*lean-start\.md/);
-  const lean = SC.setupStepsCheck({ keeper: "K", selfClear: { on: true } });
+  assert.match(owed.reason, /self-clear\.md .*lean-start\.md.*hook-templates\.md/);
+  assert.match(SC.setupStepsCheck({ keeper: "K", selfClear: {}, leanStart: { on: false }, startCaps: { on: false } }).reason, /^not done yet: hook-templates\.md \(ready-made hooks/, "unanswered templates are owed");
+  const lean = SC.setupStepsCheck({ keeper: "K", hookTemplates: {}, selfClear: { on: true } });
   assert.equal(lean.reason, "not done yet: lean-start.md (agents start light); lean-start.md § Size caps (a size cap on each file agents read at start)");
-  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: {}, leanStart: { on: true } }).reason, "not done yet: lean-start.md § Size caps (a size cap on each file agents read at start)", "a Mac that ran lean start before caps shipped is asked for caps");
-  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: { on: false }, leanStart: { on: false }, startCaps: { on: false } }).result, "pass");
-  assert.equal(SC.setupStepsCheck({ keeper: "K", selfClear: {}, launchSettings: ["p", "{KEY}"], startCaps: { files: [] } }).result, "pass", "a project's own profile answers lean start");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", hookTemplates: {}, selfClear: {}, leanStart: { on: true } }).reason, "not done yet: lean-start.md § Size caps (a size cap on each file agents read at start)", "a Mac that ran lean start before caps shipped is asked for caps");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", hookTemplates: {}, selfClear: { on: false }, leanStart: { on: false }, startCaps: { on: false } }).result, "pass");
+  assert.equal(SC.setupStepsCheck({ keeper: "K", hookTemplates: {}, selfClear: {}, launchSettings: ["p", "{KEY}"], startCaps: { files: [] } }).result, "pass", "a project's own profile answers lean start");
+  const capped = { keeper: "K", hookTemplates: {}, selfClear: {}, leanStart: { on: true }, startCaps: { files: [{ path: "~/a.md", cap: 9 }] } };
+  assert.equal(SC.setupStepsCheck(capped).reason, "not done yet: lean-start.md § Size caps step 5 (a warning the moment a capped file grows past its cap)", "caps with files, live warning never asked");
+  assert.equal(SC.setupStepsCheck({ ...capped, startCaps: { ...capped.startCaps, live: false } }).result, "pass", "a no to the live warning is an answer");
+  assert.equal(SC.setupStepsCheck({ ...capped, startCaps: { ...capped.startCaps, live: true } }).result, "pass");
 });
 
 test("self-check start-caps: left out with no caps; fails naming a file over its cap or unreadable; passes within", () => {

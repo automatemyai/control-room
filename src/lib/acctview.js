@@ -300,7 +300,7 @@ function outageCard(o, live, w = null, now = Date.now()) {
   const since = Number.isFinite(o.since) ? (CTZ.sameDay(o.since, now) ? central(o.since) : `${CTZ.weekday(o.since)} ${central(o.since)}`) : "";
   // The card's Sign in button does the sign-in (renderer acctSignInHtml); with no live email, the hand way.
   return { title: `Signed out — ${many} can't work`, email: live || "",
-    line: `${since ? `Since ${since}. ` : ""}${live ? `Sign in as ${live} and the ${many} restart on it.` : `Type /login in any ${one}'s window and sign in; the rest restart on it.`}` };
+    line: `${since ? `Since ${since}. ` : ""}${live ? `Sign in as ${live} and the ${many} restart on it.` : `Run /login in any ${one}.`}` };
 }
 
 // The rail card when an account's sign-in ends within ENDS_WARN_MS or already has (main view().ends): the soonest one.

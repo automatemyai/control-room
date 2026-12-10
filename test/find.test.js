@@ -96,9 +96,9 @@ test("the Screenshots action shows only while Screenshots is on", () => {
 
 test("the empty stage: with no agents it says how they arrive, with some it says click one", () => {
   const ui = require(path.join(SRC, "lib", "ui.js"));
-  assert.equal(ui.emptyStage(3, null), "Click an agent to open its chat. Right-click or ⌘-click to open it beside another.");
-  assert.equal(ui.emptyStage(0, null), "No agents yet. Start claude in Control Room's source folder and say “add my agents”: it sets them up.");
-  assert.match(ui.emptyStage(0, { one: "bot", many: "bots" }), /^No bots yet\..*“add my bots”/);
+  assert.equal(ui.emptyStage(3, null), "⌘-click to open side by side.");
+  assert.equal(ui.emptyStage(0, null), "No agents yet. Ask your keeper to add them.");
+  assert.match(ui.emptyStage(0, { one: "bot", many: "bots" }), /^No bots yet\. Ask your keeper/);
   assert.match(read("renderer/app.js"), /esc\(CRUi\.emptyStage\(roster\.length, groupNames\)\)/);
   // A sidebar heading with nothing under it is not drawn.
   assert.match(read("renderer/flushview.js"), /\.map\(\(\[label, list\]\) => \(\{ label, list \}\)\)\.filter\(\(g\) => g\.list\.length\);/);

@@ -74,7 +74,7 @@ test("the panel: summary, version small, plain words; detail text is never the v
   assert.match(html, /2 checks passing · 1 with nothing to check yet/);
   assert.match(html, />Check now</);
   assert.match(html, />Run again</);
-  assert.match(html, new RegExp(V.SCHEDULE));
+  assert.doesNotMatch(html, /sk-foot|Runs Mondays/, "no footnote under the checks");
   for (const c of checks) assert.ok(!html.includes(c.reason), `${c.id}'s detail hidden by default`);
   assert.doesNotMatch(html, /Compacting shows in chats/, "the passing list is folded");
 
@@ -119,14 +119,15 @@ test("Send to <keeper>: only with no robot fix, never on a card only the user ca
   assert.match(V.bodyHtml(e, { keeper: "H" }), />Send to H</);
   assert.match(V.bodyHtml(e, { keeper: "H", keeperBusy: "events" }), /data-sk-keeper="events" disabled>Sending…</);
   assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } })), []);
-  assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", readOnly: true })), []);
+  assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", readOnly: true })), ['data-sk-keeper="events"']); // the phone keeps Send to
+  assert.doesNotMatch(V.bodyHtml(e, { keeper: "H", readOnly: true }), /data-sc-run|data-sk-act/);
   const s = V.model(details([], { signals: fail("signals") }), NOW);
   assert.deepEqual(btn(V.bodyHtml(s, { keeper: "H" })), ['data-sk-keeper="signals"']);
 });
 
 test("the keeper's ask: plain name, version, meaning, the raw line, and what to do", () => {
   assert.equal(V.keeperAsk(fail("events", "2 events lack field_x"), "2.1.322", null),
-    "Control Room's self-check found a problem: Status messages read correctly (Claude Code 2.1.322). Claude Code changed how its status messages look, so some agent states may show wrong.\n" +
+    "Control Room's self-check found a problem: Status messages read correctly (Claude Code 2.1.322). Status messages changed; some states may show wrong.\n" +
     "Details: 2 events lack field_x\nPlease find the cause, fix it, and tell me what happened.");
   assert.match(V.keeperAsk({ id: "hooks", result: "fail" }, null, { one: "lane", many: "lanes" }), /^Control Room's self-check found a problem: Lanes report what they're doing\. .*\nDetails: none\n/);
 });
@@ -150,9 +151,9 @@ test("the table's words for an agent come from config groupNames one / many, wit
     assert.doesNotMatch(V.worded(p.name + p.bad, lane), /[{}]/, "every token is filled");
   }
   const his = Object.fromEntries(Object.entries(V.PLAIN).map(([id, p]) => [id, V.worded(p.name, lane) + " | " + V.worded(p.bad, lane)]));
-  assert.equal(his.hooks, "Lanes report what they're doing | Lanes aren't reporting to the app, so their status may lag or be wrong.");
-  assert.equal(his["idle-notice"], "Lane-idle notices | Notices that a lane went quiet may not say which lane.");
-  assert.equal(his["hook-activity"], "Every busy lane is reporting | A lane that has been working isn't reporting, so its status may be out of date.");
+  assert.equal(his.hooks, "Lanes report what they're doing | Lanes aren't reporting; status may be wrong.");
+  assert.equal(his["idle-notice"], "Lane-idle notices | May not say which lane went quiet.");
+  assert.equal(his["hook-activity"], "Every busy lane is reporting | A lane that's working isn't reporting.");
 });
 
 test("a signals row held for sign-in says so on its row, not 'Nothing to check yet'", () => {
@@ -172,8 +173,8 @@ test("a never-set-up Mac: the title, the chip and the row say setup, with what t
   const m = V.model({ result: { at: 1, checks: [hooks, SC.listenWiringCheck({})] } }, 2, { one: "lane", many: "lanes" });
   assert.equal(m.title, "Setup isn't finished");
   assert.equal(m.problems.length, 1);
-  assert.match(m.problems[0].bad, /^Setup isn't finished\. Until this app's hooks are added to Claude Code, lanes can't report to it/);
-  assert.match(m.problems[0].bad, /Ask the agent setting up this app to add them\.$/);
+  assert.match(m.problems[0].bad, /^Hooks not added yet/);
+  assert.match(m.problems[0].bad, /Ask your keeper to add them\.$/);
   assert.equal(m.rest.find((c) => c.id === "hooks-listen").note, "Waits on setup");
   const html = V.bodyHtml(m, {});
   assert.match(html, /sk-chip sk-fail">Not set up</);
@@ -192,8 +193,8 @@ test("the up-to-date card draws its own button: switch, or restart idle in the t
 
 test("the rail banner's words: a title and one line, setup words when every fail is setup, none when dismissed", () => {
   const v = { runId: 1, failed: 1, setup: 0, version: "2.1.337", dismissed: false, notice: SC.noticeText({ failed: 1, version: "2.1.337" }) };
-  assert.deepEqual(V.banner(v), { title: "Self-check: 1 thing needs a look", sub: "After Claude Code 2.1.337" });
-  assert.equal(V.banner({ ...v, failed: 3, notice: "x" }).title, "Self-check: 3 things need a look");
+  assert.deepEqual(V.banner(v), { title: "Self-check: 1 needs a look", sub: "After Claude Code 2.1.337" });
+  assert.equal(V.banner({ ...v, failed: 3, notice: "x" }).title, "Self-check: 3 need a look");
   assert.deepEqual(V.banner({ ...v, failed: 2, setup: 2, notice: "x" }), { title: "Setup isn't finished", sub: "Claude Code isn't reporting to this app yet" });
   assert.equal(V.banner({ ...v, dismissed: true }), null);
   assert.equal(V.banner({ ...v, failed: 0, notice: "" }), null);
@@ -207,7 +208,7 @@ test("read only (the phone): the same cards and passing list, no Run, fix, switc
   const ro = V.bodyHtml(m, { readOnly: true, fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } });
   assert.doesNotMatch(ro, /data-sc-run|data-sk-fix|data-sk-act|sk-acts/);
   assert.match(ro, /data-run-cancel/);
-  assert.match(ro, /open Settings › Self-check on the Mac/);
+  assert.doesNotMatch(ro, /Self-check on the Mac|shapes and counts/);
   assert.match(ro, /sk-card/);
   assert.match(ro, /data-sk-pass/);
 });

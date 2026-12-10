@@ -2,6 +2,7 @@
 // The roster: the user's own agents, from private config (main/config.js roster). tmux window names are the keys;
 // a row with a letter is a lane ("A: Data Ingest"), a desk row sits on the desk. Nothing here names anyone's agents.
 
+const { same } = require("./configlive");
 const TMUX_SESSION = "cc"; // the default; config tmuxSession names another (main/config.js)
 const KEY_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const LETTER_RE = /^[A-Za-z0-9]{1,3}$/;
@@ -18,7 +19,20 @@ function launchEnv(env) {
   return pairs.length ? Object.fromEntries(pairs) : null;
 }
 
-// Config rows → [{ key, letter, name, desk, muted, dir?, settings?, env? }] (settings: a --settings file, absolute or ~/; env: launchEnv). A row that is not an object, has a bad or repeated key, or a bad
+// A row's remote agent (SPEC § Remote agents, the remote add-on): { host, window, session } — an ssh host (alias or
+// user@name, never "-…"), the tmux window there (default: the row's key) and its tmux session (default cc). Anything
+// else → false (the row is dropped, never guessed at); no `remote` → null.
+const HOST_RE = /^[A-Za-z0-9_][A-Za-z0-9._@-]{0,99}$/;
+function remoteOf(v, key) {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "object" || Array.isArray(v) || typeof v.host !== "string" || !HOST_RE.test(v.host)) return false;
+  const word = (w, d) => (w === undefined || w === "" ? d : typeof w === "string" && KEY_RE.test(w) ? w : false);
+  const window = word(v.window, key), session = word(v.session, TMUX_SESSION);
+  return window === false || session === false ? false : { host: v.host, window, session };
+}
+
+// Config rows → [{ key, letter, name, desk, muted, dir?, settings?, env?, remote? }] (remote: remoteOf; a remote row
+// keeps no dir, settings or env — its Start button would run claude on THIS Mac) (settings: a --settings file, absolute or ~/; env: launchEnv). A row that is not an object, has a bad or repeated key, or a bad
 // letter is dropped (never guessed at). name defaults to the key; desk and muted are true only when set true; a bad
 // dir is left off (the row stays, with no Start button).
 function parseRoster(rows) {
@@ -30,12 +44,14 @@ function parseRoster(rows) {
     if (!KEY_RE.test(key) || RESERVED.has(key) || seen.has(key)) continue;
     const letter = r.letter === undefined || r.letter === "" ? "" : typeof r.letter === "string" && LETTER_RE.test(r.letter) ? r.letter : null;
     if (letter === null) continue;
+    const remote = remoteOf(r.remote, key);
+    if (remote === false) continue;
     const name = typeof r.name === "string" && r.name.trim() && r.name.length <= 60 ? r.name.trim() : key;
     seen.add(key);
-    const dir = typeof r.dir === "string" && DIR_RE.test(r.dir) ? r.dir : null;
-    const settings = typeof r.settings === "string" && DIR_RE.test(r.settings) ? r.settings : null;
-    const env = launchEnv(r.env);
-    out.push({ key, letter, name, desk: r.desk === true, muted: r.muted === true, ...(dir ? { dir } : {}), ...(settings ? { settings } : {}), ...(env ? { env } : {}) });
+    const dir = !remote && typeof r.dir === "string" && DIR_RE.test(r.dir) ? r.dir : null;
+    const settings = !remote && typeof r.settings === "string" && DIR_RE.test(r.settings) ? r.settings : null;
+    const env = remote ? null : launchEnv(r.env);
+    out.push({ key, letter, name, desk: r.desk === true, muted: r.muted === true, ...(dir ? { dir } : {}), ...(settings ? { settings } : {}), ...(env ? { env } : {}), ...(remote ? { remote } : {}) });
   }
   return out;
 }
@@ -116,7 +132,7 @@ function createRoster(rows) {
       const command = parts[parts.length - 1];
       const title = parts.slice(4, -1).join("|");
       const key = agentKeyForWindow(windowName);
-      if (!key || !paneId) continue;
+      if (!key || !paneId || byKey.get(key).remote) continue; // a remote row's local window (an ssh terminal view) is not the agent: the remote add-on reads it
       panes.set(paneId, key);
       if (!found.has(key)) found.set(key, { paneId, panePid: Number(panePid) || null, title, command, windowName });
     }
@@ -148,7 +164,23 @@ function createRoster(rows) {
     return keyFromLabel(peer.name) || keyFromAddress(peer.from, sockMap);
   }
 
-  return { agents, defaultMuted: agents.filter((a) => a.muted).map((a) => a.key), parsePaneList, keyFromLabel, keyFromAddress, keyFromPeer };
+  const defaultMuted = agents.filter((a) => a.muted).map((a) => a.key);
+
+  // A saved roster applied in place (SPEC "Settings take effect"): when it names the same keys and changes only names,
+  // letters, desk, muted or order, every row object and both arrays are updated where they stand (the ~15 modules that
+  // captured them see it on their next read) → true. A key added or removed, or a changed dir/settings/env/remote (each read
+  // once by a launch or the link) → false and nothing changes: that save needs a restart.
+  function update(rows) {
+    const next = parseRoster(rows);
+    if (next.length !== agents.length || next.some((r) => !byKey.has(r.key))) return false;
+    if (next.some((r) => ["dir", "settings", "env", "remote"].some((f) => !same(r[f], byKey.get(r.key)[f])))) return false;
+    for (const r of next) Object.assign(byKey.get(r.key), { letter: r.letter, name: r.name, desk: r.desk, muted: r.muted });
+    agents.splice(0, agents.length, ...next.map((r) => byKey.get(r.key)));
+    defaultMuted.splice(0, defaultMuted.length, ...agents.filter((a) => a.muted).map((a) => a.key));
+    return true;
+  }
+
+  return { agents, defaultMuted, update, parsePaneList, keyFromLabel, keyFromAddress, keyFromPeer };
 }
 
 // Whether a pane's current command is Claude Code. An npm install reports "claude" or "claude.exe"; the native
@@ -158,4 +190,4 @@ function looksLikeClaude(command) {
   return /claude/i.test(c) || /^\d+\.\d+\.\d+$/.test(c);
 }
 
-module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, launchEnv, sessionName, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };
+module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, remoteOf, launchEnv, sessionName, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };

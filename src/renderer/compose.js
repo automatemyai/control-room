@@ -45,10 +45,10 @@ async function pickModel(k, alias) {
 function showModelMenu(btn, k) {
   closeMenu();
   const cur = CRUi.modelFamily(rec(k).model), v = modelShown(k);
-  menuEl = document.createElement("div"); menuEl.className = "menu"; menuEl.setAttribute("role", "menu");
+  menuEl = document.createElement("div"); menuEl.className = "menu"; menuEl.setAttribute("role", "menu"); menuEl.dataset.returnTa = k;
   menuEl.innerHTML = CRUi.MODEL_PICKS.map((m) => `<button data-pick-model="${m.alias}" role="menuitem">${esc(m.label)}${
     v.switching && v.want === m.alias ? "<kbd>Switching…</kbd>" : m.alias === cur ? "<kbd>✓</kbd>" : ""}</button>`).join("") +
-    `<hr><div class="menu-note">Restarts ${esc(shortName(k))} when it is idle; held messages wait.</div>`;
+    `<hr><div class="menu-note">Restarts when idle.</div>`;
   const r = btn.getBoundingClientRect();
   placeMenu(r.left, r.top - 8);
   menuEl.style.top = Math.max(8, r.top - menuEl.getBoundingClientRect().height - 4) + "px";
@@ -104,7 +104,7 @@ function sendLook(k) {
   // A Send pressed while a file is still adding: the button itself spins until it goes (his 12-09: progress on the button).
   if (d.sendWhenAdded) return { act, icon: '<span class="spin" aria-hidden="true"></span>', label: "Sending", wait: true, title: "Sends as soon as your file is added", off: true, hide: false };
   if (promptOpen(k) && !lockOf(k)) return { act, icon: "Send after", label: "Send after", after: true, title: `Held until you answer ${shortName(k)}'s prompt, then sent`, off: !canSend(k), hide: false };
-  return { act, icon: ICON.up, label: "Send", title: "Send (⏎: a busy agent gets it at its next step) · ⌘⏎ sends when its turn ends", off: !canSend(k), hide: false };
+  return { act, icon: ICON.up, label: "Send", title: "Send ⏎ · after turn ⌘⏎", off: !canSend(k), hide: false };
 }
 function sendButtonHtml(k) {
   const l = sendLook(k), busy = (l.act === "stop" && draft(k).stopping) || !!l.wait;
@@ -445,6 +445,7 @@ async function pickFiles(k) {
   r.paths.forEach((p, n) => fcHisNote(p, r.ids && r.ids[n]));
   for (const p of r.paths) draft(k).files.push({ name: p.split("/").pop().replace(/"$/, ""), path: p });
   syncComposer(k);
+  if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(k); // back in the box to add words, as after any chat app's attach
 }
 
 // ---------- events ----------
@@ -469,6 +470,12 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("pointerdown", (e) => {
   const b = e.target.closest?.("[data-send]"); if (b) pressedAs[b.dataset.send] = { act: b.dataset.act, at: Date.now() };
 }, true);
+// The Mac: a click on a composer's own buttons (Send, ×, chips, mode) leaves the caret in its box, as Slack and
+// ChatGPT do; a menu it opens still takes focus itself. The phone keeps its own keyboard rules (viewport.js).
+document.addEventListener("mousedown", (e) => {
+  if (window.CR_PHONE || e.button !== 0) return;
+  const b = e.target.closest?.(".composer button"); if (b && b.closest(".composer").querySelector("textarea[data-ta]") === document.activeElement) e.preventDefault();
+}, true);
 
 document.addEventListener("click", (e) => {
   const send = e.target.closest?.("[data-send]"); if (send) { pressSend(send.dataset.send, e.metaKey); return; }
@@ -488,7 +495,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   const un = e.target.closest?.("[data-unattach]");
-  if (un) { const k = un.dataset.unattach; draft(k).files.splice(Number(un.dataset.i), 1); syncComposer(k); sendIfAdded(k); return; }
+  if (un) { const k = un.dataset.unattach; draft(k).files.splice(Number(un.dataset.i), 1); syncComposer(k); sendIfAdded(k); if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(k); return; }
   // In a menu (the phone's + sheet) the click goes no further: redrawing the row detaches the tapped node, which the
   // outside-click check would read as a tap outside and close the sheet. Outside taps and Esc still close it.
   const mdl = e.target.closest?.("button[data-model]");
@@ -523,5 +530,5 @@ document.addEventListener("dragleave", (e) => { const p = e.target.closest?.(".p
 document.addEventListener("drop", (e) => {
   document.querySelectorAll(".drop-file").forEach((p) => p.classList.remove("drop-file", "drop-note"));
   const pane = e.target.closest?.(".pane");
-  if (pane && !dragId && e.dataTransfer?.files?.length) { e.preventDefault(); attachFiles(pane.dataset.pane, e.dataTransfer.files); }
+  if (pane && !dragId && e.dataTransfer?.files?.length) { e.preventDefault(); attachFiles(pane.dataset.pane, e.dataTransfer.files); if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(pane.dataset.pane); }
 });

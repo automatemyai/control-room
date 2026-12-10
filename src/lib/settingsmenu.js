@@ -43,11 +43,11 @@ function alertRows(addons, w, watchdog = false) {
   const has = (n) => Array.isArray(addons) && addons.includes(n);
   const one = (w && w.one) || "agent", a = (w && w.a) || "an agent", A = a[0].toUpperCase() + a.slice(1);
   return [
-    ...(has("flush") ? [["alertStuck", "Flush delayed", "Waited on you 15 minutes"],
+    ...(has("flush") ? [["alertStuck", "Flush delayed", ""],
       ["alertDone", "Flush done", ""]] : []),
     ["alertNeeds", `${A} needs you`, ""],
     ...(has("desk") ? [["alertProposal", "A thread agent asks you", ""]] : []),
-    ...(watchdog ? [["alertSignedOut", "Signed out", "Or a sign-in ends within 3 days"]] : []),
+    ...(watchdog ? [["alertSignedOut", "Signed out", ""]] : []),
   ];
 }
 
@@ -75,10 +75,10 @@ function browsersHome(addons, n) { return Array.isArray(addons) && !addons.inclu
 // Settings › Phone on a Mac whose settings file names no phone address (config phoneHost): the row says so and its
 // page is one line telling the user how it gets set up, never switches that cannot work. set: snapshot.phoneSet.
 function phoneValue(set, on) { return set === false ? "Not set up" : on ? "On" : "Off"; }
-const PHONE_UNSET = "Your phone is not set up on this Mac yet. Start claude in Control Room's source folder and say “put it on my phone”: it sets it up.";
+const PHONE_UNSET = "Phone not set up. Ask your keeper to set it up.";
 
 // Settings › Alerts' whole page on that Mac: one line, never switches that send nothing.
-const ALERTS_UNSET = "Alerts go to your phone, and your phone is not set up on this Mac yet. Set it up in Settings › Phone.";
+const ALERTS_UNSET = "Set up Phone first.";
 
 // Settings › Quit and restart (SPEC "Quit and restart"): this Mac's two choices, which the lanes watchdog (the only
 // thing that starts or stops lanes) reads from ~/.control-room/lane-power.json. Unset or unknown = keep + resume.
@@ -95,7 +95,7 @@ function powerGroups(w) {
   const many = (w && w.many) || "agents", M = many[0].toUpperCase() + many.slice(1);
   return [
     ["When Control Room quits", "lanesWhenQuit", [["keep", `Keep ${many} running`, ""], ["stop", `Stop ${many}`, ""]]],
-    ["After this Mac restarts", "lanesAfterRestart", [["resume", `Start ${many} on their own`, "Even with Control Room closed"], ["wait", "Wait until Control Room opens", ""]]],
+    ["After this Mac restarts", "lanesAfterRestart", [["resume", `Start ${many} on their own`, ""], ["wait", "Wait until Control Room opens", ""]]],
   ];
 }
 

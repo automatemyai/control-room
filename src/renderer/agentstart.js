@@ -18,7 +18,7 @@ function startCardHtml(k) {
   const errLine = err ? `<div class="start-err">${esc(err)}</div>` : "";
   if (s.phase === "trust" || s.phase === "trusting") {
     const busy = s.phase === "trusting" || run.busy;
-    return card(`Claude Code asks whether to trust <b>${esc(s.folder)}</b>`, `Say yes only if this is your folder.${errLine}`,
+    return card(`Claude Code asks whether to trust <b>${esc(s.folder)}</b>`, errLine,
       `<button class="btn primary" data-start-trust="${esc(k)}"${busy ? " disabled" : ""}>${busy ? "Trusting…" : "Yes, trust it"}</button>`);
   }
   const busy = s.phase === "starting" || run.busy;

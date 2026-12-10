@@ -194,15 +194,15 @@ test("tell: a written note with no run goes once when the lane is free, survives
   let t = 1000, lane = { status: "working" };
   const sent = [];
   const notes = createRunNotes({ runner: { info: () => { throw new Error("no run"); } }, store, now: () => t, lane: () => lane, log: () => {},
-    send: async (key, text) => { sent.push([key, text]); return { ok: true }; } });
-  assert.equal(notes.tell("sent:x", "C", "Sam sent the email you drafted ✓."), true);
+    send: async (key, text, button) => { sent.push(button ? [key, text, button] : [key, text]); return { ok: true }; } });
+  assert.equal(notes.tell("sent:x", "C", "Sam sent the email you drafted ✓.", { name: "Email sent", his: false }), true);
   assert.equal(notes.tell("sent:x", "C", "again"), false);
   await notes.look();
   assert.equal(sent.length, 0, "held while the lane works");
   assert.equal(notes.get("sent:x").phase, "held");
   lane = { status: "read" }; t += N.RETRY_MS;
   await notes.look();
-  assert.deepEqual(sent, [["C", "Sam sent the email you drafted ✓."]]);
+  assert.deepEqual(sent, [["C", "Sam sent the email you drafted ✓.", { name: "Email sent", his: false }]], "the note goes under its tag");
   const again = createRunNotes({ runner: {}, store, now: () => t, lane: () => lane, send: async () => { throw new Error("sent twice"); } });
   await again.look();
   assert.equal(again.get("sent:x").phase, "sent");

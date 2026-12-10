@@ -187,7 +187,7 @@ function runConfirmHtml(p) {
   return `<div class="run-title run-ask">${steps ? "Run commands?" : "Run command?"}</div>
     ${risky ? `<div class="run-does" role="alert">${p.risks.map((x) => `<div>⚠ ${esc(x)}</div>`).join("")}</div>` : ""}
     ${p.refused ? `<div class="run-risk warn" role="note">${esc(p.lane)}'s safety check refused a step this turn: ${esc(p.refused)}</div>` : ""}
-    ${steps ? `<div class="run-quiet">In order, in one window. It stops at the first one that fails; the rest are skipped.</div>
+    ${steps ? `<div class="run-quiet">Runs in order; stops at the first failure.</div>
     ${steps.map((c, i) => `<div class="run-step">${i + 1}.</div><pre class="run-cmd">${esc(c)}</pre>`).join("")}` : `<pre class="run-cmd">${esc(p.command)}</pre>`}
     <code class="run-cwd">${esc(p.cwd)}</code>
     <div class="run-msg" data-run-msg></div>

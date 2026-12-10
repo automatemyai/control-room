@@ -8,7 +8,7 @@
 .bc-wrap { position: fixed; inset: 0; z-index: 25; display: flex; justify-content: center; align-items: flex-start;
   padding: max(56px, 9vh) 16px 16px; -webkit-app-region: no-drag; }
 .bc-veil { position: absolute; inset: 0; background: var(--bc-veil); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.bc-sheet { position: relative; width: min(720px, 100%); max-height: 100%; overflow-y: auto; border-radius: 16px; background: var(--panel);
+.bc-sheet { position: relative; width: min(720px, 100%); max-height: 100%; overflow-y: auto; border-radius: var(--sheet-radius); background: var(--panel);
   box-shadow: var(--bc-shadow); display: flex; flex-direction: column; user-select: text; }
 .bc-sheet kbd, .bc-foot kbd { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--faint-text); }
 .bc-head { display: flex; align-items: center; gap: 12px; padding: 18px 16px 14px 20px; }
@@ -84,7 +84,7 @@
 .bc-foot { display: flex; align-items: center; gap: 10px; padding: 16px 20px; margin-top: 14px; border-top: .5px solid var(--line); }
 .bc-foot-note { font-size: 12px; color: var(--faint-text); margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-send { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 10px; flex: none;
-  background: var(--blue); color: var(--on-blue); font-size: 13px; font-weight: 600; transition: background-color .25s; }
+  background: var(--primary); color: var(--on-primary); font-size: 13px; font-weight: 600; transition: background-color .25s; }
 .bc-send:hover:not(:disabled) { filter: brightness(1.06); }
 .bc-send.hold { background: var(--red); color: var(--on-red); }
 .bc-send:disabled { background: var(--line-strong); color: var(--faint-text); }
@@ -132,7 +132,7 @@
 .bcp-x:hover { color: var(--fg); background: var(--hover); }
 
 /* ---------- replies popover ---------- */
-.bcpop { position: fixed; z-index: 24; width: min(400px, calc(100vw - 20px)); overflow-y: auto; border-radius: 14px;
+.bcpop { position: fixed; z-index: 24; width: min(400px, calc(100vw - 20px)); overflow-y: auto; border-radius: var(--sheet-radius);
   background: var(--menu); box-shadow: var(--bc-shadow); transform-origin: top left; user-select: text; -webkit-app-region: no-drag; }
 .bcpop-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 10px 10px 16px; border-bottom: .5px solid var(--line); }
 .bcpop-head b { font-weight: 600; }

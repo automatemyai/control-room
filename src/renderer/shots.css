@@ -76,13 +76,13 @@ button.sh-thumb:hover, button.sh-thumb:focus-visible { box-shadow: inset 0 0 0 1
 .sh-hover { position: absolute; right: 4px; top: 4px; display: flex; gap: 3px; opacity: 0; }
 .sh-tile:hover .sh-hover, .sh-tile:focus-within .sh-hover, .sh-hover.sh-on { opacity: 1; }
 .sh-hover button { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border-radius: 6px; background: rgba(0,0,0,.6); color: rgba(255,255,255,.96); }
-.sh-hover button:hover:not(:disabled), .sh-hover button[aria-expanded="true"], .sh-hover button.sh-did { background: var(--blue); color: var(--on-blue); }
+.sh-hover button:hover:not(:disabled), .sh-hover button[aria-expanded="true"], .sh-hover button.sh-did { background: var(--primary); color: var(--on-primary); }
 .sh-hover button:disabled { opacity: .5; }
 .sh-hover svg, .sh-more svg { width: 14px; height: 14px; }
 .sh-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 5px 1px; }
 .sh-pick button { font-family: var(--mono); font-size: 11px; min-width: 24px; max-width: 100%; padding: 2px 6px; border-radius: 6px; background: var(--bg);
   border: .5px solid var(--line-strong); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sh-pick button:hover:not(:disabled) { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.sh-pick button:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 .sh-pick button:disabled { opacity: .5; }
 .sh-err { font-size: 11px; line-height: 15px; color: var(--orange-ink); padding: 4px 6px; overflow-wrap: anywhere; }
 .sh-tile.sh-gone { flex-direction: row; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 4 / 3; font-size: 11.5px;

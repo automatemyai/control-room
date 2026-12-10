@@ -1,0 +1,13 @@
+✻ Worked for 1s · done 7:38 AM
+
+❯ hi
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Continue this session as a@example.com (Org)?
+
+  Continuing this conversation in a new account shares its history, including
+  the files that Claude read, with that account.
+
+    Continue
+  ❯ Go Back
+
+  enter to confirm · esc to exit

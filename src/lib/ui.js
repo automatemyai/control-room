@@ -123,7 +123,7 @@ function rowModeBadge(shown, labels) {
 
 // The model picker, both doors (SPEC "Model switch"; ruled 2026-11-12). Main writes a request the lanes watchdog
 // runs when the lane is idle (a restart with --model); the label then follows what the lane itself reports.
-const MODEL_FIXED = "The model this agent runs on. It can be switched once Control Room has started."; // snapshot modelSwitch false
+const MODEL_FIXED = "Switchable after Control Room starts."; // snapshot modelSwitch false
 const MODEL_PICKS = [{ alias: "opus", label: "Opus" }, { alias: "fable", label: "Fable" }, { alias: "sonnet", label: "Sonnet" }];
 // A model id or display name ("claude-fable-5-1", "Opus 5.5") → its family ("fable"), or null.
 const modelFamily = (m) => { const x = String(m || "").toLowerCase().match(/(opus|fable|sonnet|haiku)/); return x ? x[1] : null; };
@@ -211,8 +211,8 @@ const phaseMs = (now, ms) => (ms > 0 ? ((Math.floor(now) % ms) + ms) % ms : 0);
 const agentWords = (g) => { const one = (g && g.one) || "agent"; return { one, many: (g && g.many) || "agents", a: (/^[aeiou]/i.test(one) ? "an " : "a ") + one }; };
 
 // The stage with no chat open. No agents at all (a new Mac, an empty roster): say how they arrive, never "click one".
-const emptyStage = (count, g) => (count > 0 ? "Click an agent to open its chat. Right-click or ⌘-click to open it beside another."
-  : `No ${agentWords(g).many} yet. Start claude in Control Room's source folder and say “add my ${agentWords(g).many}”: it sets them up.`);
+const emptyStage = (count, g) => (count > 0 ? "⌘-click to open side by side."
+  : `No ${agentWords(g).many} yet. Ask your keeper to add them.`);
 
 // An open chat with nothing to show. An agent that is not running has no next turn to wait for: say so, and where
 // nothing on this Mac restarts one (restarts false: no watchdogDir) say how it starts.

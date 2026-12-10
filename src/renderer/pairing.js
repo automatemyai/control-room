@@ -12,8 +12,8 @@ settingsSection({ id: "phone", label: "Phone", value: () => CRSettings.phoneValu
     if (window.CR_PHONE) return "";
     if (typeof phoneSet !== "undefined" && !phoneSet) return `<div class="sm-note" data-phone-unset>${esc(CRSettings.PHONE_UNSET)}</div>`; // no phoneHost: nothing here can work yet
     const on = settings.phoneServer !== false;
-    return smToggle('data-phone="toggle"', "Phone access", on, "Tailnet only, Face ID sign-in") +
-      smRow(`data-phone="pair"${on ? "" : " disabled"}`, "Pair phone…", "", "One-time code, good 5 minutes") +
+    return smToggle('data-phone="toggle"', "Phone access", on) +
+      smRow(`data-phone="pair"${on ? "" : " disabled"}`, "Pair phone…") +
       smRow('data-phone="forget"', "Forget phones…");
   },
   click(e, el) {
@@ -53,7 +53,7 @@ function showPairing(r) {
   const tick = () => {
     if (!el.isConnected) { clearInterval(t); return; }
     const s = Math.max(0, Math.round((r.expiresAt - Date.now()) / 1000));
-    left.textContent = s ? `Works once, for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} more. Face ID on the phone makes its passkey.`
+    left.textContent = s ? `Expires in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}.`
       : "This code has expired. Click Pair phone again.";
     if (!s) { el.querySelector(".pair-code").classList.add("gone"); clearInterval(t); }
   };
@@ -63,7 +63,7 @@ function showPairing(r) {
 
 function showForgetPhones() {
   const el = openOverlay(`<div class="run-title">Forget every paired phone?</div>
-    <div class="run-quiet">Each phone is signed out now and has to pair again from here.</div>
+    <div class="run-quiet">Each phone must pair again.</div>
     <div class="run-msg" data-run-msg></div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn danger" data-forget-go>Forget phones</button></div>`, null, "Forget phones");
   el.onclick = async (e) => {

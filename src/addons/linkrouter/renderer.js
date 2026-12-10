@@ -82,11 +82,10 @@
   if (!window.CR_PHONE) {
     laptopRead();
     settingsSection({ id: "laptop", label: "Laptop", value: () => (linksSt.on ? (linksSt.here ? "Links → laptop" : "Laptop away") : laptopSt.ready ? "Set up" : "Not set"),
-      html: () => smRow("data-laptop-setup", "Open on laptop…", smCheck(laptopSt.ready), "Right-click any link")
-        + smRow(`data-links="toggle"${laptopSt.ready ? "" : " disabled"}`, "Send every link to the laptop", linksState(),
-          "While the laptop is awake on this network")
-        + smRow(`data-links="default"${laptopSt.ready ? "" : " disabled"}`, "Make Link Router the default browser…", "", "For links outside Control Room")
-        + smRow('data-links="restore"', "Give links back to the browser…", "", `${linksSt.browser && linksSt.browser !== "Safari" ? `${linksSt.browser} (Safari when ${linksSt.browser} is not installed)` : "Safari"} becomes the default again`),
+      html: () => smRow("data-laptop-setup", "Open on laptop…", smCheck(laptopSt.ready))
+        + smRow(`data-links="toggle"${laptopSt.ready ? "" : " disabled"}`, "Send every link to the laptop", linksState())
+        + smRow(`data-links="default"${laptopSt.ready ? "" : " disabled"}`, "Make Link Router the default browser…")
+        + smRow('data-links="restore"', `Give links back to ${linksSt.browser || "Safari"}…`),
       // Sync, so "keep" reaches the menu (an async click returned a promise and the menu closed); the calls run after.
       click(e) {
         if (e.target.closest("[data-laptop-setup]")) { showLaptopSetup(); return; }
@@ -113,15 +112,15 @@
     const body = el.querySelector("[data-lt-body]");
     let line = "";
     const ask = (msg) => {
-      body.innerHTML = `<div class="run-quiet">On the laptop, turn on System Settings › General › Sharing › Remote Login (only your user). Its name is shown there, like Sams-MacBook-Air.local.</div>
-        <div class="run-quiet">This is a trust link: this Mac can then reach the laptop. Control Room uses its own key, and the laptop lets that key open web links and nothing else.</div>
+      body.innerHTML = `<div class="run-quiet">On the laptop: System Settings › General › Sharing › Remote Login on. Enter its name below.</div>
+        <div class="run-quiet">The key can only open web links.</div>
         <input class="desk-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Laptop name" aria-label="Laptop name" data-lt-host value="${esc(laptopSt.host || "")}">
         <div class="run-msg" data-lt-msg>${esc(msg || "")}</div>
         <div class="confirm-actions">${laptopSt.host ? `<button class="btn" data-lt-forget>Forget laptop</button>` : ""}<button class="btn" data-lt-close>Cancel</button><button class="btn primary" data-lt-save>Next</button></div>`;
       body.querySelector("[data-lt-host]")?.focus();
     };
     const showLine = () => {
-      body.innerHTML = `<div class="run-quiet">Paste this in Terminal on the laptop, once. It ends with "Open on laptop: ready". The first link may ask on the laptop to let it control Dia: allow it.</div>
+      body.innerHTML = `<div class="run-quiet">Run once in Terminal on the laptop. Allow Dia control when asked.</div>
         <pre class="lt-line">${esc(line)}</pre>
         <div class="confirm-actions"><button class="btn" data-lt-change>Change laptop</button><button class="btn" data-lt-close>Done</button><button class="btn primary" data-lt-copy>Copy line</button></div>`;
     };

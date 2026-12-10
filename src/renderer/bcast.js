@@ -55,7 +55,7 @@ function tokenHtml(a) {
 
 function footHtml() {
   const locked = bcLocked(), n = bc.picked.size, off = !bc.text.trim() || !n ? " disabled" : "";
-  const note = `<span class="bc-foot-note">Closes when sent · replies gather in the sidebar</span>`;
+  const note = "";
   if (bc.sent) return `${note}<button class="bc-send done" disabled>${BC_ICON.check}<span>Sent</span></button>`;
   if (locked.length) {
     return `<span class="bc-foot-note">${n - locked.length} now, ${locked.length} when free</span><kbd>⌘↵</kbd>` +

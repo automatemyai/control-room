@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 
 const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
-  "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
+  "runs", "deskStatus", "searchChats", "phoneUpdateStatus", "selfCheckView"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
 const PAGES = ["appearance", "alerts", "usage"], MAC_PAGES = [...PAGES, "phone"]; // Phone is the Mac's only (its page has a switch)
 const OPEN = `closeMenu(); document.getElementById("settings").click()`;
@@ -18,12 +18,22 @@ const PAGE = (id) => `menuEl.querySelector('[data-sm-page="${id}"]').click()`;
 const ROWS = `JSON.stringify([...document.querySelectorAll(".settings-menu .sm-glabel, .settings-menu .sm-top")].map((r) =>
   r.matches(".sm-glabel") ? "# " + r.textContent : r.querySelector(".sm-l").textContent + " | " + ((r.querySelector(".sm-v, .rb-badge") || {}).textContent || "")))`;
 
+// Dev servers: the snapshot runs none, so the page is drawn from two made-up ones (one on, one off).
+const DEV = `{ const t = devsrvTake; devsrvTake = (s) => t({ ...s, devServers: [
+  { id: "shop", name: "Shop app", port: 3000, phase: "running", running: true, ours: true, words: "In use" },
+  { id: "docs", name: "Docs site", port: 4000, phase: "stopped", running: false, ours: false, words: "Off" }] }); devsrvTake({}); }`;
+
+// Robots › the first robot's page, then the header's Back (the page's one header carries both).
+const ROBOT = `document.querySelector(".settings-menu [data-rb-open]")?.click()`;
+const BACK = `document.querySelector(".settings-menu [data-sm-back]")?.click()`;
+
 async function runSettingsSteps({ win, wait, shot, errors, dir }) {
   const { nativeTheme, BrowserWindow } = require("electron");
   const check = {};
   const js = (w, code) => w.webContents.executeJavaScript(code + "; true");
   const rows = async (w) => JSON.parse(await w.webContents.executeJavaScript(ROWS));
   await js(win, `document.documentElement.style.background = "var(--side)"`); // capturePage can't see vibrancy
+  await js(win, DEV);
   for (const mode of ["light", "dark"]) {
     nativeTheme.themeSource = mode;
     await wait(500);
@@ -31,7 +41,8 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
       await js(win, OPEN); await wait(600); await shot(`settings-${mode}.png`);
       check.mac = await rows(win);
       const ids = process.env.CR_SNAPSHOT_ALL_PAGES ? JSON.parse(await win.webContents.executeJavaScript("JSON.stringify(smPageIds())")) : MAC_PAGES;
-      for (const id of ids) { await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id === "phone" ? "phonepage" : id}-${mode}.png`); } // "phone" would collide with the phone door's shots
+      for (const id of ids) { await js(win, `${OPEN}; ${PAGE(id)}`); await wait(500); await shot(`settings-${id === "phone" ? "phonepage" : id}-${mode}.png`); // "phone" would collide with the phone door's shots
+        if (id === "mac") { await js(win, ROBOT); await wait(400); await shot(`settings-mac-robot-${mode}.png`); await js(win, BACK); await wait(300); await shot(`settings-mac-robot-back-${mode}.png`); } }
       await js(win, "closeMenu()");
     } catch (e) { errors.push("settings mac: " + e.message); }
   }
@@ -55,7 +66,7 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
   try {
     const done = new Promise((r) => { pw.webContents.once("did-finish-load", r); setTimeout(r, 8000); });
     pw.loadURL(origin + "/").catch(() => {}); await done; await wait(3500);
-    await js(pw, `goAgents()`);
+    await js(pw, `goAgents()`); await js(pw, DEV);
     for (const mode of ["light", "dark"]) {
       nativeTheme.themeSource = mode;
       await wait(500);
@@ -63,7 +74,8 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
         await js(pw, OPEN); await wait(600); await pshot(`settings-phone-${mode}.png`);
         check.phone = await rows(pw);
         const ids = process.env.CR_SNAPSHOT_ALL_PAGES ? JSON.parse(await pw.webContents.executeJavaScript("JSON.stringify(smPageIds())")) : PAGES;
-        for (const id of ids) { await js(pw, `${OPEN}; ${PAGE(id)}`); await wait(500); await pshot(`settings-phone-${id}-${mode}.png`); }
+        for (const id of ids) { await js(pw, `${OPEN}; ${PAGE(id)}`); await wait(500); await pshot(`settings-phone-${id}-${mode}.png`);
+          if (id === "mac") { await js(pw, ROBOT); await wait(400); await pshot(`settings-phone-mac-robot-${mode}.png`); await js(pw, BACK); await wait(300); await pshot(`settings-phone-mac-robot-back-${mode}.png`); } }
         await js(pw, "closeMenu()");
       } catch (e) { errors.push("settings phone: " + e.message); }
     }

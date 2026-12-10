@@ -8,7 +8,7 @@
 // A section: { id, label, html() → "" when it has nothing on this door (the row is then left out), click(e, el) →
 // "keep" to stay open (a toggle redraws its own row; el is the page's element), fill(el)? for what needs an await,
 // value()? → the row's right-hand text, badge()? → html for a count pill, go? → the attributes of a row that opens a
-// screen directly }.
+// screen directly, back()? → true when the header's Back went up a screen inside the page (Robots › one robot) }.
 
 const settingsSections = {};
 function settingsSection(sec) { settingsSections[sec.id] = sec; }
@@ -53,6 +53,26 @@ const SM_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>';
 const SM_CHEV = '<svg class="sm-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>';
 const SM_BACK = '<svg width="10" height="17" viewBox="0 0 10 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5 1.5 8.5l7 7"/></svg>';
 
+// The header's Back control, and the one header a page with screens of its own writes to (smSetHead: Robots › one
+// robot shows that robot's name and "‹ Robots"; title "" = the page's own name, back "" = the page's own top). The
+// Mac's pane has no Back at its top, so one is added only while inside.
+const smBackBtn = (to) => `<button type="button" class="sm-back" data-sm-back aria-label="Back to ${esc(to)}">${SM_BACK}<span>${esc(to)}</span></button>`;
+function smSetHead(host, title = "", back = "") {
+  const el = host && host.closest(".sm-pane, .menu.settings-menu"), s = el && settingsSections[el.dataset.page];
+  const head = s && el.querySelector(":scope > .sm-head, :scope > .sm-phead");
+  if (!head) return;
+  head.querySelector("b").textContent = title || s.label;
+  const b = head.querySelector("[data-sm-back]"), to = back || "Settings";
+  if (head.classList.contains("sm-phead")) { if (b) b.remove(); if (back) head.insertAdjacentHTML("afterbegin", smBackBtn(back)); return; }
+  if (b) { b.querySelector("span").textContent = to; b.setAttribute("aria-label", `Back to ${to}`); }
+}
+// Back on a page: up a screen inside it when its section says so, else (the phone) the list.
+function smBack(el) {
+  const s = settingsSections[el.dataset.page];
+  if (s && s.back && s.back()) return;
+  if (!el.classList.contains("sm-pane")) smGo(el, "");
+}
+
 // The ids of the sections with something on this door (each html() asked once).
 const smPresent = () => Object.keys(settingsSections).filter((id) => settingsSections[id].html());
 
@@ -65,7 +85,8 @@ function smTop(s, nav = false) {
     `<span class="sm-l">${esc(s.label)}</span>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}${badge}${nav ? "" : SM_CHEV}</button>`;
 }
 
-const smFoot = () => (window.CR_PHONE ? `<div class="sm-foot"><button type="button" class="menu-done">Done</button></div>` : "");
+// The phone's way out sits in the sheet's header, top right, on the list and on every page (as an iOS sheet's does).
+const smDone = () => (window.CR_PHONE ? `<button type="button" class="menu-done sm-done">Done</button>` : "");
 
 // A configured add-on that could not turn on says so under the list, the Mac only (snapshot.addonsOff, kept by
 // addons.js; lib/settingsmenu.js words it). None off: nothing drawn.
@@ -75,9 +96,9 @@ const smOff = () => (window.CR_PHONE || typeof crAddonSnap === "undefined" ? [] 
 // The phone's list.
 function smDrawTop(el) {
   el.dataset.page = "";
-  el.innerHTML = `<div class="sm-head"><b>Settings</b></div>` +
+  el.innerHTML = `<div class="sm-head"><b>Settings</b>${smDone()}</div>` +
     CRSettings.layout(smPresent()).map((g) => `<div class="sm-glabel">${esc(g.label)}</div>` +
-      `<div class="sm-grp">${g.ids.map((id) => smTop(settingsSections[id])).join("")}</div>`).join("") + smOff() + smFoot();
+      `<div class="sm-grp">${g.ids.map((id) => smTop(settingsSections[id])).join("")}</div>`).join("") + smOff();
 }
 
 // A page: on the phone the whole sheet (Back + name); on the Mac the window's right pane (.sm-pane: name, value).
@@ -88,8 +109,8 @@ function smDrawPage(el, id) {
   el.dataset.page = id;
   const value = pane && !s.badge && s.value ? s.value() : "";
   el.innerHTML = (pane ? `<div class="sm-phead"><b>${esc(s.label)}</b>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}</div>`
-    : `<div class="sm-head"><button type="button" class="sm-back" data-sm-back aria-label="Back to Settings">${SM_BACK}<span>Settings</span></button><b>${esc(s.label)}</b></div>`) +
-    `<section class="sm-sec sm-grp" data-sec="${s.id}">${html}</section>` + smFoot();
+    : `<div class="sm-head">${smBackBtn("Settings")}<b>${esc(s.label)}</b>${smDone()}</div>`) +
+    `<section class="sm-sec sm-grp" data-sec="${s.id}">${html}</section>`;
   if (pane) for (const b of el.closest(".sm-win")?.querySelectorAll(".sm-nav .sm-top") || []) {
     const on = b.dataset.smPage === id; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
@@ -126,6 +147,16 @@ function smResume(from) {
     if (from.page) smLast = from.page;
     showSettingsWindow();
   }, 0);
+}
+
+// Opens Settings on one section's page (the rail's robot rows, the self-check banner): the Mac's window or the phone's
+// sheet. A section that is not on this door opens the list (the first page on the Mac).
+function openSettingsAt(id) {
+  if (!window.CR_PHONE) { if (id) smLast = id; showSettingsWindow(); return; }
+  const btn = document.getElementById("settings");
+  if (!btn) return;
+  showSettingsMenu(btn);
+  if (id && menuEl && settingsSections[id] && settingsSections[id].html()) smGo(menuEl, id);
 }
 
 // ---------- The Mac's Settings window ----------
@@ -184,6 +215,7 @@ function showSettingsWindow() {
     e.preventDefault(); win.querySelector(".sm-nav .sm-top:not([hidden])")?.click();
   };
   win.onclick = (e) => {
+    if (e.target.closest(".sm-pane [data-sm-back]")) { e.stopPropagation(); smBack(pane); return; } // the button leaves the DOM
     const page = e.target.closest(".sm-nav [data-sm-page]")?.dataset.smPage;
     if (page) { smLast = page; smGo(pane, page); return; }
     const sec = settingsSections[e.target.closest("[data-sec]")?.dataset.sec];
@@ -209,13 +241,13 @@ function showSettingsMenu(btn) {
     if (e.target.closest(".menu-done")) { closeMenu(); return; }
     // Going to a page or back redraws the menu, so the clicked row leaves the DOM: the document's click-outside check
     // (app.js) would read it as outside the menu and close it. The event stops here.
-    if (e.target.closest("[data-sm-back]")) { e.stopPropagation(); smGo(el, ""); return; }
+    if (e.target.closest("[data-sm-back]")) { e.stopPropagation(); smBack(el); return; }
     const page = e.target.closest("[data-sm-page]")?.dataset.smPage;
     if (page) { e.stopPropagation(); smGo(el, page); return; }
     const sec = settingsSections[e.target.closest("[data-sec]")?.dataset.sec];
     if (!sec || !e.target.closest("button:not(:disabled)")) return; // a label or a gap: stay open
     smMark(el.dataset.page);
-    if (sec.click && sec.click(e, el) === "keep") return;
+    if (sec.click && sec.click(e, el) === "keep") { if (!e.target.isConnected) e.stopPropagation(); return; }
     closeMenu(); // a row that opens a screen: its own handler (a document click listener) opens it
   };
 }
@@ -231,7 +263,7 @@ function showSettingsMenu(btn) {
   document.addEventListener("touchend", (e) => {
     if (!g) return;
     const t = e.changedTouches[0], dx = t.clientX - g.x, dy = t.clientY - g.y, el = g.el; g = null;
-    if (dx > 70 && Math.abs(dx) > 2 * Math.abs(dy) && el.isConnected && el.dataset.page) smGo(el, "");
+    if (dx > 70 && Math.abs(dx) > 2 * Math.abs(dy) && el.isConnected && el.dataset.page) smBack(el);
   });
 })();
 
@@ -266,7 +298,7 @@ settingsSection({
   html: () => (window.CR_PHONE || typeof CRAppIcons === "undefined" ? "" :
     `<div class="th-grid ai-grid">${CRAppIcons.VARIANTS.map((v) => `<button class="th-card ai-card" data-app-icon="${v.id}" role="menuitemradio">` +
       `<img class="ai-img" src="../icons/${v.id}/tile.png" alt="" draggable="false"><span class="th-name">${esc(v.name)}</span></button>`).join("")}</div>` +
-    `<div class="sm-note">On the phone: remove it from the Home Screen and add it again.</div>`),
+    `<div class="sm-note">Phone: re-add to Home Screen.</div>`),
   fill: (el) => smIconMark(el),
   click(e, el) {
     const id = e.target.closest("[data-app-icon]")?.dataset.appIcon;
@@ -316,8 +348,7 @@ settingsSection({
   value: () => CRSettings.alertsValue(settings, smAlertRows().map(([k]) => k), typeof phoneSet === "undefined" || phoneSet),
   html: () => typeof phoneSet !== "undefined" && !phoneSet ? `<div class="sm-note" data-alerts-unset>${esc(CRSettings.ALERTS_UNSET)}</div>` : // no phoneHost: no alert can go
     (window.crPushRow ? window.crPushRow.html() : "") +
-    smAlertRows().map(([k, label, why]) => smToggle(`data-alert-kind="${k}"`, label, settings[k] !== false, why)).join("") +
-    `<div class="sm-note">Sent to your phone while you're away.</div>`,
+    smAlertRows().map(([k, label, why]) => smToggle(`data-alert-kind="${k}"`, label, settings[k] !== false, why)).join(""),
   fill: (el) => { if (window.crPushRow) window.crPushRow.fill(el); },
   click(e, el) {
     if (window.crPushRow && window.crPushRow.click(e, el)) return "keep";
@@ -343,7 +374,7 @@ settingsSection({
     // No lanes watchdog here: the background restarter (SPEC "Background restarter") is the user's to turn on first.
     const on = settings.restarter === true;
     const head = restarterOffer ? `<div class="sm-note">Restart agents in the background</div>` +
-      smRow('data-restarter="on"', "On", smCheck(on), "After a restart, power cut or account switch") +
+      smRow('data-restarter="on"', "On", smCheck(on)) +
       smRow('data-restarter="off"', "Off", smCheck(!on)) +
       (restarterError ? `<div class="sm-note">${esc(restarterError)}</div>` : "") : "";
     if (!lanesRestart && !(restarterOffer && on)) return head;

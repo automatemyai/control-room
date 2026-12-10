@@ -132,7 +132,7 @@
 .fv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--line-strong);
   background: var(--panel); color: var(--fg); font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .fv-btn:hover { background: var(--hover); }
-.fv-btn.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.fv-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .fv-btn.primary:hover { filter: brightness(.94); }
 /* Image: fitted; the Mac zooms to real size on a click (scrolls inside), the phone pinches. */
 .fv-img { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 12px; box-sizing: border-box; }

@@ -300,7 +300,7 @@ function bvPaintOverlay(r) {
     const doneBtn = mine || asked, words = doneBtn ? "Done" : "Take control";
     if (ctl.textContent !== words) ctl.textContent = words;
     ctl.classList.toggle("bv-ctl-on", doneBtn);
-    ctl.title = doneBtn ? "Done: the agent carries on." : "Drive this browser yourself; the agent pauses until you press Done.";
+    ctl.title = doneBtn ? "Done: the agent carries on." : "Take over until Done";
   }
   // While the user holds it the badge says whether the agent has really paused (its ack): Pausing agent… → You have control,
   // or "Agent may still be driving" when no ack came. Needs you carries what the agent asked for.
@@ -312,8 +312,8 @@ function bvPaintOverlay(r) {
   lock.classList.toggle("bv-lock-on", on);
   lock.classList.toggle("bv-lock-warn", hold === "unsure");
   lock.title = hold === "unsure" ? "The agent hasn't confirmed it paused: it may still click in this browser."
-    : mine ? "You have control: your clicks and typing here go to this browser; the agent waits until you press Done."
-    : on ? `Waiting on you${reason ? `: ${reason}` : ""}. Your clicks and typing here go to this browser.` : "View only: nothing here can click or type in this browser.";
+    : mine ? "You have control."
+    : on ? `Waiting on you${reason ? `: ${reason}` : ""}. Your clicks and typing here go to this browser.` : "View only";
   if (!o.note) { foot.hidden = true; foot.textContent = ""; }
   foot.classList.toggle("bv-foot-on", on);
 }

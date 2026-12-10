@@ -364,3 +364,46 @@ test("the account-moved menu: ↓ to Continue, Enter only once ❯ is on it; ❯
   await B.tick(m2.d);
   assert.deepEqual(m2.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]), ["Down", "Down", "Down"], "no Enter when ❯ stayed on Exit");
 });
+
+test("the consent question: ↑ to Continue, Enter only once ❯ is on it", async () => {
+  const scr = fs.readFileSync(path.join(__dirname, "fixtures", "menu-account-consent.txt"), "utf8");
+  const up = scr.replace("    Continue\n  ❯ Go Back", "  ❯ Continue\n    Go Back");
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: true, account: "a@example.com|org1", pid: 200 } },
+    switched: { a: { from: "b@example.com|org1", to: "a@example.com|org1", at: T0 } } };
+  const o = { prev, up: true, account: "a@example.com|org1", screen: scr, live: [live({ pid: 200, idle: false, empty: false, consent: R.consentOf(scr) })] };
+  o.onKeys = (args) => { if (args[args.length - 1] === "Up") o.screen = up; };
+  const m = fakeMac(o);
+  await B.tick(m.d);
+  assert.deepEqual(m.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]), ["Up", "Enter"]);
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /answered "Continue this session as a@example.com\?" with Continue/);
+  const o2 = { ...o, screen: scr, onKeys: null };
+  const m2 = fakeMac(o2);
+  await B.tick(m2.d);
+  assert.deepEqual(m2.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]), ["Up"], "❯ never moved: no Enter");
+});
+
+test("Remote Control off: /remote-control, Enable picked once ❯ is on it, the link read back; linked → nothing typed; another menu → Esc", async () => {
+  const prev = { boot: 1, crSeen: true, rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: true, account: "x@y.z", pid: 100 } } };
+  const MENU = "❯ /remote-control\n  Remote Control\n\n  ❯ 1. Enable Remote Control\n    2. Never mind\n\n  enter to confirm · esc to cancel";
+  let rec = {};
+  const o = { prev, up: true, live: [live({ rc: false, age: 600000 })] };
+  o.onKeys = (args) => { const k = args[args.length - 1]; if (k === "Enter" && !o.screen) o.screen = MENU; else if (k === "Enter") rec = { bridgeSessionId: "s", name: "A: Alpha" }; };
+  const m = fakeMac(o);
+  m.d.rec = () => rec;
+  await B.tick(m.d);
+  const keys = m.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]);
+  assert.deepEqual(keys, ["/remote-control", "Enter", "Enter"]);
+  assert.match(fs.readFileSync(m.d.logPath, "utf8"), /a: Remote Control turned on/);
+  // Linked already: nothing typed.
+  const m2 = fakeMac({ prev, up: true, live: [live({ rc: false, age: 600000 })] });
+  m2.d.rec = () => ({ bridgeSessionId: "s" });
+  await B.tick(m2.d);
+  assert.ok(!m2.calls.some((c) => c.args && c.args[0] === "send-keys"));
+  // A menu without Enable: Esc, nothing picked.
+  const o3 = { prev, up: true, live: [live({ rc: false, age: 600000 })] };
+  o3.onKeys = (args) => { if (args[args.length - 1] === "Enter") o3.screen = "❯ /remote-control\n    Never mind"; };
+  const m3 = fakeMac(o3);
+  m3.d.rec = () => ({});
+  await B.tick(m3.d);
+  assert.deepEqual(m3.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]), ["/remote-control", "Enter", "Escape"]);
+});

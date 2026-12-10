@@ -182,8 +182,8 @@ test("session status files: busy, idle and shell are known; anything else or no 
 
 test("the banner counts the fails and names the version; dismissed or all clear shows nothing", () => {
   assert.deepEqual(SC.summarize([{ result: "pass" }, { result: "fail" }, { result: "unknown" }, { result: "fail" }]), { failed: 2, unknown: 1, passed: 1, setup: 0 });
-  assert.equal(SC.noticeText({ failed: 2, version: "2.1.290" }), "Self-check: 2 things need a look after Claude Code 2.1.290. Settings › Self-check for details.");
-  assert.equal(SC.noticeText({ failed: 1, version: "2.1.290" }), "Self-check: 1 thing needs a look after Claude Code 2.1.290. Settings › Self-check for details.");
+  assert.equal(SC.noticeText({ failed: 2, version: "2.1.290" }), "Self-check: 2 need a look.");
+  assert.equal(SC.noticeText({ failed: 1, version: "2.1.290" }), "Self-check: 1 needs a look.");
   assert.equal(SC.noticeText({ failed: 1, version: "x", dismissed: true }), "");
   assert.equal(SC.noticeText({ failed: 0 }), "");
 });
@@ -265,14 +265,14 @@ test("a fail shows the banner until he dismisses that run; the next run's fail s
   assert.equal(r.setup, 1);
   assert.deepEqual(r.checks.filter((c) => c.result === "fail").map((c) => c.id).sort(), ["hooks", "session-status"]);
   assert.equal(r.checks.find((c) => c.id === "hooks-listen").result, "unknown", "never set up: counted once, on the hooks row");
-  assert.equal(sc.view().notice, "Self-check: 2 things need a look after Claude Code 2.1.290. Settings › Self-check for details.");
+  assert.equal(sc.view().notice, "Self-check: 2 need a look.");
   assert.equal(sc.dismiss(12345), false, "only the shown run");
   assert.equal(sc.dismiss(r.runId), true);
   assert.equal(sc.view().notice, "");
   assert.equal(sc.view().dismissed, true);
   const r2 = await sc.run("manual");
   assert.notEqual(r2.runId, r.runId);
-  assert.match(sc.view().notice, /^Self-check: 2 things need a look/);
+  assert.match(sc.view().notice, /^Self-check: 2 need a look/);
   assert.equal(sc.details().result.checks.length, r2.checks.length);
 });
 
@@ -401,9 +401,9 @@ test("a Mac that was never set up reads as setup, not a break: one item, its own
   assert.equal(SC.hookWiringCheck(snippet).setup, undefined, "some wired, one gone: a break, the old words");
   assert.equal(SC.listenWiringCheck({ hooks: { Stop: snippet.hooks.Stop } }).result, "fail", "the main hooks are there: missing listeners still fail");
   assert.deepEqual(SC.summarize([none, SC.listenWiringCheck({})]), { failed: 1, unknown: 1, passed: 0, setup: 1 });
-  const SETUP = "Setup isn't finished: Claude Code isn't reporting to this app yet. Settings › Self-check for details.";
+  const SETUP = "Setup isn't finished.";
   assert.equal(SC.noticeText({ failed: 1, setup: 1, version: "2.1.290" }), SETUP);
-  assert.match(SC.noticeText({ failed: 2, setup: 1, version: "2.1.290" }), /^Self-check: 2 things need a look/);
+  assert.match(SC.noticeText({ failed: 2, setup: 1, version: "2.1.290" }), /^Self-check: 2 need a look/);
   assert.equal(SC.noticeText({ failed: 1, setup: 1, dismissed: true }), "");
   // A home with no ~/.claude/settings.json at all (a new Mac): the same, never "could not be read".
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "cr-sc-new-"));

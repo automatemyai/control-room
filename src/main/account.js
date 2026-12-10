@@ -589,7 +589,7 @@ function createAccountSwitch(d) {
       Object.assign(l, L.laneProgress({ pid: i.pid }, rec, email, mine.to, { start: hookOf(l.key, "lastStart"), swapAt: mine.swapAt }));
       l.bg = bgOf(l.key);
       l.why = late && !(l.restarted && l.rc && l.account)
-        ? L.notBackWhy({ rec, wd, bg: l.bg, logLine: (() => { try { return d.watchdogLine(i.wdName, mine.swapAt); } catch { return ""; } })(), now: t, w: d.words ? d.words() : null }) : "";
+        ? L.notBackWhy({ rec, wd, wait: wd && wd.waits ? wd.waits[l.key] : null, bg: l.bg, logLine: (() => { try { return d.watchdogLine(i.wdName, mine.swapAt); } catch { return ""; } })(), now: t, w: d.words ? d.words() : null }) : "";
     }
     changed();
     return email;

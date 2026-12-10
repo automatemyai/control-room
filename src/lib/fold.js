@@ -146,6 +146,7 @@ function thoughtLabel(ms) {
 // from config userName) is not a message the user typed: it draws as a quiet line on the user's side, "Sam ran a command ✓", opening to the note
 // (ruled 2026-11-06 5:22 PM CST). → { label, ok } or null.
 const RAN_NOTE = /^(\p{L}[\p{L} .'-]{0,39}?) ran (?:your (\d+) commands|`[\s\S]*?`(?: \(\+\d+ lines\))?) from Control Room: ([^\n]*)/u;
+const SENT_NOTE = /^\p{L}[\p{L} .'-]{0,39}? sent the email you drafted ✓/u;
 function ranOf(text) {
   const m = String(text ?? "").trim().match(RAN_NOTE);
   if (!m) return null;
@@ -265,6 +266,8 @@ function fold(items, opts = {}) {
     // A button's pre-written text is not the user's message: one quiet line on the user's side that opens to the text. Where the
     // words are the user's own (", his words") it stays the user's bubble.
     else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name, it.text) });
+    // A Sent note typed before it carried its tag (the email-draft cards' sentNoteText): the same quiet line.
+    else if (it.kind === "user" && SENT_NOTE.test(String(it.text || "").trim())) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf("Email sent") });
     // The self-clear script's wake line is not the user's message: a quiet line under the "Cleared" divider (lib/pastchats.js).
     else if (it.kind === "user" && String(it.text || "").trim() === WAKE) blocks.push({ type: "note", text: it.text, id: it.id, ts: it.ts || 0 });
     // An agent's wake-up typed into the pane ("continue D — the Mac rebooted…", the Integrator or agent-watchdog) is not

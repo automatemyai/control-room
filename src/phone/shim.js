@@ -618,7 +618,7 @@
     selfCheckView: () => call("selfCheckView", []),
     selfCheckDetails: notHere,
     selfCheckRun: notHere,
-    selfCheckKeeper: notHere,
+    selfCheckKeeper: (id) => call("selfCheckKeeper", [id]), // "Send to <keeper>": a lane send, like the phone's own
     selfCheckReviewed: notHere,
     claudeAct: notHere,
     selfCheckDismiss: (runId) => fire("selfCheckDismiss", [runId]),

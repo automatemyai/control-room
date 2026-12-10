@@ -176,12 +176,15 @@ const central = require("./central.js").time;
 const WATCHDOG_LATE_MS = 3 * 60 * 1000;
 // w: config groupNames' one / many, the app's word for an agent (unset = agent / agents).
 const wordsOf = (w) => { const one = (w && w.one) || "agent"; return { one, many: (w && w.many) || "agents", a: (/^[aeiou]/i.test(one) ? "an " : "a ") + one }; };
-function notBackWhy({ rec, wd, logLine, now, bg = 0, w = null }) {
+// wait: the background restarter's own reason for this agent ("consent" | "rc"), named before the generic lines.
+function notBackWhy({ rec, wd, logLine, now, bg = 0, w = null, wait = null }) {
   const { one, a } = wordsOf(w);
   if (wd && wd.none) return "Nothing on this Mac restarts an agent. Restart it yourself to move it to the new account."; // no watchdogDir in config
   const rs = !!(wd && wd.restarter), who = rs ? "the restarter" : "the watchdog";
   if (rs && !wd.at) return "The background restarter has no record of a run. Turn it off and on again in Settings › Quit and restart.";
   if (rs && now - wd.at > WATCHDOG_LATE_MS) return `The background restarter hasn't run since ${central(wd.at)}. Turn it off and on again in Settings › Quit and restart.`;
+  if (rs && wait === "consent") return `Waiting on Claude Code's question "Continue this session as …?" in the ${one}'s window: answer it there. The restarter answers it only when both accounts are in one organization.`;
+  if (rs && wait === "rc") return "Remote Control didn't turn on: the restarter typed /remote-control and restarts it with Remote Control next.";
   if (!wd || !wd.at) return `The ${one} watchdog has no record of a run. Is it loaded? (Settings › Robots)`;
   if (now - wd.at > WATCHDOG_LATE_MS) return `The ${one} watchdog hasn't run since ${central(wd.at)}. Is it loaded? (Settings › Robots)`;
   if (bg > 0) return `Background task running: ${who} restarts it once ${bg === 1 ? "the task ends" : `its ${bg} tasks end`}.`;

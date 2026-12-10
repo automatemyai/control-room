@@ -1,6 +1,6 @@
 "use strict";
-// Self-check (SPEC "Self-check"): the rail's notice on both doors, and on the Mac the Settings row that opens the
-// details and runs one. Main does the checking (src/main/selfcheck.js) and sends the snapshot only the banner's
+// Self-check (SPEC "Self-check"): the rail's notice and the Settings page with the details on both doors; the Mac's
+// page also runs one. Main does the checking (src/main/selfcheck.js) and sends the snapshot only the banner's
 // numbers and words (`selfcheck`); the details come from selfCheckDetails (the phone: selfCheckView, read only). The banner shows while
 // the last run has a fail and the user has not dismissed that run; × hides it for that run, on both doors.
 
@@ -14,9 +14,8 @@ const MN_KEY = "cr.modeNote.seen";
 let mnSeen = (() => { try { return localStorage.getItem(MN_KEY) === "1"; } catch { return false; } })();
 function modeNoteHtml() {
   if (mnSeen || !Object.keys(agents).some((k) => CRUi.rowModeBadge({ mode: agents[k] && agents[k].mode }, MODE_LABEL))) return "";
-  return `<div class="rn rn-blue mn-note" role="status"><div class="rn-row"><span class="rn-text"><b>The mark on each lane shows how it works</b><span class="rn-q">` +
-    `<span class="mn-i">${ICON.auto}</span> Runs without stopping to ask; <span class="mn-i">${ICON.edits}</span> edits on its own but stops to ask before commands. ` +
-    `${window.CR_PHONE ? "Tap" : "Click"} a mark to switch that lane.</span></span><button type="button" class="rn-x" data-mn-x aria-label="Got it">×</button></div></div>`;
+  return `<div class="rn rn-blue mn-note" role="status"><div class="rn-row"><span class="rn-text"><b>Modes</b><span class="rn-q">` +
+    `<span class="mn-i">${ICON.auto}</span> never asks · <span class="mn-i">${ICON.edits}</span> asks before commands</span></span><button type="button" class="rn-x" data-mn-x aria-label="Got it">×</button></div></div>`;
 }
 
 const SC_SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -100,7 +99,9 @@ async function scKeeper(id) {
   let r = null;
   try { r = await window.cr.selfCheckKeeper(id); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
   scUi.keeperBusy = null;
-  scUi.note[id] = r && r.ok !== false ? `Sent to ${scUi.keeper}.` : `Not sent: ${(r && r.error) || "the Mac did not answer."}`;
+  // A phone page newer than the Mac's running app (the server's 404 "No such call."): the Mac needs its Update first.
+  const err = r && /no such call/i.test(String(r.error || "")) ? "update the Mac first (tap Update)." : (r && r.error) || "the Mac did not answer.";
+  scUi.note[id] = r && r.ok !== false ? `Sent to ${scUi.keeper}.` : `Not sent: ${err}`;
   scDraw();
 }
 
@@ -134,50 +135,68 @@ async function scReviewed(id, follow) {
   await follow();
 }
 
-// Opens the panel; `fake` (the dev snapshot only) draws those details and never asks main. On the phone it is read
-// only (his 2026-12-08: the banner must open something): what each check found, from selfCheckView (main's details(),
-// which starts nothing), with no Run, fix or switch button; those stay in the Mac's Settings.
-// thenAct (Settings › Folder access): a card button pressed once the panel has loaded.
-async function showSelfCheck(fake, thenAct = null) {
+// Draws the details into el (anything holding [data-sc-body]) and follows a run; `fake` (the dev snapshot only) draws
+// those details and never asks main. Settings › Self-check is this, as a page, on both doors (ruled 2026-12-09 5:02 PM
+// CST; the phone 2026-12-10). The phone's is read only: what each check found, from selfCheckView (main's details(),
+// which starts nothing), with no Run, fix or switch button.
+// thenAct (Settings › Folder access): a card button pressed once the details have loaded.
+let scCtx = null; // { el, fake, follow }: the details now shown
+async function scMount(el, fake, thenAct = null) {
   scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.acting = null; scUi.keeper = null; scUi.keeperBusy = null; scData = fake || null;
   scUi.readOnly = !!window.CR_PHONE;
-  const el = openOverlay(`<div class="run-title"><b>Self-check</b></div><div class="sk-body" data-sc-body><div class="run-quiet">Loading…</div></div>`, null, "Self-check");
-  el.querySelector(".run-dlg").classList.add("sk-dlg");
   scEl = el;
-  if (fake) { scDraw(); return el; }
   const read = () => (scUi.readOnly ? window.cr.selfCheckView() : window.cr.selfCheckDetails());
   const load = async () => {
     let d = null; try { d = await read(); } catch { d = null; }
     if (d && d.ok === false) d = null; // a refusal is not a result
-    scData = d; scUi.keeper = d && d.keeper && !scUi.readOnly ? shortName(d.keeper) : null;
+    if (scEl !== el) return null;
+    scData = d; scUi.keeper = d && d.keeper ? shortName(d.keeper) : null;
     if (!scUi.readOnly) await scReadFixes(); scDraw(); return d;
   };
   // A run going (the weekly one, a click, a stale signals result, or the signals check's child): follow it to its end.
   const follow = async () => { let d = await load(); while (d && (d.running || d.signalsRunning) && el.isConnected) { await new Promise((r) => setTimeout(r, 2000)); d = await load(); } };
-  el.onclick = async (e) => {
-    if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; }
-    const pass = e.target.closest("[data-sk-pass]");
-    if (pass) { scUi.passOpen = !scUi.passOpen; scDraw(); return; }
-    const det = e.target.closest("[data-sk-detail]");
-    if (det) { const id = det.dataset.skDetail; if (scUi.open.has(id)) scUi.open.delete(id); else scUi.open.add(id); scDraw(); return; }
-    const fix = e.target.closest("[data-sk-fix]");
-    if (fix && !fix.disabled && e.detail >= 1) { scFix(fix.dataset.skFix); return; }
-    const kp = e.target.closest("[data-sk-keeper]");
-    if (kp && !kp.disabled && e.detail >= 1 && !fake) { scKeeper(kp.dataset.skKeeper); return; }
-    const rv = e.target.closest("[data-sk-reviewed]");
-    if (rv && !rv.disabled && e.detail >= 1 && !fake) { scReviewed(rv.dataset.skReviewed, follow); return; }
-    const act = e.target.closest("[data-sk-act]");
-    if (act && !act.disabled && e.detail >= 1 && !fake) { scAct(act.dataset.skAct, follow); return; }
-    const go = e.target.closest("[data-sc-run]");
-    if (!go || go.disabled || e.detail < 1 || fake) return; // a pointer click only
-    scData = { ...(scData || {}), running: true }; scDraw();
-    window.cr.selfCheckRun().catch(() => { /* the details say what is stored */ });
-    await new Promise((r) => setTimeout(r, 300));
-    await follow();
-  };
+  scCtx = { el, fake: !!fake, follow };
+  if (fake) { scDraw(); return el; }
   if (thenAct && !scUi.readOnly) { await load(); await scAct(thenAct, follow); return el; }
   await follow();
   return el;
+}
+
+// A click inside the details: true = handled (the page or overlay stays).
+function scClick(e) {
+  const c = scCtx;
+  if (!c || !c.el.contains(e.target)) return false;
+  const { fake, follow } = c;
+  const pass = e.target.closest("[data-sk-pass]");
+  if (pass) { scUi.passOpen = !scUi.passOpen; scDraw(); return true; }
+  const det = e.target.closest("[data-sk-detail]");
+  if (det) { const id = det.dataset.skDetail; if (scUi.open.has(id)) scUi.open.delete(id); else scUi.open.add(id); scDraw(); return true; }
+  const fix = e.target.closest("[data-sk-fix]");
+  if (fix) { if (!fix.disabled && e.detail >= 1) scFix(fix.dataset.skFix); return true; }
+  const kp = e.target.closest("[data-sk-keeper]");
+  if (kp) { if (!kp.disabled && e.detail >= 1 && !fake) scKeeper(kp.dataset.skKeeper); return true; }
+  const rv = e.target.closest("[data-sk-reviewed]");
+  if (rv) { if (!rv.disabled && e.detail >= 1 && !fake) scReviewed(rv.dataset.skReviewed, follow); return true; }
+  const act = e.target.closest("[data-sk-act]");
+  if (act) { if (!act.disabled && e.detail >= 1 && !fake) scAct(act.dataset.skAct, follow); return true; }
+  const go = e.target.closest("[data-sc-run]");
+  if (!go) return false;
+  if (go.disabled || e.detail < 1 || fake) return true; // a pointer click only
+  scData = { ...(scData || {}), running: true }; scDraw();
+  window.cr.selfCheckRun().catch(() => { /* the details say what is stored */ });
+  setTimeout(follow, 300);
+  return true;
+}
+
+// Opens the details: Settings › Self-check on both doors (thenAct waits there for the page); the dev snapshot's fake
+// gets the overlay.
+let scThen = null;
+async function showSelfCheck(fake, thenAct = null) {
+  if (!fake) { scThen = window.CR_PHONE ? null : thenAct; openSettingsAt("selfcheck"); return null; }
+  const el = openOverlay(`<div class="run-title"><b>Self-check</b></div><div class="sk-body" data-sc-body><div class="run-quiet">Loading…</div></div>`, null, "Self-check");
+  el.querySelector(".run-dlg").classList.add("sk-dlg");
+  el.onclick = (e) => { if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; } scClick(e); };
+  return scMount(el, fake, thenAct);
 }
 
 document.addEventListener("click", (e) => {
@@ -197,13 +216,14 @@ document.addEventListener("click", (e) => {
   if (e.target.closest?.("[data-sc-open]")) { e.stopPropagation(); closeMenu(); showSelfCheck(); }
 });
 
-// Settings → Self-check, on the Mac only (settings-menu.js); its document click handler above opens it.
+// Settings → Self-check, on both doors (settings-menu.js); the banner's click above opens it.
 // The count ("1 needs a look") includes a failing Claude Code signals check (its own run; the banner is the self-check's only).
 const scChanged = () => window.CRSelfCheckView.needsWords((selfCheck ? selfCheck.failed || 0 : 0) + (selfCheck && selfCheck.signalsFailed ? 1 : 0));
-settingsSection({ id: "selfcheck", label: "Self-check", go: "data-sc-open",
+settingsSection({ id: "selfcheck", label: "Self-check",
   value: scChanged,
-  html: () => (window.CR_PHONE ? "" : smRow("data-sc-open", "Self-check…", scChanged(),
-    "Whether Claude Code's signals still look as this app expects")) });
+  html: () => `<div class="sk-body sk-inpage" data-sc-body><div class="run-quiet">Loading…</div></div>`,
+  fill: (el) => { const t = scThen, sec = el.querySelector('[data-sec="selfcheck"]'); scThen = null; if (sec) scMount(sec, null, t); },
+  click: (e) => (scClick(e) ? "keep" : undefined) });
 
 // Settings › Folder access (SPEC "Folder access"), on the Mac only: any copy, set up or not, opens the self-check panel
 // and presses the folder card's own button there (Allow folders, or Open System Settings after a no), so the macOS asks
@@ -212,7 +232,7 @@ settingsSection({ id: "selfcheck", label: "Self-check", go: "data-sc-open",
 let faSnap = null;
 const faValue = () => (!faSnap ? "" : faSnap.state === "allowed" ? "Allowed" : faSnap.state === "blocked" ? "Blocked" : "Not asked");
 settingsSection({ id: "folders", label: "Folder access", go: "data-fa-go", value: faValue,
-  html: () => (window.CR_PHONE ? "" : smRow("data-fa-go", "Folder access", faValue(), "Let your agents open Desktop, Documents and Downloads")) });
+  html: () => (window.CR_PHONE ? "" : smRow("data-fa-go", "Folder access", faValue())) });
 document.addEventListener("click", (e) => {
   if (!e.target.closest?.("[data-fa-go]") || window.CR_PHONE) return;
   e.stopPropagation(); closeMenu();

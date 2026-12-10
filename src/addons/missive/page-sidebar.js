@@ -5,7 +5,7 @@
 // kept on the page.
 
 settingsSection({ id: "mailsidebar", label: "Missive sidebar", go: "data-missive-sidebar",
-  html: () => (window.CR_PHONE ? "" : smRow("data-missive-sidebar", "Missive sidebar…", "", "Your own sidebar in Missive")),
+  html: () => (window.CR_PHONE ? "" : smRow("data-missive-sidebar", "Missive sidebar…")),
   click(e) { if (e.target.closest("[data-missive-sidebar]")) showMissiveSidebar(); },
 });
 
@@ -16,12 +16,12 @@ async function showMissiveSidebar() {
   const draw = (r, msg, confirming) => {
     url = r && r.ok ? r.url : "";
     body.innerHTML = (url
-      ? `<div class="run-quiet">In Missive open Settings → Integrations → Add integration → Custom iFrame, choose it for you only, and paste this address. It shows the open thread and the lanes that mention it. Its Note this email button adds a note to your notes here.</div>
+      ? `<div class="run-quiet">Missive › Settings › Integrations › Custom iFrame (only you). Paste this address.</div>
         <input class="desk-input" type="text" readonly spellcheck="false" aria-label="Missive sidebar address" data-ms-url>`
       : `<div class="run-msg">${esc((r && r.error) || "Could not read the sidebar address.")}</div>`) +
       `<div class="run-msg" data-ms-msg>${esc(msg || "")}</div>` +
       (confirming
-        ? `<div class="run-quiet">The address in Missive stops working. Paste the new one there afterwards.</div>
+        ? `<div class="run-quiet">The old address stops working.</div>
           <div class="confirm-actions"><button class="btn" data-ms-cancel>Cancel</button><button class="btn primary" data-ms-rotate-yes>Make a new key</button></div>`
         : `<div class="confirm-actions"><button class="btn" data-ms-close>Close</button><button class="btn" data-ms-rotate>Make a new key…</button>` +
           `${url ? `<button class="btn primary" data-ms-copy>Copy</button>` : ""}</div>`);
@@ -41,7 +41,7 @@ async function showMissiveSidebar() {
       yes.disabled = true;
       let n;
       try { n = await window.cr.mailSidebarRotate(); } catch { n = null; }
-      if (n && n.ok) { r = n; draw(r, "New key made. Paste this address into Missive; the old one no longer works."); }
+      if (n && n.ok) { r = n; draw(r, "New key made. Update it in Missive."); }
       else draw(r, (n && n.error) || "Could not make a new key.");
     }
   };

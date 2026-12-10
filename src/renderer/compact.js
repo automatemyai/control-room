@@ -69,7 +69,7 @@ function showCompactConfirm(btn, k, loaded = false) {
   if (!items[k] && !loaded && typeof loadItems === "function") { loadItems(k).then(() => showCompactConfirm(btn, k, true)); return; }
   const why = compactBlocked(k), name = byKey[k]?.name || k, ready = why ? null : readyNow(k), canClear = !!rec(k).canClear, flushing = !why && canClear && flushRunning();
   menuEl = document.createElement("div");
-  menuEl.className = "menu confirm"; menuEl.setAttribute("role", "dialog"); menuEl.setAttribute("aria-label", (canClear ? "Clear or compact " : "Compact ") + name);
+  menuEl.className = "menu confirm"; menuEl.setAttribute("role", "dialog"); menuEl.dataset.returnTa = k; menuEl.setAttribute("aria-label", (canClear ? "Clear or compact " : "Compact ") + name);
   const bar = ctxBarHtml(k);
   const pct = !bar && rec(k).ctx && typeof rec(k).ctx.pct === "number" ? ` · ${Math.round(rec(k).ctx.pct)}% of context` : "";
   const off = why ? " disabled" : "";
@@ -83,11 +83,10 @@ function showCompactConfirm(btn, k, loaded = false) {
   menuEl.onclick = (e) => {
     const b = e.target.closest("button"); if (!b || b.disabled) return;
     e.stopPropagation();
-    closeMenu();
+    closeMenu(); // returns the caret to the box (app.js)
     if (b.hasAttribute("data-cc-go")) runCompact(k);
     else if (b.hasAttribute("data-cc-now")) compactNow(k);
     else if (b.hasAttribute("data-cc-clear")) runClear(k);
-    else taOf(k)?.focus({ preventScroll: true });
   };
   menuEl.onkeydown = (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); taOf(k)?.focus({ preventScroll: true }); }

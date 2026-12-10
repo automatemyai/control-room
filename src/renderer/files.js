@@ -341,7 +341,7 @@ function fvBodyHtml(id, i) {
   if (i.preview === "image") return `<div class="fv-img"><img src="${fcUrl(id)}" alt="${esc(i.name)}" draggable="false"></div>`;
   if (i.preview === "pdf" && !window.CR_PHONE) return `<iframe class="fv-pdf" src="${fcUrl(id)}" title="${esc(i.name)}"></iframe>`;
   if (["text", "markdown", "csv"].includes(i.preview)) return `<div class="fv-wait"><span class="spin" aria-hidden="true"></span>Loading…</div>`;
-  const why = i.preview === "pdf" ? (fvCanShare() ? "Tap Share to read it: the share sheet shows every page and can save it to Files or Books." : "Download it to read it.")
+  const why = i.preview === "pdf" ? (fvCanShare() ? "Tap Share to view." : "Download it to read it.")
     : "No preview";
   return `<div class="fv-none">${fcKindIcon(i)}<span class="fv-none-n">${esc(FC.midName(i.name, 60))}</span><span class="fv-none-w">${esc(why)}</span></div>`;
 }

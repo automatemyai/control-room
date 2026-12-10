@@ -128,10 +128,10 @@
 .acct-split { position: relative; gap: 0; }
 .acct-split > .btn:first-child { border-radius: 6px 0 0 6px; }
 .acct-split > .acct-caret { border-radius: 0 6px 6px 0; padding: 2px 6px; border-left: 1px solid color-mix(in srgb, var(--on-mint) 22%, transparent); display: grid; place-items: center; }
-.acct-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 3; min-width: 220px; padding: 5px; border-radius: 10px; background: var(--panel);
-  box-shadow: 0 12px 32px rgba(0,0,0,.22), 0 0 0 .5px var(--line-strong); display: flex; flex-direction: column; }
-.acct-menu button { font: inherit; font-size: 12.5px; text-align: left; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--fg); cursor: pointer; white-space: nowrap; }
-.acct-menu button:hover, .acct-menu button:focus-visible { background: color-mix(in srgb, var(--fg) 7%, transparent); outline: none; }
+.acct-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 3; min-width: 220px; padding: 5px; border-radius: var(--pop-radius); background: var(--menu);
+  box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.acct-menu button { font: inherit; font-size: 13px; text-align: left; height: 28px; padding: 0 10px; border: 0; border-radius: var(--pop-row-radius); background: none; color: var(--fg); cursor: pointer; white-space: nowrap; }
+.acct-menu button:hover, .acct-menu button:focus-visible { background: var(--hover); outline: none; }
 /* "Add an account": the list's last row (a dashed + circle); open, the email box and its buttons on one line. */
 .acct-add { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; border: 0; border-radius: 0 0 10px 10px; background: none;
   color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }

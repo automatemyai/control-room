@@ -35,9 +35,9 @@ function obHtml() {
 
   // Found but not updating itself (an npm copy, updates off): the same installer switches it; the old copy stays.
   const current = claude && v.selfUpdating !== false;
-  const switchWords = v.updateWhy === "off" ? "Claude Code's updates are turned off, so it falls behind and agents stop with \u201ctoo old\u201d."
-    : "This copy of Claude Code doesn't update itself, so it falls behind and agents stop with \u201ctoo old\u201d.";
-  const install = current ? "" : `<div class="ob-sub">${claude ? esc(switchWords) + " " : ""}Anthropic's own installer, in the background.</div>` +
+  const switchWords = v.updateWhy === "off" ? "Updates are off."
+    : "This copy doesn't self-update.";
+  const install = current ? "" : `<div class="ob-sub">${claude ? esc(switchWords) : ""}</div>` +
     (p === "installing" ? busy : `<div class="ob-acts">${obBtn("data-ob-install", claude ? "Switch to the self-updating version" : "Install", !idle)}</div>`) + out;
 
   let signin = "";
@@ -52,7 +52,7 @@ function obHtml() {
 
   const tmux = v.tmux ? "" : `<div class="ob-sub">${v.tmuxBroken ? "tmux is here but won't run. Control Room needs macOS 27 or newer." : v.intel ? "Install Homebrew, then tmux." : "tmux isn't on this Mac."}</div>`;
 
-  const hooks = v.hooksWired ? "" : `<div class="ob-sub">Adds Control Room's hooks to ~/.claude/settings.json, with a backup beside it.</div>` +
+  const hooks = v.hooksWired ? "" : `<div class="ob-sub">Adds hooks to ~/.claude/settings.json (backed up).</div>` +
     (p === "hooks" ? busy : `<div class="ob-acts">${obBtn("data-ob-hooks", "Allow", !idle)}</div>`);
 
   const f = v.folders || {}, fNames = { desktop: "Desktop", documents: "Documents", downloads: "Downloads" };
@@ -60,9 +60,9 @@ function obHtml() {
   const fNo = fKeys.filter((k) => f[k] === false).map((k) => fNames[k]);
   let folders = "";
   if (p === "folders") folders = busy;
-  else if (fNo.length) folders = `<div class="ob-sub">macOS said no to ${esc(fNo.join(", "))}. In System Settings, under Files and Folders, turn on each one for Control Room, then check again.</div>` +
+  else if (fNo.length) folders = `<div class="ob-sub">macOS blocked ${esc(fNo.join(", "))}. Turn them on in System Settings › Files and Folders.</div>` +
     `<div class="ob-acts">${obBtn("data-ob-folder-settings", "Open System Settings", !idle)}<button type="button" class="btn" data-ob-folders${idle ? "" : " disabled"}>Check again</button></div>`;
-  else if (!fDone) folders = `<div class="ob-sub">Your agents work in your folders. macOS asks once for each of Desktop, Documents and Downloads — click Allow each time.</div>` +
+  else if (!fDone) folders = `<div class="ob-sub">macOS asks once per folder: click Allow.</div>` +
     `<div class="ob-acts">${obBtn("data-ob-folders", "Allow", !idle)}</div>`;
 
   // The background restarter (SPEC "Background restarter"): optional, offered only where no lanes watchdog restarts
@@ -70,8 +70,8 @@ function obHtml() {
   const rOffer = typeof restarterOffer !== "undefined" && restarterOffer, rOn = rOffer && settings.restarter === true;
   const rErr = typeof restarterError !== "undefined" ? restarterError : "";
   const restarter = !rOffer || rOn ? "" : obRestarterSkip
-    ? `<div class="ob-sub">Not now. You can turn it on later in Settings, under Quit and restart.</div>`
-    : `<div class="ob-sub">After your Mac restarts, a power cut or an account switch, your agents start again and pick up where they left off.</div>` +
+    ? `<div class="ob-sub">Later: Settings › Quit and restart.</div>`
+    : `<div class="ob-sub">Restart agents after a reboot or account switch.</div>` +
       (rErr ? `<div class="ob-sub">${esc(rErr)}</div>` : "") +
       `<div class="ob-acts">${obBtn("data-ob-restarter", "Turn on", !idle)}<button type="button" class="btn" data-ob-restarter-skip${idle ? "" : " disabled"}>Not now</button></div>`;
 
@@ -85,7 +85,7 @@ function obHtml() {
   if (v.misplaced) return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1>` +
     `<p class="ob-lede">Drag Control Room to Applications, then open it from there.</p></div></div>`;
   return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1>` +
-    `<p class="ob-lede">A few steps, each on your click. Then Control Room restarts with your keeper.</p><ol class="ob-list">` +
+    `<ol class="ob-list">` +
     obRow(current, "Claude Code installed and keeping itself up to date", install) +
     obRow(signed, "Signed in to Claude Code", signin) +
     obRow(!!v.tmux, "tmux", tmux) +

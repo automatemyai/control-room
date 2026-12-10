@@ -42,15 +42,18 @@ test("no servers configured: the area stays hidden and empty", () => {
   assert.equal(p.slot.hidden, true);
 });
 
-test("stopped: grey dot, name, words, Start, no Open; the click asks main", async () => {
+test("stopped: nothing on the rail (ruled 12-10); Settings has the row with Start, and the click asks main", async () => {
   const p = page();
   p.take([ROW()]);
-  assert.equal(p.slot.hidden, false);
-  assert.doesNotMatch(p.slot.innerHTML, /Dev servers/); // no heading (12-07)
-  assert.match(p.slot.innerHTML, /data-tone="grey"/);
-  assert.match(p.slot.innerHTML, /<b>Shop app<\/b><span class="dsv-w">Off</);
-  assert.match(p.slot.innerHTML, /data-dsv-start="app">Start</);
-  assert.doesNotMatch(p.slot.innerHTML, /data-dsv-open/);
+  assert.equal(p.slot.hidden, true);
+  assert.equal(p.slot.innerHTML, "");
+  const h = p.sections.devservers.html();
+  assert.match(h, /data-tone="grey"/);
+  assert.match(h, /<span class="sm-l">Shop app<\/span><small class="dsv-w">Off</);
+  assert.match(h, /data-dsv-start="app">Start</);
+  assert.doesNotMatch(h, /data-dsv-open/);
+  assert.equal(p.sections.devservers.value(), "Off");
+  assert.equal(p.sections.devservers.click(), "keep");
   await p.click("dsvStart", "app");
   assert.deepEqual(p.calls, [["start", "app"]]);
 });
@@ -71,9 +74,11 @@ test("starting, stopping, waiting: amber, the button off, no Open", () => {
   for (const phase of ["starting", "stopping", "waiting"]) {
     const p = page();
     p.take([ROW({ phase, running: phase !== "starting", words: phase })]);
-    assert.match(p.slot.innerHTML, /data-tone="amber"/, phase);
-    assert.match(p.slot.innerHTML, /" disabled>(Start|Stop)</, phase);
-    assert.doesNotMatch(p.slot.innerHTML, /data-dsv-open/, phase);
+    for (const h of [p.slot.innerHTML, p.sections.devservers.html()]) {
+      assert.match(h, /data-tone="amber"/, phase);
+      assert.match(h, /" disabled>(Start|Stop)</, phase);
+      assert.doesNotMatch(h, /data-dsv-open/, phase);
+    }
   }
 });
 
@@ -86,10 +91,20 @@ test("main's refusal shows under the row until the phase changes", async () => {
   assert.doesNotMatch(p.slot.innerHTML, /dsv-err/);
 });
 
+test("a refused Start shows on the Settings page, the rail stays empty", async () => {
+  const p = page({ answers: { start: { ok: false, line: "Port 3000 is taken" } } });
+  p.take([ROW()]);
+  await p.click("dsvStart", "app");
+  assert.equal(p.slot.innerHTML, "");
+  assert.match(p.sections.devservers.html(), /class="dsv-err" role="alert">Port 3000 is taken</);
+});
+
 test("names are escaped", () => {
   const p = page();
-  p.take([ROW({ name: "<x>" })]);
+  p.take([ROW({ name: "<x>", phase: "running", running: true })]);
   assert.match(p.slot.innerHTML, /&lt;x&gt;/);
+  assert.match(p.sections.devservers.html(), /&lt;x&gt;/);
+  assert.doesNotMatch(p.sections.devservers.html(), /<x>/);
 });
 
 test("the phone: no rail and no click handler; Settings page has Open to this Mac's address, never Start or Stop", () => {
@@ -105,9 +120,14 @@ test("the phone: no rail and no click handler; Settings page has Open to this Ma
   assert.doesNotMatch(h, /data-dsv-(start|stop)/);
 });
 
-test("the Mac's Settings has no Dev servers row (the rail holds it)", () => {
+test("the Mac's Settings page: every project, running with Stop and Open, off with Start; none configured: no page", () => {
   const p = page();
-  p.take([ROW()]);
+  p.take([ROW({ phase: "running", running: true, words: "In use" }), ROW({ id: "b", name: "Other", port: 4000 })]);
+  const h = p.sections.devservers.html();
+  assert.match(h, /data-dsv-open="app"[^>]*>Open<\/button><button[^>]*data-dsv-stop="app">Stop</);
+  assert.match(h, /data-dsv-start="b">Start</);
+  assert.equal((p.slot.innerHTML.match(/dsv-row/g) || []).length, 1, "the rail: the running one only");
+  p.take(null);
   assert.equal(p.sections.devservers.html(), "");
 });
 

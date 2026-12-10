@@ -506,18 +506,15 @@ test("update bar placement, both doors: Mac right under the rail's foot, phone r
   assert.match(sc, /renderUpdateBar\(\)/, "every notice redraw redraws the bar");
   const panels = read("renderer/panels.css");
   assert.match(panels, /\.updbar \{ flex: none;/);
-  assert.match(panels, /\.ub-go \{[^}]*background: var\(--blue\); color: var\(--on-blue\);/, "accent-filled from the theme tokens");
+  assert.match(panels, /\.ub-go \{[^}]*background: var\(--primary\); color: var\(--on-primary\);/, "filled with the primary-button teal (ruled 2026-12-09)");
   const phone = read("phone/phone.css");
   assert.match(phone, /--ptabs-h: calc\(64px \+ env\(safe-area-inset-bottom\)\)/, "the bottom bar owns the home-indicator inset");
   assert.match(phone, /\.phone \.rail, \.phone \.pnotes \{ padding-bottom: var\(--ptabs-h\); \}/, "so the update bar sits right above the bottom bar");
   assert.doesNotMatch(phone, /\.updbar[^{]*\{[^}]*env\(safe-area-inset-bottom\)/, "the update bar takes no inset of its own");
-  // Every theme gives the button both tokens in each mode it has.
-  const dir = path.join(__dirname, "..", "src", "renderer", "themes");
-  for (const t of fs.readdirSync(dir).filter((d) => fs.statSync(path.join(dir, d)).isDirectory())) {
-    const css = fs.readFileSync(path.join(dir, t, "tokens.css"), "utf8");
-    const n = (re) => (css.match(re) || []).length;
-    assert.ok(n(/--blue:/g) >= 1 && n(/--on-blue:/g) === n(/--blue:/g), t); // one per mode it has (midnight is dark only)
-  }
+  // The button's fill and label are set once for every theme, light and dark (themes.css; contrast in themes.test.js).
+  const shared = read("renderer/themes/themes.css");
+  assert.equal((shared.match(/--primary:/g) || []).length, 2, "light and dark");
+  assert.equal((shared.match(/--on-primary:/g) || []).length, 2, "light and dark");
 });
 
 // ---------- the shared copy's update source (source.js; SPEC "Updates" › Update available) ----------

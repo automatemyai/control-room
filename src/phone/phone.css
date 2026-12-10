@@ -78,7 +78,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
    between the list and the update bar, so the button always sits above that bar and never inside the scroll. */
 .pfab-at { flex: none; position: relative; height: 0; }
 .pfab { position: absolute; right: 16px; bottom: 12px; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center;
-  color: var(--on-blue); background: var(--blue); box-shadow: var(--shadow); }
+  color: var(--on-primary); background: var(--primary); box-shadow: var(--shadow); }
 .pfab:active { filter: brightness(.92); }
 /* Pull to refresh: grows with the pull, spins while the fresh state is read (phone.js). */
 .ppull { height: 0; overflow: hidden; display: grid; place-items: center; transition: height .2s ease-out; }
@@ -415,9 +415,9 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
   border: .5px solid var(--line-strong); background: var(--panel); font-size: 16px; line-height: 21px; user-select: text; }
 /* No Send button at all (hidden): the draft takes its column. */
 .phone .composer:has(.send[hidden]) textarea { grid-column: 2 / -1; }
-.phone .comp-row > .send { grid-row: 5; grid-column: 3; width: 44px; height: 44px; margin: 0; background: var(--blue); color: var(--on-blue); }
+.phone .comp-row > .send { grid-row: 5; grid-column: 3; width: 44px; height: 44px; margin: 0; background: var(--primary); color: var(--on-primary); }
 .phone .comp-row > .send:disabled { background: var(--line-strong); color: var(--faint-text); }
-.phone .comp-row > .send.is-stop:disabled { background: var(--blue); color: var(--on-blue); opacity: .5; }
+.phone .comp-row > .send.is-stop:disabled { background: var(--primary); color: var(--on-primary); opacity: .5; }
 .phone .comp-row > .send svg { width: 18px; height: 18px; }
 .phone .comp-row > .send.is-after { width: auto; min-width: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; }
 .phone .send-pop { min-width: 200px; }
@@ -431,6 +431,9 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 /* Menus become sheets along the bottom edge (Settings, the compact confirm) or full-width above the composer (+). */
 .phone .menu { left: 8px !important; right: 8px; width: auto; min-width: 0; max-height: 72vh; overflow-y: auto; border-radius: 14px; padding: 8px; }
 .phone .menu button { min-height: 44px; align-items: center; padding: 0 12px; border-radius: 8px; font-size: 15px; }
+/* The smaller menus take the same phone look: radius, touch-sized rows, type. */
+.phone :is(.ask-menu, .acct-menu, .bv-menu, .send-pop) { border-radius: 14px; padding: 8px; }
+.phone :is(.ask-menu-item, .acct-menu button, .bv-menu button, .send-pop button) { display: flex; align-items: center; min-height: 44px; height: auto; padding: 0 12px; border-radius: 8px; font-size: 15px; }
 .phone .menu button.cmd { align-items: flex-start; justify-content: center; }
 .phone .menu.settings-menu, .phone .menu.confirm, .phone .menu.psheet { top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); }
 /* The + sheet and its Prompts / Commands lists: iOS-style rows, text wraps, nothing scrolls sideways. */
@@ -458,12 +461,13 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .menu.confirm p { font-size: 15px; line-height: 21px; }
 .phone .menu .th-row, .phone .menu .th-only { display: none; }
 /* The Settings sheet: iOS-style inset rounded groups on the sheet's own ground, 48px rows, 17px labels, 13px uppercase
-   group headers; scrolls when tall (never under the status bar), Done pinned at its foot. */
-.phone .menu.settings-menu { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important;
+   group headers; one tall height on the list and every page (never under the status bar), Done top right in its header. */
+.phone .menu.settings-menu { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important;
   padding: 0 16px; background: var(--bg); }
-.phone .settings-menu .sm-head { min-height: 44px; margin: 2px 0 2px; padding: 0 96px; }
+.phone .settings-menu .sm-head { position: sticky; top: 0; z-index: 1; min-height: 44px; margin: 2px -16px 2px; padding: 0 112px; background: var(--bg); }
+.phone .menu .sm-done { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-height: 44px; padding: 0 10px; font-size: 17px; border-radius: 8px; }
 .phone .settings-menu .sm-head b { font-size: 17px; }
-.phone .menu .sm-back { left: -8px; min-height: 44px; padding: 0 10px 0 6px; gap: 6px; font-size: 17px; border-radius: 8px; }
+.phone .menu .sm-back { left: 8px; min-height: 44px; padding: 0 10px 0 6px; gap: 6px; font-size: 17px; border-radius: 8px; }
 .phone .sm-glabel { font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: .02em; color: var(--muted); padding: 16px 16px 6px; }
 .phone .sm-grp { background: var(--menu); border-radius: 12px; overflow: hidden; }
 .phone .sm-head + .sm-grp { margin-top: 10px; }
@@ -484,10 +488,8 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .sm-s { font-size: 17px; min-width: 20px; }
 .phone .sm-note { font-size: 13px; line-height: 18px; padding: 8px 16px 12px; }
 .phone .sm-grp > .sm-note:first-child { padding-top: 12px; }
-.phone .sm-foot { position: sticky; bottom: 0; margin: 12px -16px 0; padding: 8px 16px; background: var(--bg); border-top: .5px solid var(--line); }
-.phone .menu .sm-foot .menu-done { width: 100%; min-height: 48px; border-radius: 12px; background: var(--menu); font-size: 17px; }
 @media (hover: none) { .phone .menu.settings-menu button:hover { background: none; color: inherit; }
-  .phone .menu.settings-menu .menu-done:hover { background: var(--menu); color: var(--blue-ink); }
+  .phone .menu.settings-menu .menu-done:hover { background: none; color: var(--blue-ink); }
   .phone .menu.settings-menu .sm-top:active, .phone .menu.settings-menu .sm-row:active:not(:disabled) { background: var(--hover); } }
 .phone .menu .th-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px; }
 .phone .menu .th-card { align-items: stretch; justify-content: flex-start; min-height: 0; padding: 6px 6px 5px; } /* not the 44px row shape: the preview keeps its width */

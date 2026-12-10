@@ -118,7 +118,7 @@ function plusPick(k, b) {
   const s = b.dataset.pmShot;
   if (s) {
     shAttach(s, k).then((ok) => {
-      if (ok) syncComposer(k);
+      if (ok) { syncComposer(k); if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(k); }
       else if (typeof say === "function") say(k, sh.err[s] || "Couldn't attach that screenshot. Try again.");
     });
     return true;
@@ -137,7 +137,7 @@ const PM_BACK = '<svg viewBox="0 0 8 13" fill="none" stroke="currentColor" strok
 function showPlusMenu(btn, k) {
   closeMenu();
   menuEl = document.createElement("div");
-  menuEl.className = "menu plus-menu"; menuEl.setAttribute("role", "menu"); menuEl.dataset.plusFor = k;
+  menuEl.className = "menu plus-menu"; menuEl.setAttribute("role", "menu"); menuEl.dataset.plusFor = k; menuEl.dataset.returnTa = k;
   const el = menuEl;
   let level = "root";
   commandsFor(k).then(() => { if (menuEl !== el) return; if (level === "root") draw("root"); else if (level === "commands") fill(); });

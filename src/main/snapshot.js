@@ -3,6 +3,7 @@
 // focus taken), opens the agents named in CR_SNAPSHOT_OPEN (comma list), saves PNGs of the chat view, the
 // broadcast sheet, its replies pill and the composer menus to /dir, logs renderer errors, and quits. It clicks nothing that sends.
 // CR_SNAPSHOT_THEME=dark|light forces the appearance (default: the system's). CR_SNAPSHOT_THEMES=1 shoots every theme instead.
+// CR_SNAPSHOT_MENUS=1 shoots every menu, popover, sheet and dialog side by side, Mac and phone, each theme (snapshot-menus.js).
 // CR_SNAPSHOT_SETTINGS=1 shoots only the Settings menu: its list and two pages, Mac and the real phone page, light and dark (snapshot-settings.js).
 // CR_SNAPSHOT_ROBOTS=1 shoots the menu and the Robots panel (snapshot-robots.js).
 // CR_SNAPSHOT_SELFCHECK=1 shoots the Self-check panel on made-up checks: all passing, one problem, checking (snapshot-selfcheck.js).
@@ -55,6 +56,12 @@ async function run(win, app) {
   // CR_SNAPSHOT_THEMES=1: only the themes (snapshot-themes.js), then quit.
   if (process.env.CR_SNAPSHOT_THEMES) {
     await require("./snapshot-themes").runThemeSteps({ win, dir, wait, shot, errors });
+    fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
+    return app.quit();
+  }
+  // CR_SNAPSHOT_MENUS=1: every menu, popover, sheet and dialog side by side, Mac and phone, each theme and mode (snapshot-menus.js).
+  if (process.env.CR_SNAPSHOT_MENUS) {
+    await require("./snapshot-menus").runMenuSteps({ win, wait, shot, errors, dir });
     fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
     return app.quit();
   }

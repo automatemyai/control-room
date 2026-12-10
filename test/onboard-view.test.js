@@ -90,10 +90,10 @@ test("trust phase names the folder (escaped) and offers Yes; the error line is e
 test("folders: Allow until asked; a no names the folder and offers Settings and Check again; all yes is a tick", () => {
   const { html } = make();
   const h = html(BASE);
-  assert.ok(has(h, "data-ob-folders") && h.includes("Desktop, Documents and Downloads"));
+  assert.ok(has(h, "data-ob-folders") && h.includes("once per folder"));
   assert.ok(html({ ...BASE, phase: "folders" }).includes("Waiting for macOS"));
   const no = html({ ...BASE, folders: { desktop: false, documents: true, downloads: false } });
-  assert.ok(no.includes("macOS said no to Desktop, Downloads.") && has(no, "data-ob-folder-settings") && has(no, "data-ob-folders"));
+  assert.ok(no.includes("macOS blocked Desktop, Downloads.") && has(no, "data-ob-folder-settings") && has(no, "data-ob-folders"));
   const yes = html({ ...BASE, folders: { desktop: true, documents: true, downloads: true } });
   assert.ok(!yes.includes("data-ob-folders") && /ob-done[^]*Let your agents open your folders/.test(yes));
 });
@@ -113,10 +113,10 @@ test("a copy that doesn't update itself: row 1 offers the switch (same installer
   const { html, click, calls } = make();
   const h = html({ ...BASE, claude: "/opt/homebrew/bin/claude", selfUpdating: false, updateWhy: "npm" });
   assert.ok(h.includes("Switch to the self-updating version"));
-  assert.ok(h.includes("doesn&#39;t update itself") || h.includes("doesn't update itself"));
+  assert.ok(h.includes("doesn&#39;t self-update") || h.includes("doesn't self-update"));
   assert.ok(h.includes("Claude Code installed and keeping itself up to date"));
   assert.ok(!/ob-row ob-done[^]*?keeping itself up to date/.test(h.split("Signed in")[0]));
-  assert.ok(html({ ...BASE, claude: "/x", selfUpdating: false, updateWhy: "off" }).includes("updates are turned off"));
+  assert.ok(html({ ...BASE, claude: "/x", selfUpdating: false, updateWhy: "off" }).includes("Updates are off."));
   click("data-ob-install");
   assert.equal(calls[0][0], "onboardInstall");
   const ok = html({ ...BASE, claude: "/x", selfUpdating: true });

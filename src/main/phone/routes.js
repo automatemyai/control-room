@@ -156,6 +156,7 @@ const ROUTES = {
   // The self-check banner: its tap reads the stored result (read only, starts nothing), its × dismisses that run. A run,
   // a fix and the switch/restart buttons are the Mac's Settings only.
   selfCheckView: { channel: "cr:selfcheck-view", args: () => [] },
+  selfCheckKeeper: { channel: "cr:selfcheck-keeper", args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   selfCheckDismiss: { channel: "cr:selfcheck-dismiss", oneWay: true, args: (l) => (Number.isFinite(l[0]) ? [l[0]] : null) },
   pushKey: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : typeof l[0] === "string" ? [l[0]] : null) },
   pushSubscribe: { phoneOnly: true, maxBody: 8 << 10, args: (l) => (l[0] && typeof l[0] === "object" ? [l[0]] : null) },

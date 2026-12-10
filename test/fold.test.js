@@ -52,6 +52,14 @@ test("sends name who they went to; an ask's wait reads past tense where the answ
   assert.ok(!dropped.some((b) => b.type === "waited"));
 });
 
+test("the Sent note draws as a quiet 'Email sent' line, tagged or from before the tag, never his bubble", () => {
+  const late = "Sam sent the email you drafted ✓. Control Room noticed it at 9:05 AM; it may have gone any time after 8:37 AM.";
+  const blocks = fold([{ kind: "user", text: late, id: "u1", ts: 1 }, { kind: "user", text: "Sam sent the email you drafted ✓ (Re: roof).", button: { name: "Email sent", his: false }, id: "u2", ts: 2 },
+    { kind: "user", text: "I sent the email you drafted yesterday", id: "u3", ts: 3 }]);
+  assert.deepEqual(blocks.map((b) => [b.type, b.label]), [["sent", "Email sent"], ["sent", "Email sent"], ["user", undefined]]);
+  assert.equal(blocks[0].text, late);
+});
+
 test("his Run note draws as a quiet 'Sam ran' line that keeps the note to open, never his bubble", () => {
   const ok = "Sam ran `cd \"/x\" && node a.ts` from Control Room: OK (exit 0) in 1 s.";
   const bad = "Sam ran `npm test` (+2 lines) from Control Room: failed (exit 1) in 4 s. Last 20 lines (secrets masked):\n\n```\nboom\n```";
