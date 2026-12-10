@@ -4,12 +4,17 @@
 // changes with a restart or a clear. The link that holds is the tmux window: a roster row's key is its window's name,
 // and each live session's own file names its pane. Read fresh on every run; nothing is stored.
 //
-//   cr-agents list              every roster agent: its session name, tmux address and busy / idle, or "not running"
-//   cr-agents resolve <agent>   one agent, by key, letter or name ("hymnal", "H", "H: Hymnal")
-//   cr-agents who               the agent this runs in
+//   cr-agents list                     every roster agent: its session name, tmux address and busy / idle, or "not running"
+//   cr-agents resolve <agent>          one agent, by key, letter or name ("hymnal", "H", "H: Hymnal")
+//   cr-agents resolve --session <id>   the agent whose live session has this session id (what a hook is handed)
+//   cr-agents resolve --pid <n>        the agent whose live session is this process
+//   cr-agents who                      the agent this runs in
+//   --json on any of them              the same answer for a script: one object (list: an array) with key, letter,
+//                                      name, label, running, session, sessionId, pid, tmux, pane, cwd, status, shared
 //
-// Exit 0: found, printed. Exit 1: not found, not running, or two agents match; the reason on stderr.
-// Exit 2: the settings file or tmux could not be read.
+// Exit 0: found, printed. Otherwise nothing on stdout and the reason on stderr:
+// 1 usage · 2 the settings file or tmux could not be read · 3 the agent is not running · 4 no such agent (or this
+// session, id or pid is no roster agent's) · 5 two agents match.
 // Tests: CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX.
 
 import { execFileSync } from "node:child_process";
@@ -39,7 +44,7 @@ export function panesToKeys(lines, session, keys) {
   return new Map([...first].map(([name, v]) => [v.pane, name]));
 }
 
-// Roster rows joined to their live sessions. → [{ key, letter, name, label, live, session, tmux, status, sessionId, shared }]
+// Roster rows joined to their live sessions. → [{ key, letter, name, label, live, session, tmux, status, sessionId, pid, cwd, shared }]
 // (label: "H: Hymnal" or the name; session: the session's own name, null when it has none; shared: another live row
 // here carries the same session name).
 export function lookup(roster, paneToKey, session, sessionsDir, alive) {
@@ -51,12 +56,13 @@ export function lookup(roster, paneToKey, session, sessionsDir, alive) {
     const t = parseTmuxField(s.tmux);
     const name = typeof s.name === "string" && s.name.trim() && s.name.length <= 120 ? s.name.trim() : null;
     byKey.set(key, { session: name, tmux: t ? `${t.session}:${t.window}.${t.pane}` : null, status: typeof s.status === "string" ? s.status : null,
-      sessionId: typeof s.sessionId === "string" ? s.sessionId : null });
+      sessionId: typeof s.sessionId === "string" ? s.sessionId : null, pid, cwd: typeof s.cwd === "string" ? s.cwd : null });
   }
   const rows = roster.filter((r) => !r.remote).map((r) => {
     const s = byKey.get(r.key);
     return { key: r.key, letter: r.letter, name: r.name, label: r.letter ? `${r.letter}: ${r.name}` : r.name, live: !!s,
-      session: s ? s.session : null, tmux: s ? s.tmux : null, status: s ? s.status : null, sessionId: s ? s.sessionId : null, shared: false };
+      session: s ? s.session : null, tmux: s ? s.tmux : null, status: s ? s.status : null, sessionId: s ? s.sessionId : null,
+      pid: s ? s.pid : null, cwd: s ? s.cwd : null, shared: false };
   });
   for (const r of rows) r.shared = !!r.session && rows.some((o) => o !== r && o.session === r.session);
   return rows;
@@ -82,40 +88,58 @@ export function line(r) {
 }
 export const HINT = "If ListAgents shows that name on more than one row, the right row is the one marked with this tmux address: add its [ref].";
 
+// One row as the object a script reads (--json). Every field is always present; null = not known or not running.
+export function asJson(r) {
+  return { key: r.key, letter: r.letter || null, name: r.name, label: r.label, running: r.live, session: r.session, sessionId: r.sessionId,
+    pid: r.pid, tmux: r.tmux, pane: r.tmux ? r.tmux.slice(r.tmux.lastIndexOf(".") + 1) : null, cwd: r.cwd, status: r.status, shared: r.shared };
+}
+
+export const EXIT = { usage: 1, unreadable: 2, notRunning: 3, unknown: 4, ambiguous: 5 };
+
 function fail(code, msg) { process.stderr.write(msg + "\n"); process.exit(code); }
 
 function main(argv, env) {
-  const [verb, ...rest] = argv;
-  const USAGE = "usage: cr-agents list | resolve <agent> | who";
-  if (!["list", "resolve", "who"].includes(verb || "") || (verb === "resolve") !== (rest.length > 0)) fail(1, USAGE);
+  const json = argv.includes("--json");
+  const [verb, ...rest] = argv.filter((a) => a !== "--json");
+  const USAGE = "usage: cr-agents list | resolve <agent> | resolve --session <id> | resolve --pid <n> | who   (add --json for a script)";
+  if (!["list", "resolve", "who"].includes(verb || "") || (verb === "resolve") !== (rest.length > 0)) fail(EXIT.usage, USAGE);
+  const by = verb === "resolve" && /^--/.test(rest[0]) ? rest[0] : null; // a reverse lookup
+  if (by && (!["--session", "--pid"].includes(by) || rest.length !== 2 || !(by === "--pid" ? /^[1-9]\d{0,9}$/ : /^[\w-]{1,100}$/).test(rest[1]))) fail(EXIT.usage, USAGE);
+  const print = (r, prose) => process.stdout.write(json ? JSON.stringify(Array.isArray(r) ? r.map(asJson) : asJson(r)) + "\n" : prose);
   const cfgFile = env.CR_CONFIG_FILE || join(homedir(), ".control-room", "config.json");
   let cfg;
-  try { cfg = JSON.parse(readFileSync(cfgFile, "utf8")); } catch { fail(2, `Could not read ${cfgFile}.`); }
+  try { cfg = JSON.parse(readFileSync(cfgFile, "utf8")); } catch { fail(EXIT.unreadable, `Could not read ${cfgFile}.`); }
   const roster = parseRoster(cfg.roster);
   const session = typeof cfg.tmuxSession === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(cfg.tmuxSession) ? cfg.tmuxSession : TMUX_SESSION;
   const tmux = env.CR_TMUX || TMUX_BINS.find((p) => existsSync(p)) || "tmux";
   let panes = "";
   try { panes = execFileSync(tmux, ["list-panes", "-a", "-F", "#{session_name}|#{window_name}|#{pane_index}|#{pane_id}"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); }
-  catch (e) { if (!e || e.status !== 1) fail(2, "tmux did not answer."); } // exit 1: no tmux server, so no agent runs
+  catch (e) { if (!e || e.status !== 1) fail(EXIT.unreadable, "tmux did not answer."); } // exit 1: no tmux server, so no agent runs
   const rows = lookup(roster, panesToKeys(panes, session, new Set(roster.map((r) => r.key))), session, env.CR_SESSIONS_DIR || join(homedir(), ".claude", "sessions"));
 
   if (verb === "list") {
-    if (!rows.length) fail(1, "The roster has no agents on this Mac.");
-    process.stdout.write(rows.map(line).join("\n") + "\n");
+    if (!rows.length) fail(EXIT.unknown, "The roster has no agents on this Mac.");
+    print(rows, rows.map(line).join("\n") + "\n");
     return;
   }
   if (verb === "who") {
     const me = rows.find((r) => r.live && ((env.CLAUDE_CODE_SESSION_ID && r.sessionId === env.CLAUDE_CODE_SESSION_ID) || (env.TMUX_PANE && r.tmux && r.tmux.endsWith("." + env.TMUX_PANE))));
-    if (!me) fail(1, "This is not one of the roster's running agents.");
-    process.stdout.write(`You are ${me.key} (${me.label})${me.session ? `, session "${me.session}"` : ""} · tmux ${me.tmux}\n`);
+    if (!me) fail(EXIT.unknown, "This is not one of the roster's running agents.");
+    print(me, `You are ${me.key} (${me.label})${me.session ? `, session "${me.session}"` : ""} · tmux ${me.tmux}\n`);
+    return;
+  }
+  if (by) {
+    const it = rows.find((r) => r.live && (by === "--pid" ? r.pid === Number(rest[1]) : r.sessionId === rest[1]));
+    if (!it) fail(EXIT.unknown, `No running agent has ${by === "--pid" ? "process" : "session id"} ${rest[1]}.`);
+    print(it, `${it.key} (${it.label})${it.session ? `, session "${it.session}"` : ""} · tmux ${it.tmux}${it.status ? " · " + it.status : ""}\n`);
     return;
   }
   const word = rest.join(" ");
   const hit = match(rows, word);
-  if (!hit.length) fail(1, `No agent matches "${word}". The roster: ${rows.map((r) => r.key).join(", ") || "empty"}.`);
-  if (hit.length > 1) fail(1, `"${word}" matches ${hit.length} agents: ${hit.map((r) => `${r.key} (${r.label})`).join(", ")}. Name one by its key.`);
-  if (!hit[0].live) fail(1, line(hit[0]));
-  process.stdout.write(line(hit[0]) + "\n" + (hit[0].session && !hit[0].shared ? HINT + "\n" : ""));
+  if (!hit.length) fail(EXIT.unknown, `No agent matches "${word}". The roster: ${rows.map((r) => r.key).join(", ") || "empty"}.`);
+  if (hit.length > 1) fail(EXIT.ambiguous, `"${word}" matches ${hit.length} agents: ${hit.map((r) => `${r.key} (${r.label})`).join(", ")}. Name one by its key.`);
+  if (!hit[0].live) fail(EXIT.notRunning, line(hit[0]));
+  print(hit[0], line(hit[0]) + "\n" + (hit[0].session && !hit[0].shared ? HINT + "\n" : ""));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main(process.argv.slice(2), process.env);

@@ -89,7 +89,8 @@ user's instruction or approval, the user cannot tell who said it, and it can col
        node <source folder>/hooks/cr-agents.mjs resolve <key, letter or name>
 
    It prints the session name to send to and the agent's tmux address (`cc:@1.%1`), or says the agent is not running.
-   `list` prints every agent; `who` prints which one you are. ListAgents alone is not enough: it also lists sessions
+   `list` prints every agent; `who` prints which one you are. For a script or a hook: add `--json`, and
+   `resolve --session <id>` or `--pid <n>` finds the agent from its session; exit 3 = not running, 4 = unknown, 5 = two match. ListAgents alone is not enough: it also lists sessions
    from other Macs and older ones, and names repeat. When ListAgents shows the name on more than one row, the right row
    is the one marked with that tmux address: add that row's `[ref]` to the name.
 2. **Send** with SendMessage to that name. It arrives marked as from your session, and the agent's chat in Control

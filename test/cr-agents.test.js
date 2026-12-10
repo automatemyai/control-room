@@ -41,16 +41,18 @@ test("resolve: by key, letter, name and session name, each to the live session a
   assert.equal(run(m, ["resolve", "H:", "Hymnal"]).status, 0, "an unquoted name is joined");
 });
 
-test("resolve: not running, unknown and two matches are refused with the reason, exit 1", () => {
+test("resolve: not running (3), unknown (4) and two matches (5) are refused with the reason, each its own exit code", () => {
   const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal" }]);
   const off = run(m, ["resolve", "web"]);
-  assert.equal(off.status, 1);
+  assert.equal(off.status, 3);
+  assert.equal(run(m, ["resolve", "web", "--json"]).out, "", "a refusal prints nothing on stdout, --json or not");
   assert.match(off.err, /^web \(W: Church Website\): not running on this Mac/);
   const none = run(m, ["resolve", "billing"]);
-  assert.equal(none.status, 1);
+  assert.equal(none.status, 4);
   assert.match(none.err, /No agent matches "billing"\. The roster: hymnal, web, keeper\./);
   const two = run(m, ["resolve", "e"]); // "Keeper" and "Church Website" both hold an e; no key, letter or name is "e"
-  assert.equal(two.status, 1);
+  assert.equal(two.status, 5);
+  assert.equal(run(m, ["resolve", "e", "--json"]).status, 5);
   assert.match(two.err, /matches 2 agents: web \(W: Church Website\), keeper \(Keeper\)/);
   assert.equal(two.out, "");
 });
@@ -62,13 +64,13 @@ test("a letter never also means a name that contains it", () => {
 
 test("only the window's first pane in the configured tmux session is the agent", () => {
   const second = mac(PANES, [{ pid: me, tmux: "cc:@1.%9", name: "helper" }]);
-  assert.equal(run(second, ["resolve", "hymnal"]).status, 1, "a session in the window's second pane is not the agent");
+  assert.equal(run(second, ["resolve", "hymnal"]).status, 3, "a session in the window's second pane is not the agent");
   const other = mac(PANES, [{ pid: me, tmux: "other:@5.%7", name: "H: Hymnal" }]);
-  assert.equal(run(other, ["resolve", "hymnal"]).status, 1, "another tmux session's window is never read");
+  assert.equal(run(other, ["resolve", "hymnal"]).status, 3, "another tmux session's window is never read");
   const named = mac(PANES, [{ pid: me, tmux: "other:@5.%7", name: "H: Hymnal" }], { tmuxSession: "other" });
   assert.match(run(named, ["resolve", "hymnal"]).out, /tmux other:@5\.%7/);
   const headless = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "job", kind: "print" }]);
-  assert.equal(run(headless, ["resolve", "hymnal"]).status, 1, "a headless run in the pane is not the agent");
+  assert.equal(run(headless, ["resolve", "hymnal"]).status, 3, "a headless run in the pane is not the agent");
 });
 
 test("a session with no name points at the ListAgents row by its tmux address", () => {
@@ -106,7 +108,7 @@ test("who: the agent this runs in, by its session id or its pane", () => {
   assert.equal(byId.out, 'You are keeper (Keeper), session "Keeper" · tmux cc:@3.%3\n');
   assert.equal(run(m, ["who"], { TMUX_PANE: "%3" }).status, 0);
   const not = run(m, ["who"], { TMUX_PANE: "%33" });
-  assert.equal(not.status, 1);
+  assert.equal(not.status, 4);
   assert.match(not.err, /not one of the roster's running agents/);
 });
 
@@ -118,5 +120,39 @@ test("no tmux server: every agent reads not running; a broken settings file or a
   fs.writeFileSync(m.env.CR_CONFIG_FILE, "{");
   assert.equal(run(m, ["list"]).status, 2);
   const good = mac(PANES, []);
-  for (const args of [[], ["resolve"], ["list", "x"], ["send", "x"]]) assert.equal(run(good, args).status, 1, args.join(" "));
+  for (const args of [[], ["resolve"], ["list", "x"], ["send", "x"], ["--json"], ["resolve", "--json"], ["resolve", "--session"], ["resolve", "--pid", "abc"],
+    ["resolve", "--pid", "0"], ["resolve", "--session", "a b"], ["resolve", "--pid", "5", "6"], ["resolve", "--name", "x"]]) assert.equal(run(good, args).status, 1, args.join(" "));
+});
+
+const SID = "33333333-3333-4333-8333-333333333333";
+
+test("--json: one object for resolve and who, an array for list, every field present", () => {
+  const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal", status: "idle", sessionId: SID }]);
+  const want = { key: "hymnal", letter: "H", name: "Hymnal", label: "H: Hymnal", running: true, session: "H: Hymnal", sessionId: SID,
+    pid: me, tmux: "cc:@1.%1", pane: "%1", cwd: m.dir, status: "idle", shared: false };
+  for (const args of [["resolve", "H", "--json"], ["--json", "resolve", "hymnal"], ["who", "--json"]]) {
+    const r = run(m, args, { TMUX_PANE: "%1" });
+    assert.equal(r.status, 0, args.join(" ") + ": " + r.err);
+    assert.deepEqual(JSON.parse(r.out), want, args.join(" "));
+    assert.equal(r.out.trimEnd().split("\n").length, 1, "one line, no hint");
+  }
+  const list = JSON.parse(run(m, ["list", "--json"]).out);
+  assert.deepEqual(list[0], want);
+  assert.deepEqual(list[2], { key: "keeper", letter: null, name: "Keeper", label: "Keeper", running: false, session: null, sessionId: null,
+    pid: null, tmux: null, pane: null, cwd: null, status: null, shared: false });
+  assert.deepEqual(list.map((r) => r.key), ["hymnal", "web", "keeper"]);
+});
+
+test("resolve --session and --pid: from a live session back to its agent; anything else is unknown (4)", () => {
+  const m = mac(PANES, [{ pid: me, tmux: "cc:@2.%2", name: "W: Church Website", status: "busy", sessionId: SID }]);
+  assert.equal(run(m, ["resolve", "--session", SID]).out, 'web (W: Church Website), session "W: Church Website" · tmux cc:@2.%2 · busy\n');
+  assert.equal(JSON.parse(run(m, ["resolve", "--pid", String(me), "--json"]).out).key, "web");
+  assert.equal(JSON.parse(run(m, ["resolve", "--json", "--session", SID]).out).pid, me);
+  const old = run(m, ["resolve", "--session", "44444444-4444-4444-8444-444444444444"]); // the id before a clear
+  assert.equal(old.status, 4);
+  assert.match(old.err, /No running agent has session id 44444444/);
+  assert.equal(old.out, "");
+  assert.equal(run(m, ["resolve", "--pid", "1"]).status, 4);
+  const stray = mac(PANES, [{ pid: me, tmux: "cc:@1.%9", name: "helper", sessionId: SID }]);
+  assert.equal(run(stray, ["resolve", "--session", SID]).status, 4, "a session outside an agent's own pane is no agent");
 });

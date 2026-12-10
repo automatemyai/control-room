@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.17
+- [everyone] The agent lookup (`hooks/cr-agents.mjs`) now works for scripts and hooks: `--json` output, finding an agent from its session id or process, and a separate exit code for not running, unknown and two matches.
+
 ## 0.1.16
 - [everyone] Your keeper now messages your agents instead of typing into their windows, so its words show as "Message from Keeper" and are never mistaken for yours. It finds the right agent with a new lookup (`hooks/cr-agents.mjs`).
 
