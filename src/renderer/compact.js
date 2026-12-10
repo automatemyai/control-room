@@ -153,6 +153,20 @@ async function clearGo(k) {
   else ringSay(k, "Not cleared: " + ((r && r.error) || "no answer."));
 }
 
+// "Restart agent", the last item of a row's menu on both doors (SPEC "Restart agent"): only for a running agent of
+// this Mac that is not working and not waiting on the user; never the Inbox row.
+const restartOffered = (k) => !!byKey[k] && !byKey[k].remote && S.canRestart(rec(k), rec(k).running);
+// Main does it (main.js restartAgent). A restart that worked says nothing (the chat shows it resumed); one that did
+// not is a quiet line in its chat, opened so the line is seen.
+async function restartGo(k) {
+  ringSay(k, "");
+  const r = await window.cr.restartAgent(k).catch(() => null);
+  const msg = r && r.ok ? r.note || "" : `Didn't restart it: ${(r && r.error) || "no answer."}`;
+  if (!msg) return;
+  if (!panes.includes(k) && typeof openHere === "function") openHere(k);
+  ringSay(k, msg);
+}
+
 // A held compact whose turn ended without the sign-off is dropped with a quiet note ("Not ready: <why>" shows the
 // why); "" when it may go.
 // Returns "wait" while the turn is still going.

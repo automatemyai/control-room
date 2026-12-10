@@ -18,7 +18,7 @@ small scripts in the source folder's `hooks/` that Claude Code runs on its event
 The eight hooks in `hooks/templates/` are optional rules for the user's agents, not wired by these steps:
 `hook-templates.md` offers them. `cr-caps.mjs` is an optional hook, not wired by these steps: `lean-start.md` § Size caps step 5 adds it on the
 user's yes. `cr-note.mjs` is not a hook: an agent runs it to add to the user's Notes. `cr-clear.mjs` is not a hook either: an
-agent runs it to clear itself (`self-clear.md`). `cr-permit.mjs` is not installed by these
+agent runs it to clear itself (`self-clear.md`). `cr-agents.mjs` is not a hook: it prints which agent is which session (`agents.md` § Talking to an agent). `cr-permit.mjs` is not installed by these
 steps: do not wire it.
 
 ## Steps

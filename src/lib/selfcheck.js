@@ -390,13 +390,13 @@ function sessionStatusCheck(statuses, w = null) {
 // ---------- folder access ----------
 
 // Start-read meter (lib/startread.js): rows [{ name (the agent's short name), list (its stored starts) }]. Fails naming
-// each agent whose newest start this week is more than 20% above the median of its earlier ones; unknown when no agent
-// has enough starts to judge. Numbers and names only.
+// each agent whose newest start this week is more than 20% above the median of its earlier like ones (same shape: what
+// Claude Code itself added to the first call); unknown when no agent has enough like starts to judge. Numbers and names only.
 function startReadCheck(rows, now, w = null) {
   const SR = require("./startread");
   const name = "Fresh starts stay light";
   const judged = (rows || []).map((r) => ({ name: r && r.name, j: SR.judge(r && r.list, now) })).filter((r) => r.name && r.j.median != null);
-  if (!judged.length) return check("start-read", name, "unknown", `no ${wordsOf(w).one} has ${SR.MIN_EARLIER + 1} starts in the last 7 days`);
+  if (!judged.length) return check("start-read", name, "unknown", `no ${wordsOf(w).one} has ${SR.MIN_EARLIER + 1} like starts in the last 7 days`);
   const over = judged.filter((r) => r.j.over);
   if (!over.length) return check("start-read", name, "pass", `${plural(judged.length, wordsOf(w).one, wordsOf(w).many)} within 20% of their 7-day median start`);
   return check("start-read", name, "fail", over.map((r) => `${r.name} started at ${SR.kLabel(r.j.latest.tokens)}, ` +

@@ -20,7 +20,7 @@ const BROADCAST_KINDS = new Set(["wrap", "back", "tidy", "hold", "context", "fre
 const isSwitchNote = (b) => !!b && (b.kind === "switch" || /^Account switch coming:/.test(String(b.text || "")));
 
 // deps: { composer, answerer, fromApp(event), validKey, records, isRunning, transcripts, store,
-//         setLiveMode(key, mode), requestModel(key, model), dialogChanged(key), clearNeeds(key), changed()?, ipc?, pickDialog?, clearLane?(key), reconnectTools?(key),
+//         setLiveMode(key, mode), requestModel(key, model), dialogChanged(key), clearNeeds(key), changed()?, ipc?, pickDialog?, clearLane?(key), restartAgent?(key), reconnectTools?(key),
 //         commandsOf?(key) → the agent's slash-command list, cardAnswered?(key, "Send" | "Dismiss") }
 function registerActions(deps) {
   const fileId = (p) => (deps.fileId && deps.fileId(p)) || null;
@@ -86,6 +86,13 @@ function registerActions(deps) {
       check(key);
       if (!deps.clearLane) throw new Error("Clear is not available here.");
       return await deps.clearLane(key);
+    }),
+    // The row menu's "Restart agent" (SPEC "Restart agent"), the user's click only: main /exits the idle agent and resumes
+    // its own current session (main.js restartAgent) → { restarted, note }. A refusal is a note, never an error.
+    restartAgent: wrap(async (key) => {
+      if (!validKey(key)) throw new Error("Unknown agent.");
+      if (!deps.restartAgent) throw new Error("Restart is not available here.");
+      return await deps.restartAgent(key);
     }),
     // Connectors' Reconnect (SPEC § Connectors), the user's click only: main drives Claude Code's /mcp menu by keys
     // (mcpdrive.js) → { reconnected: [names], failed: [{ name, note }] }.
@@ -211,6 +218,7 @@ function registerActions(deps) {
   ipc.handle("cr:background", (_e, ...a) => api.background(...a));
   ipc.handle("cr:clear-box", (_e, ...a) => api.clearBox(...a));
   ipc.handle("cr:clear-lane", (_e, ...a) => api.clearLane(...a));
+  ipc.handle("cr:restart-agent", (_e, ...a) => api.restartAgent(...a));
   ipc.handle("cr:reconnect-tools", (_e, ...a) => api.reconnectTools(...a));
   ipc.handle("cr:answer", async (e, ...a) => {
     if (!deps.fromApp(e)) return { ok: false, error: "Not from the app window." };

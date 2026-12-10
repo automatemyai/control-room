@@ -12,7 +12,7 @@ const U = require("../src/lib/usage");
 const { LineTailer } = require("../src/lib/tailer");
 
 const DAY = 24 * 3600000, NOW = Date.UTC(2026, 11, 9, 6);
-const starts = (...ks) => ks.map((k, i) => ({ sid: "s" + i, at: NOW - (ks.length - i) * 3600000, tokens: k * 1000 }));
+const starts = (...ks) => ks.map((k, i) => ({ sid: "s" + i, at: NOW - (ks.length - i) * 3600000, tokens: k * 1000, shape: "a s" }));
 
 test("startTokens: input + cache write + cache read, never output", () => {
   assert.equal(SR.startTokens({ input: 3, cacheWrite: 20000, cacheRead: 34000, output: 900 }), 54003);
@@ -22,6 +22,7 @@ test("startTokens: input + cache write + cache read, never output", () => {
 test("record: one per session, oldest first, the last 7 days only; nothing new = same list", () => {
   const a = SR.record([], { sid: "x", at: NOW - DAY, tokens: 40000 }, NOW);
   assert.deepEqual(a, [{ sid: "x", at: NOW - DAY, tokens: 40000 }]);
+  assert.equal(SR.record([], { sid: "z", at: NOW, tokens: 5, shape: "a s" }, NOW)[0].shape, "a s");
   assert.equal(SR.record(a, { sid: "x", at: NOW, tokens: 99000 }, NOW), a, "a re-read of the same transcript never counts twice");
   assert.equal(SR.record(a, { sid: "y", at: NOW, tokens: 0 }, NOW), a, "no usage, no start");
   const b = SR.record([{ sid: "old", at: NOW - 8 * DAY, tokens: 1 }, ...a], { sid: "y", at: NOW - 2 * DAY, tokens: 41000 }, NOW);
@@ -41,6 +42,31 @@ test("judge: more than 20% above is over, 20% exactly is not", () => {
   assert.equal(SR.judge(starts(40, 40, 40, 48), NOW).over, false);
   assert.equal(SR.judge(starts(40, 40, 40, 49), NOW).over, true);
   assert.equal(SR.judge(starts(40, 50, 60, 40), NOW).over, false);
+});
+
+const att = (type, pad = 0) => JSON.stringify({ type: "attachment", attachment: { type, content: "x".repeat(pad) } });
+const call = JSON.stringify({ type: "assistant", message: { usage: { input_tokens: 2 } } });
+
+test("shape: what rode along before the first call, fed over several polls, nothing after it", () => {
+  const s = SR.newShape();
+  SR.shapeFeed(s, [att("skill_listing", 500), att("instructions", 9000), "not json", att("mcp_instructions_delta", 12300)]);
+  assert.equal(s.done, false);
+  SR.shapeFeed(s, [att("deferred_tools_delta", 9900), null, call, att("auto_mode_rules", 50)]);
+  assert.equal(s.done, true);
+  SR.shapeFeed(s, [att("agent_listing_delta")]);
+  assert.equal(SR.shapeText(s), "d10 m12 s", "the user's own instructions are no part of it; sizes only where connectors set them");
+  assert.equal(SR.shapeText(SR.shapeFeed(SR.newShape(), [call])), "-", "nothing rode along");
+  assert.equal(SR.shapeText(null), "-");
+});
+
+test("judge: only like starts are compared (measured 2026-12-10: 22k, 31k and 36k with the same files)", () => {
+  const mixed = [22, 22, 22, 23, 31, 36].map((k, i) => ({ sid: "m" + i, at: NOW - (9 - i) * 3600000, tokens: k * 1000, shape: k < 30 ? "-" : k < 35 ? "a d10 m8 s" : "a d12 m12 r s" }));
+  assert.equal(SR.judge(mixed, NOW).median, null, "the one full start has no like starts before it");
+  const full = (k, i) => ({ sid: "f" + i, at: NOW - (3 - i) * 60000, tokens: k * 1000, shape: "a d12 m12 r s" });
+  assert.equal(SR.judge([...mixed, full(36, 0), full(36, 1), full(37, 2)], NOW).over, false, "36k among its like is no growth");
+  assert.equal(SR.judge([...mixed, full(36, 0), full(36, 1), full(45, 2)], NOW).over, true, "45k among its like is");
+  assert.equal(SR.judge([40, 40, 40, 54].map((k, i) => ({ sid: "o" + i, at: NOW - (5 - i) * 60000, tokens: k * 1000 })), NOW).median, null, "starts stored before shapes are never compared");
+  assert.equal(SC.startReadCheck([{ name: "E", list: mixed }], NOW).reason, "no agent has 4 like starts in the last 7 days");
 });
 
 test("tipOf and kLabel: the ring's hover words", () => {

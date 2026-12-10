@@ -79,7 +79,7 @@ test("an add-on's action link: Mac only, only a name the turned-on add-ons own, 
 
 test("navigation only: apply calls openInbox or openLane and nothing else in the page's toolbox, for any input", () => {
   const FORBIDDEN = ["send", "answer", "stop", "setMode", "broadcast", "runPrepare", "runStart", "emailSend", "emailDiscard",
-    "accountPrepare", "accountSwitch", "robotFix", "deskSetLink", "deskClear", "clearBox", "clearLane", "setSetting", "setMuted", "markRead"];
+    "accountPrepare", "accountSwitch", "robotFix", "deskSetLink", "deskClear", "clearBox", "clearLane", "restartAgent", "setSetting", "setMuted", "markRead"];
   const make = () => {
     const calls = [];
     const nav = Object.fromEntries(FORBIDDEN.map((n) => [n, () => calls.push(n)]));

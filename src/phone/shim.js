@@ -531,6 +531,7 @@
     background: (key) => call("background", [key]),
     clearBox: (key) => call("clearBox", [key]),
     clearLane: (key) => call("clearLane", [key]),
+    restartAgent: (key) => call("restartAgent", [key]),
     reconnectTools: (key, only) => call("reconnectTools", only ? [key, only] : [key]),
     setMode: (key, mode) => call("setMode", [key, mode]),
     setModel: (key, model) => call("setModel", [key, model]),

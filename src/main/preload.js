@@ -127,6 +127,8 @@ contextBridge.exposeInMainWorld("cr", {
   clearBox: (key) => ipcRenderer.invoke("cr:clear-box", key),
   // The ring's Clear, only after the lane signed off "Ready to clear." → { ok, code, line, note }.
   clearLane: (key) => ipcRenderer.invoke("cr:clear-lane", key),
+  // The row menu's "Restart agent": an idle agent exits and resumes its own chat → { ok, restarted, note }.
+  restartAgent: (key) => ipcRenderer.invoke("cr:restart-agent", key),
   // Connectors' Reconnect: every missing server of that lane, one after another (SPEC § Connectors).
   // only: [server slug] from a Connectors sheet row; omitted = every missing server.
   reconnectTools: (key, only) => ipcRenderer.invoke("cr:reconnect-tools", key, only),

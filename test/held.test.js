@@ -66,6 +66,12 @@ test("compose.js holds on a prompt (also when main refuses for one) and never sh
   assert.ok(PROMPT_REFUSAL.test(actions.match(/status === "needs"\) throw new Error\("([^"]+)"/)[1]));
   assert.ok(PROMPT_REFUSAL.test(composer.match(/if \(!b\.found\) throw new SendError\("([^"]+)"/)[1]));
   assert.match(src, /label: "Send after"/);
+  // The held Send's words sit in a span the phone hides (it keeps a round clock button; the words squeezed its text box).
+  assert.match(src, /icon: afterIcon\("Send after"\)/);
+  assert.match(src, /icon: afterIcon\("Send when back"\)/);
+  const phoneCss = require("fs").readFileSync(require("path").join(__dirname, "../src/phone/phone.css"), "utf8");
+  assert.match(phoneCss, /\.send\.is-after > \.send-words \{ display: none; \}/);
+  assert.doesNotMatch(phoneCss, /\.send\.is-after \{[^}]*width: auto/);
 });
 
 test("a prompt that opened mid-typing holds only when the typed text was taken back", () => {

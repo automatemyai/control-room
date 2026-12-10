@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.16
+- [everyone] Your keeper now messages your agents instead of typing into their windows, so its words show as "Message from Keeper" and are never mistaken for yours. It finds the right agent with a new lookup (`hooks/cr-agents.mjs`).
+
 ## 0.1.15
 - [everyone] An HTML file an agent shares opens as the page itself, sealed off from the network, with a Page | Code switch.
 - [everyone] Mac trackpad: swipe left on a sidebar row for Mute, Compact and Broadcast; swipe sideways in the file viewer for the next file; pinch to zoom an image or the enlarged live view. Cmd + / Cmd - / Cmd 0 change the text size.

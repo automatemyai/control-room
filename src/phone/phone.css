@@ -419,7 +419,10 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .comp-row > .send:disabled { background: var(--line-strong); color: var(--faint-text); }
 .phone .comp-row > .send.is-stop:disabled { background: var(--primary); color: var(--on-primary); opacity: .5; }
 .phone .comp-row > .send svg { width: 18px; height: 18px; }
-.phone .comp-row > .send.is-after { width: auto; min-width: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; }
+/* A held Send stays the same round button (a clock, compose.js afterIcon): its words beside the text box squeezed the box. */
+.phone .comp-row > .send.is-after { width: 44px; padding: 0; border-radius: 50%; }
+.phone .comp-row > .send.is-after > svg { display: block; }
+.phone .comp-row > .send.is-after > .send-words { display: none; }
 .phone .send-pop { min-width: 200px; }
 .phone .send-pop button { min-height: 44px; font-size: 15px; }
 .phone .slash { max-height: 45vh; }

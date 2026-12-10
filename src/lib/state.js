@@ -453,6 +453,8 @@ function markRead(rec) {
 // The user's "Mark as unread" (row menu: Mac right-click, phone long-press; ruled 2026-11-20). The row shows unread (blue
 // dot, bold) whatever its words say, until the user next opens it (markRead). Working and needs-you rows show their own state:
 // nothing to mark. Muted lanes too: the user's click beats the mute.
+// "Restart agent" in a row's menu (SPEC "Restart agent"): a running agent that is not working and not waiting on the user.
+const canRestart = (rec, running) => !!rec && !!running && rec.status !== "working" && rec.status !== "needs";
 const canMarkUnread = (rec, muted) => !!rec && rec.status !== "working" && rec.status !== "needs" && look(rec, muted) !== "unread" && !limitPaused(rec);
 function markUnread(rec) {
   if (!rec || rec.markedUnread || rec.status === "working" || rec.status === "needs") return rec;
@@ -814,7 +816,7 @@ const withEmpty = (m) => (m.label || m.preview ? m : { ...m, preview: "No messag
 // The chat header's line as plain text: "Working · 2m", "Idle · 7:44", "Offline" (the renderer ticks the time).
 const headText = (m) => m.head + (m.headTime && m.time ? " · " + m.time.text : "");
 
-const api = { applyLaneSession, applyIdleSession, applyStopped, IDLE_SETTLE_MS, adoptVerdict, ADOPT_HOLD_MS, hookLimit, failureWords, compactingNow, laneRunning, endedWords, ENDED_GRACE_MS, initialRecord, applyEvent, applyCompacted, applyPeerAsk, applyPeerNotes, applyHisMessage, applyPeerDone, doneAtOf, markFlushBack, clearFlushBack, backFromFlush, asksUser, markRead, markUnread, canMarkUnread, SNOOZE_MS, canSnooze, snooze, wakeSnooze, lookingAt, PHONE_FOCUS_MS, setLastTool, look, limitPaused, statusLine, activityText, replyLine, rowPreview, rowModel, headText, rowTime, stepAge, clock, waitingChip, waitPill, ago, STALL_MS };
+const api = { applyLaneSession, applyIdleSession, applyStopped, IDLE_SETTLE_MS, adoptVerdict, ADOPT_HOLD_MS, hookLimit, failureWords, compactingNow, laneRunning, endedWords, ENDED_GRACE_MS, initialRecord, applyEvent, applyCompacted, applyPeerAsk, applyPeerNotes, applyHisMessage, applyPeerDone, doneAtOf, markFlushBack, clearFlushBack, backFromFlush, asksUser, markRead, markUnread, canMarkUnread, canRestart, SNOOZE_MS, canSnooze, snooze, wakeSnooze, lookingAt, PHONE_FOCUS_MS, setLastTool, look, limitPaused, statusLine, activityText, replyLine, rowPreview, rowModel, headText, rowTime, stepAge, clock, waitingChip, waitPill, ago, STALL_MS };
 // Shared with the renderer, which loads this file as a plain script (no Node there).
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRState = api;

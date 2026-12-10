@@ -787,9 +787,41 @@ test("a stretched full-page frame is never shown: acked at once, a fresh one ask
   for (const id of [3, 4]) so.emit("Page.screencastFrame", { data: "VEFMTA==", sessionId: id, metadata: { deviceWidth: 1400, deviceHeight: 6300 } });
   a = await r.b.frame("4242-ledgerly", "viewer0001", "large", null, -1);
   assert.equal(a.frame, "data:image/jpeg;base64,QUJD");
+  // The fourth is the page's real shape, but it was drawn for the window's box (a sliver): not shown either. The
+  // screencast is asked again with a box that keeps the page's width, and that one's frame shows.
+  const k = so.sent.length;
   so.emit("Page.screencastFrame", { data: "VEFMTA==", sessionId: 5, metadata: { deviceWidth: 1400, deviceHeight: 6300 } });
   a = await r.b.frame("4242-ledgerly", "viewer0001", "large", null, -1);
-  assert.equal(a.frame, "data:image/jpeg;base64,VEFMTA==");
+  assert.equal(a.frame, "data:image/jpeg;base64,QUJD");
+  assert.deepEqual(so.sent.slice(k).map((m) => [m.method, m.params.maxWidth, m.params.maxHeight, m.params.sessionId]),
+    [["Page.screencastFrameAck", undefined, undefined, 5], ["Page.stopScreencast", undefined, undefined, undefined], ["Page.startScreencast", 1400, 6300, undefined]]);
+  so.emit("Page.screencastFrame", { data: "V0lERQ==", sessionId: 6, metadata: { deviceWidth: 1400, deviceHeight: 6300 } });
+  a = await r.b.frame("4242-ledgerly", "viewer0001", "large", null, -1);
+  assert.equal(a.frame, "data:image/jpeg;base64,V0lERQ==");
+  await wait(40);
+  assert.equal(so.sent.filter((m) => m.method === "Page.startScreencast").at(-1).params.maxHeight, 6300, "a later restart keeps the tall box");
+  // Back to a window: the tall box's frame is not shown, the window's box is asked for again.
+  so.emit("Page.screencastFrame", { data: "QkFDSw==", sessionId: 7, metadata: { deviceWidth: 1400, deviceHeight: 1000 } });
+  assert.deepEqual([so.sent.at(-1).method, so.sent.at(-1).params.maxWidth, so.sent.at(-1).params.maxHeight], ["Page.startScreencast", 1600, 1600]);
+  a = await r.b.frame("4242-ledgerly", "viewer0001", "large", null, -1);
+  assert.equal(a.frame, "data:image/jpeg;base64,V0lERQ==");
+});
+
+test("castSize: a very tall page keeps its width; any other page gets the plain box", () => {
+  const thumb = { format: "jpeg", quality: 80, maxWidth: 640, maxHeight: 640, everyNthFrame: 1 };
+  const large = { ...thumb, maxWidth: 1600, maxHeight: 1600 };
+  assert.equal(B.castSize(thumb, { w: 1500, h: 913 }, 4e6), thumb);
+  assert.equal(B.castSize(thumb, { w: 390, h: 780 }, 4e6), thumb, "exactly twice as tall: a phone-shaped page");
+  assert.equal(B.castSize(thumb, null, 4e6), thumb);
+  // Measured 2026-12-10: 1500×30000 in a 640×640 box came back 32 px wide.
+  assert.deepEqual(B.castSize(thumb, { w: 1500, h: 8000 }, 4e6), { ...thumb, maxWidth: 640, maxHeight: 3414 }, "the full thumb width when it fits the pixels");
+  const t = B.castSize(thumb, { w: 1500, h: 30000 }, 4e6);
+  assert.deepEqual([t.maxWidth, t.maxHeight], [447, 8940]);
+  assert.ok(t.maxWidth * t.maxHeight <= 4e6);
+  const l = B.castSize(large, { w: 1500, h: 30000 }, 16e6);
+  assert.deepEqual([l.maxWidth, l.maxHeight], [894, 17880]);
+  assert.deepEqual([B.castSize(large, { w: 1500, h: 8000 }, 16e6).maxWidth, B.castSize(large, { w: 1500, h: 8000 }, 16e6).maxHeight], [1500, 8000], "never wider than the page");
+  assert.equal(l.format, "jpeg"); assert.equal(l.quality, 80);
 });
 
 test("a restarted stream's first frame is newer than the one a page still holds", async (t) => {

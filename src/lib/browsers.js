@@ -130,6 +130,20 @@ function oddShape(meta, prev) {
   return meta.h > meta.w * 3;
 }
 
+// What to ask the screencast for. Chrome fits the whole page inside maxWidth × maxHeight, so a page far taller than it is
+// wide (an agent set its window to 1500×30000) came back 32 px wide in a 640×640 box and the tile stretched it to a blur
+// (measured 2026-12-10 on a headless Chrome). Over TALL times as tall as wide, the height is opened up so the width is
+// kept, and the width comes down only as far as `pixels` (the picture's whole size) needs. Measured the same day:
+// 640×12800 and 894×17880 arrive as asked, 1.2 MB and 2.5 MB of base64.
+const TALL = 2;
+const tallShape = (w, h) => w > 0 && h > 0 && h > w * TALL;
+function castSize(base, meta, pixels) {
+  if (!meta || !tallShape(meta.w, meta.h) || !(pixels > 0)) return base;
+  const ratio = meta.h / meta.w;
+  const w = Math.max(1, Math.min(base.maxWidth, Math.round(meta.w), Math.floor(Math.sqrt(pixels / ratio))));
+  return { ...base, maxWidth: w, maxHeight: Math.ceil(w * ratio) };
+}
+
 // DevToolsActivePort's first line, or null.
 function portFrom(text) {
   const first = String(text || "").split(/\r?\n/)[0].trim();
@@ -182,4 +196,4 @@ async function pasteFrom(clipboard) {
   return pasteEvent(raw);
 }
 
-module.exports = { parseEntry, inputEvents, oddShape, pasteEvent, pasteFrom, KEYS, portFrom, hostOf, pageTargets, chatKeyOf, ownerWords, validTarget, validId, FILE_RE, isPort };
+module.exports = { parseEntry, inputEvents, oddShape, castSize, tallShape, TALL, pasteEvent, pasteFrom, KEYS, portFrom, hostOf, pageTargets, chatKeyOf, ownerWords, validTarget, validId, FILE_RE, isPort };

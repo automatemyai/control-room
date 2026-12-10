@@ -384,7 +384,8 @@ showPlusMenu = function (btn, k) {
     const k = row.dataset.ag, p = at = { x: e.clientX, y: e.clientY };
     timer = setTimeout(() => {
       const items = (S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : "") +
-        (S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : "");
+        (S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : "") +
+        (restartOffered(k) ? `<button data-m="restart">Restart agent</button>` : "");
       if (!items) return;
       swallow = k; // by key: the list may redraw the row before the tap ends
       closeMenu();
@@ -393,7 +394,7 @@ showPlusMenu = function (btn, k) {
       placeMenu(p.x, p.y);
       menuEl.onclick = (ev) => {
         const m = ev.target.closest("[data-m]")?.dataset.m; if (!m) return;
-        closeMenu(); if (m === "snooze") window.cr.snooze(k); else window.cr.markUnread(k);
+        closeMenu(); if (m === "restart") restartGo(k); else if (m === "snooze") window.cr.snooze(k); else window.cr.markUnread(k);
       };
     }, 500);
   }, true);

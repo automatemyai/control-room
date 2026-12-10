@@ -407,6 +407,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
   background: color-mix(in srgb, var(--fg) 8%, transparent); }
 .comp-clear:hover { background: color-mix(in srgb, var(--fg) 13%, transparent); }
 .send.is-after { width: auto; border-radius: 12px; padding: 0 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.send.is-after > svg { display: none; } /* the clock is the phone's (phone.css) */
 /* With "Send after" in a narrow pane the chips give way (one line, cut) so the button stays inside the composer. */
 .comp-row:has(> .send.is-after) > .mode { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; }
 .mode:disabled { opacity: .6; }

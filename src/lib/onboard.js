@@ -129,13 +129,14 @@ function isInputScreen(screen) {
 const keeperPrompt = (appDir) => `Read ${appDir}/src/keeper/README.md in full, then greet me and ask what I'd like to set up first.`;
 
 // One agent's tmux launch: a new session (or a window in the agents' session when it exists) named by its key, in its
-// own folder, running claude by its absolute path: --continue when the folder has a past chat, else a first prompt
+// own folder, running claude by its absolute path: resume a session id → --resume <id> (that agent's own chat);
+// resume true → --continue (the newest chat in the folder: only right when one agent lives there); else a first prompt
 // when given. → tmux argument list.
 // name: the roster's session name (agents.js sessionName), passed as --name so listings and the Claude app show it.
 // env / settings: the row's launch profile (launchLine).
 function agentLaunch({ claude, key, session, exists, cwd, resume, prompt, name, env, settings }) {
   const bin = launchLine({ claude, name, env, settings });
-  const cmd = resume ? `${bin} --continue` : prompt ? `${bin} ${shq(prompt)}` : bin;
+  const cmd = typeof resume === "string" ? `${bin} --resume ${shq(resume)}` : resume ? `${bin} --continue` : prompt ? `${bin} ${shq(prompt)}` : bin;
   return exists
     ? ["new-window", "-d", "-t", `=${session}:`, "-n", key, "-c", cwd, cmd]
     : ["new-session", "-d", "-s", session, "-n", key, "-c", cwd, cmd];

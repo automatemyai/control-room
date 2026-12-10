@@ -474,7 +474,7 @@ function openTranscript(key, file) {
 // Start-read meter (lib/startread.js): a transcript's first call, when it was read from its first byte, is a start.
 function noteStart(key, t, item) {
   const tokens = StartRead.startTokens(item.usage), all = store.get("startReads") || {};
-  const next = StartRead.record(all[key], { sid: path.basename(t.path, ".jsonl"), at: item.ts || Date.now(), tokens }, Date.now());
+  const next = StartRead.record(all[key], { sid: path.basename(t.path, ".jsonl"), at: item.ts || Date.now(), tokens, shape: StartRead.shapeText(t.startShape) }, Date.now());
   if (next !== all[key]) { store.set("startReads", { ...all, [key]: next }); dirty = true; }
 }
 // The ring's hover with "· started at 54k" added (ctxTip's own words first).
@@ -606,8 +606,10 @@ async function pollTranscripts() {
     }
     const { lines, reset } = await t.tailer.poll();
     if (transcripts[key] !== t) continue; // replaced while reading
-    if (reset) { t.items = []; t.ctx = {}; t.startSeen = false; t.subs.clear(); t.bg.clear(); t.lastReply = null; t.limit = null; if (flushWatch) flushWatch.reset(key); }
+    if (reset) { t.items = []; t.ctx = {}; t.startSeen = false; t.startShape = null; t.subs.clear(); t.bg.clear(); t.lastReply = null; t.limit = null; if (flushWatch) flushWatch.reset(key); }
     const added = [];
+    // What rode along on the first call (lib/startread.js shape), read before the lines are parsed: only like starts are compared.
+    if (!t.startSeen && t.tailer.fromStart) t.startShape = StartRead.shapeFeed(t.startShape || StartRead.newShape(), lines);
     for (const item of parseLines(lines, t.ctx)) {
       item.seq = ++itemSeq;
       // Files in chat: [file:<path>] lines at a reply's end become [cr-file:<id>] here, first, so no path is ever kept or sent.
@@ -1589,6 +1591,30 @@ app.whenReady().then(async () => {
       const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd }, { selfClearOn: CONFIG.selfClear().on });
       return { ...r, note: clearNote(agentName(key), r) };
     },
+    // The row menu's "Restart agent" (SPEC "Restart agent"): an idle agent with an empty box /exits and resumes its CURRENT
+    // session (sessionInfo: its session file, never its process's command line) under the pane's typing lock, with its
+    // launch profile, Remote Control kept when linked. A refusal comes back as the chat's quiet line.
+    restartAgent: devSnapshot.snapshotMode() ? null : async (key) => {
+      const RA = require("../lib/restartagent"), CA = require("./claudeact"), claude = require("./claudebin").findClaude();
+      const s = sessionInfo.get(key) || {}, pane = (tmuxAgents.get(key) || {}).paneId, row = AGENTS.find((x) => x.key === key);
+      const facts = { running: isRunning(key), remote: !!(row && row.remote), claude, pane, sessionId: s.sessionId, idle: laneIdleNow(key) };
+      const no = (why) => ({ restarted: false, note: RA.note(agentName(key), { why }) });
+      const pre = RA.refusal({ ...facts, boxClear: true });
+      if (pre) return no(pre);
+      const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
+      const d = { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) };
+      const BOX = "box not clear";
+      try {
+        await paneLocks.with(key, "restart", async () => {
+          if (!(await CA.boxClear(d, pane))) throw new Error(BOX);
+          let rc = false;
+          try { rc = !!JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).bridgeSessionId; } catch { rc = false; }
+          const name = rosterSessionName(key);
+          await CA.restartOne({ key, pane, sessionId: s.sessionId, cwd: s.cwd, name, ...(await launchProfileOf(key)) }, claude, d, RA.extra({ rc, name }));
+        }, (what) => new Error(`busy (${what})`));
+      } catch (e) { return no(String((e && e.message) || e) === BOX ? RA.refusal({ ...facts, boxClear: false }) : RA.failWords(e)); }
+      return { restarted: true, note: "" };
+    },
     // Connectors' Reconnect (mcpdrive.js): /mcp by keys under the same pane lock; the log proves it (connectorsWatch).
     reconnectTools: devSnapshot.snapshotMode() ? null : (key, only) => mcpDrive.reconnect(key, only),
   });
@@ -1762,6 +1788,8 @@ app.whenReady().then(async () => {
       appDir: path.join(__dirname, "..", ".."), session: SESSION, tmux: runTmux, isRunning,
       findClaude: () => require("./claudebin").findClaude(), envPath: process.env.PATH, launchOf: (k) => launchProfileOf(k),
       isDir: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
+      // The row's own last chat, only while its transcript is still in that folder (records: kept across app starts).
+      lastSession: (k, cwd) => { const id = records[k] && records[k].sessionId; try { return /^[0-9a-f-]{36}$/i.test(String(id || "")) && fs.statSync(path.join(os.homedir(), ".claude", "projects", projectDirName(cwd), `${id}.jsonl`)).isFile() ? id : null; } catch { return null; } },
       hasHistory: (cwd) => { try { return fs.readdirSync(path.join(os.homedir(), ".claude", "projects", projectDirName(cwd))).some((f) => f.endsWith(".jsonl")); } catch { return false; } },
       onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
   }

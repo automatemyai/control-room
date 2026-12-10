@@ -97,13 +97,16 @@ const canSend = (k) => !draft(k).sending && hasDraft(k);
 // One button right of the draft, as in any AI chat app (ruled 2026-11-05): Stop while the lane works and the box is
 // empty, Send as soon as there is any text or attachment. Same size and place in both, so swapping never moves anything.
 const sendAct = (k) => CRUi.sendOrStop({ working: rec(k).status === "working", hasDraft: hasDraft(k) });
+// A held Send ("Send when back", "Send after"): the words on the Mac, where the button has its own row; a clock on the
+// phone, where the button shares a row with the text box and the words squeezed it (styles.css, phone.css).
+const afterIcon = (words) => `${ICON.later}<span class="send-words">${words}</span>`;
 function sendLook(k) {
   const d = draft(k), act = sendAct(k);
   if (act === "stop") return { act, icon: ICON.stop, label: "Stop", title: d.stopping ? "Stopping…" : "Stop (Esc in Claude Code)", off: !!d.stopping, hide: false };
-  if (connOffline()) return { act, icon: "Send when back", label: "Send when back", after: true, title: "Held here and sent once the Mac answers again", off: !canSend(k), hide: false };
+  if (connOffline()) return { act, icon: afterIcon("Send when back"), label: "Send when back", after: true, title: "Held here and sent once the Mac answers again", off: !canSend(k), hide: false };
   // A Send pressed while a file is still adding: the button itself spins until it goes (his 12-09: progress on the button).
   if (d.sendWhenAdded) return { act, icon: '<span class="spin" aria-hidden="true"></span>', label: "Sending", wait: true, title: "Sends as soon as your file is added", off: true, hide: false };
-  if (promptOpen(k) && !lockOf(k)) return { act, icon: "Send after", label: "Send after", after: true, title: `Held until you answer ${shortName(k)}'s prompt, then sent`, off: !canSend(k), hide: false };
+  if (promptOpen(k) && !lockOf(k)) return { act, icon: afterIcon("Send after"), label: "Send after", after: true, title: `Held until you answer ${shortName(k)}'s prompt, then sent`, off: !canSend(k), hide: false };
   return { act, icon: ICON.up, label: "Send", title: "Send ⏎ · after turn ⌘⏎", off: !canSend(k), hide: false };
 }
 function sendButtonHtml(k) {

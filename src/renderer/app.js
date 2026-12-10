@@ -379,7 +379,8 @@ function showRowMenu(x, y, k) {
     ${panes.includes(k) && panes.length > 1 ? `<button data-m="close">Close split</button>` : ""}<hr>
     ${S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : ""}
     ${S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : ""}
-    <button data-m="mute">${muted[k] ? "Unmute" : "Mute"}</button>`;
+    <button data-m="mute">${muted[k] ? "Unmute" : "Mute"}</button>
+    ${restartOffered(k) ? `<hr><button data-m="restart">Restart agent</button>` : ""}`;
   placeMenu(x, y);
   menuEl.onclick = (e) => {
     const m = e.target.closest("[data-m]")?.dataset.m; closeMenu();
@@ -387,6 +388,7 @@ function showRowMenu(x, y, k) {
     if (m === "close") closeSplit(k); if (m === "mute") toggleMute(k);
     if (m === "unread") window.cr.markUnread(k); // stays until the user next opens it (lib/state.js markUnread)
     if (m === "snooze") window.cr.snooze(k); // read now, unread again in an hour (lib/state.js snooze)
+    if (m === "restart") restartGo(k); // an idle agent exits and resumes its own chat (compact.js)
   };
 }
 

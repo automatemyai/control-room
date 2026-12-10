@@ -243,6 +243,13 @@ function bvOpen(id) {
     `<button type="button" class="bv-key" data-bv-key="Backspace" aria-label="Delete">⌫</button><button type="button" class="bv-key" data-bv-key="Enter">Enter</button></form>` +
     `<div class="bv-foot" data-bv-foot hidden></div></div>`;
   document.body.appendChild(el);
+  // A very tall page (over twice as tall as wide, main's lib/browsers.js TALL): shown at the stage's width from its top,
+  // and the stage scrolls, instead of the whole page shrunk to a sliver.
+  const big = el.querySelector("[data-bv-big]");
+  big.addEventListener("load", () => {
+    const tall = big.naturalWidth > 0 && big.naturalHeight > big.naturalWidth * 2, stage = el.querySelector("[data-bv-stage]");
+    if (stage.classList.contains("bv-tallpage") !== tall) { stage.classList.toggle("bv-tallpage", tall); stage.scrollTop = 0; }
+  });
   bvOverlay = { id, chat: bvById(id).chat || null, target: bvTab[id] || null, el, seq: -1, ans: null, pushed: false, note: false, noteTimer: null };
   // The phone in a browser tab: its back gesture closes this first (phone.js popstate), never leaving the chat. The
   // home-screen app keeps one history entry; its edge swipe (swipeback.js) and Back (phone.js back) close it instead.
@@ -400,6 +407,7 @@ function bvWheel(e) {
   }
   const img = bvTakes() && e.target.closest?.("[data-bv-big]");
   if (!img) return;
+  if (img.parentElement?.classList?.contains("bv-tallpage")) return; // a very tall page has nothing to scroll inside it: the stage scrolls
   e.preventDefault();
   bvWheelDy += e.deltaY;
   if (Date.now() - bvWheelAt < 120) return; // one scroll every ~120 ms, the movement summed

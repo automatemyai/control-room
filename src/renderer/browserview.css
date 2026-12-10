@@ -119,6 +119,11 @@
   background: color-mix(in srgb, black 88%, var(--menu)); }
 .bv-stage img { display: block; max-width: 100%; max-height: calc(100vh - 92px); object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .bv-stage img[hidden], .bv-msg[hidden] { display: none; }
+/* A very tall page: the stage's width from the page's top, and the stage scrolls (browserview.js sets the class). */
+.bv-stage.bv-tallpage { place-items: start center; overflow-y: auto; max-height: calc(100vh - 92px); }
+.bv-stage.bv-tallpage img { width: 100%; height: auto; max-height: none; }
+.phone .bv-stage.bv-tallpage { max-height: none; touch-action: pan-y; }
+.phone .bv-stage.bv-tallpage img { width: 100%; height: auto; max-height: none; }
 .bv-msg { color: color-mix(in srgb, white 70%, transparent); font-size: 13px; padding: 40px 16px; text-align: center; }
 /* A passing notice ("Too long to paste here"). On the Mac it floats over the panel's bottom edge: in the flow it made
    the centered panel taller, so the whole view jumped (ruled 3:44 PM CST 2026-11-20). The phone's panel is the full

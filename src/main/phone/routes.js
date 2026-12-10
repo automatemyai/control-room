@@ -207,6 +207,7 @@ const ROUTES = {
   background: { channel: "cr:background", args: (l) => (str(l[0], 80) ? [l[0]] : null) },
   clearBox: { channel: "cr:clear-box", args: (l) => (typeof l[0] === "string" ? [l[0]] : null) },
   clearLane: { channel: "cr:clear-lane", args: (l) => (typeof l[0] === "string" ? [l[0]] : null) },
+  restartAgent: { channel: "cr:restart-agent", args: (l) => (str(l[0], 80) ? [l[0]] : null) },
   reconnectTools: { channel: "cr:reconnect-tools", args: (l) => (typeof l[0] !== "string" ? null : l[1] === undefined ? [l[0]]
     : Array.isArray(l[1]) && l[1].length <= 20 && l[1].every((s) => typeof s === "string" && /^[\w.-]{1,80}$/.test(s)) ? [l[0], l[1]] : null) },
   setMode: { channel: "cr:set-mode", args: any },

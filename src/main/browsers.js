@@ -55,6 +55,8 @@ const SIZES = {
   thumb: { format: "jpeg", quality: 80, maxWidth: 640, maxHeight: 640, everyNthFrame: 1 },
   large: { format: "jpeg", quality: 85, maxWidth: 1600, maxHeight: 1600, everyNthFrame: 1 },
 };
+// A very tall page keeps its width (lib castSize); its whole picture stays under this many pixels, well inside MAX_FRAME.
+const TALL_PIXELS = { thumb: 4e6, large: 16e6 };
 
 function pidAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === "EPERM"); }
@@ -224,6 +226,11 @@ function createBrowsers(d = {}) {
     if (s.conn) { try { s.conn.send("Page.stopScreencast"); } catch { /* closed */ } s.conn.close(); s.conn = null; }
   }
 
+  // The screencast's box for this stream's size and the page's shape; s.cast remembers the one in use.
+  const castFor = (s) => B.castSize(SIZES[s.size], s.meta, TALL_PIXELS[s.size]);
+  const castKey = (p) => `${p.maxWidth}x${p.maxHeight}`;
+  function startCast(s) { const p = castFor(s); s.cast = castKey(p); s.conn.send("Page.startScreencast", p); }
+
   const wantSize = (s) => ([...s.leases.values()].some((l) => l.size === "large") ? "large" : "thumb");
 
   async function stream(s) {
@@ -244,7 +251,7 @@ function createBrowsers(d = {}) {
     if (s.size === size) return;
     if (s.size) s.conn.send("Page.stopScreencast");
     s.size = size;
-    s.conn.send("Page.startScreencast", SIZES[size]);
+    startCast(s);
   }
 
   // The page as it is now: a restarted screencast always sends one frame. Its frame asks for no further restart.
@@ -254,7 +261,7 @@ function createBrowsers(d = {}) {
       if (s.stopped || !s.conn || !s.size) return;
       s.refreshing = true;
       s.conn.send("Page.stopScreencast");
-      s.conn.send("Page.startScreencast", SIZES[s.size]);
+      startCast(s);
     }, ms);
     if (s.settleTimer.unref) s.settleTimer.unref();
   }
@@ -275,6 +282,16 @@ function createBrowsers(d = {}) {
     }
     s.odd = 0;
     if (meta) s.meta = meta;
+    // The page's shape changed the box to ask for (very tall ↔ a window): this frame was drawn for the old box (a tall
+    // page arrives a few pixels wide), so it is never shown; acked at once and the screencast restarted with the new box.
+    if (s.conn && s.size && castKey(castFor(s)) !== s.cast) {
+      clearTimeout(s.settleTimer);
+      if (Number.isInteger(p.sessionId)) s.conn.send("Page.screencastFrameAck", { sessionId: p.sessionId });
+      s.refreshing = true;
+      s.conn.send("Page.stopScreencast");
+      startCast(s);
+      return;
+    }
     if (typeof p.data === "string" && p.data.length <= MAX_FRAME && /^[A-Za-z0-9+/=]+$/.test(p.data.slice(0, 64))) {
       const data = "data:image/jpeg;base64," + p.data;
       if (data !== s.frame) { s.frame = data; s.seq = ++frameSeq; } // the same picture again is not news to a page
@@ -312,7 +329,7 @@ function createBrowsers(d = {}) {
     let s = sessions.get(key);
     if (!s) {
       if (sessions.size >= MAX_SESSIONS) return { ...base, state: "busy", tabs: b.targets, target: t.id, host: t.host };
-      s = { key, id: b.id, target: t.id, port: b.port, leases: new Map(), conn: null, size: null, frame: null, seq: 0, meta: null,
+      s = { key, id: b.id, target: t.id, port: b.port, leases: new Map(), conn: null, size: null, cast: null, frame: null, seq: 0, meta: null,
         ackTimer: null, settleTimer: null, refreshing: false, odd: 0, stopped: false, opening: false, failedAt: -Infinity };
       sessions.set(key, s);
     }

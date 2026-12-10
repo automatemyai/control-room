@@ -83,7 +83,9 @@ Say plainly that a real lean start was not checked unless one agent was started 
 
 The app records how big each agent is right after every start and clear (the first API call's input), shows it on the
 context ring's hover ("started at 54k"), and the Monday self-check names an agent whose newest start is more than 20%
-above its 7-day median. Sent to you from that line:
+above its 7-day median. It compares only like starts: ones where Claude Code added the same lists of its own (tools,
+skills, connector notes, auto-mode rules) to the first call, so the growth it names is in the agent's own files, its
+skills' descriptions or its auto-mode rules. Sent to you from that line:
 
 1. Open that agent's newest transcript (`~/.claude/projects/<project folder>/<session id>.jsonl`; the newest by time
    for that agent's folder) and list the files its FIRST turn read (`Read` tool calls before its first reply to the

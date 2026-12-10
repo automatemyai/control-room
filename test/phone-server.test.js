@@ -422,7 +422,7 @@ const ownerOf = (d, name) => [d.stateApi, d.actionsApi, d.runApi, d.updateApi, d
 
 const SAMPLE = {
   snapshot: [], transcriptItems: ["A"], commands: ["A"], phoneFocus: ["A"], markRead: ["A"], markUnread: ["A"], snooze: ["A"], activity: [], phonePresence: [true, 1000], phoneScrollNote: [["A open top=0"]], setMuted: ["A", true],
-  setSetting: ["alertStuck", false], send: ["A", "hello"], stop: ["A"], background: ["A"], clearBox: ["A"], clearLane: ["A"], reconnectTools: ["A"], setMode: ["A", "acceptEdits"], setModel: ["A", "fable"],
+  setSetting: ["alertStuck", false], send: ["A", "hello"], stop: ["A"], background: ["A"], clearBox: ["A"], clearLane: ["A"], restartAgent: ["A"], reconnectTools: ["A"], setMode: ["A", "acceptEdits"], setModel: ["A", "fable"],
   answer: ["A", "fp1", { option: 2 }], broadcast: ["wrap", "Wrap-up", ["A"]], broadcasts: [], broadcastSeen: ["b1", "A"], attachBlob: ["p.png", "AQID"],
   transcriptPage: ["A", 5, 80], searchChats: ["hello"], dailyRecap: [], robots: [], robotFix: ["com.example.hvac-nightly"], emailDraft: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
   emailDraftStatus: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],

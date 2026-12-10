@@ -1,11 +1,12 @@
 "use strict";
 // Start an agent that is not running (SPEC § "Start button"): a roster row with a folder (lib/agents.js parseRoster dir)
 // gets a Start card in its chat while it is offline. The user's click starts claude in a tmux window named by its key,
-// in that folder: --continue when the folder has a past chat, else a fresh one (the keeper's first prompt for the
+// in that folder: its own last chat resumed by id, else --continue when the folder has a past chat and no other row
+// shares it, else a fresh one (the keeper's first prompt for the
 // keeper). Claude Code's trust question waits for the user's Yes on the card, never pressed unasked. The app window only.
 //
 // deps (tests pass fakes): { roster: [{ key, dir?, letter?, name? }], keeper (roster key or null), home, appDir, session, tmux(args) →
-//   Promise<stdout>, findClaude() → path|null, launchOf(key)? → Promise<{ env?, settings? }>, isRunning(key), isDir(path), hasHistory(cwd), onChange(), now(), sleep(ms) }
+//   Promise<stdout>, findClaude() → path|null, launchOf(key)? → Promise<{ env?, settings? }>, isRunning(key), isDir(path), hasHistory(cwd), lastSession?(key, cwd) → id|null, onChange(), now(), sleep(ms) }
 
 const OB = require("../lib/onboard");
 const { sessionName } = require("../lib/agents");
@@ -45,7 +46,11 @@ function createAgentStart(d) {
       const windows = exists ? String(await d.tmux(["list-windows", "-t", `=${d.session}`, "-F", "#{window_name}"]).catch(() => "")).split("\n") : [];
       // A window under its name without Claude Code in it is the user's own (a shell): never typed into or replaced.
       if (windows.includes(k)) return fail(k, `A tmux window named ${k} is open without Claude Code in it. Close it, then click Start again.`);
-      const resume = d.hasHistory(cwd);
+      // Its own last chat by id. --continue reopens the newest chat in the FOLDER, so it is used only when no other
+      // roster row shares that folder (else it could reopen another agent's chat); a shared folder with no known id
+      // starts fresh.
+      const shared = [...byKey.values()].some((x) => x.key !== k && cwdOf(x) === cwd);
+      const resume = (d.lastSession && d.lastSession(k, cwd)) || (!shared && d.hasHistory(cwd));
       const prompt = !resume && k === d.keeper ? OB.keeperPrompt(d.appDir) : null;
       const launch = d.launchOf ? await d.launchOf(k).catch(() => ({})) : {}; // { env?, settings? } (main/launchprofile.js)
       await d.tmux(OB.agentLaunch({ claude, key: k, session: d.session, exists, cwd, resume, prompt, name: sessionName(a), ...launch }), { path: OB.agentPath({ claude, home: d.home, envPath: d.envPath }) });
