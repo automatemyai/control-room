@@ -212,8 +212,11 @@ test("device-only in main: one switch, only with the link add-on, and every wind
   assert.match(src, /if \(!DEVICE_ONLY\) createWindow\(\);/);
   assert.match(src, /app\.on\("activate", \(\) => \{ if \(!DEVICE_ONLY\) reveal\(win, createWindow\); \}\);/);
   assert.match(src, /if \(!started \|\| DEVICE_ONLY\) return;/);
-  // The window is made in exactly those two guarded places and by a deep link's show (guarded above).
-  assert.equal(src.split("createWindow").length - 1, 5);
+  // The window is made in exactly those two guarded places, by a deep link's show (guarded above), and by Open Control
+  // Room in the menu of a Mac WITH a window, which is built only inside its own not-device-only block.
+  assert.equal(src.split("createWindow").length - 1, 6);
+  assert.match(src, /if \(!DEVICE_ONLY && !devSnapshot\.snapshotMode\(\)\) \{\s*const \{ Tray, Menu, nativeImage \} = require\("electron"\);[\s\S]{0,600}?if \(id === "open"\) reveal\(win, createWindow\);/);
+  assert.match(src, /if \(DEVICE_ONLY \|\| leaving\) return;/); // the last window closing never quits a device-only Mac
   assert.match(src, /if \(link && DEVICE_ONLY\) \{\s*try \{\s*const pd = link\.servePairing\(/); // the Terminal command's socket: device-only only
   const C = require("../../../main/config");
   assert.equal(typeof C.deviceOnly, "function");

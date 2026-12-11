@@ -90,6 +90,10 @@ function powerValue(s) {
   const p = powerPick(s);
   return p.whenQuit === "keep" ? (p.afterRestart === "resume" ? "Always on" : "Wait after restart") : (p.afterRestart === "resume" ? "Stop on quit" : "Only while open");
 }
+// Closing the window (SPEC "Menu bar icon" › "A Mac with a window"): the app setting whenClosed. Unset or unknown =
+// keep running in the menu bar. Mac only; nothing to do with the agents' two choices below.
+const closePick = (s) => (s && s.whenClosed === "quit" ? "quit" : "menubar");
+const closeGroup = () => ["When I close the window", "whenClosed", [["menubar", "Keep running in the menu bar", ""], ["quit", "Quit Control Room", ""]]];
 // The page's two groups: [heading, setting, [[value, label, why]]]. w: CRUi.agentWords() (unset = agents).
 function powerGroups(w) {
   const many = (w && w.many) || "agents", M = many[0].toUpperCase() + many.slice(1);
@@ -141,7 +145,7 @@ function rcWords(w, quitKeep) {
   };
 }
 
-const api = { rcPick, rcWant, rcFlag, rcOn, rcSet, rcAgentsValue, rcValue, rcWords, GROUPS, layout, accountValue, alertsValue, alertRows, ALERTS_UNSET, appearanceValue, addonsOffLines, browsersHome, phoneValue, PHONE_UNSET, powerPick, powerValue, powerGroups };
+const api = { rcPick, rcWant, rcFlag, rcOn, rcSet, rcAgentsValue, rcValue, rcWords, GROUPS, layout, accountValue, alertsValue, alertRows, ALERTS_UNSET, appearanceValue, addonsOffLines, browsersHome, phoneValue, PHONE_UNSET, powerPick, powerValue, powerGroups, closePick, closeGroup };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSettings = api;
 }

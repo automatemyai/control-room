@@ -1,7 +1,10 @@
 "use strict";
-// The menu bar icon's menu on a Mac with no window (SPEC "Menu bar icon"): what each row says, from main's snapshot.
+// The menu bar icon's menu (SPEC "Menu bar icon"): what each row says, from main's snapshot. Two menus: a Mac with no
+// window (menuModel) and a Mac with one, whose window can be closed while Control Room keeps running (fullMenuModel).
 // Pure; required by main/menubar.js and the tests.
-// Rows: { id, label, enabled } | { sep: true }. Ids: status (never enabled), pair, update, restart, quit.
+// Rows: { id, label, enabled } | { sep: true }. Ids: status (never enabled), pair, update, restart, full, open, quit.
+
+const { badgeCount, badgeText } = require("./ui");
 
 const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -40,9 +43,57 @@ function menuModel({ agents, link, update, checking = false } = {}) {
     updateRow(update, checking),
     { id: "restart", label: "Restart Control Room", enabled: !(update && update.relaunching) },
     { sep: true },
+    { id: "full", label: "Set Up the Full App…", enabled: !(update && update.relaunching) },
+    { sep: true },
     { id: "quit", label: "Quit Control Room", enabled: true },
   ];
 }
+
+// "Set Up the Full App…": the one door from a Mac with no window to the app with a window (SPEC "Menu bar icon" ›
+// "Set Up the Full App"). The confirm it asks first: buttons in order, the first one the default, Cancel on Escape.
+const FULL_APP_CONFIRM = { message: "Set up the full app on this Mac?",
+  detail: "Control Room restarts with a window and a Dock icon, and walks you through setup. It no longer starts by itself at login. Agents keep running, and linked Macs stay linked.",
+  buttons: ["Set Up", "Cancel"] };
+// → the config with no-window mode off (the key removed, everything else as it was). Pure.
+function withFullApp(config) {
+  const next = { ...(config && typeof config === "object" && !Array.isArray(config) ? config : {}) };
+  delete next.deviceOnly;
+  return next;
+}
+// Writes it: a backup beside the file first, the file's own mode kept (0600 when new), read back.
+// d: { files: { read, writeAtomic }, configFile, now } → { ok } | { ok: false, error }
+function saveFullApp(d) {
+  try {
+    const text = d.files.read(d.configFile);
+    const now = JSON.parse(text);
+    if (!now || typeof now !== "object" || Array.isArray(now)) throw new Error("the config is not an object");
+    d.files.writeAtomic(`${d.configFile}.before-cr-full-app-${d.now()}`, text);
+    d.files.writeAtomic(d.configFile, JSON.stringify(withFullApp(now), null, 2) + "\n");
+    if ("deviceOnly" in JSON.parse(d.files.read(d.configFile))) throw new Error("the change didn't save");
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 160) }; }
+}
+
+// ---- a Mac with a window (SPEC "Menu bar icon" › "A Mac with a window") ----
+// "3 agents running · 2 waiting on you". The count is the Dock badge's own (lib/ui.js badgeCount).
+function fullStatusLine({ agents } = {}) {
+  const n = Object.values(agents || {}).filter((r) => r && r.running !== false).length, w = badgeCount(agents);
+  return (n ? `${plural(n, "agent", "agents")} running` : "No agents running") + (w ? ` · ${w} waiting on you` : "");
+}
+// The words beside the icon: how many agents wait on the user, nothing at zero.
+const waitingTitle = ({ agents } = {}) => badgeText(badgeCount(agents));
+function fullMenuModel({ agents } = {}) {
+  return [
+    { id: "status", label: fullStatusLine({ agents }), enabled: false },
+    { sep: true },
+    { id: "open", label: "Open Control Room", enabled: true },
+    { sep: true },
+    { id: "quit", label: "Quit Control Room", enabled: true },
+  ];
+}
+// The one notice the first time the window is closed and Control Room stays (a small native dialog, shown once).
+const CLOSE_NOTICE = { message: "Control Room is still running",
+  detail: "Your agents, your phone and linked Macs stay connected. Click the menu bar icon or the Dock icon to open the window again. To quit, press ⌘Q. You can change this in Settings › Quit and restart." };
 
 // What "Check for Updates…" answers with, as a small native dialog: { message, detail }.
 function checkAnswer(r, version) {
@@ -52,4 +103,4 @@ function checkAnswer(r, version) {
   return { message: "Control Room is up to date", detail: version ? `Version ${version}` : "" };
 }
 
-module.exports = { statusLine, updateRow, menuModel, checkAnswer };
+module.exports = { statusLine, updateRow, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };

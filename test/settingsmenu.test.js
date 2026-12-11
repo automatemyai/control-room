@@ -336,3 +336,12 @@ test("Remote Control in the menu: both doors draw it on the Quit and restart pag
   assert.match(menu, /window\.cr\.setSetting\("remoteControlAgents", by\)/);
   assert.match(menu, /back\(\) \{\s*if \(!rcAgentsOpen\) return false;/);
 });
+
+test("closing the window: keep running in the menu bar unless Quit was chosen; its own group, apart from the agents' choices", () => {
+  assert.equal(S.closePick(undefined), "menubar");
+  assert.equal(S.closePick({ whenClosed: "nonsense", lanesWhenQuit: "stop" }), "menubar");
+  assert.equal(S.closePick({ whenClosed: "quit" }), "quit");
+  const [head, key, opts] = S.closeGroup();
+  assert.deepEqual([head, key, opts.map(([v, l]) => [v, l])], ["When I close the window", "whenClosed", [["menubar", "Keep running in the menu bar"], ["quit", "Quit Control Room"]]]);
+  assert.ok(!S.powerGroups(null).some(([, k]) => k === "whenClosed"));
+});

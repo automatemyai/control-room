@@ -89,6 +89,10 @@ contextBridge.exposeInMainWorld("cr", {
   onboardFolderSettings: () => ipcRenderer.invoke("cr:onboard-folder-settings"),
   onboardStart: () => ipcRenderer.invoke("cr:onboard-start"),
   onboardTrust: () => ipcRenderer.invoke("cr:onboard-trust"),
+  onboardChoose: (mode) => ipcRenderer.invoke("cr:onboard-choose", mode),
+  onboardDeviceCheck: () => ipcRenderer.invoke("cr:onboard-device-check"),
+  onboardDeviceSession: (name) => ipcRenderer.invoke("cr:onboard-device-session", name),
+  onboardDeviceSetUp: (form) => ipcRenderer.invoke("cr:onboard-device-setup", form),
   // The Start card of an offline agent with a folder: the app window only, each the user's click.
   agentStart: (key) => ipcRenderer.invoke("cr:agent-start", key),
   agentTrust: (key) => ipcRenderer.invoke("cr:agent-trust", key),
@@ -116,7 +120,9 @@ contextBridge.exposeInMainWorld("cr", {
   setSetting: (name, value) => ipcRenderer.send("cr:setting", name, value),
   onState: (cb) => ipcRenderer.on("cr:state", (_e, s) => cb(s)),
   onTranscript: (cb) => ipcRenderer.on("cr:transcript", (_e, t) => cb(t)),
-  // Keys main catches before the page (⌘W, so it never closes the window): "close-split".
+  // Keys main catches before the page (⌘W: the page decides between a split and the window): "close-split".
+  // ⌘W with one pane: close the window. Main does it only where closing keeps Control Room running in the menu bar.
+  closeWindow: () => ipcRenderer.invoke("cr:close-window"),
   onShortcut: (cb) => ipcRenderer.on("cr:shortcut", (_e, name) => cb(String(name))),
   // Writes toward an agent: each returns { ok, error? } and is called only from a click or Enter.
   // Delivered at the agent's next step when it is busy (Claude Code's queue). Stop is its own click.

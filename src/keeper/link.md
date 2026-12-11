@@ -34,7 +34,19 @@ back. It is off by default.
 For a Mac that runs agents but that the user does not work at (a production Mac, a server in a closet). Control Room
 runs there with no window and no Dock icon; it keeps reporting its agents, and the phone and link doors stay open.
 Its one thing on screen is a small icon in the menu bar (three dots and lines). Its menu: how many agents run and
-which Mac it is linked to, Show Pairing Code…, the update row, Restart Control Room, Quit Control Room.
+which Mac it is linked to, Show Pairing Code…, the update row, Restart Control Room, Set Up the Full App…, Quit
+Control Room.
+
+**Set Up the Full App…** is for the day someone starts working at that Mac. It asks once, then Control Room restarts
+there with a window and a Dock icon and opens its setup page (a keeper for that Mac). It no longer starts by itself
+at login. Agents keep running and linked Macs stay linked. It changes one thing in that Mac's config (`deviceOnly`
+is removed, a backup beside the file first). There is no switch back in the app: running the install line below
+again, with its no-window answer, sets it up with no window again.
+
+**Two ways to set it up, the same steps.** A Control Room opened there for the first time asks "How do you use this
+Mac?"; **This Mac only runs agents** shows one form (name, which agents, the restarter) and one Set Up button that
+lists what it will change, then restarts with no window and shows the pairing code once. Nobody types in Terminal.
+Or the line below, for a Mac with no Control Room yet.
 
 **Ask first:** this changes that Mac. Tell them what the line below does before they paste it: it installs Control
 Room there if it is missing, then asks, one question at a time, each needing a typed `y`:
@@ -64,6 +76,7 @@ Then on this Mac: Settings › Devices › Enter a code…, the address and the 
   after "The code ran out.", they paste the same line again.
 - **To pair only**, with setup done: the menu bar icon › Show Pairing Code… on that Mac (a small panel with the
   address and the code), or `pair-cli.js` in the add-on's folder (its first lines give the one command).
+- **It needs macOS 27 or newer** and says so before it downloads or changes anything.
 - **It refuses** a Mac whose config names `watchdogDir` (it has its own program that restarts agents), a config or
   Claude settings file that is not valid JSON, and a Mac where Tailscale is off, signed out or has no https name. Each
   refusal is one sentence saying what to fix; nothing was changed.

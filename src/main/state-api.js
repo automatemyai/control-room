@@ -387,6 +387,18 @@ function createStateApi(d) {
     onboardFolderSettings: async () => (d.onboard ? d.onboard.openFolderSettings() : NO_ONBOARD),
     onboardStart: async () => (d.onboard ? d.onboard.startKeeper() : NO_ONBOARD),
     onboardTrust: async () => (d.onboard ? d.onboard.trustYes() : NO_ONBOARD),
+    // The page's first question and its "This Mac only runs agents" form (SPEC "First open" › The question): the
+    // answer, a fresh look at the Mac, which tmux session, and the one Set Up click with what the form holds.
+    onboardChoose: async (mode) => (d.onboard ? d.onboard.choose(mode === "full" || mode === "device" ? mode : null) : NO_ONBOARD),
+    onboardDeviceCheck: async () => (d.onboard ? d.onboard.deviceCheck() : NO_ONBOARD),
+    onboardDeviceSession: async (name) => (d.onboard ? d.onboard.deviceSession(typeof name === "string" ? name.slice(0, 64) : "") : NO_ONBOARD),
+    onboardDeviceSetUp: async (form) => {
+      if (!d.onboard) return NO_ONBOARD;
+      const f = form && typeof form === "object" ? form : {};
+      const word = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+      return d.onboard.deviceSetUp({ name: word(f.name, 80), restarter: f.restarter === true,
+        picks: (Array.isArray(f.picks) ? f.picks : []).slice(0, 200).map((p) => ({ id: word(p && p.id, 40), key: word(p && p.key, 40) })) });
+    },
     // The Start card (SPEC "Start button"), the app window only, each the user's click: start an offline agent in its
     // folder; Yes to Claude Code's trust question for that folder.
     agentStart: async (key) => (d.agentStart && d.validKey(key) ? d.agentStart.start(key) : NO_START),
@@ -548,6 +560,10 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:onboard-folder-settings", (e) => (app(e) ? api.onboardFolderSettings() : NOT_APP));
   ipc.handle("cr:onboard-start", (e) => (app(e) ? api.onboardStart() : NOT_APP));
   ipc.handle("cr:onboard-trust", (e) => (app(e) ? api.onboardTrust() : NOT_APP));
+  ipc.handle("cr:onboard-choose", (e, mode) => (app(e) ? api.onboardChoose(mode) : NOT_APP));
+  ipc.handle("cr:onboard-device-check", (e) => (app(e) ? api.onboardDeviceCheck() : NOT_APP));
+  ipc.handle("cr:onboard-device-session", (e, name) => (app(e) ? api.onboardDeviceSession(name) : NOT_APP));
+  ipc.handle("cr:onboard-device-setup", (e, form) => (app(e) ? api.onboardDeviceSetUp(form) : NOT_APP));
   ipc.handle("cr:agent-start", (e, key) => (app(e) ? api.agentStart(key) : NOT_APP));
   ipc.handle("cr:agent-trust", (e, key) => (app(e) ? api.agentTrust(key) : NOT_APP));
   ipc.handle("cr:dev-start", (e, id) => (app(e) ? api.devStart(id) : NOT_APP));

@@ -21,7 +21,8 @@ test("the status line: running agents and linked Macs, in words", () => {
 
 test("the rows, in order: status (never clickable), pairing, update, restart, quit", () => {
   const rows = M.menuModel({ agents: {}, link: null, update: null });
-  assert.deepEqual(rows.map((r) => (r.sep ? "-" : r.id)), ["status", "-", "pair", "-", "update", "restart", "-", "quit"]);
+  assert.deepEqual(rows.map((r) => (r.sep ? "-" : r.id)), ["status", "-", "pair", "-", "update", "restart", "-", "full", "-", "quit"]);
+  assert.equal(rows.find((r) => r.id === "full").label, "Set Up the Full App…");
   assert.equal(rows[0].enabled, false);
   assert.equal(rows.find((r) => r.id === "pair").label, "Show Pairing Code…");
   for (const r of rows) if (!r.sep) assert.doesNotMatch(r.label, /open window|settings/i); // no door to the full app here
@@ -83,7 +84,7 @@ test("the tray: a template image, the menu set again only when its words moved, 
   assert.equal(menus.length, 2);
   assert.equal(menus[1][0].label, "1 agent running · Linked to Office Mac");
   for (const item of menus[1]) if (item.click) item.click();
-  assert.deepEqual(clicks, [["status", null], ["pair", null], ["update", "check"], ["restart", null], ["quit", null]]);
+  assert.deepEqual(clicks, [["status", null], ["pair", null], ["update", "check"], ["restart", null], ["full", null], ["quit", null]]);
   assert.equal(bar.start(), true); // a second start makes no second icon
   assert.equal(made.length, 1);
   bar.stop();
@@ -91,4 +92,67 @@ test("the tray: a template image, the menu set again only when its words moved, 
   const none = createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(DIR, "nope.png") });
   assert.equal(none.start({}), false); // no picture: no icon
   assert.equal(made.length, 1);
+});
+
+test("a Mac with a window: status with the waiting count, Open, Quit; the title is the Dock badge's number", () => {
+  const agents = { A: { running: true, status: "needs" }, B: { running: true, status: "working" }, C: { running: false, status: "needs" } };
+  assert.equal(M.fullStatusLine({}), "No agents running");
+  assert.equal(M.fullStatusLine({ agents: { A: { running: true } } }), "1 agent running");
+  assert.equal(M.fullStatusLine({ agents }), "2 agents running · 1 waiting on you");
+  assert.equal(M.waitingTitle({}), "");
+  assert.equal(M.waitingTitle({ agents }), "1");
+  const rows = M.fullMenuModel({ agents });
+  assert.deepEqual(rows.map((r) => (r.sep ? "-" : r.id)), ["status", "-", "open", "-", "quit"]);
+  assert.equal(rows[0].enabled, false);
+  assert.equal(rows[2].label, "Open Control Room");
+  assert.match(M.CLOSE_NOTICE.message, /still running/);
+  assert.match(M.CLOSE_NOTICE.detail, /⌘Q/);
+  assert.match(M.CLOSE_NOTICE.detail, /Settings › Quit and restart/);
+});
+
+test("the tray on a Mac with a window: its own rows, and the title set only when the count moved", () => {
+  const made = [], menus = [], titles = [], clicks = [];
+  class Tray { constructor() { made.push(this); } setToolTip() {} setContextMenu(m) { menus.push(m); } setTitle(t) { titles.push(t); } destroy() { this.gone = true; } }
+  const Menu = { buildFromTemplate: (t) => t };
+  const nativeImage = { createFromPath: () => ({ isEmpty: () => false, setTemplateImage() {} }) };
+  const bar = createMenuBar({ Tray, Menu, nativeImage, iconFile: "x", model: M.fullMenuModel, title: M.waitingTitle, onClick: (id) => clicks.push(id) });
+  assert.equal(bar.up(), false);
+  assert.equal(bar.start({ agents: { A: { running: true } } }), true);
+  assert.equal(bar.up(), true);
+  assert.deepEqual(titles, []); // nobody waits: no words beside the icon, and none set
+  assert.equal(menus[0][0].label, "1 agent running");
+  bar.refresh({ agents: { A: { running: true, status: "needs" } } });
+  assert.deepEqual(titles, ["1"]);
+  assert.equal(menus[1][0].label, "1 agent running · 1 waiting on you");
+  bar.refresh({ agents: { A: { running: true, status: "needs" } }, link: { peers: [] } }); // nothing shown moved
+  assert.deepEqual([titles.length, menus.length], [1, 2]);
+  bar.refresh({ agents: { A: { running: true, status: "idle" } } });
+  assert.deepEqual(titles, ["1", ""]);
+  for (const item of menus[2]) if (item.click) item.click();
+  assert.deepEqual(clicks, ["status", "open", "quit"]);
+  bar.stop();
+  assert.equal(bar.up(), false);
+  assert.equal(bar.start({ agents: { A: { running: true, status: "needs" } } }), true); // put up again: the count is set afresh
+  assert.equal(titles.at(-1), "1");
+});
+
+test("Set Up the Full App: the confirm's words, and the config loses deviceOnly only (backup first, read back)", () => {
+  assert.deepEqual(M.FULL_APP_CONFIRM.buttons, ["Set Up", "Cancel"]);
+  assert.deepEqual(M.withFullApp({ deviceOnly: true, macName: "Studio Graphics Mac", addons: ["link"] }), { macName: "Studio Graphics Mac", addons: ["link"] });
+  assert.deepEqual(M.withFullApp(null), {});
+  const disk = { "/c/config.json": JSON.stringify({ deviceOnly: true, macName: "Studio Graphics Mac", roster: [{ key: "A" }] }) }, writes = [];
+  const files = { read: (p) => { if (!(p in disk)) throw new Error("no file"); return disk[p]; }, writeAtomic: (p, t) => { writes.push(p); disk[p] = t; } };
+  const before = disk["/c/config.json"];
+  assert.deepEqual(M.saveFullApp({ files, configFile: "/c/config.json", now: () => 42 }), { ok: true });
+  assert.deepEqual(writes, ["/c/config.json.before-cr-full-app-42", "/c/config.json"]); // the backup first
+  assert.equal(disk["/c/config.json.before-cr-full-app-42"], before);
+  assert.deepEqual(JSON.parse(disk["/c/config.json"]), { macName: "Studio Graphics Mac", roster: [{ key: "A" }] });
+  // no file, a broken file, a write that did not take: said, nothing half done
+  assert.equal(M.saveFullApp({ files, configFile: "/c/none.json", now: () => 1 }).ok, false);
+  disk["/c/bad.json"] = "{";
+  assert.equal(M.saveFullApp({ files, configFile: "/c/bad.json", now: () => 1 }).ok, false);
+  assert.equal(disk["/c/bad.json"], "{");
+  const stuck = { read: () => JSON.stringify({ deviceOnly: true }), writeAtomic: () => {} };
+  assert.deepEqual(M.saveFullApp({ files: stuck, configFile: "/c/x.json", now: () => 1 }), { ok: false, error: "the change didn't save" });
+  assert.equal(M.menuModel({ update: { kind: "relaunch", relaunching: true } }).find((r) => r.id === "full").enabled, false);
 });

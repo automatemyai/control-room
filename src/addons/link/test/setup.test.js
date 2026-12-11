@@ -79,6 +79,49 @@ test("the config keeps every other key", () => {
   assert.equal(S.refusal({}), "");
 });
 
+test("the first-open page's form: what stops it, which session, the checklist, and the ticks", () => {
+  const ok = { bundle: "/Applications/Control Room.app", temp: false, cfg: {}, ts: "/x/tailscale", net: { state: "Running", host: HOST }, serve: SERVE };
+  assert.equal(S.problemOf(ok), "");
+  assert.equal(S.problemOf({ ...ok, serve: "No serve config\n" }), "", "an address not served yet is Set Up's own step");
+  assert.match(S.problemOf({ ...ok, bundle: "" }), /Drag Control Room to Applications/);
+  assert.match(S.problemOf({ ...ok, temp: true }), /Drag Control Room to Applications/);
+  assert.match(S.problemOf({ ...ok, cfg: { watchdogDir: "/x" } }), /its own program that restarts agents/);
+  assert.match(S.problemOf({ ...ok, ts: "" }), /Tailscale isn't on this Mac/);
+  assert.match(S.problemOf({ ...ok, net: { state: "NeedsLogin", host: "" } }), /signed out/);
+  assert.match(S.problemOf({ ...ok, net: { state: "Stopped", host: HOST } }), /Tailscale is off/);
+  assert.match(S.problemOf({ ...ok, net: null }), /Tailscale is off/);
+  assert.match(S.problemOf({ ...ok, net: { state: "Running", host: "" } }), /no private https name yet/);
+  assert.match(S.problemOf({ ...ok, serve: `https://${HOST} (tailnet only)\n|-- / proxy http://127.0.0.1:3000\n` }), /already goes somewhere else/);
+
+  const wins = S.panesOf([
+    pane("Studio Graphics Mac", 1, "2.1.336", { auto: 1, cmd: "2.1.336", dir: "/home/sam/Pro Songs" }), pane("Studio Graphics Mac", 2, "web", { cmd: "claude", dir: "/home/sam/web" }),
+    pane("Studio Graphics Mac", 3, "notes", { cmd: "vim" }), pane("Studio Graphics Mac", 4, "1.2", { auto: 1, cmd: "claude", dir: "/" }), pane("team", 5, "api", { cmd: "claude" }), pane("a.b", 6, "x", { cmd: "claude" }),
+  ].join("\n"));
+  assert.deepEqual(S.sessionChoice({}, wins), { session: "Studio Graphics Mac", names: ["Studio Graphics Mac", "team"], odd: ["a.b"] });
+  assert.deepEqual(S.sessionChoice({ tmuxSession: "team" }, wins), { session: "team", names: ["team"], odd: [] }, "the settings' own session is not asked again");
+  assert.deepEqual(S.sessionChoice({ roster: [{ key: "a" }] }, wins), { session: "cc", names: ["cc"], odd: [] }, "a Mac with agents listed keeps its session");
+  assert.deepEqual(S.sessionChoice(null, []), { session: "cc", names: ["cc"], odd: [] });
+
+  const offers = S.offersOf(wins, "Studio Graphics Mac", [{ key: "listed" }]);
+  assert.deepEqual(offers, [
+    { id: "%1", key: "Pro-Songs", was: "2.1.336", dir: "/home/sam/Pro Songs", rename: true, on: true },
+    { id: "k:web", key: "web", dir: "/home/sam/web", rename: false, on: true },
+    { id: "k:notes", key: "notes", dir: "/home/sam/x", rename: false, on: false },
+    { id: "%4", key: "", was: "1.2", dir: "/", rename: true, on: true }], "a window with no agent starts unticked; one with no name to offer gets an empty box");
+  assert.deepEqual(S.offersOf(null, "cc", null), []);
+
+  assert.deepEqual(S.picksOf(wins, "Studio Graphics Mac", [], [{ id: "k:web", key: "ignored" }, { id: "%1", key: " Songs " }, { id: "k:web", key: "web" }]),
+    { rows: [{ key: "web", name: "web", dir: "/home/sam/web" }], renames: [{ pane: "%1", key: "Songs", dir: "/home/sam/Pro Songs" }] }, "a row's own key is the Mac's, never the page's; a second tick of one row is dropped");
+  assert.deepEqual(S.picksOf(wins, "Studio Graphics Mac", [], []), { rows: [], renames: [] });
+  assert.deepEqual(S.picksOf(wins, "Studio Graphics Mac", [], null), { rows: [], renames: [] });
+  assert.match(S.picksOf(wins, "Studio Graphics Mac", [], [{ id: "%9", key: "x" }]).error, /The agents on this Mac changed/);
+  assert.match(S.picksOf(wins, "Studio Graphics Mac", [], [null]).error, /The agents on this Mac changed/);
+  assert.match(S.picksOf(wins, "Studio Graphics Mac", [], [{ id: "%1", key: "notes" }]).error, /The agent in \/home\/sam\/Pro Songs needs another window name\. "notes" is taken here\./);
+  assert.match(S.picksOf(wins, "Studio Graphics Mac", [{ key: "listed" }], [{ id: "%1", key: "listed" }]).error, /"listed" is taken here/);
+  assert.match(S.picksOf(wins, "Studio Graphics Mac", [], [{ id: "%1", key: "same" }, { id: "%4", key: "same" }]).error, /"same" is taken here/, "two windows can't take one name");
+  assert.match(S.picksOf(wins, "Studio Graphics Mac", [], [{ id: "%4" }]).error, /Letters, digits, _ and - only/);
+});
+
 test("the app's own process, never a script run with its binary", () => {
   const B = "/Applications/Control Room.app";
   const ps = `  10 ${B}/Contents/MacOS/Electron\n  11 ${B}/Contents/MacOS/Electron --cr-updated\n  12 ${B}/Contents/MacOS/Electron ${B}/Contents/Resources/app/hooks/cr-hook.mjs\n  13 ${B}/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper --type=gpu\n  14 /Applications/Other.app/Contents/MacOS/Electron\n`;
@@ -220,6 +263,24 @@ test("what stops it before anything changes", async () => {
   assert.match(src.text(), /Put Control Room in Applications first/);
 });
 
+test("a Mac older than the app's oldest macOS stops before step 1, with nothing changed", async () => {
+  assert.equal(S.tooOld("27.0", "26.6.2"), "Control Room needs macOS 27 or newer. This Mac has macOS 26.6.2. Nothing was changed.");
+  assert.equal(S.tooOld("27.1", "27.0\n"), "Control Room needs macOS 27.1 or newer. This Mac has macOS 27.0. Nothing was changed.");
+  for (const [min, have] of [["27.0", "27.0"], ["27.0", "27.2.1\n"], ["27.0", "28"], ["27.1", "27.1"], ["", "26.0"], ["27.0", ""], [null, undefined], ["x", "26"], ["27.0", "beta"]]) assert.equal(S.tooOld(min, have), "", `${min} / ${have}`);
+  const withOs = (have, min = "27.0\n") => { const m = fakeMac({ answers: ["y", "", "y", "y", "y", "y", "y"], serve: ["No serve config\n", SERVE] }); const run = m.d.run;
+    m.d.run = async (bin, args) => { if (/plutil$/.test(bin)) { m.ran.push(args.join(" ")); return min; } if (/sw_vers$/.test(bin)) return have; return run(bin, args); }; return m; };
+  const old = withOs("26.6.2\n");
+  assert.equal(await main(old.d), 1);
+  assert.match(old.text(), /^Control Room needs macOS 27 or newer\. This Mac has macOS 26\.6\.2\. Nothing was changed\.$/, "the only line said");
+  assert.deepEqual(old.ran, ["-extract LSMinimumSystemVersion raw -o - /Applications/Control Room.app/Contents/Info.plist"], "the app's own number; nothing else run");
+  assert.ok(!old.disk.has(CFG) && !old.disk.has(SET) && old.asked.length === 0);
+  const ok = withOs("27.2.1\n");
+  assert.equal(await main(ok.d), 0);
+  assert.match(ok.text(), /Set up and linked\.$/);
+  const unread = withOs("26.6.2\n", "");
+  assert.equal(await main(unread.d), 0, "an app with no stated minimum goes on");
+});
+
 test("a Control Room with a window is restarted only on a y", async () => {
   const B = "/Applications/Control Room.app";
   const no = fakeMac({ answers: ["", "n", "n", "y", "n"], ps: `  10 ${B}/Contents/MacOS/Electron\n` });
@@ -280,5 +341,10 @@ test("the install line: https only, checked before it is copied, no sudo", () =>
   const order = ["shasum -a 256", "hdiutil verify", "codesign --verify --deep --strict", 'mv "$TMP/Control Room.app" "$APP"'].map((s) => sh.indexOf(s));
   assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), "SHA-256, image, signature, then the copy");
   assert.match(sh, /if \[ -d "\$APP" \]; then\n  say "Control Room is already in Applications; left as it is\."/);
+  // The macOS check: the app's own number (build-app.mjs), asked before the first download.
+  const min = /"LSMinimumSystemVersion", "-string", "(\d+)\.0"/.exec(fs.readFileSync(path.join(ROOT, "scripts", "build-app.mjs"), "utf8"))[1];
+  assert.equal(/^MIN_OS=(\d+)$/m.exec(sh)[1], min, "install.sh and the built app name the same oldest macOS");
+  assert.ok(sh.indexOf("sw_vers -productVersion") > 0 && sh.indexOf("sw_vers -productVersion") < sh.indexOf("curl -fsSL -H"), "before anything is downloaded");
+  assert.match(sh, /stop "Control Room needs macOS \$MIN_OS or newer\. This Mac has macOS \$HAVE_OS\. Nothing was installed or changed\."/);
   assert.match(fs.readFileSync(path.join(ROOT, "README.md"), "utf8"), /raw\.githubusercontent\.com\/automatemyai\/control-room\/main\/install\.sh/);
 });

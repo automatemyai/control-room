@@ -16,7 +16,7 @@ chat. Your iPhone can show the same thing.
 3. Open Control Room from Applications. The first time, macOS says it cannot check the app (it is not signed with
    an Apple developer account). Open **System Settings › Privacy & Security**, scroll down to the line about
    Control Room, click **Open Anyway**, and type your Mac password.
-4. Follow the setup page. Each step waits for your click: install Claude Code, sign in, let Control Room see your
+4. Follow the setup page. It first asks how you use this Mac. Each step waits for your click: install Claude Code, sign in, let Control Room see your
    agents, start your keeper.
 
 Or paste one line into Terminal. It downloads the same release, checks it, puts it in Applications and opens it, and

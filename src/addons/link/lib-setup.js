@@ -138,6 +138,73 @@ function refusal(cfg) {
   return "";
 }
 
+// The app's oldest macOS (its Info.plist's LSMinimumSystemVersion, "27.0") against this Mac's (`sw_vers
+// -productVersion`, "26.6.2") → one sentence when the Mac is older, else "". Either one unreadable: "" (go on; the
+// start step still says when the app didn't start).
+function tooOld(min, have) {
+  const parts = (v) => { const m = /^\s*(\d+)(?:\.(\d+))?/.exec(String(v == null ? "" : v)); return m ? [Number(m[1]), Number(m[2] || 0)] : null; };
+  const a = parts(min), b = parts(have);
+  if (!a || !b || b[0] > a[0] || (b[0] === a[0] && b[1] >= a[1])) return "";
+  return `Control Room needs macOS ${a[1] ? `${a[0]}.${a[1]}` : a[0]} or newer. This Mac has macOS ${plain(String(have).trim()).slice(0, 20)}. Nothing was changed.`;
+}
+
+// ---- The first-open page's "This Mac only runs agents" (SPEC "First open" › The question; main/onboard.js) ----
+// The same checks and choices as the command above, read once for a page instead of asked one line at a time.
+
+// What stops the page's setup before anything is offered, as one sentence; "" = go on.
+// { bundle (bundleOf), temp (runs from a disk image), cfg, ts (Tailscale's binary, "" = none), net (tailnetOf),
+//   serve (`tailscale serve status`) }
+function problemOf({ bundle, temp, cfg, ts, net, serve }) {
+  if (!bundle || temp) return "Drag Control Room to Applications, then open it from there.";
+  if (cfg && typeof cfg === "object" && typeof cfg.watchdogDir === "string" && cfg.watchdogDir) return "This Mac has its own program that restarts agents (config watchdogDir), so it keeps its window.";
+  if (!ts) return "Tailscale isn't on this Mac. Install it and sign in to the same Tailscale account as your other Mac.";
+  const n = net || {};
+  if (n.state === "NeedsLogin") return "Tailscale is signed out. Sign in from its menu.";
+  if (n.state !== "Running") return "Tailscale is off. Turn it on from its menu.";
+  if (!n.host) return "This Mac has no private https name yet. Turn on MagicDNS and HTTPS certificates in Tailscale's admin page.";
+  if (serveTaken(serve, n.host)) return `https://${n.host} already goes somewhere else on this Mac, so Control Room can't use it.`;
+  return "";
+}
+
+// Which tmux session the agents step reads: the one the settings name, else `cc` when the roster already lists
+// agents, else wherever agents run now. → { session (the first offered), names (to pick from when several), odd }
+function sessionChoice(cfg, wins) {
+  const c = cfg && typeof cfg === "object" && !Array.isArray(cfg) ? cfg : {};
+  const set = tmuxName(c, "tmuxSession") || (Array.isArray(c.roster) && c.roster.length ? TMUX_SESSION : "");
+  if (set) return { session: set, names: [set], odd: [] };
+  const ss = sessionsOf(Array.isArray(wins) ? wins : []);
+  return { session: ss.names[0] || TMUX_SESSION, names: ss.names.length ? ss.names : [TMUX_SESSION], odd: ss.odd };
+}
+
+// windowsOf as the page's checklist: { id, key, dir, rename, on, was? }. id: "k:<key>" for a window added as it is,
+// the pane id for one that gets a new name (key: the name offered, "" when none can be). on: ticked to start with
+// (an agent runs there).
+function offersOf(wins, session, roster) {
+  const all = Array.isArray(wins) ? wins : [], taken = takenOf(all, session, roster);
+  return windowsOf(all, session, roster).map((r) => (r.key
+    ? { id: `k:${r.key}`, key: r.key, dir: r.dir, rename: false, on: all.some((w) => w.session === session && w.name === r.key && w.claude) }
+    : { id: r.pane, key: suggestKey(r, taken), was: plain(r.was), dir: r.dir, rename: true, on: true }));
+}
+
+// The page's ticks against what the Mac shows now → { rows (added as they are), renames: [{ pane, key, dir }] } or
+// { error }. picks: [{ id, key }] (key: the typed window name of a rename row).
+function picksOf(wins, session, roster, picks) {
+  const offers = offersOf(wins, session, roster), taken = takenOf(wins, session, roster);
+  const rows = [], renames = [], seen = new Set();
+  for (const p of Array.isArray(picks) ? picks : []) {
+    const o = p && offers.find((x) => x.id === p.id);
+    if (!o) return { error: "The agents on this Mac changed. Look at the list again, then click Set Up." };
+    if (seen.has(o.id)) continue;
+    seen.add(o.id);
+    if (!o.rename) { rows.push({ key: o.key, name: o.key, dir: o.dir }); continue; }
+    const key = String(p.key || "").trim(), why = keyRefusal(key, taken);
+    if (why) return { error: `The agent in ${o.dir} needs another window name. ${why}` };
+    taken.add(key);
+    renames.push({ pane: o.id, key, dir: o.dir });
+  }
+  return { rows, renames };
+}
+
 // The start-at-login job (main/loginjob.js): it opens the app, hidden, once at each login. launchd keeps nothing
 // alive: a Control Room the user quit stays quit until the next login.
 const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -174,4 +241,4 @@ function appPids(text, bundle) {
   return out;
 }
 
-module.exports = { STEPS, tailnetOf, serveOk, serveTaken, nameOf, PANES, panesOf, sessionsOf, windowsOf, takenOf, keyRefusal, suggestKey, plain, mergeConfig, refusal, loginPlist, bundleOf, appPids, KEY };
+module.exports = { STEPS, tailnetOf, serveOk, serveTaken, nameOf, PANES, panesOf, sessionsOf, windowsOf, takenOf, keyRefusal, suggestKey, plain, mergeConfig, refusal, tooOld, problemOf, sessionChoice, offersOf, picksOf, loginPlist, bundleOf, appPids, KEY };

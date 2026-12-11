@@ -4,6 +4,8 @@
 // sign in, tmux (a line only), let Control Room see the agents, let the agents open the folders (optional: Start
 // does not wait for it), start the keeper (its folder-trust question answered
 // here). Renderer scripts share one global scope: every name here starts with `ob`.
+// Before the rows, one question (SPEC "First open" › The question): "I work at this Mac" → the rows; "This Mac only
+// runs agents" → a short form and one Set Up click, then Control Room starts again with no window (no keeper).
 
 let obView = null;     // the snapshot's onboard view, or null
 let obErr = "";        // the last refused click, until the next click
@@ -16,6 +18,54 @@ function obTake(s) {
 const obShown = () => !!obView;
 let obKeptCode = "";   // a half-typed sign-in code, put back after a redraw
 let obRestarterSkip = false; // the user said Not now to the background restarter (this page only; Settings still offers it)
+
+// What the user typed or ticked in the "only runs agents" form; null or missing = what the Mac itself answered.
+let obDev = { name: null, ticks: {}, keys: {}, restarter: null };
+const obDevTick = (r) => (r.id in obDev.ticks ? obDev.ticks[r.id] : !!r.on);
+const obDevKey = (r) => (r.id in obDev.keys ? obDev.keys[r.id] : r.key || "");
+const obDevForm = (dv) => ({ name: obDev.name === null ? dv.name || "" : obDev.name, restarter: obDev.restarter === null ? !!dv.restarter : obDev.restarter,
+  picks: (dv.rows || []).filter(obDevTick).map((r) => ({ id: r.id, key: r.rename ? obDevKey(r).trim() : r.key })) });
+const obBack = (idle) => `<button type="button" class="ob-back" data-ob-back${idle ? "" : " disabled"}>Back</button>`;
+
+function obAskHtml(err) {
+  const choice = (mode, title, sub) => `<button type="button" class="ob-choice" data-ob-choose="${mode}"><span class="ob-choice-t">${esc(title)}</span><span class="ob-choice-s">${esc(sub)}</span></button>`;
+  return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1><p class="ob-lede">How do you use this Mac?</p>` +
+    `<div class="ob-choices">${choice("full", "I work at this Mac", "The full app, with a window.")}` +
+    `${choice("device", "This Mac only runs agents", "No window. Its agents show on your other Mac.")}</div>` +
+    `${err ? `<div class="ob-err">${esc(err)}</div>` : ""}</div></div>`;
+}
+
+function obDeviceHtml(v) {
+  const p = v.phase, idle = p === "idle", dv = v.device, err = obErr || v.error;
+  const wrap = (body, back = true) => `<div class="ob"><div class="ob-card"><div class="ob-head"><h1 class="ob-h">Set up this Mac to run agents</h1>${back ? obBack(idle) : ""}</div>${body}</div></div>`;
+  if (p === "done") return wrap(`<div class="ob-busy">Restarting with no window…</div>`, false);
+  if (!dv) return wrap(`<div class="ob-busy">Checking this Mac…</div>`);
+  if (dv.problem) return wrap(`<p class="ob-lede">${esc(dv.problem)}</p>` + (p === "dev-check" ? `<div class="ob-busy">Checking this Mac…</div>` : `<div class="ob-acts">${obBtn("data-ob-dev-check", "Check Again", !idle)}</div>`));
+  const f = obDevForm(dv), rows = dv.rows || [], off = idle ? "" : " disabled";
+  const sessions = (dv.sessions || []).length > 1 ? `<div class="ob-field"><span class="ob-label">tmux session</span><div class="ob-seg">` +
+    dv.sessions.map((n) => `<button type="button" class="btn${n === dv.session ? " on" : ""}" data-ob-dev-session="${esc(n)}" aria-pressed="${n === dv.session}"${off}>${esc(n)}</button>`).join("") + `</div></div>` : "";
+  const odd = (dv.odd || []).map((n) => `<div class="ob-sub">Agents in the tmux session "${esc(n)}" can't be shown: its name needs letters, digits, spaces, _ and - only.</div>`).join("");
+  const agent = (r) => `<li><label class="ob-agent"><input type="checkbox" data-ob-dev-pick="${esc(r.id)}"${obDevTick(r) ? " checked" : ""}${off}>` +
+    `<span class="ob-agent-main">${r.rename ? `<input class="ob-input" type="text" data-ob-dev-key="${esc(r.id)}" value="${esc(obDevKey(r))}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Window name" aria-label="Window name for the agent in ${esc(r.dir)}"${off}>` : esc(r.key)}</span>` +
+    `<span class="ob-agent-dir" title="${esc(r.dir)}">${esc(r.dir)}</span></label></li>`;
+  const agents = `<div class="ob-field"><span class="ob-label">Agents to show</span>` +
+    (rows.length ? `<ul class="ob-agents">${rows.map(agent).join("")}</ul>` : `<div class="ob-sub">No agents are running on this Mac yet.</div>`) +
+    (rows.some((r) => r.rename) ? `<div class="ob-sub">A window tmux names by itself gets a name that stays. The agent keeps running.</div>` : "") + odd + `</div>`;
+  const renames = rows.filter((r) => r.rename && obDevTick(r)).length;
+  const will = [
+    dv.serve ? `Turn on this Mac's private address, ${dv.host}, for your own Tailscale devices` : "",
+    dv.hooks ? "Add Control Room's hooks to ~/.claude/settings.json (backed up)" : "",
+    renames ? `Name ${renames === 1 ? "1 agent window" : `${renames} agent windows`} in tmux` : "",
+    "Save this Mac's settings (backed up) and restart with no window",
+    "Show the code that links your other Mac"].filter(Boolean);
+  return wrap(`<div class="ob-form">` +
+    `<label class="ob-field"><span class="ob-label">Name</span><input class="ob-input" type="text" data-ob-dev-name value="${esc(f.name)}" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Studio Mac"${off}></label>` +
+    sessions + agents +
+    `<button type="button" class="ob-sw" role="switch" aria-checked="${f.restarter ? "true" : "false"}" data-ob-dev-restarter${off}><span>Bring agents back on their own</span><span class="sm-sw" aria-hidden="true"></span></button>` +
+    `<div class="ob-field"><span class="ob-label">Set Up will</span><ul class="ob-changes">${will.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` +
+    (p === "dev-setup" ? `<div class="ob-busy">Setting up this Mac…</div>` : p === "dev-check" ? `<div class="ob-busy">Checking this Mac…</div>` : `<div class="ob-acts">${obBtn("data-ob-dev-setup", "Set Up", !idle)}</div>`) +
+    `</div>${err ? `<div class="ob-err">${esc(err)}</div>` : ""}`);
+}
 
 const obBusyWords = { installing: "Installing Claude Code…", "signin-start": "Starting the sign-in…", "signin-check": "Checking the code…",
   hooks: "Changing ~/.claude/settings.json…", folders: "Waiting for macOS — click Allow on each ask…", starting: "Starting your keeper…", trusting: "Answering Claude…", saving: "Saving and restarting…" };
@@ -81,10 +131,12 @@ function obHtml() {
   else keeper = `<div class="ob-acts">${obBtn("data-ob-start", "Start", !idle || !claude || !signed || !v.tmux || !v.hooksWired)}</div>`;
 
   const err = obErr || v.error;
+  if (!v.misplaced && !v.mode) return obAskHtml(err);
+  if (!v.misplaced && v.mode === "device") return obDeviceHtml(v);
   // Opened from its disk image or straight from Downloads: everything set up from there would point at a copy that goes away.
   if (v.misplaced) return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1>` +
     `<p class="ob-lede">Drag Control Room to Applications, then open it from there.</p></div></div>`;
-  return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1>` +
+  return `<div class="ob"><div class="ob-card"><div class="ob-head"><h1 class="ob-h">Set up Control Room</h1>${p === "done" ? "" : obBack(idle)}</div>` +
     `<ol class="ob-list">` +
     obRow(current, "Claude Code installed and keeping itself up to date", install) +
     obRow(signed, "Signed in to Claude Code", signin) +
@@ -118,6 +170,12 @@ document.addEventListener("click", (e) => {
   if (!b || b.disabled) return;
   e.stopPropagation();
   if (b.matches("[data-ob-install]")) obCall(window.cr.onboardInstall);
+  else if (b.matches("[data-ob-choose]")) obCall(window.cr.onboardChoose, b.getAttribute("data-ob-choose"));
+  else if (b.matches("[data-ob-back]")) { obDev = { name: null, ticks: {}, keys: {}, restarter: null }; obCall(window.cr.onboardChoose, null); }
+  else if (b.matches("[data-ob-dev-check]")) obCall(window.cr.onboardDeviceCheck);
+  else if (b.matches("[data-ob-dev-session]")) obCall(window.cr.onboardDeviceSession, b.getAttribute("data-ob-dev-session"));
+  else if (b.matches("[data-ob-dev-restarter]")) { obDev.restarter = b.getAttribute("aria-checked") !== "true"; renderStage(); }
+  else if (b.matches("[data-ob-dev-setup]")) { if (obView && obView.device) obCall(window.cr.onboardDeviceSetUp, obDevForm(obView.device)); }
   else if (b.matches("[data-ob-signin]")) obCall(window.cr.onboardSignIn);
   else if (b.matches("[data-ob-cancel]")) obCall(window.cr.onboardSignInCancel);
   else if (b.matches("[data-ob-hooks]")) obCall(window.cr.onboardHooks);
@@ -133,6 +191,18 @@ document.addEventListener("click", (e) => {
     obKeptCode = ""; obCall(window.cr.onboardSignInCode, code);
   }
 }, true);
+// The form's boxes: kept as typed (a redraw draws them back); a tick redraws, since "Set Up will" counts the ticks.
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.matches?.("#stage [data-ob-dev-name]")) obDev.name = t.value;
+  else if (t.matches?.("#stage [data-ob-dev-key]")) obDev.keys[t.getAttribute("data-ob-dev-key")] = t.value;
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (!t.matches?.("#stage [data-ob-dev-pick]")) return;
+  obDev.ticks[t.getAttribute("data-ob-dev-pick")] = !!t.checked;
+  renderStage();
+});
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches?.("#stage [data-ob-code]")) { e.preventDefault(); document.querySelector("#stage [data-ob-code-go]")?.click(); }
 });

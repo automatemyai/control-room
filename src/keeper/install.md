@@ -1,7 +1,7 @@
 # Install: building Control Room on a user's Mac
 
 For the keeper, never shown to the user. Control Room reaches a Mac one of two ways. **Usually from the disk image**
-(the top README's Install): the user drags the app to Applications and its first-open page does the first steps; of
+(the top README's Install): the user drags the app to Applications and its first-open page does the first steps (it first asks how the Mac is used; a Mac that only runs agents gets no keeper: `link.md`); of
 this guide only § Updates applies. **Or built from a source folder** (this guide), for a user who changes the app
 itself: the same command installs the first time and every update.
 

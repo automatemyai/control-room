@@ -469,16 +469,18 @@ settingsSection({
   html() {
     if (rcAgentsOpen) return rcHtml();
     if (window.CR_PHONE || typeof lanesRestart === "undefined") return rcHtml();
+    // The Mac's own first group: what closing the window does (the app setting whenClosed), apart from the agents' choices.
+    const group = ([h, k, opts], cur) => `<div class="sm-note">${esc(h)}</div>` + opts.map(([v, label, why]) => smRow(`data-power="${k}" data-power-v="${v}"`, label, smCheck(cur === v), why)).join("");
+    const closed = group(CRSettings.closeGroup(), CRSettings.closePick(settings));
     // No lanes watchdog here: the background restarter (SPEC "Background restarter") is the user's to turn on first.
     const on = settings.restarter === true;
     const head = restarterOffer ? `<div class="sm-note">Restart agents in the background</div>` +
       smRow('data-restarter="on"', "On", smCheck(on)) +
       smRow('data-restarter="off"', "Off", smCheck(!on)) +
       (restarterError ? `<div class="sm-note">${esc(restarterError)}</div>` : "") : "";
-    if (!lanesRestart && !(restarterOffer && on)) return head + rcHtml();
+    if (!lanesRestart && !(restarterOffer && on)) return closed + head + rcHtml();
     const p = CRSettings.powerPick(settings), now = { lanesWhenQuit: p.whenQuit, lanesAfterRestart: p.afterRestart };
-    return head + CRSettings.powerGroups(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames)).map(([head, k, opts]) =>
-      `<div class="sm-note">${esc(head)}</div>` + opts.map(([v, label, why]) => smRow(`data-power="${k}" data-power-v="${v}"`, label, smCheck(now[k] === v), why)).join("")).join("") + rcHtml();
+    return closed + head + CRSettings.powerGroups(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames)).map((g) => group(g, now[g[1]])).join("") + rcHtml();
   },
   // The Agents screen inside the page: the header names it and its Back leads to the page.
   fill(el) { rcHost = el; if (rcAgentsOpen) smSetHead(el.querySelector(".sm-sec"), rcWordsNow().agents, el.classList.contains("sm-pane") ? "Quit and restart" : "Back"); },

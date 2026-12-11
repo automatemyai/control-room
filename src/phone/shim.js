@@ -500,6 +500,7 @@
     // The first-open page is the Mac's own (a first open has no paired phone).
     onboardInstall: notHere, onboardSignIn: notHere, onboardSignInCode: notHere, onboardSignInCancel: notHere,
     onboardHooks: notHere, onboardFolders: notHere, onboardFolderSettings: notHere, onboardStart: notHere, onboardTrust: notHere,
+    onboardChoose: notHere, onboardDeviceCheck: notHere, onboardDeviceSession: notHere, onboardDeviceSetUp: notHere,
     // Starting an agent is the Mac's own (its card says so on the phone).
     agentStart: notHere, agentTrust: notHere,
     accountAskAgain: (key) => call("accountAskAgain", [key]),
@@ -580,6 +581,7 @@
     inboxRuleSet: notHere,
     inboxRuleClear: notHere,
     sideTankOpen: notHere,
+    closeWindow: notHere,
     sideTankSprites: notHere,
     sideTankGone: notHere,
     sideTankFollow: notHere,

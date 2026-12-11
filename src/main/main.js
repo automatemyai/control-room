@@ -150,6 +150,7 @@ const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidt
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
   notesOpen: [true, false], notesWidth: null, paneWeights: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
   lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false],
+  whenClosed: ["menubar", "quit"], // closing the window: keep running in the menu bar (unset) or quit (SPEC "Menu bar icon" › "A Mac with a window"); Mac only
   remoteControl: ["on", "off"], remoteControlAgents: null, appIcon: require("../lib/appicons").IDS }; // Remote Control as the user's choice (SPEC "Remote Control"): the app's answer and each agent's exception, mirrored to lane-power.json too; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
 
 // Light or dark for the whole window (vibrancy and the page's prefers-color-scheme follow it): a dark-only theme
@@ -266,7 +267,9 @@ let laptop = null;                  // Open on laptop: the user's laptop opens a
 let linkRouter = null;              // every link → the laptop when it is here (linkrouter.js; Link Router.app hands links in)
 let browsers = null;                // held Chrome logins and their view-only screencasts (browsers.js)
 let updates = null;                 // the installed build vs the running one (updates.js)
-let menuBar = null;                 // device-only: the menu bar icon (menubar.js); null on a Mac with a window
+let menuBar = null;                 // the menu bar icon while it is up (menubar.js): always in device-only mode; on a Mac with a window, while closing the window keeps the app running
+let closedBar = null;               // a Mac with a window: { sync() } puts that icon up or takes it down with the setting whenClosed
+let leaving = false;                // a real quit or the Update relaunch is under way: the windows closing now are not the user closing the window
 // Started by the Update button's relaunch (relaunchApp): the first window fades in (renderer/update.js).
 let freshFromUpdate = process.argv.includes("--cr-updated"); // relaunch.js UPDATED_FLAG
 let account = null;                 // the Claude account switch (account.js)
@@ -1181,6 +1184,7 @@ const stateApi = createStateApi({
     if (LanePower.KEYS.includes(name)) LanePower.writeLanePower(LANE_POWER_FILE, store.get("settings"));
     if (name === "remoteControl" || name === "remoteControlAgents") schedulePush(); // one switch on both doors (SPEC "Remote Control")
     if (name === "restarter") setRestarter(value);
+    if (name === "whenClosed" && closedBar) closedBar.sync();
     if (name === "appIcon" && appIcon) appIcon.change(value); // SPEC "App icon": the Dock and Finder now; the phone serves it from the setting
     if (name.startsWith("alert")) schedulePush(); // one switch on both doors: the other door's menu reads it from the state
     if (mailOnScreen && name === MailOnScreen.SETTING) { mailOnScreen.tick(); schedulePush(); }
@@ -1188,6 +1192,12 @@ const stateApi = createStateApi({
 });
 registerStateIpc(ipcMain, stateApi, { fromApp: (e) => fromAppWindow(e, win), clipboard });
 registerShotsIpc(ipcMain, shots, { fromApp: (e) => fromAppWindow(e, win) });
+// ⌘W with one pane (keys.js): the window closes only where that keeps Control Room running; else nothing, as before.
+ipcMain.handle("cr:close-window", (e) => {
+  if (!fromAppWindow(e, win) || !menuBar || require("../lib/settingsmenu").closePick(store.get("settings")) !== "menubar") return { ok: false };
+  win.close();
+  return { ok: true };
+});
 ipcMain.handle("cr:side-tank-open", (e) => fromAppWindow(e, win) && sideTank ? sideTank.launch() : { ok: false, error: "Not available." });
 ipcMain.handle("cr:side-tank-sprites", (e, value) => fromAppWindow(e, win) && sideTank ? { ok: sideTank.setSprites(value) } : { ok: false });
 // from: { fromBottom, vx, vy } as the fish's nose reaches the edge, each a bounded finite number, else ignored; x (its
@@ -1269,7 +1279,8 @@ function createWindow() {
   // The tank's doorway follows this window the instant it moves (SPEC item 7 "Where the windows are").
   const tank = () => { if (sideTank) sideTank.refresh(); };
   for (const ev of ["resize", "move", "minimize", "restore", "enter-full-screen", "leave-full-screen", "show", "hide"]) win.on(ev, tank);
-  // ⌘W closes the focused split, never the window: caught here before the default menu's Close Window.
+  // ⌘W: caught here before the default menu's Close Window. The page closes the focused split, or with one pane asks
+  // for the window to close (cr:close-window: only where that keeps Control Room running).
   win.webContents.on("before-input-event", (e, input) => {
     if (input.type === "keyDown" && input.meta && !input.control && !input.alt && !input.shift && String(input.key).toLowerCase() === "w") {
       e.preventDefault();
@@ -1808,12 +1819,29 @@ app.whenReady().then(async () => {
       me: () => ({ name: CONFIG.macName(), host: CONFIG.phoneHost() }) });
     const say = (a) => { if (!a) return; app.focus({ steal: true }); dialog.showMessageBox({ type: "none", message: a.message, detail: a.detail || "", buttons: ["OK"] }).catch(() => {}); };
     const failed = (r) => { if (r && r.ok === false) say({ message: "Couldn't update Control Room", detail: r.error || "" }); };
-    let checking = false;
+    let checking = false, asking = false;
+    // "Set Up the Full App…": the user's yes in a dialog, then config deviceOnly off (a backup first, read back) and the
+    // same relaunch as Restart. The new start has a window, and with no keeper named it opens on first-open.
+    const setUpFullApp = () => {
+      if (asking) return;
+      asking = true;
+      const MB = require("../lib/menubar"), q = MB.FULL_APP_CONFIRM;
+      app.focus({ steal: true });
+      dialog.showMessageBox({ type: "none", message: q.message, detail: q.detail, buttons: q.buttons, defaultId: 0, cancelId: 1 }).then((r) => {
+        asking = false;
+        if (!r || r.response !== 0) return;
+        const w = MB.saveFullApp({ files: require("./account-io").files, configFile: CONFIG.FILE, now: Date.now });
+        if (!w.ok) return say({ message: "Couldn't set up the full app", detail: w.error || "" });
+        store.set("firstOpenMode", "full"); // this click answers first-open's question: the next start opens on the keeper's rows
+        failed(updates.restart());
+      }, () => { asking = false; });
+    };
     const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
       onClick: (id, row) => {
         if (id === "pair") pairPanel.show();
         else if (id === "restart") updates.restart();
         else if (id === "quit") app.quit();
+        else if (id === "full") setUpFullApp();
         else if (id === "update" && row.act === "apply") failed(updates.apply());
         else if (id === "update" && row.act === "fetch") failed(updates.fetch());
         else if (id === "update" && row.act === "check" && !checking) {
@@ -1825,6 +1853,24 @@ app.whenReady().then(async () => {
     const s = snapshot();
     if (bar.start({ agents: s.agents, link: s.link, update: s.update })) menuBar = bar;
     app.on("will-quit", () => { pairPanel.close(); bar.stop(); });
+    // Set up from the first-open page ("This Mac only runs agents"): its last step is the code, shown once.
+    if (store.get("pairOnStart")) { store.set("pairOnStart", null); pairPanel.show(); }
+  }
+  // A Mac with a window: while closing the window keeps Control Room running (setting whenClosed, unset = it does), the
+  // same glyph sits in the menu bar with the waiting count beside it: a status line, Open Control Room, Quit (SPEC
+  // "Menu bar icon" › "A Mac with a window"). Drawn by macOS; nothing of ours draws while the window is closed.
+  if (!DEVICE_ONLY && !devSnapshot.snapshotMode()) {
+    const { Tray, Menu, nativeImage } = require("electron");
+    const MB = require("../lib/menubar");
+    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
+      model: MB.fullMenuModel, title: MB.waitingTitle,
+      onClick: (id) => { if (id === "open") reveal(win, createWindow); else if (id === "quit") app.quit(); } });
+    closedBar = { sync() {
+      if (require("../lib/settingsmenu").closePick(store.get("settings")) === "menubar") { if (bar.start({ agents: snapshot().agents })) menuBar = bar; }
+      else { bar.stop(); if (menuBar === bar) menuBar = null; }
+    } };
+    closedBar.sync();
+    app.on("will-quit", () => bar.stop());
   }
   if (!devSnapshot.snapshotMode()) { selfCheck.start(); signalCheck.start(); } // launch checks wait 30 / 45 s; never during startup
   if (!devSnapshot.snapshotMode()) updates.start();
@@ -1912,7 +1958,10 @@ app.whenReady().then(async () => {
       exists: fs.existsSync, mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
       hookWired: (s) => require("../lib/selfcheck").hookWiringCheck(s).result === "pass",
       relaunch: () => relaunchApp(), onChange: schedulePush, now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-      readDir: (p) => fs.promises.readdir(p), openSettings: (u) => { shell.openExternal(u).catch(() => {}); }, saveFolders });
+      readDir: (p) => fs.promises.readdir(p), openSettings: (u) => { shell.openExternal(u).catch(() => {}); }, saveFolders,
+      // The page's first question: its answer is kept, and "This Mac only runs agents" ends by opening the pairing
+      // panel once at the next start (the no-window wiring above reads pairOnStart).
+      savedMode: store.get("firstOpenMode"), saveMode: (m) => store.set("firstOpenMode", m || null), pairOnStart: () => store.set("pairOnStart", Date.now()) });
     onboard.refresh().catch(() => {});
   }
 
@@ -1922,7 +1971,19 @@ app.whenReady().then(async () => {
 // The Update pill's relaunch (updates.js apply: the user's click, or the user's tap on the phone; relaunch.js): save what is in memory,
 // free the phone's port (its sign-ins stay: the session table is on disk), then start again with an 8 s kill backstop.
 const relaunchApp = createRelaunch({ app, spawn,
-  save: () => { if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (link) link.stop(); if (phone) phone.close(); } });
+  save: () => { leaving = true; if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (link) link.stop(); if (phone) phone.close(); } });
 
-app.on("before-quit", () => { shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });
-app.on("window-all-closed", () => { if (store) store.flush(); if (!DEVICE_ONLY) app.quit(); }); // device-only: its one window is the pairing panel, and closing that never quits
+app.on("before-quit", () => { leaving = true; shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });
+// The last window closed. Device-only: its one window is the pairing panel, and closing that never quits. A Mac with
+// a window: Control Room stays in the menu bar while its icon is up (setting whenClosed; the page's process is gone,
+// the phone, links and agents are untouched), and says so once; else it quits, as it always did. ⌘Q is a real quit:
+// Electron never sends this event for one.
+app.on("window-all-closed", () => {
+  if (store) store.flush();
+  if (DEVICE_ONLY || leaving) return;
+  if (!menuBar || !menuBar.up()) { app.quit(); return; }
+  if (store.get("closeNoticeAt")) return;
+  store.set("closeNoticeAt", Date.now());
+  const { dialog } = require("electron"), n = require("../lib/menubar").CLOSE_NOTICE;
+  dialog.showMessageBox({ type: "none", message: n.message, detail: n.detail, buttons: ["OK"] }).catch(() => {});
+});

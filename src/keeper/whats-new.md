@@ -8,6 +8,13 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.23
+- [everyone] Closing the window keeps Control Room running in the menu bar, with the number of agents waiting on you beside its icon. The icon or the Dock opens the window again. Cmd-Q quits. With one chat open, Cmd-W closes the window.
+- [settings] Settings › Quit and restart has a new choice, "When I close the window": Keep running in the menu bar, or Quit.
+- [everyone] A new Mac's setup page first asks how you use it: "I work at this Mac" (the full app) or "This Mac only runs agents" (no window: one short form and one Set Up button, then the code that links your other Mac).
+- [addon:link] A Mac with no window has "Set Up the Full App…" in its menu bar menu, for the day someone starts working at it.
+- [addon:link] The install line and the no-window setup now say up front when a Mac's macOS is older than Control Room needs (macOS 27), before anything is downloaded or changed.
+
 ## 0.1.22
 - [addon:link] The Macs picker shows a green or grey dot beside each Mac (reachable or not), and its button carries a "View only" tag while another Mac's agents are in view.
 - [addon:link] A Mac with no window now has a menu bar icon: its status, Show Pairing Code (a small panel, never the app window), the update, Restart and Quit.

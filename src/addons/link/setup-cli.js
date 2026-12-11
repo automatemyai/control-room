@@ -52,6 +52,11 @@ async function main(d = realDeps()) {
   const bundle = S.bundleOf(d.appDir);
   if (!bundle || OB.runsFromTempPlace(d.appDir)) return stop("Put Control Room in Applications first, then run this again.");
 
+  // An app that can't open on this macOS: said before step 1, not found at step 8 with everything else already changed.
+  const old = S.tooOld(await d.run("/usr/bin/plutil", ["-extract", "LSMinimumSystemVersion", "raw", "-o", "-", path.join(bundle, "Contents", "Info.plist")]).catch(() => ""),
+    await d.run("/usr/bin/sw_vers", ["-productVersion"]).catch(() => ""));
+  if (old) return stop(old);
+
   const cfgFile = path.join(d.home, ".control-room", "config.json");
   let cfg = {}, cfgText = null;
   if (d.exists(cfgFile)) {
