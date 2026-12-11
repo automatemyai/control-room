@@ -339,6 +339,7 @@ test("an agent's wake-up typed into the pane is a quiet line that opens, not his
 test("a script's message is a quiet labelled line that opens, not his bubble (his 12-07)", () => {
   const { fold } = require("../src/lib/fold");
   const cases = [["Clear refused: handoff note line 1 does not start CURRENT TASK:. Fix it and run the clear again.", "Clear refused"],
+    ["Restarted after the account switch. Resume from your notes; restart any background task your notes say is still needed.", "Restarted"],
     ["[Clear refused] handoff note line 1 does not start CURRENT TASK:.", "Clear refused"],
     ["[Robot check] nightly-bills failed at 3:40 AM.", "Robot check"], ["Compacted. Resume from your notes.", "Compacted"]];
   for (const [t, label] of cases) {

@@ -15,7 +15,9 @@ const WAKE = "Cleared. Read your handoff note and continue."; // the self-clear 
 // A script's message typed into the pane (his 1:38 PM CST 12-07: "not actually typed by me"): "[Tag] text", or a known
 // script line with no tag yet (the self-clear script's "Clear refused: …", its compact wake). Its label, or null.
 const AUTO_TAG = /^\[([A-Z][A-Za-z0-9 '·-]{0,38}[A-Za-z0-9])\]\s+\S/;
-const AUTO_LINES = [[/^Clear refused:\s*\S/, "Clear refused"], [/^Compacted\. Resume from your notes\.$/, "Compacted"]];
+const AUTO_LINES = [[/^Clear refused:\s*\S/, "Clear refused"], [/^Compacted\. Resume from your notes\.$/, "Compacted"],
+  // The line typed into an agent restarted for an account switch (a report, 2026-12-11: drawn as the user's own bubble).
+  [/^Restarted after the account switch\.\s/, "Restarted"]];
 function autoLabel(text) {
   const t = String(text || "").trim(), m = t.match(AUTO_TAG);
   if (m) return m[1];
