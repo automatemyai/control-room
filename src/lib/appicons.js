@@ -53,7 +53,15 @@ function svg(id, { mac = false } = {}) {
     : body) + `</svg>`;
 }
 
-const api = { VARIANTS, DEFAULT, IDS, byId, pick, nameOf, svg };
+// The menu bar glyph (SPEC "Menu bar icon"): the same three dots and lines on an 18 pt box, black and alpha only, so
+// macOS tints it for a light or a dark bar (a template image; the file name ends "Template"). Whole and half points
+// only: sharp at 1x and 2x. The third line keeps the app icon's lighter weight.
+function menubarSvg() {
+  const row = (cy, w, o) => `<circle cx="2.75" cy="${cy}" r="1.75"/><rect x="6.5" y="${cy - 1}" width="${w}" height="2" rx="1"${o ? ` fill-opacity="${o}"` : ""}/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="#000000">${row(4, 10.5)}${row(9, 8)}${row(14, 9.5, ".55")}</svg>`;
+}
+
+const api = { VARIANTS, DEFAULT, IDS, byId, pick, nameOf, svg, menubarSvg };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRAppIcons = api;
 }

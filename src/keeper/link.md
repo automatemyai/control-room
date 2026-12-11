@@ -33,6 +33,8 @@ back. It is off by default.
 
 For a Mac that runs agents but that the user does not work at (a production Mac, a server in a closet). Control Room
 runs there with no window and no Dock icon; it keeps reporting its agents, and the phone and link doors stay open.
+Its one thing on screen is a small icon in the menu bar (three dots and lines). Its menu: how many agents run and
+which Mac it is linked to, Show Pairing Code…, the update row, Restart Control Room, Quit Control Room.
 
 **Ask first:** this changes that Mac. Tell them what the line below does before they paste it: it installs Control
 Room there if it is missing, then asks, one question at a time, each needing a typed `y`:
@@ -43,9 +45,9 @@ Room there if it is missing, then asks, one question at a time, each needing a t
 | `serve` | `tailscale serve --bg 4180`, so their own devices reach Control Room. Never replaces something else served there. |
 | `name` | Asks what they call that Mac (`macName`). |
 | `hooks` | Adds Control Room's own entries to `~/.claude/settings.json`, a backup beside it (`hooks.md`). |
-| `agents` | Offers each window of the tmux session (`tmuxSession`, default `cc`) not yet in `roster`. |
+| `agents` | Offers each agent not yet in `roster`. It finds the tmux session agents already run in (asks which when there are several) and saves it as `tmuxSession` when it is not `cc`. An agent whose window tmux names by itself gets a window name the user picks; the agent keeps running. |
 | `restarter` | Asks whether agents come back by themselves after they stop or the Mac restarts (config `deviceRestarter`). |
-| `config` | Writes `deviceOnly`, `link` in `addons`, `phoneHost`, `macName`, `deviceRestarter` and the new roster rows; a backup beside it. |
+| `config` | Writes `deviceOnly`, `link` in `addons`, `phoneHost`, `macName`, `deviceRestarter`, `tmuxSession` (only when not `cc`) and the new roster rows; a backup beside it. |
 | `start` | Starts Control Room with no window. From then on it starts at each login (a launchd job, `<appIdPrefix>.device`). |
 | `pair` | Shows that Mac's address and the 6-digit code in that Terminal window only. |
 
@@ -60,7 +62,8 @@ Then on this Mac: Settings › Devices › Enter a code…, the address and the 
 
 - **Run it again any time.** A step already done says "Already set." and asks nothing. To link a second Mac, or
   after "The code ran out.", they paste the same line again.
-- **To pair only**, with setup done: `pair-cli.js` in the add-on's folder (its first lines give the one command).
+- **To pair only**, with setup done: the menu bar icon › Show Pairing Code… on that Mac (a small panel with the
+  address and the code), or `pair-cli.js` in the add-on's folder (its first lines give the one command).
 - **It refuses** a Mac whose config names `watchdogDir` (it has its own program that restarts agents), a config or
   Claude settings file that is not valid JSON, and a Mac where Tailscale is off, signed out or has no https name. Each
   refusal is one sentence saying what to fix; nothing was changed.
@@ -68,8 +71,9 @@ Then on this Mac: Settings › Devices › Enter a code…, the address and the 
   lean start) is done at that Mac: the user in Terminal, or an agent there editing `~/.control-room/config.json` by
   `config.md`'s rules. A config change there needs Control Room started again: `osascript -e 'tell application
   "Control Room" to quit'`, then `open -g -j -a "/Applications/Control Room.app"`. Agents keep running.
-- **Updates.** A no-window Mac has no Update button. Until that is built, update it by quitting it (the line above),
-  deleting `/Applications/Control Room.app` and pasting the install line again. Their yes first; agents keep running.
+- **Updates.** The menu bar icon's update row, their click at that Mac: Check for Updates…, then Update to <version>,
+  then Restart to Update. Agents keep running. A copy older than the menu bar icon has no such row: quit it (the
+  line above), delete `/Applications/Control Room.app` and paste the install line again, on their yes.
 - **To give it a window again:** set `deviceOnly` to `false` in its config and start it again. The login job is
   removed at that start.
 
@@ -84,16 +88,23 @@ depends on it.
 ## Check
 
 - Settings › Devices on each Mac lists the other as "Online".
-- The picker atop the sidebar lists the other Mac; picking it shows that Mac's agents, and a chat opens "View only".
+- The picker atop the sidebar lists the other Mac; picking it shows that Mac's agents, a chat opens "View only", and the
+  picker's button shows that Mac's dot and a "View only" tag until This Mac is picked again.
 - A no-window Mac: `launchctl print gui/$(id -u)/<appIdPrefix>.device` prints the job; `curl -s -m 3 -o /dev/null -w
-  "%{http_code}" http://127.0.0.1:4180/` prints `200`; no Control Room icon in its Dock.
+  "%{http_code}" http://127.0.0.1:4180/` prints `200`; no Control Room icon in its Dock, and its icon in the menu bar.
 - Say plainly that start at login was not seen unless that Mac was restarted and came back by itself.
 
 ## When it does not work
 
+**Read `~/.control-room/link.log` on each Mac first** (the old one is `link.log.1`). One dated line per event: a Mac
+linked or unlinked, a request refused and the address it came from, linking closed after 5 wrong codes, a pairing
+command refused. It never holds a key or a code. No line for the time in question means the request never reached
+that Mac: check Tailscale and `tailscale serve` there.
+
 - **"Not from <Mac>'s address."** The other Mac reached this one from an address that is not its Tailscale one.
   Nothing opened and the pair is not ended: do not unlink. Tell the user, and check both Macs' Tailscale is on.
-- **Offline, grey.** That Mac is asleep, off, or its Tailscale is off. Its last rows stay, greyed.
+- **Offline, grey.** That Mac is asleep, off, or its Tailscale is off. Its last rows stay, greyed. In the picker's
+  menu a green dot beside a Mac means it is online now, a grey one that it is not.
 - **"No longer linked from that Mac."** It was unlinked there. Unlink here too, then pair again if they want it.
 - **The pairing command says Control Room isn't running with no window.** `deviceOnly` or `link` is missing from that
   Mac's config, or it was not started again after the change.

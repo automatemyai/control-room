@@ -24,7 +24,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `sourceDir` | The source folder (`install.md`). The self-check's signals check starts its throwaway sessions there, because claude trusts that folder. | They start in the installed app's folder, which claude does not trust, and that check fails. |
 | `userName` | Their first name, as agents read it in Control Room's notes to them ("Sam declined this…") and on the phone's passkey. Letters, spaces, `.` `'` `-`; at most 40. | "The user". |
 | `roster` | Their agents, one row each: `{ "key", "name", "letter"?, "desk"?, "muted"? }`. `key` is the agent's tmux window name. | No agents listed. |
-| `tmuxSession` | The tmux session holding the agents' windows (`agents.md`). Letters, digits, `_`, `-`; at most 40. | `cc`. |
+| `tmuxSession` | The tmux session holding the agents' windows (`agents.md`). Letters, digits, `_`, `-`, spaces inside; at most 40. | `cc`. |
 | `keeper` | Your own roster key. You own Control Room's own two robot rows and get their "fix it" asks. | Those rows have no owner. |
 | `addons` | The add-ons turned on: folder names under `src/addons/`, e.g. `["robots"]`. | None: core runs alone. |
 | `keeperSeen` | The version you last told them what's new in (README § What's new). Only you write it. | You set it to the running version at your next start, saying nothing. |
@@ -36,7 +36,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `screenshotsDir` | Screenshots (`screenshots.md`) | Their screenshots folder. |
 | `devServers` | The shared dev servers (Dev servers on the rail; the lane command `src/bin/devserver.js up`) | A list of `{ "id", "name", "dir", "port", "readyPath", "stopLock" }`: `id` letters, digits, `-`; `name` the project's own name; `dir` the absolute folder holding `node_modules/next`; `readyPath` default `/`; `stopLock` an absolute lock folder its builds take. Unset = no Dev servers area. |
 | `phoneHost` | The phone door, its lock-screen alerts, a mail add-on's sidebar address | A bare host name (`mac.example.ts.net`): no `https://`, port or path. |
-| `deviceOnly` | A Mac nobody sits at: no window, no Dock icon | `true`, and only with `link` in `addons` (ignored without it). Set up and linked by one pasted line at that Mac (`link.md`), which writes this. Restart to apply. |
+| `deviceOnly` | A Mac nobody sits at: no window, no Dock icon, only a menu bar icon | `true`, and only with `link` in `addons` (ignored without it). Set up and linked by one pasted line at that Mac (`link.md`), which writes this. Restart to apply. |
 | `deviceRestarter` | The background restarter on a `deviceOnly` Mac (it has no Settings to turn it on in) | `true` = on. Written by that Mac's setup (`link.md`); read only with `deviceOnly`. |
 | `macName` | The line under "Control Room" on the phone's sign-in page | What they call this Mac (`Office Mac`): letters, digits, spaces, `.` `'` `-`; at most 40. Unset = no line. |
 | `updateFeed` | Updates for a copy installed from the disk image (`install.md` › Updates) | The https link of the release list it checks (`https://api.github.com/repos/<owner>/<repo>/releases/latest`). Unset = the one the disk image was built with. |

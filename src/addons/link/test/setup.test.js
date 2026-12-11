@@ -35,16 +35,46 @@ test("Tailscale's answers", () => {
   assert.equal(S.serveTaken(SERVE, HOST), false);
 });
 
+// One `tmux list-panes -a -F PANES` line: session, window id, pane id, window name, auto-rename, command, folder.
+const pane = (session, n, name, { auto = 0, cmd = "zsh", dir = "/home/sam/x" } = {}) => [session, `@${n}`, `%${n}`, name, auto, cmd, dir].join("\t");
+
 test("tmux windows become roster rows only when they can", () => {
-  const panes = "cc\tgraphics\t/home/sam/church\ncc\tgraphics\t/home/sam/church\ncc\tbad name\t/home/sam/x\ncc\tInbox\t/home/sam/x\nother\tw\t/home/sam/y\ncc\told\t/home/sam/o\ncc\trel\tnot/abs\n";
-  assert.deepEqual(S.windowsOf(panes, "cc", [{ key: "old" }]), [{ key: "graphics", name: "graphics", dir: "/home/sam/church" }]);
-  assert.deepEqual(S.windowsOf("", "cc", null), []);
+  const wins = S.panesOf([
+    pane("cc", 1, "graphics", { dir: "/home/sam/church" }), [ "cc", "@1", "%9", "graphics", 0, "zsh", "/home/sam/church" ].join("\t"),
+    pane("cc", 2, "bad name"), pane("cc", 3, "Inbox"), pane("other", 4, "w", { dir: "/home/sam/y" }), pane("cc", 5, "old", { dir: "/home/sam/o" }),
+    pane("cc", 6, "rel", { dir: "not/abs" }), pane("cc", 7, "zsh", { auto: 1 }), "junk", "",
+  ].join("\n"));
+  assert.equal(wins.length, 7, "one entry per window: a second pane and a line that is no pane are dropped");
+  assert.deepEqual(S.windowsOf(wins, "cc", [{ key: "old" }]), [{ key: "graphics", name: "graphics", dir: "/home/sam/church" }]);
+  assert.deepEqual(S.windowsOf(S.panesOf(""), "cc", null), []);
+});
+
+test("an agent that was there first: any session, and a window name tmux changes by itself", () => {
+  const wins = S.panesOf([
+    pane("Studio Graphics Mac", 1, "2.1.336", { auto: 1, cmd: "2.1.336", dir: "/home/sam/Pro Songs" }),
+    pane("Studio Graphics Mac", 2, "claude", { auto: 1, cmd: "claude", dir: "/home/sam/web" }),
+    pane("Studio Graphics Mac", 3, "notes", { cmd: "vim" }), pane("a.b", 4, "x", { cmd: "claude" }), pane("idle", 5, "sh"),
+  ].join("\n"));
+  assert.deepEqual(S.sessionsOf(wins), { names: ["Studio Graphics Mac"], odd: ["a.b"] }, "only sessions with an agent; a name Control Room can't use is told apart");
+  const found = S.windowsOf(wins, "Studio Graphics Mac", []);
+  assert.deepEqual(found, [{ pane: "%1", was: "2.1.336", dir: "/home/sam/Pro Songs" }, { pane: "%2", was: "claude", dir: "/home/sam/web" }, { key: "notes", name: "notes", dir: "/home/sam/x" }]);
+  const taken = S.takenOf(wins, "Studio Graphics Mac", [{ key: "listed" }]);
+  assert.deepEqual([...taken].sort(), ["listed", "notes"]);
+  assert.equal(S.suggestKey(found[0], taken), "Pro-Songs", "a version number is never offered; the folder's name is");
+  assert.equal(S.suggestKey(found[1], taken), "claude", "its own name when that can be a key");
+  assert.equal(S.suggestKey({ was: "1.2", dir: "/" }, taken), "");
+  assert.equal(S.keyRefusal("Graphics", taken), "");
+  for (const bad of ["", "a b", "Inbox", "notes", "listed", "x".repeat(33)]) assert.notEqual(S.keyRefusal(bad, taken), "", bad);
+  assert.equal(S.plain("a\u001b[31mb"), "a?[31mb");
 });
 
 test("the config keeps every other key", () => {
   const c = S.mergeConfig({ userName: "Sam", addons: ["robots"], roster: [{ key: "a" }] }, { host: HOST, name: "Studio Mac", restarter: true, rows: [{ key: "b", name: "b", dir: "/x" }] });
   assert.deepEqual(c, { userName: "Sam", addons: ["robots", "link"], roster: [{ key: "a" }, { key: "b", name: "b", dir: "/x" }], deviceOnly: true, phoneHost: HOST, macName: "Studio Mac", deviceRestarter: true });
   assert.deepEqual(S.mergeConfig({ addons: ["link"] }, { host: HOST, name: "M", restarter: false, rows: [] }), { addons: ["link"], deviceOnly: true, phoneHost: HOST, macName: "M", deviceRestarter: false });
+  assert.equal(S.mergeConfig({}, { host: HOST, name: "M", restarter: false, rows: [], session: "Studio Graphics Mac" }).tmuxSession, "Studio Graphics Mac");
+  assert.equal("tmuxSession" in S.mergeConfig({}, { host: HOST, name: "M", restarter: false, rows: [], session: "cc" }), false, "the default session is never written");
+  assert.equal(S.mergeConfig({ tmuxSession: "team" }, { host: HOST, name: "M", restarter: false, rows: [], session: "team" }).tmuxSession, "team");
   assert.match(S.refusal({ watchdogDir: "/x" }), /its own program that restarts agents/);
   assert.equal(S.refusal({}), "");
 });
@@ -57,9 +87,10 @@ test("the app's own process, never a script run with its binary", () => {
   assert.equal(S.bundleOf("/home/sam/src/control-room"), "");
 });
 
+const RUNNING = "  77 /Applications/Control Room.app/Contents/MacOS/Electron\n";
 // A fake Mac: answers typed in order, files in a Map, commands by name.
-function fakeMac({ answers, files = {}, serve = [SERVE], status = STATUS, ps = "", sockAfterOpen = true, pairExit = 0, panes = "" }) {
-  const disk = new Map(Object.entries(files)), said = [], ran = [], asked = [];
+function fakeMac({ answers, files = {}, serve = [SERVE], status = STATUS, ps = "", sockAfterOpen = true, pairExit = 0, panes = "", keepName = true, quits = true }) {
+  const disk = new Map(Object.entries(files)), said = [], ran = [], asked = [], names = {}, autoOff = {};
   const B = "/Applications/Control Room.app", APP = `${B}/Contents/Resources/app`;
   disk.set("/Applications/Tailscale.app/Contents/MacOS/Tailscale", "");
   disk.set(`${APP}/hooks/settings-snippet.json`, fs.readFileSync(path.join(ROOT, "hooks", "settings-snippet.json"), "utf8"));
@@ -76,9 +107,13 @@ function fakeMac({ answers, files = {}, serve = [SERVE], status = STATUS, ps = "
       if (/Tailscale$/.test(bin) && args.join(" ") === "serve status") return serve[Math.min(serveAt, serve.length - 1)];
       if (/Tailscale$/.test(bin) && args[0] === "serve") { serveAt += 1; return ""; }
       if (/scutil$/.test(bin)) return "Studio Mac\n";
+      if (/tmux$/.test(bin) && args[0] === "rename-window") { names[args[2]] = args[3]; return ""; }
+      if (/tmux$/.test(bin) && args[0] === "set-option") { autoOff[args[3]] = true; return ""; }
+      if (/tmux$/.test(bin) && args[0] === "display-message") return keepName ? `${names[args[3]]}\t${autoOff[args[3]] ? 0 : 1}\n` : "2.1.337\t1\n";
       if (/tmux$/.test(bin)) return panes;
+      if (/osascript$/.test(bin)) { if (quits) { ps = ""; disk.delete("/home/sam/.control-room/link-pair.sock"); } return ""; }
       if (/ps$/.test(bin)) return ps;
-      if (/open$/.test(bin)) { if (sockAfterOpen) disk.set("/home/sam/.control-room/link-pair.sock", ""); return ""; }
+      if (/open$/.test(bin)) { if (sockAfterOpen) { disk.set("/home/sam/.control-room/link-pair.sock", ""); ps = RUNNING; } return ""; }
       return "";
     },
   };
@@ -87,7 +122,7 @@ function fakeMac({ answers, files = {}, serve = [SERVE], status = STATUS, ps = "
 const CFG = "/home/sam/.control-room/config.json", SET = "/home/sam/.claude/settings.json";
 
 test("a fresh Mac: every step on its y, then linked", async () => {
-  const m = fakeMac({ answers: ["y", "", "y", "y", "y", "y", "y"], serve: ["No serve config\n", SERVE], panes: "cc\tgraphics\t/home/sam/church\n" });
+  const m = fakeMac({ answers: ["y", "", "y", "y", "y", "y", "y"], serve: ["No serve config\n", SERVE], panes: pane("cc", 1, "graphics", { cmd: "claude", dir: "/home/sam/church" }) + "\n" });
   assert.equal(await main(m.d), 0);
   const c = JSON.parse(m.disk.get(CFG));
   assert.deepEqual(c, { addons: ["link"], deviceOnly: true, phoneHost: HOST, macName: "Studio Mac", deviceRestarter: true, roster: [{ key: "graphics", name: "graphics", dir: "/home/sam/church" }] });
@@ -122,6 +157,51 @@ test("the old settings are backed up, and a second run asks only what is left", 
   assert.match(again.text(), /Already set\.[\s\S]*Already set\.[\s\S]*Already saved\./);
   assert.ok(!again.ran.some((r) => /^open/.test(r)), "already running with no window: not started again");
   assert.equal(again.ran.at(-1), "pair");
+});
+
+test("an agent already running in its own session is adopted: named, never restarted", async () => {
+  const panes = pane("Studio Graphics Mac", 1, "2.1.336", { auto: 1, cmd: "2.1.336", dir: "/home/sam/songs" }) + "\n";
+  // serve y, name (kept), hooks y, show it y, window name (the offer), restarter n, save y, link n
+  const m = fakeMac({ answers: ["y", "", "y", "y", "", "n", "y", "n"], serve: ["No serve config\n", SERVE], panes });
+  assert.equal(await main(m.d), 0);
+  const c = JSON.parse(m.disk.get(CFG));
+  assert.equal(c.tmuxSession, "Studio Graphics Mac");
+  assert.deepEqual(c.roster, [{ key: "songs", name: "songs", dir: "/home/sam/songs" }]);
+  const tm = m.ran.filter((r) => /^tmux /.test(r));
+  assert.deepEqual(tm.slice(1), ["tmux rename-window -t %1 songs", "tmux set-option -w -t %1 automatic-rename off", "tmux display-message -p -t %1 #{window_name}\t#{automatic-rename}"], "by pane id; the only tmux changes");
+  assert.ok(!m.ran.some((r) => /kill|respawn|send-keys|new-window|new-session/.test(r)), "the agent is never stopped, typed into or started");
+  assert.match(m.text(), /a name tmux changes by itself[\s\S]*Named "songs"\.[\s\S]*tmux session "Studio Graphics Mac", 1 agent added/);
+
+  const unkept = fakeMac({ answers: ["y", "", "y", "y", "Songs", "n", "y", "n"], serve: ["No serve config\n", SERVE], panes, keepName: false });
+  assert.equal(await main(unkept.d), 0);
+  assert.equal("roster" in JSON.parse(unkept.disk.get(CFG)), false, "a name tmux didn't keep is not added");
+  assert.match(unkept.text(), /tmux didn't keep that name/);
+
+  const two = fakeMac({ answers: ["y", "", "y", "x", "2", "y", "n", "y", "n"], serve: ["No serve config\n", SERVE],
+    panes: panes + pane("team", 2, "web", { cmd: "claude", dir: "/home/sam/web" }) + "\n" });
+  assert.equal(await main(two.d), 0);
+  assert.match(two.text(), /shows the agents of one tmux session[\s\S]*1 {2}Studio Graphics Mac\n {5}2 {2}team/);
+  const t = JSON.parse(two.disk.get(CFG));
+  assert.equal(t.tmuxSession, "team");
+  assert.deepEqual(t.roster, [{ key: "web", name: "web", dir: "/home/sam/web" }]);
+
+  const listed = fakeMac({ answers: ["y", "", "y", "n", "y", "n"], serve: ["No serve config\n", SERVE], panes, files: { [CFG]: '{"roster":[{"key":"a"}]}' } });
+  assert.equal(await main(listed.d), 0);
+  assert.equal("tmuxSession" in JSON.parse(listed.disk.get(CFG)), false, "a Mac with agents listed keeps its session");
+});
+
+test("agents added while it already runs with no window: it starts again only on a y", async () => {
+  const files = { [CFG]: JSON.stringify({ addons: ["link"], deviceOnly: true, phoneHost: HOST, macName: "Studio Mac", deviceRestarter: false }), "/home/sam/.control-room/link-pair.sock": "" };
+  const panes = pane("cc", 1, "web", { cmd: "claude", dir: "/home/sam/web" }) + "\n";
+  // name (kept), hooks y, show y, restarter n, save y, restart y, link n
+  const m = fakeMac({ answers: ["", "y", "y", "n", "y", "y", "n"], files, panes, ps: RUNNING });
+  assert.equal(await main(m.d), 0);
+  assert.match(m.text(), /has to start again to show what you added/);
+  assert.ok(m.ran.some((r) => /^osascript/.test(r)) && m.ran.includes("open -g -j -a /Applications/Control Room.app"));
+  const no = fakeMac({ answers: ["", "y", "y", "n", "y", "n", "n"], files, panes, ps: RUNNING });
+  assert.equal(await main(no.d), 0);
+  assert.ok(!no.ran.some((r) => /^osascript|^open/.test(r)), "a no leaves it running as it was");
+  assert.match(no.text(), /shows after Restart in its menu bar icon/);
 });
 
 test("what stops it before anything changes", async () => {

@@ -4,7 +4,8 @@
 // Nothing here runs over the link (it is look-only): every step happens on the Mac being set up, on the user's own
 // y at its terminal.
 
-const { hostName, macNameFrom } = require("../../main/config");
+const { hostName, macNameFrom, tmuxName } = require("../../main/config");
+const { TMUX_SESSION, looksLikeClaude } = require("../../lib/agents");
 
 // The steps, in order. `id` is what a step is called everywhere (the command's own lines, the keeper's link.md).
 const STEPS = [
@@ -45,23 +46,80 @@ const serveTaken = (text, host) => !!host && !serveOk(text, host) && new RegExp(
 
 const nameOf = (typed) => macNameFrom({ macName: typed });
 
-// `tmux list-panes -a -F '#{session_name}\t#{window_name}\t#{pane_current_path}'` → roster rows for the windows of
-// `session` not listed yet: { key, name, dir }. A window whose name can't be a key is left out.
+// The agents step reads every tmux window on the Mac once: `tmux list-panes -a -F PANES`.
+const PANES = "#{session_name}\t#{window_id}\t#{pane_id}\t#{window_name}\t#{automatic-rename}\t#{pane_current_command}\t#{pane_current_path}";
 const KEY = /^[A-Za-z0-9_-]{1,32}$/;
-function windowsOf(text, session, roster) {
-  const have = new Set((Array.isArray(roster) ? roster : []).map((r) => r && r.key));
-  const out = [];
+const keyOk = (w) => KEY.test(w || "") && w !== "Inbox";
+const rosterKeys = (roster) => (Array.isArray(roster) ? roster : []).map((r) => r && r.key).filter((k) => typeof k === "string");
+
+// PANES lines → one entry per window, from its first pane (the agent's own): { session, pane, name, auto, claude, dir }.
+// auto: tmux renames the window by itself (automatic-rename), so its name is no key until that is turned off.
+function panesOf(text) {
+  const out = [], seen = new Set();
   for (const line of String(text || "").split("\n")) {
-    const [s, w, dir] = line.split("\t");
-    if (s !== session || !KEY.test(w || "") || w === "Inbox" || have.has(w) || !/^\//.test(dir || "")) continue;
-    have.add(w);
-    out.push({ key: w, name: w, dir });
+    const [session, win, pane, name, auto, command, dir] = line.split("\t");
+    if (!session || !/^@\d+$/.test(win || "") || !/^%\d+$/.test(pane || "") || seen.has(win)) continue;
+    seen.add(win);
+    out.push({ session, pane, name: name || "", auto: auto === "1", claude: looksLikeClaude(command), dir: dir || "" });
   }
   return out;
 }
 
+// The tmux sessions with an agent running, in tmux's order → { names: Control Room can watch them, odd: it can't
+// (a name config tmuxSession refuses) }. An agent made before Control Room sits in whatever session its owner chose.
+function sessionsOf(wins) {
+  const names = [], odd = [];
+  for (const w of wins) {
+    if (!w.claude) continue;
+    const to = tmuxName({ s: w.session }, "s") ? names : odd;
+    if (!to.includes(w.session)) to.push(w.session);
+  }
+  return { names, odd };
+}
+
+// The windows of `session` not in the roster yet, as what the step offers:
+//   { key, name, dir }  a window whose name is a key already and stays put: added as it is;
+//   { pane, was, dir }  an agent whose window name can't be a key or changes by itself (tmux names it after the
+//                       running program, "2.1.336" one week and the next version the week after): offered with a
+//                       rename, which leaves the agent running.
+// Any other window (no agent in it and no usable name, or no folder) is left out.
+function windowsOf(wins, session, roster) {
+  const have = new Set(rosterKeys(roster));
+  const out = [];
+  for (const w of Array.isArray(wins) ? wins : []) {
+    if (w.session !== session || !/^\//.test(w.dir)) continue;
+    const named = keyOk(w.name);
+    if (named && have.has(w.name)) continue;
+    if (named && !w.auto) { have.add(w.name); out.push({ key: w.name, name: w.name, dir: w.dir }); continue; }
+    if (w.claude) out.push({ pane: w.pane, was: w.name, dir: w.dir });
+  }
+  return out;
+}
+
+// The names a renamed window may not take: the roster's keys and the session's windows whose names stay put.
+const takenOf = (wins, session, roster) => new Set([...rosterKeys(roster), ...(Array.isArray(wins) ? wins : []).filter((w) => w.session === session && !w.auto).map((w) => w.name)]);
+
+// Why a typed window name can't be a key, in words; "" = it can.
+function keyRefusal(typed, taken) {
+  if (!KEY.test(typed || "")) return "Letters, digits, _ and - only; at most 32.";
+  if (typed === "Inbox") return "Inbox is Control Room's own name.";
+  if (taken && taken.has(typed)) return `"${typed}" is taken here.`;
+  return "";
+}
+
+// A name to offer for a { pane, was, dir } window: its own when that can be a key and is not a version number, else
+// its folder's; "" when neither can.
+function suggestKey(row, taken) {
+  const folder = String(row.dir || "").split("/").filter(Boolean).pop() || "";
+  const tries = [row.was, folder.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32)];
+  return tries.find((t) => t && !/^\d+([.-]\d+)*$/.test(t) && !keyRefusal(t, taken)) || "";
+}
+
+// A name from tmux, safe to print in a terminal.
+const plain = (s) => String(s || "").replace(/[^\x20-\x7e]/g, "?").slice(0, 60);
+
 // The config after setup. Only these keys are touched; every other key the user has stays as it is.
-function mergeConfig(cfg, { host, name, restarter, rows }) {
+function mergeConfig(cfg, { host, name, restarter, rows, session }) {
   const c = cfg && typeof cfg === "object" && !Array.isArray(cfg) ? { ...cfg } : {};
   const addons = Array.isArray(c.addons) ? c.addons.filter((a) => typeof a === "string") : [];
   c.addons = addons.includes("link") ? addons : [...addons, "link"];
@@ -69,6 +127,7 @@ function mergeConfig(cfg, { host, name, restarter, rows }) {
   c.phoneHost = host;
   c.macName = name;
   c.deviceRestarter = restarter === true;
+  if (session && session !== (tmuxName(c, "tmuxSession") || TMUX_SESSION)) c.tmuxSession = session;
   if (Array.isArray(rows) && rows.length) c.roster = [...(Array.isArray(c.roster) ? c.roster : []), ...rows];
   return c;
 }
@@ -115,4 +174,4 @@ function appPids(text, bundle) {
   return out;
 }
 
-module.exports = { STEPS, tailnetOf, serveOk, serveTaken, nameOf, windowsOf, mergeConfig, refusal, loginPlist, bundleOf, appPids, KEY };
+module.exports = { STEPS, tailnetOf, serveOk, serveTaken, nameOf, PANES, panesOf, sessionsOf, windowsOf, takenOf, keyRefusal, suggestKey, plain, mergeConfig, refusal, loginPlist, bundleOf, appPids, KEY };

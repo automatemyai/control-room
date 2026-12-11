@@ -266,6 +266,7 @@ let laptop = null;                  // Open on laptop: the user's laptop opens a
 let linkRouter = null;              // every link → the laptop when it is here (linkrouter.js; Link Router.app hands links in)
 let browsers = null;                // held Chrome logins and their view-only screencasts (browsers.js)
 let updates = null;                 // the installed build vs the running one (updates.js)
+let menuBar = null;                 // device-only: the menu bar icon (menubar.js); null on a Mac with a window
 // Started by the Update button's relaunch (relaunchApp): the first window fades in (renderer/update.js).
 let freshFromUpdate = process.argv.includes("--cr-updated"); // relaunch.js UPDATED_FLAG
 let account = null;                 // the Claude account switch (account.js)
@@ -1106,7 +1107,7 @@ function setRestarter(value) {
 function schedulePush() {
   dirty = false;
   if (pushTimer) return;
-  pushTimer = setTimeout(() => { pushTimer = null; const s = snapshot(); send("cr:state", s); setBadge(s.agents); }, 80);
+  pushTimer = setTimeout(() => { pushTimer = null; const s = snapshot(); send("cr:state", s); setBadge(s.agents); if (menuBar) menuBar.refresh({ agents: s.agents, link: s.link, update: s.update }); }, 80);
 }
 
 // Dock badge: how many agents wait on the user (needs-you only); no badge at zero. No notifications.
@@ -1734,7 +1735,7 @@ app.whenReady().then(async () => {
   mailSidebar = sidebar || null;
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
-    macName: CONFIG.macName(), host: CONFIG.phoneHost(), onChange: () => schedulePush() });
+    macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
   if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads join Run's table, as the desk add-on's proposals do
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
     off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
@@ -1797,6 +1798,33 @@ app.whenReady().then(async () => {
         agentPids: () => new Set([...sockMap.keys(), ...[...tmuxAgents.values()].map((a) => Number(a.panePid)).filter(Boolean)]) });
       app.on("will-quit", () => pd.close());
     } catch (e) { console.error("link: pairing socket:", e && e.message); }
+  }
+  // Device-only: the menu bar icon is the one thing on screen (SPEC "Menu bar icon"; menubar.js, the rows' words in
+  // lib/menubar.js). Its pairing panel is a small window of its own (addons/link/pairpanel.js), made only on that click
+  // and gone when closed, so nothing draws while the menu is shut.
+  if (link && DEVICE_ONLY) {
+    const { Tray, Menu, nativeImage, dialog, nativeTheme } = require("electron");
+    const pairPanel = require("../addons/link/pairpanel").createPairPanel({ BrowserWindow, ipcMain, app, nativeTheme, link,
+      me: () => ({ name: CONFIG.macName(), host: CONFIG.phoneHost() }) });
+    const say = (a) => { if (!a) return; app.focus({ steal: true }); dialog.showMessageBox({ type: "none", message: a.message, detail: a.detail || "", buttons: ["OK"] }).catch(() => {}); };
+    const failed = (r) => { if (r && r.ok === false) say({ message: "Couldn't update Control Room", detail: r.error || "" }); };
+    let checking = false;
+    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
+      onClick: (id, row) => {
+        if (id === "pair") pairPanel.show();
+        else if (id === "restart") updates.restart();
+        else if (id === "quit") app.quit();
+        else if (id === "update" && row.act === "apply") failed(updates.apply());
+        else if (id === "update" && row.act === "fetch") failed(updates.fetch());
+        else if (id === "update" && row.act === "check" && !checking) {
+          checking = true; bar.refresh({ checking });
+          updates.checkNow().then((r) => r, (e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }))
+            .then((r) => { checking = false; bar.refresh({ checking, update: updates.view() }); say(require("../lib/menubar").checkAnswer(r, (updates.view() || {}).version)); });
+        }
+      } });
+    const s = snapshot();
+    if (bar.start({ agents: s.agents, link: s.link, update: s.update })) menuBar = bar;
+    app.on("will-quit", () => { pairPanel.close(); bar.stop(); });
   }
   if (!devSnapshot.snapshotMode()) { selfCheck.start(); signalCheck.start(); } // launch checks wait 30 / 45 s; never during startup
   if (!devSnapshot.snapshotMode()) updates.start();
@@ -1897,4 +1925,4 @@ const relaunchApp = createRelaunch({ app, spawn,
   save: () => { if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (link) link.stop(); if (phone) phone.close(); } });
 
 app.on("before-quit", () => { shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });
-app.on("window-all-closed", () => { if (store) store.flush(); app.quit(); });
+app.on("window-all-closed", () => { if (store) store.flush(); if (!DEVICE_ONLY) app.quit(); }); // device-only: its one window is the pairing panel, and closing that never quits

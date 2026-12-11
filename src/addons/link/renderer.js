@@ -285,6 +285,9 @@ function lkEmpty() {
   return roster.length ? "⌘-click to open side by side." : `No agents on ${linkView}.`;
 }
 
+// A Mac's dot: green = reachable now, grey = not. The words beside it say the same (never colour alone).
+const lkDot = (d) => `<span class="lk-dot${d === "on" ? " on" : ""}" aria-hidden="true"></span>`;
+
 // The picker atop the sidebar, only while a Mac is linked: the Mac in view, and how many agents wait on the others.
 // An offline Mac in view keeps the rows last read, greyed.
 function lkRailDraw() {
@@ -301,8 +304,8 @@ function lkRailDraw() {
   const rowsEl = document.getElementById("rows");
   if (el.hidden) { if (rowsEl) rowsEl.classList.remove("lk-off"); return; }
   const h = CRLinkDevices.pickerHead(rows);
-  const html = `<button type="button" class="lk-btn${h.off ? " off" : ""}" data-lk-pick aria-haspopup="menu" aria-label="Showing ${esc(h.name)}. Choose a Mac"${h.line && linkView ? ` title="${esc(h.line)}"` : ""}>` +
-    `<span class="lk-name">${esc(h.name)}</span>${h.quiet ? `<span class="lk-n" title="Waiting on you on another Mac">${h.quiet}</span>` : ""}${LK_CHEV}</button>`;
+  const html = `<button type="button" class="lk-btn${h.off ? " off" : ""}" data-lk-pick aria-haspopup="menu" aria-label="Showing ${esc(h.name)}${h.tag ? `, ${h.dot === "on" ? "online" : "offline"}, ${esc(h.tag.toLowerCase())}` : ""}. Choose a Mac"${h.line && linkView ? ` title="${esc(h.line)}"` : ""}>` +
+    `${h.dot ? lkDot(h.dot) : ""}<span class="lk-name">${esc(h.name)}</span>${h.tag ? `<span class="lk-tag">${esc(h.tag)}</span>` : ""}${h.quiet ? `<span class="lk-n" title="Waiting on you on another Mac">${h.quiet}</span>` : ""}${LK_CHEV}</button>`;
   if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
   if (rowsEl) rowsEl.classList.toggle("lk-off", !!linkView && h.off);
 }
@@ -311,7 +314,7 @@ function lkShowMenu(btn) {
   closeMenu();
   menuEl = document.createElement("div"); menuEl.className = "menu lk-menu"; menuEl.setAttribute("role", "menu");
   menuEl.innerHTML = lkPickRows().map((r) => `<button type="button" role="menuitemradio" aria-checked="${r.on}" class="lk-opt${r.off ? " off" : ""}" data-lk-go="${esc(r.mac || "")}">` +
-    `<span class="lk-o"><span class="lk-oname">${esc(r.name)}</span>${r.line ? `<span class="lk-oline">${esc(r.line)}</span>` : ""}</span>` +
+    `${lkDot(r.dot)}<span class="lk-o"><span class="lk-oname">${esc(r.name)}</span>${r.line ? `<span class="lk-oline">${esc(r.line)}</span>` : ""}</span>` +
     `${r.quiet ? `<span class="lk-n">${r.quiet}</span>` : ""}${r.on ? LK_CHECK : '<span class="lk-check"></span>'}</button>`).join("");
   const b = btn.getBoundingClientRect();
   placeMenu(b.left, b.bottom + 4);

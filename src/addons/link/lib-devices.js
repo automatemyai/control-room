@@ -57,18 +57,21 @@ function sig(link, now) {
 
 // The picker's rows: This Mac, then each linked Mac. view: the Mac in view (null = This Mac). quiet: how many of that
 // Mac's agents wait on the user, shown only for a Mac NOT in view (its own rows say so already; an offline Mac's is 0).
-// line: "" for a Mac that is simply online.
+// line: "" for a Mac that is simply online. dot: "on" (green: reachable now) | "off" (grey), beside every Mac in the menu.
 function pickerRows(link, view, now, hereQuiet = 0) {
   const me = (link && typeof link.me === "string" && link.me) || "This Mac";
-  return [{ mac: null, name: me, line: "This Mac", on: !view, off: false, quiet: view ? hereQuiet || 0 : 0 },
-    ...peersOf(link).map((p) => ({ mac: p.name, name: p.name, on: view === p.name, off: !p.online || !!p.gone,
+  return [{ mac: null, name: me, line: "This Mac", on: !view, off: false, dot: "on", quiet: view ? hereQuiet || 0 : 0 },
+    ...peersOf(link).map((p) => ({ mac: p.name, name: p.name, on: view === p.name, off: !p.online || !!p.gone, dot: p.online && !p.gone ? "on" : "off",
       line: p.gone || !p.online ? peerLine(p, now) : p.update ? `Update Control Room on ${p.name}` : "",
       quiet: view === p.name || !p.online || p.gone ? 0 : Number(p.quiet) || 0 }))];
 }
-// The picker's button: the Mac in view, and how many agents wait on the other Macs.
+// The picker's button: the Mac in view, and how many agents wait on the other Macs. While another Mac is in view it
+// carries that Mac's dot and the "View only" tag (dot "" and tag "" for This Mac: the button reads as it always did).
+const VIEW_ONLY = "View only";
 function pickerHead(rows) {
-  const cur = rows.find((r) => r.on) || rows[0];
-  return { name: cur.name, off: cur.off, line: cur.line, quiet: rows.reduce((n, r) => n + (r.on ? 0 : r.quiet), 0) };
+  const cur = rows.find((r) => r.on) || rows[0], away = cur.mac !== null && cur.mac !== undefined;
+  return { name: cur.name, off: cur.off, line: cur.line, dot: away ? cur.dot || "off" : "", tag: away ? VIEW_ONLY : "",
+    quiet: rows.reduce((n, r) => n + (r.on ? 0 : r.quiet), 0) };
 }
 
 const seqs = (list) => (Array.isArray(list) ? list : []).filter((it) => it && Number.isFinite(it.seq));
@@ -89,7 +92,7 @@ function prependOlder(have, page) {
   return [...seqs(page).filter((it) => it.seq < first), ...h];
 }
 
-const api = { peersOf, value, seenAt, peerLine, shownCode, leftLine, EXPIRED, newPeer, sig, pickerRows, pickerHead, mergeNewest, prependOlder };
+const api = { peersOf, value, seenAt, peerLine, shownCode, leftLine, EXPIRED, newPeer, sig, pickerRows, pickerHead, VIEW_ONLY, mergeNewest, prependOlder };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRLinkDevices = api;
 }

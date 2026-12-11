@@ -89,7 +89,7 @@
 //                    60 letters, digits, . _ or -. Unset → only the built-in signs (psql, supabase db, SQL write verbs).
 //   appIdPrefix      the installed apps' bundle-id prefix ("com.example"), read only by the install (lib/appid.js).
 //                    Unset or malformed → "local".
-//   tmuxSession      the tmux session holding the agents' windows (letters, digits, _ and -; at most 40).
+//   tmuxSession      the tmux session holding the agents' windows (letters, digits, _ and -, spaces inside; at most 40).
 //                    Unset or anything else → "cc" (lib/agents.js TMUX_SESSION).
 //   devServers       shared dev servers Control Room runs outside every agent (SPEC "Dev servers"): [{ id (letters,
 //                    digits, -), name (the project's own name), dir (absolute: the folder holding node_modules/next), port,
@@ -318,10 +318,12 @@ const selfTestsFrom = (cfg) => (Array.isArray(cfg && cfg.selfTests) ? cfg.selfTe
   && /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}\.m?js$/.test(p) && !p.split("/").includes("..")).slice(0, 8) : []);
 const selfTests = () => selfTestsFrom(config());
 const screenshotsDir = () => absPath(config(), "screenshotsDir");
-// A tmux session name (letters, digits, _ and -, not starting with -; tmux itself forbids . and :), else "".
+// A tmux session name (letters, digits, _ and -, not starting with -; spaces inside, never first or last: a session
+// made before Control Room keeps its own name; tmux itself forbids . and :), else "".
+const TMUX_NAME_RE = /^[A-Za-z0-9_](?:[A-Za-z0-9_ -]{0,38}[A-Za-z0-9_-])?$/;
 function tmuxName(c, key) {
   const v = c && c[key];
-  return typeof v === "string" && /^[A-Za-z0-9_][A-Za-z0-9_-]{0,39}$/.test(v) ? v : "";
+  return typeof v === "string" && TMUX_NAME_RE.test(v) ? v : "";
 }
 const tmuxSession = () => tmuxName(config(), "tmuxSession");
 // dbWriteWords: up to 20 script names (3 to 60 of letters, digits, . _ -); anything else is dropped.
@@ -340,4 +342,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };
+module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, TMUX_NAME_RE, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };

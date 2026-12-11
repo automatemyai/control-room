@@ -4,15 +4,16 @@
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
 // the window both reach the three look-only reads (`reads`), nothing else.
 // deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
-//         onChange?(), fetch?, now?, base?, addressesOf? (tests), log? }
+//         onChange?(), fetch?, now?, base?, addressesOf? (tests), logFile? (link.log: linklog.js), log? (tests) }
 
 const { createPeerStore } = require("./store");
 const { createPairing, createLinkDoor } = require("./door");
 const { createLinkClient } = require("./client");
 const L = require("./lib");
 const { createPairDoor } = require("./pairdoor");
+const { createLinkLog } = require("./linklog");
 
-function createLink({ dir, api, macName, host, onChange = () => {}, fetch, now, base, addressesOf, log, ...timing }) {
+function createLink({ dir, api, macName, host, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
@@ -71,6 +72,8 @@ function createLink({ dir, api, macName, host, onChange = () => {}, fetch, now, 
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
     servePairing: ({ procs, agentPids, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
+    pairingHolds: pairing.holds,       // (code) → is that code still the open one
+    peerNames: () => store.peers().map((p) => p.name),
     pairingOpen: pairing.isOpen,
     closePairing: pairing.close,
     pairWith: client.pairWith,

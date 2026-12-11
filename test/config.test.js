@@ -34,8 +34,8 @@ test("httpsUrl: an https link, else empty", () => {
 });
 
 test("tmuxName: a tmux session name, else empty (tmuxSession)", () => {
-  for (const v of ["cc", "agents", "my_team-2", "x".repeat(40)]) assert.equal(C.tmuxName({ s: v }, "s"), v);
-  for (const v of ["", "a b", "a.b", "a:b", "-x", "=cc", "a;b", "x".repeat(41), 3, null, undefined]) assert.equal(C.tmuxName({ s: v }, "s"), "", String(v));
+  for (const v of ["cc", "agents", "my_team-2", "Studio Graphics Mac", "x".repeat(40)]) assert.equal(C.tmuxName({ s: v }, "s"), v);
+  for (const v of ["", " a", "a ", "a\tb", "a'b", "a.b", "a:b", "-x", "=cc", "a;b", "x".repeat(41), 3, null, undefined]) assert.equal(C.tmuxName({ s: v }, "s"), "", String(v));
   assert.equal(C.tmuxName(null, "s"), "");
 });
 

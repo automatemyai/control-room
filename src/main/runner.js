@@ -125,7 +125,7 @@ function terminalScript(id, tmuxBin) {
 // never the current window of any other view of the lanes' session; it goes when Terminal closes (destroy-unattached).
 // The user's click only. Lanes run on tmux's default server: no -L.
 function laneTerminalScript(session, key, tmuxBin) {
-  if (!/^[\w.-]{1,60}$/.test(String(session))) throw new Error("Bad session name.");
+  if (!/^[\w. -]{1,60}$/.test(String(session))) throw new Error("Bad session name."); // a space is safe: the name sits in single quotes
   if (!/^[\w.-]{1,40}$/.test(String(key))) throw new Error("Bad lane name.");
   if (!/^[\w ./-]+$/.test(tmuxBin)) throw new Error("Bad tmux path.");
   const bin = tmuxBin.includes(" ") ? `'${tmuxBin}'` : tmuxBin;

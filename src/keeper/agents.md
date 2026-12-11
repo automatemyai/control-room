@@ -10,7 +10,11 @@ tmux window whose NAME is the row's `key`.
 
 - **One tmux session, named `cc`** unless `tmuxSession` in the settings file names another (`config.md`; read at
   start). A window in any other session is never seen. If the user already has a session called `cc` for
-  something else, set `tmuxSession` to a new name and use that name wherever this guide writes `cc`.
+  something else, set `tmuxSession` to a new name and use that name wherever this guide writes `cc`. Agents that
+  were running before Control Room keep their session: set `tmuxSession` to its name (spaces inside are fine).
+- **A window tmux names by itself is no key.** tmux renames a window after the running program unless it was named
+  by hand, so an agent's window can read `2.1.336` today and another version next week. `tmux rename-window -t
+  <pane id> <key>` gives it a name that stays and leaves the agent running.
 - **The window's name equals the row's `key`, exactly** (case counts). A window with several panes is one agent; its
   first pane is the agent's own.
 - **Running = the window's first pane is running `claude`** (tmux's `pane_current_command` contains "claude"). A row

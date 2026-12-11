@@ -127,7 +127,7 @@ export function readRows(env) {
   let cfg;
   try { cfg = JSON.parse(readFileSync(cfgFile, "utf8")); } catch { throw new LookupError(EXIT.unreadable, `Could not read ${cfgFile}.`); }
   const roster = parseRoster(cfg.roster);
-  const session = typeof cfg.tmuxSession === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(cfg.tmuxSession) ? cfg.tmuxSession : TMUX_SESSION;
+  const session = typeof cfg.tmuxSession === "string" && /^[A-Za-z0-9_](?:[A-Za-z0-9_ -]{0,38}[A-Za-z0-9_-])?$/.test(cfg.tmuxSession) ? cfg.tmuxSession : TMUX_SESSION;
   const tmux = env.CR_TMUX || TMUX_BINS.find((p) => existsSync(p)) || "tmux";
   let panes = "";
   try { panes = execFileSync(tmux, ["list-panes", "-a", "-F", "#{session_name}|#{window_name}|#{pane_index}|#{pane_id}"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); }

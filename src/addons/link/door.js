@@ -41,7 +41,10 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
     if (cur.bad >= L.MAX_BAD_CODES) { cur = null; log("linking closed after 5 wrong codes"); }
     return false;
   }
-  return { open, isOpen, take, close: () => { cur = null; } };
+  // holds(code): is this still the open code? (a newer open replaced it, it was used, or it ran out → false).
+  // close(code): with a code, only that code's window is closed, so one opener never ends another's.
+  const holds = (code) => isOpen() && cur.code === code;
+  return { open, isOpen, take, holds, close: (code) => { if (code === undefined || (cur && cur.code === code)) cur = null; } };
 }
 
 // deps: { api (the window.cr functions), store (store.js), pairing (createPairing), me() → { name, host },

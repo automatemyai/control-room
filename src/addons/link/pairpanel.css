@@ -1,0 +1,31 @@
+/* The pairing panel of a Mac with no window (pairpanel.js): the Link a Mac screen of Settings › Devices, alone in a
+   small window. Colours are the default theme's tokens (that Mac has no Settings to pick another), light and dark. */
+html, body { height: 100%; }
+body { margin: 0; background: var(--panel); color: var(--fg); font: 13px/20px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; user-select: none; cursor: default; overflow: hidden; display: flex; flex-direction: column; }
+* { box-sizing: border-box; }
+.drag { flex: none; height: 30px; -webkit-app-region: drag; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 2px 24px 20px; }
+h1 { margin: 0 0 4px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; }
+.sub { margin: 0; font-size: 12px; line-height: 17px; color: var(--muted); }
+.label { margin-top: 16px; font-size: 11px; line-height: 15px; color: var(--faint-text); }
+.host { margin-top: 2px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; line-height: 17px; user-select: text; word-break: break-all; cursor: text; }
+.code { margin-top: 16px; text-align: center; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 34px; line-height: 44px; font-weight: 600;
+  letter-spacing: .14em; font-variant-numeric: tabular-nums; background: var(--hover); border: .5px solid var(--line-strong); border-radius: 10px;
+  padding: 10px 0; user-select: text; transition: color .16s ease-out; }
+.code.gone { color: var(--faint-text); text-decoration: line-through; }
+.foot { margin-top: auto; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.left { font-size: 12px; line-height: 17px; color: var(--muted); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; cursor: default; }
+.btn { flex: none; min-width: 68px; border: .5px solid var(--line-strong); background: var(--panel); padding: 4px 14px; border-radius: 6px; font-size: 12px; line-height: 18px;
+  box-shadow: 0 .5px 1px rgba(0,0,0,.06); }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; font-weight: 500; }
+.btn.primary:hover { filter: brightness(1.05); }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Linked: one mark, one line, one way on. */
+.done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding-bottom: 8px; }
+.tick { width: 44px; height: 44px; margin-bottom: 10px; border-radius: 50%; background: var(--mint-soft); display: flex; align-items: center; justify-content: center; }
+.tick svg { width: 22px; height: 22px; fill: none; stroke: var(--mint-ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.foot.end { justify-content: flex-end; }
+.err { margin-top: 12px; color: var(--red-ink); font-size: 12px; line-height: 17px; }

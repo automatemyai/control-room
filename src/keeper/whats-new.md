@@ -8,6 +8,12 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.22
+- [addon:link] The Macs picker shows a green or grey dot beside each Mac (reachable or not), and its button carries a "View only" tag while another Mac's agents are in view.
+- [addon:link] A Mac with no window now has a menu bar icon: its status, Show Pairing Code (a small panel, never the app window), the update, Restart and Quit.
+- [addon:link] The no-window setup finds agents that were running before Control Room: in any tmux session, not only `cc`, and in a window tmux names by itself (you pick a name that stays). The agent is never stopped or typed into.
+- [addon:link] Linking writes `link.log` in `~/.control-room`: a Mac linked or unlinked, a request refused and where it came from. Never a key or a code.
+
 ## 0.1.21
 - [addon:link] New add-on, off by default: link two Macs that each run Control Room and look at the other Mac's agents from this one. Pair them in Settings › Devices (Link a Mac on one, Enter a code on the other). A picker at the top of the sidebar, and of the phone's Agents list, swaps the list to the other Mac and back. A linked Mac is view only: its chats can be read, never sent to. Both Macs need Tailscale and the same Control Room version. Setup: `link.md`.
 - [addon:link] A Mac with no window can be linked too: one pasted install line (README) sets Control Room up there, starts it at login, and pairs it from that Mac's own Terminal.

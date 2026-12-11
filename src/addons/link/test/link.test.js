@@ -718,11 +718,15 @@ test("the picker, the words: This Mac first, a count only for a Mac not in view,
   assert.equal(here[2].line, D.peerLine(link.peers[1], now));
   assert.match(here[2].line, /2:00 PM/);
   assert.equal(here[3].line, "Update Control Room on Old");
-  assert.deepEqual(D.pickerHead(here), { name: "Desk", off: false, line: "This Mac", quiet: 3 });
+  assert.deepEqual(D.pickerHead(here), { name: "Desk", off: false, line: "This Mac", dot: "", tag: "", quiet: 3 });
+  assert.deepEqual(here.map((r) => r.dot), ["on", "on", "off", "on"], "green = online now, grey = offline; a Mac that needs an update is still online");
   const away = D.pickerRows(link, "Laptop", now, 4);
   assert.deepEqual(away.map((r) => [r.on, r.quiet]), [[false, 4], [true, 0], [false, 0], [false, 1]]);
-  assert.deepEqual(D.pickerHead(away), { name: "Laptop", off: false, line: "", quiet: 5 });
-  assert.equal(D.pickerHead(D.pickerRows(link, "Church", now)).off, true);
+  assert.deepEqual(D.pickerHead(away), { name: "Laptop", off: false, line: "", dot: "on", tag: "View only", quiet: 5 });
+  const church = D.pickerHead(D.pickerRows(link, "Church", now));
+  assert.equal(church.off, true);
+  assert.deepEqual([church.dot, church.tag], ["off", "View only"], "an offline Mac in view: grey dot, still view only");
+  assert.equal(D.pickerRows({ me: "Desk", peers: [{ name: "Gone", online: true, gone: true }] }, null, now)[1].dot, "off", "unlinked from that Mac: grey");
   assert.deepEqual(D.pickerRows(null, null, now).map((r) => r.name), ["This Mac"]);
   assert.equal(D.pickerRows({ me: "Desk", peers: [{ name: "Gone", online: true, gone: true, quiet: 3 }] }, null, now)[1].quiet, 0);
 });
@@ -952,8 +956,8 @@ test("the picker on the sidebar: only with a linked Mac, on both doors; its menu
   assert.deepEqual(p.did("placeMenu").at(-1), ["placeMenu", 8, 44]);
   assert.equal(menu.style.minWidth, "256px");
   assert.equal((menu.innerHTML.match(/class="lk-opt/g) || []).length, 3);
-  assert.match(menu.innerHTML, /aria-checked="true" class="lk-opt" data-lk-go=""><span class="lk-o"><span class="lk-oname">Desk<\/span><span class="lk-oline">This Mac<\/span>/);
-  assert.match(menu.innerHTML, /class="lk-opt off" data-lk-go="Chur&lt;ch">.*Chur&lt;ch.*Offline/s);
+  assert.match(menu.innerHTML, /aria-checked="true" class="lk-opt" data-lk-go=""><span class="lk-dot on" aria-hidden="true"><\/span><span class="lk-o"><span class="lk-oname">Desk<\/span><span class="lk-oline">This Mac<\/span>/);
+  assert.match(menu.innerHTML, /class="lk-opt off" data-lk-go="Chur&lt;ch"><span class="lk-dot" aria-hidden="true"><\/span>.*Chur&lt;ch.*Offline/s, "an offline Mac: a grey dot");
   assert.doesNotMatch(menu.innerHTML, /Chur<ch/);
   p.listeners.click({ target: { closest: () => null } });
   assert.equal(p.did("placeMenu").length, 1, "a click elsewhere opens nothing");
@@ -962,7 +966,7 @@ test("the picker on the sidebar: only with a linked Mac, on both doors; its menu
   await settle();
   assert.equal(p.get("linkView"), "Chur<ch");
   p.get("renderRail()");
-  assert.match(p.dom.lkpick.innerHTML, /class="lk-btn off"[^>]*title="Offline[^"]*"><span class="lk-name">Chur&lt;ch<\/span><span class="lk-n"[^>]*>3<\/span>/, "an offline Mac in view is grey; the count is what waits on the others, this Mac's own included");
+  assert.match(p.dom.lkpick.innerHTML, /class="lk-btn off"[^>]*title="Offline[^"]*"><span class="lk-dot" aria-hidden="true"><\/span><span class="lk-name">Chur&lt;ch<\/span><span class="lk-tag">View only<\/span><span class="lk-n"[^>]*>3<\/span>/, "an offline Mac in view is grey; the count is what waits on the others, this Mac's own included");
   assert.equal(p.dom.rows.cls["lk-off"], true);
   assert.match(p.get("lkEmpty()"), /⌘-click|No agents/);
 

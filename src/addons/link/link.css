@@ -11,6 +11,11 @@
 .lk-btn.off .lk-name { color: var(--faint-text); }
 .lk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .lk-chev { flex: none; color: var(--faint-text); }
+/* A Mac's dot (green = online, grey = offline) and the closed button's "View only" tag while another Mac is in view. */
+.lk-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.lk-dot.on { background: var(--mint); }
+.lk-tag { flex: none; height: 16px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; line-height: 16px; font-weight: 500; letter-spacing: .01em; white-space: nowrap; color: var(--muted); background: var(--hover); }
+.lk-btn:hover .lk-tag, .lk-btn:focus-visible .lk-tag { background: color-mix(in srgb, var(--fg) 10%, transparent); }
 .lk-n { flex: none; margin-left: auto; min-width: 16px; height: 16px; padding: 0 5px; box-sizing: border-box; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; color: var(--orange-ink); background: var(--orange-soft); }
 .lk-btn .lk-n { margin-left: 0; }
 .menu.lk-menu button.lk-opt { align-items: center; gap: 10px; justify-content: flex-start; }
@@ -30,5 +35,7 @@
 .phone .lk-n { min-width: 20px; height: 20px; border-radius: 10px; font-size: 13px; line-height: 20px; }
 .phone .menu.lk-menu button.lk-opt { padding: 6px 12px; }
 .phone .lk-oline { font-size: 13px; line-height: 17px; }
+.phone .lk-dot { width: 9px; height: 9px; }
+.phone .lk-tag { height: 20px; padding: 0 8px; border-radius: 10px; font-size: 12px; line-height: 20px; }
 .phone .lk-foot { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); font-size: 13px; }
 .lk-none { padding: 32px 16px; text-align: center; font-size: 15px; line-height: 20px; color: var(--muted); }
