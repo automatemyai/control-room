@@ -8,6 +8,18 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.18
+- [everyone] A message an agent sends to another agent by its short name, its letter or an old name is now stopped with the right name to use, instead of reaching no one. A project with its own message check is left alone. Control Room also keeps `~/.control-room/registry.json`: which agent is which session right now.
+- [phone] Typing no longer shrinks the chat to its header when iOS reports a wrong screen height; the text box stays right above the keyboard.
+- [phone] Sizing pass: the bottom bar and the chat's text box sit lower, as iOS 26's own apps do; the bar and Broadcast are one size, with no line across the top; the chat's Back and Mute are round buttons like the list's; the bar and the text box keep clear of the screen's rounded corners.
+- [addon:robots] A robot's page is redesigned like an iOS Settings page: a large status at the top, what needs a look as plain rows (a file over its cap reads "handoff/b.md · 4,635 of 4,000", never a full path), the facts as rows, and one full-width fix button. The Self-check page's header matches it.
+- [phone] Buttons are one rounded shape everywhere on the phone, sheets and confirms included.
+- [everyone] Broadcast replies: a short summary ending "Ready to clear." now counts as clear, so "need you" lists only replies that ask you something.
+- [self-clear] Wrap up now ends in a clear: an agent that signs off "Ready to clear." is cleared for you, and one that can't be reads "Not ready" with the reason in the Broadcast pill. Agents keep any open question in their handoff note.
+- [self-clear] Answering a question an agent asked before it was cleared: Control Room puts one line naming that question and its time above your answer, so the fresh agent knows what you are answering.
+- [self-clear] A self-clear that can't go through no longer waits forever: its log says every minute why it is waiting, and after 10 minutes with the agent idle it gives up and tells the agent why.
+- [addon:desk] Phone Inbox: the Desk · Next thread · Drafts tabs fill the header instead of crushing its title, and the text box is one line that grows, with + beside it, as in a chat.
+
 ## 0.1.17
 - [everyone] The agent lookup (`hooks/cr-agents.mjs`) now works for scripts and hooks: `--json` output, finding an agent from its session id or process, and a separate exit code for not running, unknown and two matches.
 

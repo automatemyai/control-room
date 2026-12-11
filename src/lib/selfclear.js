@@ -139,6 +139,29 @@ const refusedLine = (why) => `Clear refused: ${why}. Fix it and run the clear ag
 // The user wrote after the clear started: hold until the note is re-saved after it (--yes skips this).
 const heldForNote = ({ yes, lastHumanMs, startMs, noteMs }) => !yes && Boolean(lastHumanMs) && lastHumanMs > startMs && !(noteMs > lastHumanMs);
 
+// The pane's live record names another session than the one the run started on (a report, 2026-12-11: a run that
+// pinned the session at its start waited forever and logged nothing). Same process: the session changed under the run
+// (a clear or resume it did not type) → "stop". Another process: the start matched a different Claude Code naming the
+// pane (one a command in it ran) → "follow" the pane's own; the note check then judges the followed session.
+function sessionSwitch(r0, r) {
+  if (!r0 || !r || r.sessionId === r0.sessionId) return null;
+  return r.pid === r0.pid ? "stop" : "follow";
+}
+
+// Why the clear run still waits, or null when it may type /clear now. Logged every minute while it waits.
+const short = (id) => String(id || "?").slice(0, 8);
+function waitReason({ r, sid, held, lastHumanMs, boxEmpty }) {
+  if (!r) return "no live session in the pane";
+  if (r.sessionId !== sid) return `the pane's session is ${short(r.sessionId)}, not ${short(sid)}`;
+  if (held) return `held: the user wrote at ${new Date(lastHumanMs).toISOString()}, after the clear started; waiting for the note to be re-saved`;
+  if (r.status !== "idle" && r.status !== "shell") return `the agent is ${r.status || "in an unknown state"}`;
+  if (!boxEmpty) return "the input box has text";
+  return null;
+}
+
+// How long the agent may sit idle while the run still waits before it gives up and tells the agent.
+const IDLE_GIVE_UP_MS = 10 * 60_000;
+
 // A pane lock's holder: a live pid that is not ours, else null.
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return !!e && e.code === "EPERM"; } };
 function lockHolder(text, alive = pidAlive, selfPid = process.pid) {
@@ -209,6 +232,6 @@ const WAKE_LINE = "Cleared. Read your handoff note and continue.";
 
 module.exports = {
   DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, pidAlive,
+  NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids,
 };

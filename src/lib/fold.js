@@ -100,7 +100,10 @@ function sentTo(details) {
 const squash = (t) => String(t ?? "").replace(/\s+|(?!\u200d)\p{Cf}/gu, "");
 // His message for the "has it arrived" match: its words and how many files it carries. The echo holds his attachments'
 // paths and the transcript row their ids (lib/chatfiles.js hisTail), so the two are never the same text.
-const hisKey = (t) => {
+// Control Room's "re your question" first line (lib/clearask.js) is not his words: a sent text matches its row without it.
+const ASK_LINE = /^\[Control Room · re your question at [^\]\n]*\] "[^\n]*"\n\n/;
+const hisKey = (t0) => {
+  const t = String(t0 ?? "").replace(ASK_LINE, "");
   const F = typeof module !== "undefined" && module.exports ? require("./chatfiles") : globalThis.CRFiles;
   const h = F && F.hisTail ? F.hisTail(t) : null;
   return h ? squash(h.text) + "\u0001" + h.items.length : squash(t);

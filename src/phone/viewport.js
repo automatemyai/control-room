@@ -39,14 +39,20 @@
     // visualViewport reports it, so the box is above the keyboard before it rises and iOS never scrolls the page
     // (space.js shellFit kbGuess). Each measured keyboard becomes the next guess.
     const t = typing(), layoutHeight = document.documentElement.clientHeight || 0;
-    if (t && layoutHeight - vv.height > CRSpace.KB_GAP) kbH = Math.round(layoutHeight - vv.height);
+    // Only a sane read is a keyboard measurement (a negative height once made it 956, then 33555326: space.js vvSane).
+    // With visualViewport lying, innerHeight (which iOS shrinks with the keyboard) is the second witness. A measured
+    // keyboard is kept on the phone (localStorage), so a reload with a lying visualViewport still knows it.
+    const ih = Number(window.innerHeight) || 0, sane = CRSpace.vvSane(vv.height, layoutHeight);
+    const measured = t && sane && layoutHeight - vv.height > CRSpace.KB_GAP ? layoutHeight - vv.height
+      : t && !sane && ih > 0 && ih < layoutHeight - CRSpace.KB_GAP ? layoutHeight - ih : 0;
+    if (measured && Math.round(measured) !== kbH) { kbH = Math.round(measured); try { localStorage.setItem(KB_KEY, String(kbH)); } catch { /* private mode */ } }
     const guessing = touch && t && Date.now() - focusAt < GUESS_MS;
-    const box = CRSpace.shellFit({ vvHeight: vv.height, vvTop: vv.offsetTop, typing: t, layoutHeight, kbGuess: guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0 });
+    const box = CRSpace.shellFit({ vvHeight: vv.height, vvTop: vv.offsetTop, typing: t, layoutHeight, kbGuess: guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0, kbLast: kbH });
     app.style.top = box.top + "px";
     app.style.height = box.height + "px";
     // His 12:18 PM CST 12-07 report ("the keyboard is now hiding the entry box"): every change of the shell's box goes to
     // the phone log (phone-chat.log, "fit" lines) with what iOS reported, so a box under the keyboard shows which read lied.
-    const fitLine = `fit t=${t ? 1 : 0} vv=${Math.round(vv.height)},${Math.round(vv.offsetTop)} lh=${layoutHeight} guess=${guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0} box=${box.height},${box.top}`;
+    const fitLine = `fit t=${t ? 1 : 0} vv=${Math.round(vv.height)},${Math.round(vv.offsetTop)} lh=${layoutHeight} guess=${guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0} ih=${Math.round(ih)} kb=${kbH} box=${box.height},${box.top}`;
     if (fitLine !== lastFit && typeof window.crScrollNote === "function") { lastFit = fitLine; try { window.crScrollNote(fitLine); } catch { /* best effort */ } }
     document.documentElement.style?.setProperty?.("--vvh", box.height + "px");
     document.documentElement.style?.setProperty?.("--vvt", box.top + "px"); // sheets on <body> (Broadcast) follow the shell
@@ -57,10 +63,12 @@
     wasKb = kb;
     if (typeof fitDraft === "function") document.querySelectorAll("textarea[data-ta]").forEach(fitDraft);
   }
-  // The keyboard's height before any is measured: ~42% of the page (an iPhone's keyboard and its suggestion bar are
-  // 35-40%; too high only lifts the box a little more until the real one is measured, too low lets iOS scroll).
-  const GUESS_MS = 1000, KB_SHARE = 0.42;
+  // The keyboard's height before any is measured: ~47% of the page (measured 2026-12-10: an iPhone keyboard with its
+  // suggestion bar and the form bar above it was 415 of a 894 page; too high only lifts the box a little more until the
+  // real one is measured, too low hides the box). A keyboard measured before, on this phone, comes first (KB_KEY).
+  const GUESS_MS = 1000, KB_SHARE = CRSpace.KB_SHARE, KB_KEY = "cr-kb-height";
   let wasKb = false, frame = 0, kbH = 0, focusAt = -Infinity, lastFit = "";
+  try { const k = Number(localStorage.getItem(KB_KEY)); if (k > CRSpace.KB_GAP && k < 2000) kbH = Math.round(k); } catch { /* none kept */ }
   const fitSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; fitViewport(); }) || 0; };
   window.fitViewport = fitViewport;
   if (vv) { vv.addEventListener("resize", fitSoon); vv.addEventListener("scroll", fitSoon); }

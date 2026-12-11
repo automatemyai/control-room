@@ -407,3 +407,65 @@ test("Remote Control off: /remote-control, Enable picked once ❯ is on it, the 
   await B.tick(m3.d);
   assert.deepEqual(m3.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]), ["/remote-control", "Enter", "Escape"]);
 });
+
+// A pane whose box wraps at 40 columns and loses ONE row per C-u (Claude Code 2.1.341, measured 2026-12-10).
+function wrapMac(o = {}) {
+  const m = fakeMac({ up: true, ...o });
+  let rows = (o.rows || []).slice();
+  const keys = [];
+  m.d.tmux = async (args) => {
+    if (args[0] === "capture-pane") return `────────────\n❯ ${rows[0] || ""}\n${rows.slice(1).map((r) => `  ${r}\n`).join("")}────────────\n  ⏵⏵ auto mode on`;
+    if (args[0] === "send-keys") {
+      const k = args[args.length - 1];
+      keys.push(args.includes("-l") ? k : `<${k}>`);
+      if (args.includes("-l")) { const all = rows.join(" ") + k; rows = all.match(/.{1,40}(?:\s|$)/g).map((r) => r.trim()); }
+      else if (k === "C-u") { rows.pop(); if (o.afterCu) rows = o.afterCu(rows); }
+      else if (k === "Enter" && !o.stuck) rows = [];
+    }
+    return "";
+  };
+  return { ...m, keys, rows: () => rows };
+}
+const wrap = (line) => line.match(/.{1,40}(?:\s|$)/g).map((r) => r.trim());
+
+test("clearOwn: one C-u per row until the box is empty; never a key into text that is not its own", async () => {
+  const own = wrapMac({ rows: wrap(R.WAKE.limit) });
+  const n = wrap(R.WAKE.limit).length;
+  assert.ok(n >= 3);
+  assert.equal(await B.clearOwn(own.d, "%3", R.ownLines(null)), n);
+  assert.deepEqual(own.keys, new Array(n).fill("<C-u>"));
+  const left = wrapMac({ rows: wrap(R.WAKE.limit).slice(0, 2) });
+  assert.equal(await B.clearOwn(left.d, "%3", R.ownLines(null)), 2, "the rows one C-u left behind are still its own");
+  const his = wrapMac({ rows: ["a note the user is typing to the agent now"] });
+  assert.equal(await B.clearOwn(his.d, "%3", R.ownLines(null)), -1);
+  assert.deepEqual(his.keys, []);
+  const moved = wrapMac({ rows: wrap(R.WAKE.limit), afterCu: () => ["the user typed this in the meantime"] });
+  assert.equal(await B.clearOwn(moved.d, "%3", R.ownLines(null)), -1);
+  assert.deepEqual(moved.keys, ["<C-u>"], "the box changed under it: nothing more pressed");
+  const empty = wrapMac({ rows: [] });
+  assert.equal(await B.clearOwn(empty.d, "%3", R.ownLines(null)), 0);
+});
+
+test("typeLine: a wrapped line whose Enter never takes is cleared row by row, none left behind", async () => {
+  const m = wrapMac({ stuck: true });
+  assert.equal(await B.typeLine(m.d, "%3", R.WAKE.limit), "missed");
+  assert.deepEqual(m.rows(), []);
+  assert.deepEqual(m.keys.slice(0, 3), [R.WAKE.limit, "<Enter>", "<Enter>"]);
+  assert.equal(m.keys.filter((k) => k === "<C-u>").length, wrap(R.WAKE.limit).length);
+});
+
+test("tick: an idle agent whose box holds the restarter's own unsent line is cleared, and woken on the next tick", async () => {
+  const prev = { boot: 1, crSeen: true, wakeDue: { a: "reboot" }, rows: {} };
+  const m = wrapMac({ rows: wrap(R.WAKE.reboot).slice(0, 1), prev, live: [live({ empty: false, box: wrap(R.WAKE.reboot)[0], own: true, hasText: true })] });
+  const out = await B.tick(m.d);
+  assert.deepEqual(out.acts.map((x) => x.do), ["clear"]);
+  assert.match(out.log.join("\n"), /a: cleared this restarter's own unsent line from its box \(1 C-u\)/);
+  assert.deepEqual(m.rows(), []);
+  assert.equal(JSON.parse(fs.readFileSync(m.d.statePath, "utf8")).wakeDue.a, "reboot", "the wake is still owed");
+  assert.equal(B.actWords(out.acts[0]), "clear a's box (its box held this restarter's own unsent line)");
+});
+
+test("wholeTyped: only a box whose every row is on screen and typed", () => {
+  assert.equal(B.wholeTyped({ found: true, empty: false, typed: "abc" }), "abc");
+  for (const more of [{ card: true }, { chips: true }, { clipped: true }, { scrolled: true }, { hidden: 2 }, { empty: true }, { found: false }]) assert.equal(B.wholeTyped({ found: true, empty: false, typed: "abc", ...more }), "");
+});

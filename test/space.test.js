@@ -201,6 +201,17 @@ test("shellFit: while the keyboard is not reported yet, a typing shell is the pa
   assert.deepEqual(shellFit({ vvHeight: 832, layoutHeight: 832, typing: true }), { top: 0, height: 832 }, "no guess given (desktop, or the guess lapsed)");
 });
 
+// Ruled 2026-12-10 7:20 PM CST: tapping the box left only the header and composer at the top (iOS read vv=-62, -33554432).
+test("shellFit: a nonsense visualViewport height is no read; typing falls back to the page minus the last keyboard", () => {
+  assert.deepEqual(shellFit({ vvHeight: -62, layoutHeight: 894, typing: true, kbGuess: 956 }), { top: 0, height: 474 }, "a guess taller than the page is ignored too");
+  assert.deepEqual(shellFit({ vvHeight: -33554432, layoutHeight: 894, typing: true, kbLast: 380 }), { top: 0, height: 514 });
+  assert.deepEqual(shellFit({ vvHeight: -62, layoutHeight: 894, typing: true }), { top: 0, height: 474 }, "no keyboard measured yet: ~47% of the page");
+  assert.deepEqual(shellFit({ vvHeight: NaN, layoutHeight: 894, typing: false }), { top: 0, height: 894 });
+  assert.deepEqual(shellFit({ vvHeight: 5000, layoutHeight: 894, typing: true, kbLast: 380 }), { top: 0, height: 514 }, "taller than twice the page");
+  assert.deepEqual(shellFit({ vvHeight: 480, vvTop: -5, layoutHeight: 894, typing: true }), { top: 0, height: 480 }, "a top above the page is the page's top");
+  assert.match(read("phone/viewport.js"), /t && sane && layoutHeight - vv\.height/, "only a sane read measures the keyboard"); assert.match(read("phone/viewport.js"), /localStorage\.setItem\(KB_KEY/, "a measured keyboard is kept on the phone");
+});
+
 test("viewport.js: focus → the guessed then measured keyboard height; blur → the page; a return from the background → the page; never the 100lvh probe", () => {
   const vvOn = {}, docOn = {}, winOn = {}, timers = [];
   let now = 1000, focused = null;
@@ -222,7 +233,7 @@ test("viewport.js: focus → the guessed then measured keyboard height; blur →
   assert.equal(app.style.height, "832px", "standalone overshoot: the page's height, never the probe's 894");
   // First focus: no keyboard measured yet, so ~42% of the page is held for it at once (iOS has nothing to scroll).
   focused = box; fire(docOn, "focusin");
-  assert.equal(app.style.height, Math.round(832 - 832 * 0.42) + "px"); assert.equal(app.style.top, "0px"); assert.ok(cls.has("kb"));
+  assert.equal(app.style.height, Math.round(832 - 832 * 0.47) + "px"); assert.equal(app.style.top, "0px"); assert.ok(cls.has("kb"));
   // visualViewport reports the keyboard: its height wins, at its offset.
   now += 300; vv.height = 470; vv.offsetTop = 10; fire(vvOn, "resize");
   assert.equal(app.style.height, "470px"); assert.equal(app.style.top, "10px");

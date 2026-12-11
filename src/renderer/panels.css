@@ -276,28 +276,6 @@ button.rn-text:hover b, button.rn-text:hover:not(:has(b)) { text-decoration: und
 .rb-line { flex: 0 1 auto; max-width: 55%; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rb-line.rb-fixing { color: var(--blue-ink); }
 .rb-chev { flex: none; color: var(--faint-text); }
-.rb-purpose { margin: 0; padding: 14px 18px 4px; font-size: 14px; line-height: 20px; color: var(--fg); text-wrap: pretty; }
-.rb-state { display: flex; align-items: center; gap: 10px; margin: 10px 16px 0; padding: 10px 12px; border-radius: 10px;
-  border: .5px solid var(--line-strong); background: color-mix(in srgb, var(--fg) 3%, transparent); }
-.rb-state .rb-dot { width: 10px; height: 10px; }
-.rb-state.rb-st-running .rb-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
-.rb-state-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.rb-state-t b { font-size: 13.5px; line-height: 18px; }
-.rb-state-t span { font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rb-st-running { background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 35%, transparent); }
-.rb-st-running b, .rb-st-tested b, .rb-st-waiting b { color: var(--blue-ink); }
-.rb-st-ok b { color: var(--mint-ink); }
-.rb-st-stale { background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 35%, transparent); }
-.rb-st-stale b { color: var(--amber-ink); }
-.rb-st-failed, .rb-st-notloaded { background: var(--red-soft); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
-.rb-st-failed b, .rb-st-notloaded b { color: var(--red-ink); }
-.rb-facts { margin: 10px 16px 0; padding: 2px 12px; border-radius: 10px; border: .5px solid var(--line-strong); }
-.rb-fact { display: grid; grid-template-columns: 90px 1fr; gap: 10px; padding: 8px 0; font-size: 12.5px; line-height: 17px; border-top: .5px solid var(--line); }
-.rb-fact:first-child { border-top: 0; }
-.rb-fact span:first-child { color: var(--muted); }
-.rb-fact span:last-child { overflow-wrap: anywhere; }
-.rb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px 6px; }
-.rb-acts .rb-fix { margin-left: 0; }
 .rb-act { height: 26px; padding: 0 12px; border-radius: 13px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
   color: var(--fg); background: transparent; border: .5px solid var(--line-strong); }
 .rb-act.rb-primary { background: var(--primary); color: var(--on-primary); border-color: transparent; }
@@ -307,20 +285,67 @@ button.rn-text:hover b, button.rn-text:hover:not(:has(b)) { text-decoration: und
 .rb-link:hover { text-decoration: underline; }
 .rb-server { display: inline-block; margin: -6px 14px 14px; text-decoration: none; }
 .phone .rb-server { display: inline-flex; align-items: center; }
-.rb-said { margin: 4px 16px 8px; font-size: 12.5px; line-height: 17px; color: var(--fg); }
-.rb-said.rb-tone-ok { color: var(--mint-ink); }
-.rb-said.rb-tone-bad { color: var(--red-ink); }
 .phone .rb-glabel { font-size: 12px; padding: 12px 16px 4px; }
 .phone .rb-item { min-height: 48px; gap: 12px; }
 .phone .rb-name { font-size: 15px; }
 .phone .rb-line { font-size: 13px; max-width: 50%; }
-.phone .rb-fact { font-size: 15px; line-height: 21px; grid-template-columns: 100px 1fr; padding: 8px 0; }
 .phone .rb-act { height: 40px; padding: 0 18px; border-radius: 20px; font-size: 15px; }
 .phone .rb-link { font-size: 15px; min-height: 44px; padding: 0 6px; }
-.phone .rb-said { font-size: 14px; line-height: 20px; }
-.phone .rb-purpose { font-size: 16px; line-height: 22px; padding: 16px 18px 4px; }
-.phone .rb-state-t b { font-size: 16px; line-height: 21px; }
-.phone .rb-state-t span { font-size: 14px; line-height: 19px; }
+/* One robot's page (ruled 2026-12-10 8:01 PM CST), an iOS Settings detail page on both doors: the status as a large
+   word beside its icon on the page's own ground (no tinted box), the purpose muted under it, then inset groups of rows
+   (label left, value right, one line; a hairline between rows from the label's edge), then one full-width primary
+   button. No box around the page: Settings' own section frame comes off while a robot's page is open. */
+.sm-sec[data-sec="mac"]:has(.rb-page) { border: 0; padding: 0; background: none; border-radius: 0; overflow: visible; }
+.rb-page { display: flex; flex-direction: column; padding: 4px 0 12px; }
+.rb-hero { display: flex; align-items: center; gap: 12px; padding: 8px 4px 0; }
+.rb-hero-i { flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.rb-hero-i svg { width: 36px; height: 36px; }
+.rb-hero-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rb-hero-t b { font-size: 20px; line-height: 26px; font-weight: 600; color: var(--fg); }
+.rb-hero-t span { font-size: 12.5px; line-height: 17px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-st-ok .rb-hero-i { color: var(--mint); }
+.rb-st-failed .rb-hero-i, .rb-st-notloaded .rb-hero-i { color: var(--red); }
+.rb-st-stale .rb-hero-i { color: var(--amber); }
+.rb-st-running .rb-hero-i, .rb-st-tested .rb-hero-i, .rb-st-waiting .rb-hero-i { color: var(--blue); }
+.rb-hero .sk-spin { width: 28px; height: 28px; }
+.rb-purpose { margin: 0; padding: 10px 4px 0; font-size: 13px; line-height: 18px; color: var(--muted); text-wrap: pretty; }
+.rb-page .rb-glabel { padding: 16px 12px 5px; }
+.rb-page > .rb-purpose + .rb-ig, .rb-page > .rb-hero + .rb-ig { margin-top: 16px; }
+.rb-page > .rb-ig + .rb-ig { margin-top: 16px; }
+.rb-ig { display: flex; flex-direction: column; border-radius: 10px; background: color-mix(in srgb, var(--fg) 4%, transparent); box-shadow: 0 0 0 .5px var(--line); overflow: hidden; }
+.menu .rb-ir { position: relative; display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 12px; font: inherit; font-size: 13px;
+  line-height: 18px; color: var(--fg); background: none; border: 0; width: 100%; text-align: left; }
+.rb-ir + .rb-ir::before { content: ""; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--line); }
+.rb-ir-k { flex: none; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-ir-v { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .rb-ir-text { padding: 9px 12px; overflow-wrap: anywhere; text-wrap: pretty; }
+.menu .rb-ir-go { cursor: pointer; color: var(--blue-ink); }
+.rb-ir-go .rb-ir-k { flex: 1; max-width: none; }
+.menu .rb-ir-go:hover, .menu .rb-ir-go:focus-visible { background: var(--hover); }
+.menu .rb-cta { margin-top: 20px; width: 100%; height: 34px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  background: var(--primary); color: var(--on-primary); }
+.menu .rb-cta:hover:not(:disabled) { filter: brightness(1.08); }
+.menu .rb-cta:disabled { cursor: default; color: var(--blue-ink); background: var(--blue-soft); }
+.rb-said { margin: 10px 4px 0; font-size: 12.5px; line-height: 17px; color: var(--fg); text-align: center; }
+.rb-said.rb-tone-ok { color: var(--mint-ink); }
+.rb-said.rb-tone-bad { color: var(--red-ink); }
+.phone .rb-page { padding: 6px 0 16px; }
+.phone .rb-hero { gap: 14px; padding: 6px 4px 0; }
+.phone .rb-hero-i, .phone .rb-hero-i svg { width: 44px; height: 44px; }
+.phone .rb-hero .sk-spin { width: 34px; height: 34px; }
+.phone .rb-hero-t b { font-size: 28px; line-height: 34px; font-weight: 700; }
+.phone .rb-hero-t span { font-size: 15px; line-height: 20px; }
+.phone .rb-purpose { font-size: 15px; line-height: 20px; padding: 12px 4px 0; }
+.phone .rb-page .rb-glabel { font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: .02em; color: var(--muted); padding: 22px 16px 6px; }
+.phone .rb-ig { border-radius: 12px; box-shadow: none; background: var(--menu); }
+.phone .rb-page > .rb-ig + .rb-ig, .phone .rb-page > .rb-purpose + .rb-ig, .phone .rb-page > .rb-hero + .rb-ig { margin-top: 22px; }
+.phone .rb-ir { min-height: 48px; padding: 0 16px; font-size: 17px; line-height: 22px; }
+.phone .rb-ir + .rb-ir::before { left: 16px; border-top-color: var(--line-strong); }
+.phone .rb-ir-text { padding: 13px 16px; }
+.phone .rb-ir-go .rb-chev { width: 9px; height: 15px; }
+@media (hover: none) { .phone .rb-ir-go:hover { background: none; } .phone .rb-ir-go:active { background: var(--hover); } }
+.phone .rb-cta { margin-top: 28px; height: 50px; border-radius: 14px; font-size: 17px; }
+.phone .rb-said { font-size: 15px; line-height: 20px; margin-top: 12px; }
 
 /* The sidebar's Robots group (robots.js robotsRailHtml): running or needing a look, one small quiet line each (the user
    2026-11-06 2:23 PM CST: "smaller quieter rows"): the panel's dot, shrunk, then the name, muted, and its state at the right. */
@@ -352,6 +377,10 @@ button.rn-text:hover b, button.rn-text:hover:not(:has(b)) { text-decoration: und
    passing row are their own cards. */
 .phone .sm-sec[data-sec="selfcheck"] { background: none; border-radius: 0; overflow: visible; padding: 6px 0 0; }
 .phone .sm-sec[data-sec="selfcheck"] .sk-sum { padding: 0 6px 6px; }
+/* Its summary matches a robot's page (ruled 2026-12-10 8:01 PM CST: one pattern): 44px icon, 28px bold title. */
+.phone .sm-sec[data-sec="selfcheck"] .sk-sum { gap: 14px; padding: 0 4px 10px; }
+.phone .sm-sec[data-sec="selfcheck"] .sk-icon, .phone .sm-sec[data-sec="selfcheck"] .sk-icon svg { width: 44px; height: 44px; }
+.phone .sm-sec[data-sec="selfcheck"] .sk-title { font-size: 28px; line-height: 34px; font-weight: 700; }
 .phone .sm-sec[data-sec="selfcheck"] .sk-card { border-radius: 12px; padding: 14px 16px; gap: 8px; }
 .phone .sm-sec[data-sec="selfcheck"] .sk-grp { border: 0; border-radius: 12px; background: var(--menu); }
 .phone .sm-sec[data-sec="selfcheck"] .sk-fold { padding: 8px 14px 8px 16px; gap: 12px; border-radius: 0; }

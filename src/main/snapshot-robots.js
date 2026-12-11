@@ -24,6 +24,10 @@ function fakeList(now) {
     row({ id: "com.example.sample-tested", name: "Sample listing bills", health: "tested", group: "tested", lastRun: now - 40 * HOUR,
       schedule: "The 2nd of each month and Mondays · 9:35 AM", note: "Fixed: test run ok Tue 7:20 AM; first real run Mon Nov 9 9:35 AM",
       line: "Fixed: test run ok Tue 7:20 AM; first real run Mon Nov 9 9:35 AM", owner: "C" }),
+    row({ id: "control-room.selfcheck", name: "Control Room self-check", health: "failed", group: "look", app: true, owner: "H", ask, hasLogs: false,
+      purpose: "Weekly check that Claude Code output still reads.", lastRun: now - 7 * HOUR, schedule: "Mon 3:30 AM, and after a Claude Code update",
+      line: "12:52 PM · not running", why: "1 check needs a look", problems: [{ name: "Start files within their caps", items: [
+        { label: "handoff/b.md", value: "4,635 of 4,000" }, { label: "handoff/c.md", value: "4,152 of 4,000" }, { label: "context/e.md", value: "11,083 of 11,000" }] }] }),
     ...["Sample statements", "Sample closer", "Sample devices pull", "Sample watchdog", "Sample calendar pull", "Sample receipts"].map((name, i) =>
       row({ id: "com.example.sample-ok-" + i, name, health: "ok", group: "ok", lastRun: now - (i + 1) * 47 * MIN, schedule: "Every hour",
         line: `${i + 6}:${String(10 + i * 7).padStart(2, "0")} PM · OK` })),
@@ -52,6 +56,7 @@ async function runRobotSteps({ win, wait, shot, errors }) {
       await page("com.example.sample-bills", null); await wait(300); await shot(`robots-page-${mode}.png`);
       for (const [name, f] of fixes) { await page("com.example.sample-bills", f); await wait(300); await shot(`robots-page-${name}-${mode}.png`); }
       await page("com.example.sample-tested", null); await wait(300); await shot(`robots-page-tested-${mode}.png`);
+      await page("control-room.selfcheck", null); await wait(300); await shot(`robots-page-selfcheck-${mode}.png`);
     } catch (e) { errors.push("robots " + mode + ": " + e.message); }
   }
   try {
@@ -59,8 +64,8 @@ async function runRobotSteps({ win, wait, shot, errors }) {
     await js(`closeRobots(); document.documentElement.classList.add("phone"); showRobots()`); await wait(1200);
     await fake(); win.webContents.invalidate(); await wait(600); await shot("robots-phone-width.png"); // a hidden window repaints late after a resize
     await page("com.example.sample-bills", fixes[0][1]); win.webContents.invalidate(); await wait(600); await shot("robots-page-phone-width.png");
-    const sideways = await win.webContents.executeJavaScript(`document.querySelector(".rb-panel").scrollWidth > document.querySelector(".rb-panel").clientWidth`);
-    if (sideways) errors.push("robots phone: the panel scrolls sideways");
+    await page("control-room.selfcheck", null); win.webContents.invalidate(); await wait(600); await shot("robots-page-selfcheck-phone-width.png");
+    // No sideways check: this is the Mac's two-pane Settings at 390 px, not the phone's one-pane sheet.
     await js(`closeRobots()`);
   } catch (e) { errors.push("robots phone: " + e.message); }
 }

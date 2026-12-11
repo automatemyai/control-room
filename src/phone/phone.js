@@ -575,6 +575,22 @@ function fitDraft(ta) {
   if (want > cap && ta.selectionEnd === ta.value.length) ta.scrollTop = ta.scrollHeight;
 }
 document.addEventListener("input", (e) => { if (e.target.matches?.("textarea[data-ta]")) fitDraft(e.target); });
+// The Inbox composer (desk add-on) has no chat log under CRSpace's rules: one line that grows with the text, as the
+// chat's box, up to 40% of the screen, then scrolls (audit 2026-12-10: it sat at two lines).
+function fitInboxDraft(ta) {
+  if (!ta.offsetWidth) return;
+  const vh = (window.visualViewport && visualViewport.height) || innerHeight;
+  const want = draftWant(ta) + (ta.offsetHeight - ta.clientHeight || 0), cap = Math.round(vh * 0.4);
+  if (ta.rows !== 1) ta.rows = 1;
+  ta.style.height = Math.min(want, cap) + "px";
+  ta.style.overflowY = want > cap ? "auto" : "hidden";
+}
+document.addEventListener("input", (e) => { if (e.target.matches?.("textarea[data-iv-ta]")) fitInboxDraft(e.target); });
+// Send clears the box without an input event: refit after the send's frame.
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.("[data-iv-send]")) return;
+  setTimeout(() => document.querySelectorAll("textarea[data-iv-ta]").forEach(fitInboxDraft), 0);
+});
 // compose.js sets the draft's value without an input event (Send clears it, a refused send restores it, a picked
 // command fills it) and always calls syncComposer after: refit there.
 const deskSyncComposer = syncComposer;
@@ -607,6 +623,7 @@ const fitDraftsSoon = () => { if (!draftFrame) draftFrame = requestAnimationFram
 const slotWatch = new MutationObserver(fitDraftsSoon);
 new MutationObserver(() => {
   document.querySelectorAll("textarea[data-ta]").forEach(fitDraft);
+  document.querySelectorAll("textarea[data-iv-ta]").forEach(fitInboxDraft);
   document.querySelectorAll(".pane .ask-slot").forEach((el) => { if (!el.dataset.watched) { el.dataset.watched = "1"; slotWatch.observe(el, { childList: true }); } });
 }).observe(document.getElementById("stage"), { childList: true });
 

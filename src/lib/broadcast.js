@@ -5,9 +5,10 @@
 { // block scope: the renderer loads several lib files as plain scripts in one global scope
 const SAVED = [
   { id: "wrap", label: "Wrap up", rollup: "needs", text:
-    "Wrap-up: finish what you owe that doesn't need me (notes, state, loose ends); start nothing new. If another agent " +
-    "blocks you, message it now. Then reply 'Ready to clear.', unless a blocking decision or risky half-done work needs " +
-    "me now: then reply with a short bullet list of only those." },
+    "Wrap-up: finish what you owe that doesn't need me; start nothing new. If another agent blocks you, message it now. " +
+    "Rewrite your handoff note; copy each open question to me into it word for word with its time and what yes and no " +
+    "would each do next. Questions go above your last line, under For you. End with 'Ready to clear.' and I'll clear " +
+    "you. Only if a clear would break work in flight: 'Not ready:' and why." },
   { id: "back", label: "Back at the desk", rollup: "next", text:
     "I'm back. Re-read your notes and check for half-done work; start nothing yet. Reply: Next: the one thing you'd do " +
     "next, and why (one line). Could also: up to 3 options. Blocked: what another agent owes you (message it now) or what " +
@@ -73,8 +74,14 @@ const firstLine = (t) => lines(t)[0] || "";
 // didn't need me" counted as needing the user).
 const CLEAR = /^(clear|all clear|ready (for|to) (the )?(flush|compact|clear|switch|go|leave)|ready|nothing( needs you| for you| needed( from you)?| to report)?|none|no blockers)\b/;
 const ASKS = /\bfor you\b|\?\s*$|\bneeds? your\b|\bneed you to\b|\bblocked\b|\bwaiting on you\b|\byour (yes|call|answer|word)\b/i;
+// Or the LAST line is the sign-off and the summary above it asks nothing (ruled 2026-12-11 7:29 AM CST: a summary,
+// then "Ready to clear." on its own line, counted 6 of 11 Wrap up replies as needing the user).
+const SIGNOFF = /^ready to (clear|compact)$/;
 function isClear(text) {
-  const ls = lines(text), m = ls.length ? norm(ls[0]).replace(/[.!]+$/, "").match(CLEAR) : null;
+  const ls = lines(text);
+  if (!ls.length) return false;
+  if (SIGNOFF.test(norm(ls[ls.length - 1]).replace(/[.!]+$/, ""))) return !ls.slice(0, -1).some((l) => ASKS.test(l));
+  const m = norm(ls[0]).replace(/[.!]+$/, "").match(CLEAR);
   if (!m) return false;
   return ![norm(ls[0]).slice(m[0].length), ...ls.slice(1)].some((l) => ASKS.test(l));
 }
@@ -121,13 +128,28 @@ function replyFor(items, sent, rec) {
   return { arrived: true, done: ended || stopped, text };
 }
 
-// entries: [{ key, done, text, error }] → { waiting[], failed[], clear[], items[] }.
+// Wrap up ends in a clear (ruled 2026-12-11 8:11 AM CST): the keys whose Wrap up reply is done and signed off
+// "Ready to clear." (its last line, no "Not ready:"), with no clear started yet, while the broadcast is under 2 hours old.
+// replyOf(key) → replyFor's answer for that key.
+const WRAP_CLEAR_MS = 2 * 60 * 60 * 1000;
+function signsOffClear(text) {
+  const ls = String(text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  return ls.length > 0 && /^Ready to clear\.*$/.test(ls[ls.length - 1]) && !ls.some((l) => /^not ready:/i.test(l));
+}
+function wrapClearsDue(b, replyOf, now) {
+  if (!b || b.kind !== "wrap" || !(now - (Number(b.at) || 0) < WRAP_CLEAR_MS)) return [];
+  return (b.keys || []).filter((k) => b.results && b.results[k] === "sent" && !(b.clears && b.clears[k]))
+    .filter((k) => { const r = replyOf(k); return !!r && r.done && signsOffClear(r.text); });
+}
+
+// entries: [{ key, done, text, error, clear? }] (clear: a Wrap up clear's state; refused reads "Not ready") → { waiting[], failed[], clear[], items[] }.
 function rollUp(kind, entries) {
   const style = (BY_ID[kind] && BY_ID[kind].rollup) || "free";
   const out = { style, waiting: [], failed: [], clear: [], items: [] };
   for (const e of entries || []) {
     if (e.error) { out.failed.push({ key: e.key, error: e.error }); continue; }
     if (!e.done) { out.waiting.push(e.key); continue; }
+    if (e.clear && e.clear.state === "refused") { out.items.push({ key: e.key, first: "Not ready: " + (e.clear.why || "the clear was refused"), rest: [] }); continue; }
     if (style !== "next" && style !== "all" && isClear(e.text)) { out.clear.push(e.key); continue; }
     const ls = lines(e.text);
     const item = { key: e.key, first: ls[0] || "(no reply text)", rest: ls.slice(1) };
@@ -253,7 +275,7 @@ function notSentText(failed, nameOf) {
   return `Not sent to ${names}. Click the Broadcast pill to see why.`;
 }
 
-const api = { NOT_RUNNING, failWhy, notSentText, SAVED, HOLD_SENDS, savedFor, promptsFrom, CARD_ORDER, cardsFor, promptsFor, defaultRecipients, isClear, parseBack, replyFor, rollUp, firstLine, labelOf, recipNote,
+const api = { NOT_RUNNING, failWhy, notSentText, SAVED, HOLD_SENDS, savedFor, promptsFrom, CARD_ORDER, cardsFor, promptsFor, defaultRecipients, isClear, parseBack, replyFor, rollUp, wrapClearsDue, signsOffClear, WRAP_CLEAR_MS, firstLine, labelOf, recipNote,
   UNDO_MS, undoLeft, waitsForUndo, lockLine, pillSummary, rowMarks, PILL_MS, PILL_CLEAR_MS, pillLive, freshness, withRecipients };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRBroadcast = api;

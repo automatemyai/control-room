@@ -558,3 +558,86 @@ test("rcMenuOf: the menu under the last /remote-control line, ❯ the cursor", (
   assert.equal(R.rcMenuOf("❯ /remote-control\n    1. Disconnect\n  ❯ 3. Continue"), null, "the linked menu is not this one");
   assert.equal(R.rcMenuOf("  ❯ 1. Enable Remote Control"), null, "no /remote-control line");
 });
+
+// The shadow run's trace (shadowSeen): the state the bin keeps is plan's state plus `seen`.
+const shadow = (o) => { const inp = { now: T0, boot: 1, crUp: true, power: KEEP, account: "x@y.z", sessionUp: true, live: [], turns: {}, prev: null, ...o }; const out = R.plan(inp); const tr = R.shadowSeen(inp, inp.prev, out); return { lines: tr.lines, state: { ...out.state, seen: tr.seen }, acts: out.acts }; };
+
+test("shadow trace: a process changed by another hand, with and without an account change", () => {
+  const s1 = shadow({ live: [agent("a"), agent("b", { idle: false })] });
+  assert.deepEqual(s1.lines, []);
+  // a restarted after the account changed (it read ready last tick); b restarted on the same account (it read busy).
+  const s2 = shadow({ prev: s1.state, live: [agent("a"), agent("b", { pid: 201 })] });
+  assert.deepEqual(s2.lines, ["seen: b is a new process, restarted by another hand on the same account; last tick here: busy"]);
+  const s3 = shadow({ prev: s1.state, account: "n@y.z", live: [agent("a", { pid: 200 }), agent("b", { idle: false })] });
+  assert.deepEqual(s3.lines, ["seen: a is a new process, restarted by another hand after the account changed; last tick here: ready", "seen: b: its account differs; held (busy)"]);
+  // The same process a tick later: nothing said twice.
+  assert.deepEqual(shadow({ prev: s3.state, account: "n@y.z", live: [agent("a", { pid: 200 }), agent("b", { idle: false })] }).lines, []);
+});
+
+test("shadow trace: a held condition is said once per reason and process; an act is never also a 'seen'", () => {
+  const s1 = shadow({ live: [agent("a"), agent("b", { box: "half a line" })] });
+  const s2 = shadow({ prev: s1.state, account: "n@y.z", live: [agent("a"), agent("b", { box: "half a line and more" })] });
+  assert.deepEqual(does(s2), ["restart:a"]);
+  assert.deepEqual(s2.lines, ["seen: b: its account differs; held (its box has text)"]);
+  const s3 = shadow({ prev: s2.state, account: "n@y.z", live: [agent("a", { pid: 200 }), agent("b", { idle: false, bgOnly: true })] });
+  assert.ok(s3.lines.includes("seen: b: its account differs; held (busy with background tasks only)"));
+});
+
+test("shadow trace: Remote Control off: never linked is said once; a linked one held while busy", () => {
+  const old = 10 * 60 * 1000;
+  const s1 = shadow({ live: [agent("a", { age: old }), agent("b", { rc: true, age: old })] });
+  assert.deepEqual(s1.lines, ["seen: a: Remote Control is off; held (never linked here, so not this restarter's to bring back)"]);
+  const s2 = shadow({ prev: s1.state, live: [agent("a", { age: old }), agent("b", { rc: false, idle: false, age: old })] });
+  assert.deepEqual(s2.lines, ["seen: b: Remote Control is off; held (busy)"]);
+  // Young processes are inside the grace: nothing.
+  assert.deepEqual(shadow({ live: [agent("a", { age: 1000 })] }).lines, []);
+});
+
+test("shadow trace: first sightings after a boot, with whether a boot wake is owed", () => {
+  const boot1 = T0 / 1000 - 86400, boot2 = T0 / 1000 - 120;
+  const s1 = shadow({ boot: boot1, live: [agent("a", { idle: false })] });
+  assert.deepEqual(s1.lines, []); // up for a day: not a reboot sighting
+  const s2 = shadow({ prev: s1.state, boot: boot2, live: [agent("a", { pid: 200, idle: false })] });
+  assert.deepEqual(s2.lines, ["seen: a is up after a reboot, started by another hand; a boot wake is owed here"]);
+  // b comes up a tick later, unknown at the boot tick: the plan owes it nothing, and the trace says so.
+  const s3 = shadow({ prev: s2.state, boot: boot2, live: [agent("a", { pid: 200, idle: false }), agent("b", { pid: 201 })] });
+  assert.deepEqual(s3.lines, ["seen: b is up after a reboot, started by another hand; no boot wake owed here (not known when the reboot was first seen); one would be owed had this restarter started it"]);
+  assert.deepEqual(shadow({ prev: s3.state, boot: boot2, live: [agent("a", { pid: 200, idle: false }), agent("b", { pid: 201 })] }).lines, []);
+});
+
+test("isOwnLine: the whole of one of its lines or its start, never text that goes on differently", () => {
+  const T = ["continue Lead — restarted by the restarter ({reason}). Read your notes and go on with the next step.", R.WAKE.reboot];
+  const own = (x, min) => R.isOwnLine(x, T, min);
+  assert.ok(own(R.WAKE.reboot));
+  assert.ok(own(R.WAKE.reboot.replace(/ /g, "\n")), "rows joined any way: whitespace is not compared");
+  assert.ok(own("Your Mac restarted and you were"));
+  assert.ok(own("continue Lead — restarted by the restarter (the Mac restarted). Read your notes and go on with the next step."));
+  assert.ok(own("continue Lead — restarted by the restarter (the account changed; only background tasks kept it busy for 5 minutes (they were stopped)). Read your"));
+  assert.ok(own("continue Lead — restarted by the restarter (the M"));
+  assert.ok(own("continue Lead — restarted by the"));
+  assert.ok(!own("Your Mac"), "too short to tell");
+  assert.ok(!own(`${R.WAKE.reboot} and one more thing`));
+  assert.ok(!own("continue Lead — restarted by another restarter (account changed). Read"));
+  assert.ok(!own("continue Lead — restarted by the restarter (x). Read my own words instead"));
+  assert.ok(!own("continue Lead — restarted by the restarter (x). Read your notes and go on with the next step. extra"));
+  assert.ok(!own(""));
+  assert.ok(R.isOwnLine("go", ["go"], 1) && !R.isOwnLine("gone", ["go"], 1));
+  assert.deepEqual(R.ownLines({ lines: { lead: "L {reason}", boot: "B" } }).slice(-2), ["L {reason}", "B"]);
+  assert.equal(R.ownLines(null).length, Object.keys(R.WAKE).length);
+});
+
+test("plan: a box holding the restarter's own unsent line is cleared when idle; the wake waits for the next tick", () => {
+  const sid = "11111111-1111-1111-1111-111111111111";
+  const a = { key: "a", pane: "%1", pid: 5, sessionId: sid, cwd: "/tmp", idle: true, box: null, hasText: true, own: true, rc: false };
+  const base = { now: 1e12, boot: 1, crUp: true, power: { whenQuit: "keep", afterRestart: "resume" }, account: "x@y.z", sessionUp: true, windows: ["a"], turns: {},
+    prev: { boot: 1, crSeen: true, rows: { a: { sessionId: sid, cwd: "/tmp", pid: 5, account: "x@y.z" } }, wakeDue: { a: "reboot" } } };
+  const out = R.plan({ ...base, live: [a] });
+  assert.deepEqual(out.acts.map((x) => [x.do, x.key]), [["clear", "a"]]);
+  assert.equal(out.state.wakeDue.a, "reboot");
+  assert.deepEqual(R.plan({ ...base, live: [{ ...a, idle: false }] }).acts, [], "busy: never touched");
+  assert.deepEqual(R.plan({ ...base, live: [{ ...a, own: false }] }).acts, [], "the user's text: never touched");
+  const s = R.shadowSeen({ ...base, live: [{ ...a, own: false }] }, base.prev, R.plan({ ...base, live: [{ ...a, own: false }] }));
+  assert.equal(s.seen.was.a, "its box has text", "several rows of text read as text, not as unreadable");
+  const u = R.shadowSeen({ ...base, live: [{ ...a, own: false, hasText: false }] }, base.prev, R.plan({ ...base, live: [{ ...a, own: false, hasText: false }] }));
+  assert.equal(u.seen.was.a, "its box not readable");
+});

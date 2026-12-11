@@ -14,6 +14,7 @@ small scripts in the source folder's `hooks/` that Claude Code runs on its event
 | `cr-status.mjs` | Claude Code's status line | Saves numbers only (context used, plan usage, the model's name) to `~/.control-room/status/<session>.json` and prints one short line in the terminal. |
 | `cr-context.mjs` | prompts and tool calls | Self-clear's advice (`self-clear.md`): reads the size of the agent's own conversation and, once it is big, adds one line telling the agent to write its note and clear itself. Prints nothing unless self-clear is on. Not async: its output is the advice. |
 | `cr-ghost.mjs` | Stop | The one script that can send a turn back: when a background task is still running that this conversation never started (it survived a clear), it names the task to the agent once so the agent can stop it. Silent on any error or doubt. |
+| `cr-message.mjs` | a message to another agent (SendMessage) | Checks who the message is for against the agents running now. One named by its short name, letter or an old name, or one not running, is stopped with the name to send to; anyone else passes. Does nothing in a project that has its own message check, and lets the message through on any error. |
 
 The eight hooks in `hooks/templates/` are optional rules for the user's agents, not wired by these steps:
 `hook-templates.md` offers them. `cr-caps.mjs` is an optional hook, not wired by these steps: `lean-start.md` § Size caps step 5 adds it on the

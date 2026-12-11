@@ -113,9 +113,17 @@ function rbServer(link) {
     ? `<a class="rb-link rb-server" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Server robots</a>` : "";
 }
 
-// One robot's page (ruled 2026-11-06 3:02 PM CST: "doesn't look amazing"): what it is for, in its lane's words; a
-// status card tinted by its state (the word, how long or when, and Watch while its browser is open); the facts in a
-// card; then the actions.
+// One robot's page, an iOS Settings detail page (ruled 2026-12-10 8:01 PM CST: no box in a box, no raw paths): the
+// status as a large word with its icon (and Watch while its browser is open), what it is for under it; what needs a look
+// as plain rows (label left, value right); the facts as rows; Open chat and Show log as rows; the one full-width
+// primary button last.
+const RB_ICON = {
+  ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  look: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6.5v7" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.4" fill="var(--bg)"/></svg>',
+  wait: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6.8V12l3.4 2.2" fill="none" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  running: '<span class="sk-spin" aria-hidden="true"></span>',
+};
+const RB_ICON_OF = { ok: "ok", failed: "look", notloaded: "look", stale: "look", running: "running", tested: "wait", waiting: "wait" };
 function rbSince(b) {
   const word = RB_WORD[b.health] || b.health, line = b.line || "";
   if (line === word) return "";
@@ -124,31 +132,37 @@ function rbSince(b) {
 }
 function robotPageHtml(b) {
   if (!b) return `<p class="today-note">That robot is gone from the list.</p>`;
-  const fact = (k, v) => (v ? `<div class="rb-fact"><span>${esc(k)}</span><span>${esc(v)}</span></div>` : "");
+  const row = (k, v) => (v ? `<div class="rb-ir"><span class="rb-ir-k">${esc(k)}</span><span class="rb-ir-v">${esc(v)}</span></div>` : "");
+  const textRow = (t) => `<div class="rb-ir rb-ir-text">${esc(t)}</div>`;
+  const group = (label, rows) => (rows ? `${label ? `<div class="rb-glabel">${esc(label)}</div>` : ""}<div class="rb-ig">${rows}</div>` : "");
   const owner = b.owner ? shortName(b.owner) : "";
   const waiting = b.health === "waiting"; // fixed, its next run not yet seen: quiet, no second ask
-  const result = waiting ? b.why || "" : b.note || b.why || ""; // a healthy robot's "OK" is already the status card's word
+  const result = waiting ? b.why || "" : b.note || b.why || ""; // a healthy robot's "OK" is already the status word
   const watch = bvWatchHtml(b), since = rbSince(b);
-  let html = b.purpose ? `<p class="rb-purpose">${esc(b.purpose)}</p>` : "";
-  html += `<div class="rb-state rb-st-${esc(b.health)}"><span class="rb-dot rb-${esc(b.health)}"></span>` +
-    `<span class="rb-state-t"><b>${esc(RB_WORD[b.health] || b.health)}</b>${since ? `<span>${esc(since)}</span>` : ""}</span>${watch}</div>`;
-  const ownerWords = b.app ? (owner ? owner + " · in this app" : "In this app") : owner || (b.unregistered ? "Owner unregistered" : "");
-  html += `<div class="rb-facts">${fact("Schedule", b.schedule)}${fact("Last run", b.lastRun ? rbWhen(b.lastRun) + " " + CRCentral.label : "No run seen yet")}` +
-    `${fact("Result", result)}${fact("Owner", ownerWords)}</div>`;
-  const acts = [];
+  let html = `<div class="rb-page"><div class="rb-hero rb-st-${esc(b.health)}"><span class="rb-hero-i">${RB_ICON[RB_ICON_OF[b.health]] || RB_ICON.look}</span>` +
+    `<span class="rb-hero-t"><b>${esc(RB_WORD[b.health] || b.health)}</b>${since ? `<span>${esc(since)}</span>` : ""}</span>${watch}</div>`;
+  if (b.purpose) html += `<p class="rb-purpose">${esc(b.purpose)}</p>`;
+  // What needs a look: the self-check's failing checks as one group each (items as rows), else the result's words.
+  const probs = !waiting && Array.isArray(b.problems) ? b.problems : [];
+  if (probs.length) {
+    for (const p of probs) {
+      const items = Array.isArray(p.items) ? p.items : [];
+      html += group(p.name, items.map((it) => (it.value ? row(it.label, it.value) : textRow(it.label))).join("") || textRow("Needs a look"));
+    }
+  } else if (result) html += group("Result", textRow(result));
+  const ownerWords = b.app ? (owner ? owner + " · in this app" : "In this app") : owner || (b.unregistered ? "No owner lane" : "");
+  html += group(probs.length || result ? "Details" : "", row("Schedule", b.schedule) +
+    row("Last run", b.lastRun ? rbWhen(b.lastRun) : "No run yet") + row("Owner", ownerWords));
   const f = b.fix, note = robotsNote[b.id];
-  if (f && f.busy) {
-    acts.push(`<button type="button" class="rb-act" disabled>${esc(f.text)}</button>`);
-  } else if (b.ask && b.owner && !waiting) {
-    acts.push(`<button type="button" class="rb-act rb-primary" data-rb-fix="${esc(b.id)}">Have ${esc(owner)} fix it</button>`);
-  }
-  if (f && (f.busy || f.open) && b.owner) acts.push(`<button type="button" class="rb-link" data-rb-chat="${esc(b.owner)}">Open chat</button>`);
-  if (b.hasLogs && !window.CR_PHONE) acts.push(`<button type="button" class="rb-link" data-rb-logs="${esc(b.id)}" title="Shows its log file in Finder">Show log</button>`);
-  if (acts.length) html += `<div class="rb-acts">${acts.join("")}</div>`;
+  const links = [];
+  if (f && (f.busy || f.open) && b.owner) links.push(`<button type="button" class="rb-ir rb-ir-go" data-rb-chat="${esc(b.owner)}"><span class="rb-ir-k">Open chat</span>${RB_CHEV}</button>`);
+  if (b.hasLogs && !window.CR_PHONE) links.push(`<button type="button" class="rb-ir rb-ir-go" data-rb-logs="${esc(b.id)}" title="Shows its log file in Finder"><span class="rb-ir-k">Show log</span>${RB_CHEV}</button>`);
+  html += group("", links.join(""));
+  if (f && f.busy) html += `<button type="button" class="rb-cta" disabled>${esc(f.text)}</button>`;
+  else if (b.ask && b.owner && !waiting) html += `<button type="button" class="rb-cta" data-rb-fix="${esc(b.id)}">Have ${esc(owner)} fix it</button>`;
   if (f && !f.busy && !waiting) html += `<p class="rb-said rb-tone-${esc(f.tone || "none")}">${esc(f.text)}</p>`;
   else if (note) html += `<p class="rb-said rb-tone-bad">${esc(note)}</p>`;
-  if (b.unregistered) html += `<p class="today-note">No owner lane.</p>`;
-  return html;
+  return html + `</div>`;
 }
 
 function robotsBodyHtml() {

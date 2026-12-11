@@ -29,10 +29,14 @@ test("recipients: unmuted ticked by default, Hold ticks everyone, Wrap up skips 
 test("clear-style replies", () => {
   for (const t of ["Ready to compact.", "Ready to clear.", "clear", "**Clear.**", "All clear — nothing needs you.", "Nothing needs you.",
     "Ready for flush.", "Ready for the flush", "Ready for flush.\n\nUp next:\n• Fix the card defect\n• Build the clickable live view",
-    "clear\n" + "x".repeat(200)]) assert.ok(isClear(t), t);
+    "clear\n" + "x".repeat(200),
+    "I re-read my lane notes against this session's work: nothing in them needs changing.\nReady to clear.",
+    "My lane notes don't need changes; I only updated the handoff note.\n\nReady to clear."]) assert.ok(isClear(t), t);
   for (const t of ["- Decide the Alder split before I post it", "", "Clearing the cache needs your yes on 3 rows",
     "Ready for flush.\nFor you:\n• Rename this session?", "Ready for flush.\nShould I push the Alder rows?",
-    "Ready for flush, but blocked on lane E's split", "Ready for flush.\nBlocked: E's answer on the split"]) assert.ok(!isClear(t), t);
+    "Ready for flush, but blocked on lane E's split", "Ready for flush.\nBlocked: E's answer on the split",
+    "The tenant move is still stopped on one question from you:\nMay I start each house's Move In?",
+    "Done: notes.\nFor you:\n• Push it? (yes / no)\nReady to clear."]) assert.ok(!isClear(t), t);
 });
 
 test("Back at the desk replies parse into Next, Could also and Blocked", () => {
@@ -233,4 +237,24 @@ test("a broadcast some agents never got: the toast names them and says why in pl
   const page = src("renderer/bcast-replies.js");
   assert.match(page, /showToast\(B\.notSentText\(miss, shortName\), none \? reopen : null/, "the page says who never got it");
   assert.match(page, /r\.ok && !none && window\.CRDraftsBroadcastSent/, "a broadcast nobody got keeps the draft");
+});
+
+test("Wrap up ends in a clear: due once, only when signed off, under 2 hours", () => {
+  const { wrapClearsDue, signsOffClear } = require("../src/lib/broadcast");
+  const b = { kind: "wrap", at: 1000, keys: ["A", "B", "C", "D"], results: { A: "sent", B: "sent", C: "sent", D: "x" } };
+  const replies = { A: { done: true, text: "Notes done.\nReady to clear." }, B: { done: false, text: "Ready to clear." },
+    C: { done: true, text: "Not ready: mid-migration" }, D: { done: true, text: "Ready to clear." } };
+  assert.deepEqual(wrapClearsDue(b, (k) => replies[k], 2000), ["A"]);
+  assert.deepEqual(wrapClearsDue({ ...b, clears: { A: { state: "running" } } }, (k) => replies[k], 2000), []);
+  assert.deepEqual(wrapClearsDue(b, (k) => replies[k], 1000 + 2 * 60 * 60 * 1000), []);
+  assert.deepEqual(wrapClearsDue({ ...b, kind: "tidy" }, (k) => replies[k], 2000), []);
+  assert.ok(!signsOffClear("Ready to clear.\nmore"));
+  assert.ok(!signsOffClear("Not ready: x\nReady to clear."));
+});
+
+test("a refused Wrap up clear reads Not ready in the roll-up", () => {
+  const r = rollUp("wrap", [{ key: "A", done: true, text: "Ready to clear.", clear: { state: "refused", why: "Didn't clear A: note too old." } },
+    { key: "B", done: true, text: "Ready to clear.", clear: { state: "cleared" } }]);
+  assert.deepEqual(r.clear, ["B"]);
+  assert.equal(r.items[0].first, "Not ready: Didn't clear A: note too old.");
 });

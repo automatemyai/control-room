@@ -222,3 +222,24 @@ test("panePids: the pane's own process, then its direct children only", () => {
   assert.deepEqual(S.panePids(ps, ""), [], "no pane pid: nothing");
   assert.deepEqual(S.panePids("", 42), [42], "no ps output: the pane's own process");
 });
+
+test("sessionSwitch: same process with a new session stops; another process is followed", () => {
+  const r0 = { pid: 10, sessionId: "a" };
+  assert.equal(S.sessionSwitch(r0, { pid: 10, sessionId: "a" }), null);
+  assert.equal(S.sessionSwitch(r0, { pid: 10, sessionId: "b" }), "stop", "a clear or resume the run did not type");
+  assert.equal(S.sessionSwitch(r0, { pid: 11, sessionId: "b" }), "follow", "the start matched another Claude Code in the pane");
+  assert.equal(S.sessionSwitch(r0, null), null);
+});
+
+test("waitReason: names why the run waits, null when it may clear", () => {
+  const r = { pid: 10, sessionId: "abcdef1234", status: "idle" };
+  assert.equal(S.waitReason({ r, sid: "abcdef1234", held: false, boxEmpty: true }), null);
+  assert.equal(S.waitReason({ r: { ...r, status: "shell" }, sid: "abcdef1234", held: false, boxEmpty: true }), null);
+  assert.match(S.waitReason({ r: null, sid: "x", held: false, boxEmpty: true }), /no live session/);
+  assert.match(S.waitReason({ r, sid: "zzzzzzzz99", held: false, boxEmpty: true }), /session is abcdef12, not zzzzzzzz/);
+  assert.match(S.waitReason({ r, sid: "abcdef1234", held: true, lastHumanMs: Date.UTC(2026, 11, 11, 14, 10), boxEmpty: true }), /held: the user wrote at 2026-12-11T14:10:00\.000Z/);
+  assert.match(S.waitReason({ r: { ...r, status: "busy" }, sid: "abcdef1234", held: false, boxEmpty: true }), /the agent is busy/);
+  assert.match(S.waitReason({ r: { ...r, status: undefined }, sid: "abcdef1234", held: false, boxEmpty: true }), /unknown state/);
+  assert.match(S.waitReason({ r, sid: "abcdef1234", held: false, boxEmpty: false }), /input box has text/);
+  assert.equal(S.IDLE_GIVE_UP_MS, 10 * 60_000);
+});

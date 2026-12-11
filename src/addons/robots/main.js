@@ -159,7 +159,7 @@ function createRobots(d = {}) {
     // A check that needs a look reads like a failing robot, so its card gets "Have H fix it" (ruled 2026-11-12 11:27 AM
     // CST). Names and reasons only: the checks' reasons hold counts and field names, never message text.
     const fails = !sc.running && Array.isArray(sc.fails) ? sc.fails : [];
-    if (fails.length) h = { health: "failed", why: R.selfCheckWhy(fails, sc.version) };
+    if (fails.length) h = { health: "failed", why: R.selfCheckWhy(fails, sc.version), problems: R.selfCheckProblems(fails) };
     return [withOwner({ id: "control-room.selfcheck", name: "Control Room self-check", purpose: R.purposeOf("control-room.selfcheck"), schedule: schedule.words, ...h,
       lastRun: sc.at || null, exit: null, runs: null, app: true, runningSince: null }, null), ...sigRows];
   }

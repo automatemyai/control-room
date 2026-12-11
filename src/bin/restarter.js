@@ -96,6 +96,9 @@ function boxOf(b) {
   if (b.empty) return "";
   return b.rows === 1 && !b.chips && !b.clipped && !b.scrolled && !b.hidden && !String(b.text).includes("\n") ? b.text : null;
 }
+// The box holds text whose every row is on screen and typed (no card, chip, clipped or scrolled rows): what isOwnLine
+// may judge. → its characters with whitespace removed, or "".
+const wholeTyped = (b) => (b.found && !b.card && !b.empty && !b.chips && !b.clipped && !b.scrolled && !b.hidden ? String(b.typed || "") : "");
 const bgOnlyScreen = (plainScreen, box) => box === "" && !/esc to interrupt/i.test(plainScreen) && BG_FOOTER.test(plainScreen);
 
 // The usage limit's reset from a transcript's tail: the last limit notice row (lib/limits.js), or null.
@@ -210,8 +213,9 @@ async function readMac(d) {
     } catch { /* none */ }
     const idle = s.status === "idle";
     const scr = String(await tmux(["capture-pane", "-p", "-e", "-t", p.paneId]).catch(() => ""));
-    const box = boxOf(inputBox(scr)), flat = scr.replace(ANSI, "");
+    const ib = inputBox(scr), box = boxOf(ib), flat = scr.replace(ANSI, "");
     live.push({ key, pane: p.paneId, pid: s.pid, sessionId: s.sessionId, cwd: s.cwd, name: s.name || "", rc, idle, box, age,
+      ...(ib.found && !ib.card && !ib.empty ? { hasText: true } : {}), ...(R.isOwnLine(wholeTyped(ib), R.ownLines(d.team)) ? { own: true } : {}),
       bgOnly: !idle && bgOnlyScreen(flat, box), login: LOGIN_DONE.test(flat), moved: /belongs to another account/.test(flat) ? parseDialog(scr) : null, consent: R.consentOf(flat), notice: R.limitNotice(flat), ...(await driftOf(d, key, s)) });
   }
   const liveKeys = new Set(live.map((a) => a.key));
@@ -383,12 +387,27 @@ async function enableRc(d, a, act) {
 
 // A wake line typed and sent, and seen to land: the box empty first (else "busy": nothing typed, never touching the
 // user's text), the line seen in the box (else "missed": the keys never arrived), then Enter and the box empty again
-// within 3 s; a second Enter, then C-u (only ever our own line) and "missed". → "landed" | "busy" | "missed"
+// within 3 s; a second Enter, then its own line cleared (clearOwn: every row of it) and "missed". → "landed" | "busy" | "missed"
 const POLL_MS = 500, POLLS = 6;
 const boxNow = async (d, pane) => inputBox(await d.tmux(["capture-pane", "-p", "-e", "-t", pane]).catch(() => ""));
 async function waitBox(d, pane, ok) {
   for (let i = 0; i < POLLS; i++) { await d.sleep(POLL_MS); if (ok(await boxNow(d, pane))) return true; }
   return false;
+}
+// This restarter's own unsent text cleared from a box: C-u until it reads empty, one press per read (Claude Code's C-u
+// removes one screen row of a wrapped line, measured 2.1.341 2026-12-10), and only while what is there is still its own
+// (isOwnLine against `templates`; `min` 1 for a line typed this very call). → the presses made, or -1 when the box
+// changed under it (nothing more pressed) or 12 presses did not empty it.
+const CLEAR_MAX = 12;
+async function clearOwn(d, pane, templates, min) {
+  for (let n = 0; n <= CLEAR_MAX; n++) {
+    const b = await boxNow(d, pane);
+    if (b.found && b.empty && !b.card) return n;
+    if (n === CLEAR_MAX || !R.isOwnLine(wholeTyped(b), templates, min)) return -1;
+    await d.tmux(["send-keys", "-t", pane, "C-u"]);
+    await d.sleep(POLL_MS);
+  }
+  return -1;
 }
 async function typeLine(d, pane, line) {
   const b = await boxNow(d, pane);
@@ -399,7 +418,7 @@ async function typeLine(d, pane, line) {
     await d.tmux(["send-keys", "-t", pane, "Enter"]);
     if (await waitBox(d, pane, (x) => x.found && x.empty)) return "landed";
   }
-  await d.tmux(["send-keys", "-t", pane, "C-u"]);
+  await clearOwn(d, pane, [line], 1);
   return "missed";
 }
 
@@ -477,6 +496,9 @@ async function tick(d) {
         lines.push(await answerConsent(d, a, act));
       } else if (act.do === "rc") {
         lines.push(...await enableRc(d, a, act));
+      } else if (act.do === "clear") {
+        const n = await clearOwn(d, a.pane, R.ownLines(inp.team));
+        lines.push(n > 0 ? `${act.key}: cleared this restarter's own unsent line from its box (${n} C-u)` : n === 0 ? `${act.key}: its box was empty already` : `${act.key}: its box changed while clearing; left as is`);
       } else if (act.do === "enter") {
         await d.tmux(["send-keys", "-t", a.pane, "Enter"]);
         lines.push(`${act.key}: pressed Enter on the login-done screen (${act.why})`);
@@ -524,6 +546,7 @@ function actWords(act) {
   if (act.do === "moved") return `answer ${act.key}'s account question: Continue, and don't ask again (${act.why})`;
   if (act.do === "consent") return `answer ${act.key}'s "Continue this session as …?" with Continue (${act.why})`;
   if (act.do === "rc") return `type /remote-control in ${act.key} and enable it (${act.why})`;
+  if (act.do === "clear") return `clear ${act.key}'s box (${act.why})`;
   if (act.do === "wake") return `wake ${act.key} with "${act.line}" (${act.why})`;
   return `${act.do} ${act.key}`;
 }
@@ -531,7 +554,7 @@ function actWords(act) {
 // The shadow run (config restarterShadow, beside a lanes watchdog): the plan's acts are logged as "would: …" and
 // never done; each act's `done` is applied as if it landed (the watchdog does the real work, so a wake is not owed again
 // every minute); a registry re-point is logged, never written; no signed-out file, no notification. Its own state and
-// log files (main), so the switch-over starts clean.
+// log files (main), so the switch-over starts clean. It also logs "seen: …" lines (the trace); the real tick never does.
 function shadowTick(d, inp, prev, out) {
   const st = out.state, log = out.log.slice();
   if (inp.team && inp.team.registry) {
@@ -539,6 +562,10 @@ function shadowTick(d, inp, prev, out) {
     try { reg = JSON.parse(readText(inp.team.registry)); } catch { reg = null; }
     if (reg) for (const c of TEAM.repoint(reg, prev && prev.rows, inp.live)) log.push(`would: registry ${c.lane}: ${c.from} -> ${c.to} (cleared by hand)`);
   }
+  // The trace: what this tick saw and held on, or found done by another hand (lib shadowSeen; its memory is st.seen).
+  const tr = R.shadowSeen(inp, prev, out);
+  log.push(...tr.lines);
+  st.seen = tr.seen;
   const lead = inp.team && inp.team.lead;
   const order = [...out.acts.filter((a) => !(a.do === "restart" && a.key === lead)), ...out.acts.filter((a) => a.do === "restart" && a.key === lead)];
   for (const act of order) {
@@ -585,4 +612,4 @@ async function main() {
 
 if (require.main === module) main().then((c) => process.exit(c), (e) => { process.stderr.write(`restarter: ${String((e && e.stack) || e).slice(0, 400)}\n`); process.exit(1); });
 
-module.exports = { tick, shadowTick, actWords, readMac, driftOf, repointTick, typeLine, authAccountOf, signedOutTick, SIGNED_OUT_TITLE, SIGNED_OUT_BODY, SIGNED_IN_TITLE, capLog, bootOf, accountOf, boxOf, bgOnlyScreen, resetFromTranscript, tailLines, takeLock, LOGIN_DONE, DIR };
+module.exports = { tick, shadowTick, actWords, readMac, driftOf, repointTick, typeLine, clearOwn, wholeTyped, authAccountOf, signedOutTick, SIGNED_OUT_TITLE, SIGNED_OUT_BODY, SIGNED_IN_TITLE, capLog, bootOf, accountOf, boxOf, bgOnlyScreen, resetFromTranscript, tailLines, takeLock, LOGIN_DONE, DIR };

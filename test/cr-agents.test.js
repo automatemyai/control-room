@@ -156,3 +156,21 @@ test("resolve --session and --pid: from a live session back to its agent; anythi
   const stray = mac(PANES, [{ pid: me, tmux: "cc:@1.%9", name: "helper", sessionId: SID }]);
   assert.equal(run(stray, ["resolve", "--session", SID]).status, 4, "a session outside an agent's own pane is no agent");
 });
+
+test("<agent>@<Mac>: this Mac's name (macName, else the host name) resolves here; another Mac is refused (6)", () => {
+  const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal" }], { macName: "Desk" });
+  assert.equal(run(m, ["resolve", "hymnal@desk"]).status, 0);
+  const far = run(m, ["resolve", "hymnal@Laptop"]);
+  assert.equal(far.status, 6);
+  assert.equal(far.out, "");
+  assert.match(far.err, /hymnal is on Laptop, not this Mac \(Desk\)/);
+  const h = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal" }]);
+  assert.equal(run(h, ["resolve", "hymnal@studio"], { CR_HOSTNAME: "Studio.local" }).status, 0, "no macName: the host name, .local dropped");
+});
+
+test("two agents match and one runs: the live one wins", () => {
+  const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%3", name: "Keeper" }]);
+  const r = run(m, ["resolve", "e"]); // "Keeper" and "Church Website" both hold an e; only keeper runs
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /^keeper: send to "Keeper"/);
+});

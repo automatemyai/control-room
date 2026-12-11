@@ -209,6 +209,24 @@ function selfCheckWhy(fails, version) {
   return `${version ? `After Claude Code ${version}, ` : ""}${n} check${n === 1 ? " needs" : "s need"} a look: ${list}`;
 }
 
+// The same failing checks as the robot page's rows (ruled 2026-12-10 8:01 PM CST: plain rows, never raw paths wrapping):
+// [{ name, items: [{ label, value }] }]. A start-cap line "<path> is 4,635 characters, cap 4,000" → { label: "handoff/b.md",
+// value: "4,635 of 4,000" }; any other line keeps its words (value ""), its paths cut to their last two parts.
+const shortPathOf = (p) => String(p).trim().split("/").filter(Boolean).slice(-2).join("/");
+const PATHS = /(?:~|\/Users\/[^/]+)\/[^;()]*?([^/;()]+\/[^/;()\s]+\.\w+)/g; // "~/x y/z/b.md" → "z/b.md" (paths may hold spaces)
+function selfCheckProblems(fails) {
+  return (Array.isArray(fails) ? fails : []).map((f) => {
+    const items = String((f && f.reason) || "").split(/;\s*/).map((s) => s.trim()).filter(Boolean).map((s) => {
+      let m = s.match(/^(.+?) is ([\d,]+) characters, cap ([\d,]+)$/);
+      if (m) return { label: shortPathOf(m[1]), value: `${m[2]} of ${m[3]}` };
+      m = s.match(/^(.+?) can't be read$/);
+      if (m) return { label: shortPathOf(m[1]), value: "Can't read" };
+      return { label: s.replace(PATHS, "$1"), value: "" };
+    });
+    return { name: String((f && f.name) || "Check"), items };
+  });
+}
+
 // ---------- the robot's own run file (<config robots.runDir>/<label>.json) ----------
 // Written by the project's robots after each run (ruled 2026-11-05: dir 0700, file 0600, atomic), so a robot
 // fixed and re-run by hand between launchd's runs stops reading Failed for days: launchd keeps its last exit code
@@ -363,4 +381,4 @@ function summary(list) {
   return { total: list.length, problems: n("failed") + n("notloaded") + n("stale"), alert: n("failed") + n("notloaded") > 0, shown };
 }
 
-module.exports = { nextCalendarRun, setCatalog, setOwners, prefix, isRobot, ownerKeyOf, OWN_PURPOSES, purposeOf, ownerOf, fixAsk, selfCheckWhy, shortWhen, rowLine, groupOf, parseRunFile, judgeByRunFile, nameOf, runLogMatcher, scheduleOf, plistModel, parsePrint, parseList, healthOf, sortRobots, summary, HOUR, DAY };
+module.exports = { nextCalendarRun, setCatalog, setOwners, prefix, isRobot, ownerKeyOf, OWN_PURPOSES, purposeOf, ownerOf, fixAsk, selfCheckWhy, selfCheckProblems, shortWhen, rowLine, groupOf, parseRunFile, judgeByRunFile, nameOf, runLogMatcher, scheduleOf, plistModel, parsePrint, parseList, healthOf, sortRobots, summary, HOUR, DAY };

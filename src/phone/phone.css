@@ -58,26 +58,31 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 /* One bar for the Lanes list and the Notes screen, a child of the shell so it rides the shell's box. It has no ground
    of its own: the screen beneath (its padding) shows through, so a theme's glass stays one layer. The two screens end
    above it; it owns the home-indicator inset. Keyboard up (body.kb): the bar is gone and the screens take the room,
-   as an iOS tab bar under the keyboard. Never in a chat or on Flush. */
-:root { --ptabs-h: calc(64px + env(safe-area-inset-bottom)); }
+   as an iOS tab bar under the keyboard. Never in a chat or on Flush.
+   Sizing pass (ruled 2026-12-10 7:54 PM CST, "a smidge high"): as iOS 26's floating tab bar, the bar dips into the
+   home-indicator band (--pbot: the inset less 12px, ~22pt on a Face ID iPhone), 56px tall, no rule across the top.
+   --pbot is the one bottom gap: the bar, the chat's text box, the bottom sheets and the viewer's buttons all use it.
+   --pside: the bar's and the text box row's side gap equals the bottom gap, so their round ends run concentric with the
+   screen's rounded corner (as iOS 26 insets its bottom controls; ruled 2026-12-10 8:00 PM CST: + and Send crowded the corner). */
+:root { --pbot: max(10px, calc(env(safe-area-inset-bottom) - 12px)); --pside: max(12px, var(--pbot)); --ptabs-h: calc(62px + var(--pbot)); }
 .phone .rail, .phone .pnotes { padding-bottom: var(--ptabs-h); }
 .phone.kb .rail, .phone.kb .pnotes { padding-bottom: 0; }
 .ptabs { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: var(--ptabs-h); box-sizing: border-box; display: none; align-items: flex-start; gap: 10px;
-  padding: 8px calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); border-top: .5px solid var(--line); }
+  padding: 6px calc(var(--pside) + env(safe-area-inset-right)) 0 calc(var(--pside) + env(safe-area-inset-left)); }
 .phone[data-pv="agents"] .ptabs, .phone[data-pv="notes"] .ptabs { display: flex; }
 /* An edge swipe out of a chat: the bar shows with the list beneath, under the chat riding on top (swipeback.js moves it). */
 .phone.swiping[data-pv="chat"][data-under="agents"] .ptabs { display: flex; z-index: 1; }
 .phone.kb .ptabs { display: none; }
-.ptabset { flex: 1; min-width: 0; height: 50px; box-sizing: border-box; display: flex; padding: 3px; border-radius: 25px; background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
-.ptab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 22px;
+.ptabset { flex: 1; min-width: 0; height: 56px; box-sizing: border-box; display: flex; padding: 4px; border-radius: 28px; background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
+.ptab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 24px;
   font-size: 11px; line-height: 13px; color: var(--muted); }
 .ptab[aria-selected="true"] { color: var(--fg); font-weight: 600; background: color-mix(in srgb, var(--fg) 12%, var(--bg)); }
 .ptab > span:not(.nt-n) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ptabs > .round { width: 50px; height: 50px; border-radius: 25px; }
+.ptabs > .round { width: 56px; height: 56px; border-radius: 28px; }
 /* Broadcast floats over the list's bottom right corner, accent like Send. Its anchor is a zero-height row of the rail
    between the list and the update bar, so the button always sits above that bar and never inside the scroll. */
 .pfab-at { flex: none; position: relative; height: 0; }
-.pfab { position: absolute; right: 16px; bottom: 12px; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center;
+.pfab { position: absolute; right: 16px; bottom: 12px; width: 56px; height: 56px; border-radius: 28px; display: grid; place-items: center;
   color: var(--on-primary); background: var(--primary); box-shadow: var(--shadow); }
 .pfab:active { filter: brightness(.92); }
 /* Pull to refresh: grows with the pull, spins while the fresh state is read (phone.js). */
@@ -213,7 +218,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .pnotes .sh-tile.sh-gone, .phone .pnotes .sh-gone button { font-size: 14px; }
 .phone .pnotes .sh-gone button { min-height: 36px; }
 .sh-view { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg);
-  padding: env(safe-area-inset-top) 0 calc(10px + env(safe-area-inset-bottom)); }
+  padding: env(safe-area-inset-top) 0 var(--pbot); }
 .sh-view-top { display: flex; align-items: center; min-height: 52px; padding: 0 6px; }
 .sh-view-t { margin-left: auto; padding-right: 12px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sh-view-body { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 8px; overflow: auto; }
@@ -232,10 +237,10 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .pnotes .nt-acts { gap: 0 18px; margin-top: 2px; }
 .phone .pnotes .nt-acts button { font-size: 14px; line-height: 20px; min-height: 44px; }
 .phone .pnotes .nt-pick { gap: 8px; margin: 2px 0 6px; }
-.phone .pnotes .nt-pick button { font-size: 14px; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
+.phone .pnotes .nt-pick button { font-size: 14px; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 12px; }
 .phone .pnotes .nt-empty { font-size: 14px; }
-.phone .pnotes .nt-date { font-size: 16px; line-height: 22px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
-.phone .pnotes .nt-word { font-size: 16px; line-height: 22px; min-height: 44px; padding: 10px 12px; border-radius: 10px; margin: 2px 0 6px; }
+.phone .pnotes .nt-date { font-size: 16px; line-height: 22px; min-height: 44px; padding: 0 12px; border-radius: 12px; }
+.phone .pnotes .nt-word { font-size: 16px; line-height: 22px; min-height: 44px; padding: 10px 12px; border-radius: 12px; margin: 2px 0 6px; }
 
 /* ---------- Flush ---------- */
 .pback { min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 0 6px; color: var(--blue-ink); flex: none; }
@@ -295,7 +300,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 /* The ask card keeps a fifth of the visible height (it scrolls inside), so a question waiting on the user never vanishes
    behind the keyboard. */
 .phone .ask-slot:not(:empty) { min-height: calc(var(--vvh) * .2); }
-.phead { display: flex; align-items: center; gap: 8px; flex: none; padding: calc(var(--top-safe) + 6px) 8px 8px 4px; border-bottom: .5px solid var(--line); }
+.phead { display: flex; align-items: center; gap: 10px; flex: none; padding: calc(var(--top-safe) + 6px) 12px 8px; border-bottom: .5px solid var(--line); }
 .phead-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .phead-t b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .phead-s { font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -310,10 +315,12 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .pring-btn.prow-ctx { width: auto; min-width: 44px; padding: 0 4px; }
 .prow-ctx .ctx { font-size: 12px; }
 .pring.none .ring .fill { display: none; }
-.pmute { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 17px; border: .5px solid var(--line-strong); flex: none;
-  display: inline-grid; place-items: center; color: var(--muted); }
+.pmute { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 22px; flex: none;
+  display: inline-grid; place-items: center; color: var(--muted); background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
+/* The chat header's Back: a 44px filled circle, the same as Mute, the list's gear and Find (sizing pass 2026-12-10). */
+.phead > .pback { width: 44px; padding: 0; border-radius: 22px; background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
+.phead > .pback:active, .pmute:active { background: color-mix(in srgb, var(--fg) 14%, var(--bg)); }
 .pmute[aria-pressed="true"] { color: var(--fg); }
-.pmute::after { content: ""; position: absolute; inset: -5px; }
 .phone .log { padding: 16px 16px 8px; gap: 14px; user-select: text; }
 .phone .turn { max-width: 100%; font-size: 15px; line-height: 21px; }
 .phone .turn.me { max-width: 85%; }
@@ -379,9 +386,9 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
    above the keyboard. --kb-bar is room for a keyboard bar drawn over the page: 0 while iOS keeps its arrows-and-check
    bar outside visualViewport (measured 2026-11-04); raise it only if a real iPhone shows the last row under that bar. */
 :root { --kb-bar: 0px; }
-.phone .composer { margin: 0; border: 0; border-top: .5px solid var(--line); border-radius: 0; background: var(--bg); box-shadow: none;
+.phone .composer { margin: 0; border: 0; border-radius: 0; /* no rule above it, as the bottom bar (sizing pass 2026-12-10) */ background: var(--bg); box-shadow: none;
   display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: end; column-gap: 6px;
-  padding: 2px 8px calc(8px + env(safe-area-inset-bottom)); }
+  padding: 2px var(--pside) var(--pbot); }
 .phone.kb .composer { padding-bottom: calc(8px + var(--kb-bar)); } /* keyboard open: the safe area is under the keyboard, not here */
 .phone .pane.focused .composer, .phone .pane.focused .composer:focus-within { border-color: var(--line); box-shadow: none; }
 .phone .composer > .lock-slot, .phone .composer > .suggests, .phone .composer > .thumbs { grid-column: 1 / -1; min-width: 0; }
@@ -406,6 +413,8 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .comp-row { display: contents; }
 .phone .comp-row > .mode { display: none; }
 .phone .comp-row > .ctx-slot { display: none; }
+.phone .comp-row > .iv-info { display: none; }
+.phone .comp-row > [data-iv-plus] { grid-row: 5; grid-column: 1; margin-top: 6px; width: 44px; height: 44px; border-radius: 22px; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, var(--bg)); } /* as [data-plus] below */ /* the Inbox composer: model and ring are the Mac's, as .mode and .ctx-slot */
 .phone .composer > .comp-msg { grid-row: 2; grid-column: 1 / -1; padding: 6px 2px 0; font-size: 13px; line-height: 17px; }
 .phone .composer > .comp-msg:has(> .comp-clear) { margin: 6px 0 0; padding: 8px 8px 8px 14px; border-radius: 16px; }
 .phone .comp-clear { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; }
@@ -438,7 +447,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone :is(.ask-menu, .acct-menu, .bv-menu, .send-pop) { border-radius: 14px; padding: 8px; }
 .phone :is(.ask-menu-item, .acct-menu button, .bv-menu button, .send-pop button) { display: flex; align-items: center; min-height: 44px; height: auto; padding: 0 12px; border-radius: 8px; font-size: 15px; }
 .phone .menu button.cmd { align-items: flex-start; justify-content: center; }
-.phone .menu.settings-menu, .phone .menu.confirm, .phone .menu.psheet { top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); }
+.phone .menu.settings-menu, .phone .menu.confirm, .phone .menu.psheet { top: auto !important; bottom: var(--pbot); }
 /* The + sheet and its Prompts / Commands lists: iOS-style rows, text wraps, nothing scrolls sideways. */
 .phone .menu.psheet { overflow-x: hidden; max-height: 80vh; }
 .phone .menu .psr { justify-content: flex-start; gap: 14px; min-height: 52px; font-size: 16px; }
@@ -465,7 +474,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .menu .th-row, .phone .menu .th-only { display: none; }
 /* The Settings sheet: iOS-style inset rounded groups on the sheet's own ground, 48px rows, 17px labels, 13px uppercase
    group headers; one tall height on the list and every page (never under the status bar), Done top right in its header. */
-.phone .menu.settings-menu { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important;
+.phone .menu.settings-menu { height: calc(100dvh - env(safe-area-inset-top) - var(--pbot) - 16px); max-height: calc(100dvh - env(safe-area-inset-top) - var(--pbot) - 16px) !important;
   padding: 0 16px; background: var(--bg); }
 .phone .settings-menu .sm-head { position: sticky; top: 0; z-index: 1; min-height: 44px; margin: 2px -16px 2px; padding: 0 112px; background: var(--bg); }
 .phone .menu .sm-done { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-height: 44px; padding: 0 10px; font-size: 17px; border-radius: 8px; }
@@ -582,3 +591,6 @@ html.cr-offline .ask-slot:not(:empty)::before, html.cr-offline .conn-slot:not(:e
 .srobot .rb-dot { width: 7px; height: 7px; }
 .srobot .sr-name { font-size: 14px; line-height: 20px; }
 .srobot .sr-line { max-width: 140px; font-size: 12.5px; line-height: 20px; }
+
+/* Buttons are capsules on the phone, as iOS 26 and the update dialog (audit 2026-12-10): one shape everywhere. */
+.phone .btn, .phone .menu .btn, .phone .menu.confirm .btn, .phone .menu .btn.dsv-b { border-radius: 999px; }

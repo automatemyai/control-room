@@ -52,16 +52,32 @@ function composerFit({ vvh, chrome = 0, want = 0, askOpen = false } = {}) {
 // visualViewport still reports no keyboard (within KB_GAP of the page), the shell is already the page minus that
 // guess, so the box is above the keyboard before it rises and iOS has nothing to scroll. Once visualViewport reports
 // the keyboard, it wins.
-// { vvHeight, vvTop, layoutHeight, typing, kbGuess } -> { top, height } (whole px)
-const KB_GAP = 120;
-function shellFit({ vvHeight, vvTop = 0, layoutHeight = 0, typing = false, kbGuess = 0 } = {}) {
-  const h = Math.max(0, Math.round(Number(vvHeight) || 0)), lh = Math.round(Number(layoutHeight) || 0), g = Math.round(Number(kbGuess) || 0);
+// A read iOS got wrong (his 7:20 PM CST 12-10 report: tapping the box left only the header and the composer at the
+// top, the rest empty tank; phone-chat.log showed vv=-62 and vv=-33554432 while typing): a height that is not a
+// positive number no taller than twice the page is no read at all. Typing then uses the page minus kbLast (the last
+// measured keyboard, else ~47% of the page); not typing, the page. A top is kept only within the page.
+// { vvHeight, vvTop, layoutHeight, typing, kbGuess, kbLast } -> { top, height } (whole px)
+const KB_GAP = 120, KB_SHARE = 0.47;
+function vvSane(vvHeight, layoutHeight) {
+  const h = Number(vvHeight), lh = Number(layoutHeight) || 0;
+  return Number.isFinite(h) && h > 0 && (!lh || h <= lh * 2);
+}
+function shellFit({ vvHeight, vvTop = 0, layoutHeight = 0, typing = false, kbGuess = 0, kbLast = 0 } = {}) {
+  const lh = Math.round(Number(layoutHeight) || 0), g = Math.round(Number(kbGuess) || 0);
+  if (lh > 0 && !vvSane(vvHeight, lh)) {
+    if (!typing) return { top: 0, height: lh };
+    const fits = (k) => k > 0 && k < lh - KB_GAP, last = Math.round(Number(kbLast) || 0);
+    const k = fits(g) ? g : fits(last) ? last : Math.round(lh * KB_SHARE);
+    return { top: 0, height: lh - k };
+  }
+  const h = Math.max(0, Math.round(Number(vvHeight) || 0));
   if (typing && g > 0 && lh > g && h >= lh - KB_GAP) return { top: 0, height: lh - g };
-  if (typing) return { top: Math.round(Number(vvTop) || 0), height: h };
+  const t = Math.round(Number(vvTop) || 0);
+  if (typing) return { top: lh > 0 ? Math.min(Math.max(0, t), Math.max(0, lh - h)) : t, height: h };
   return { top: 0, height: Math.max(h, lh) };
 }
 
-const api = { SHARE, phoneBudget, composerFit, shellFit, KB_GAP, DRAFT_MIN, DRAFT_ONE };
+const api = { SHARE, phoneBudget, composerFit, shellFit, vvSane, KB_GAP, KB_SHARE, DRAFT_MIN, DRAFT_ONE };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSpace = api;
 }

@@ -62,6 +62,16 @@
             "async": true
           }
         ]
+      },
+      {
+        "matcher": "SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{node}} \"{{crDir}}/hooks/cr-message.mjs\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [

@@ -22,6 +22,7 @@
 //   - "Login successful. Press Enter" two ticks running → Enter (it finishes the user's own /login).
 //   - Claude Code signed out two ticks running → one Mac notification and restarter/signed-out.json (signedOutPlan);
 //     one "signed in again" notification when it clears.
+// An idle agent whose box holds one of this restarter's own lines, unsent (isOwnLine), has it cleared first (act "clear").
 // "Restartable" = idle, and the box empty or holding one line unchanged since the last tick (that text is typed back,
 // unsent, after the restart). On an account switch only, a finished turn kept busy by a background shell or monitor
 // for 5 minutes is restarted too, its tasks stopped (else the switch strands it).
@@ -71,6 +72,35 @@ function limitNotice(screen) {
   const m = lines.slice(start, box).join("\n").match(LIMIT_LINE);
   return m ? m[1].trim() : null;
 }
+
+// Is the text in an agent's box this restarter's own line, left unsent (a wake whose Enter never took)? Claude Code's
+// C-u removes ONE screen row of a wrapped line (measured 2.1.341, 2026-12-10: a 4-row line took 4), so what is left can
+// be the line's first rows. typed: the box's characters, whitespace removed (prompt.js inputBox `typed`); templates:
+// the lines this restarter types ({reason} / {profile} stand for any words). Own = at least `min` characters that are
+// the whole of a template or its start. Text that only begins like one and goes on differently is the user's.
+const OWN_MIN = 20, OWN_WORDS = 120;
+const squash = (s) => String(s || "").replace(/\s+/g, "");
+function isOwnLine(typed, templates, min = OWN_MIN) {
+  const t = squash(typed);
+  if (!t || t.length < min) return false;
+  // rest against parts[i..]: the text may end anywhere (a start of the line), never go on past its end.
+  const walk = (rest, parts, i) => {
+    const part = parts[i];
+    if (rest.length <= part.length) return part.startsWith(rest);
+    if (!rest.startsWith(part) || i === parts.length - 1) return false;
+    // A placeholder's words (OWN_WORDS characters at most), then the next part; or the text ends inside the placeholder
+    // (it never got as far as the next part's start).
+    const after = rest.slice(part.length), next = parts[i + 1];
+    for (let j = 1; j < Math.min(OWN_WORDS + 1, after.length); j++) if (walk(after.slice(j), parts, i + 1)) return true;
+    return after.length <= OWN_WORDS && !(next && after.includes(next.slice(0, 3)));
+  };
+  return (templates || []).some((tpl) => {
+    const parts = squash(tpl).split(/\{\w+\}/);
+    return (parts.length === 1 || parts[0].length >= min) && walk(t, parts, 0);
+  });
+}
+// Every line this restarter types: the core ones and a team's.
+const ownLines = (team) => [...Object.values(WAKE), ...Object.values((team && team.lines) || {}).filter((x) => typeof x === "string" && x)];
 
 // A wake act's `done`, applied to the state once its line landed.
 function applyDone(st, done, now) {
@@ -159,14 +189,15 @@ const rcMenuOf = (plain) => menuOf(plain, /❯\s*\/remote-control\b/, /^(?:Enabl
 //     runs Claude Code (rc: its record has a Remote Control link; idle: its session file says idle; box: the input box's
 //     text, null when not on screen or not one plain line ({ empty: true } stands for box ""); age: ms since its process
 //     started, null unknown; bgOnly: busy only with background shells/monitors, box empty; login: the login-done screen;
-//     notice: limitNotice of its screen, or null; moved / consent: the account menus on screen, or null),
+//     notice: limitNotice of its screen, or null; moved / consent: the account menus on screen, or null; own: its box
+//     holds this restarter's own unsent line (isOwnLine; any number of rows); hasText: its box holds text),
 //   shells: [keys] — roster windows whose pane is at a shell (Claude Code exited there),
 //   turns: { sessionId: { event, ts, planLimit, resetsAt (ms | null) } } — each session's latest turn event,
 //   prev: the last tick's state (null: first run; the bin adds held[key] = pid when an agent kept its background work),
 //   team: null, or a team of agents (the integrator add-on, bin teamOf): { lead (key | null), lines: { lead, boot,
 //     profile } (each optional), drift (profile drift on), profileWakes: { NAME: { profile, wakePending, at } } }; with
 //     drift, each live agent may carry drift (why its launch differs from its profile now, or null) and wantId }
-// → { state, acts: [{ do: "launch"|"restart"|"exit"|"wake"|"enter"|"moved"|"consent"|"rc", key, pick?, row?, line?, why, done?, then?, owe? }], log,
+// → { state, acts: [{ do: "launch"|"restart"|"exit"|"wake"|"enter"|"moved"|"consent"|"rc"|"clear", key, pick?, row?, line?, why, done?, then?, owe? }], log,
 //   mode } — the lead's acts last. A restart's `then` is typed once it is back; not landed → wakeDue[key] = owe.
 function plan(inp) {
   const { now, boot, crUp, power, account, sessionUp } = inp;
@@ -364,6 +395,9 @@ function plan(inp) {
       else st.loginSeen[a.key] = a.pid;
       continue;
     }
+    // Its box holds this restarter's own line, unsent (a wake whose Enter never took, or the rows one C-u left): cleared,
+    // so the wake still owed, a switch restart or the agent's own clear is not held by it. Next tick reads it empty.
+    if (a.idle && a.own && boxOf(a) !== "") { acts.push({ do: "clear", key: a.key, why: "its box held this restarter's own unsent line" }); continue; }
     // The account switch.
     if (account && r.account && r.account !== account) {
       const t = st.tries[a.key] && st.tries[a.key].to === account ? st.tries[a.key] : { to: account, n: 0 };
@@ -464,6 +498,68 @@ function plan(inp) {
   return out();
 }
 
+// The shadow run's trace (SPEC "Shadow run"): what this tick SAW and did not act on, so its log can be read beside
+// another restarter's. inp: plan's input; prev: the last shadow state (its `seen` is this function's own memory); out:
+// plan's result for this tick, before any `done` is applied. → { lines: ["seen: …"], seen } — pure.
+//   (a) a process that changed since the last tick on the same boot: someone else restarted it; says whether the
+//       account had changed and what this restarter read there last tick;
+//   (b) an agent's first sighting within ROUND_END_MS of a boot (boot = kern.boottime seconds), and whether a boot
+//       wake is owed here;
+//   (c) a condition the plan saw and held on (the account differs, Remote Control off), once per reason and process.
+const stateWords = (a) => {
+  if (!a.idle) return a.bgOnly ? "busy with background tasks only" : "busy";
+  const b = a.box !== undefined ? a.box : a.empty ? "" : null;
+  return b === "" ? "ready" : b === null && !a.hasText ? "its box not readable" : "its box has text";
+};
+function shadowSeen(inp, prev, out) {
+  const { now, boot, account } = inp;
+  const live = (inp.live || []).filter((a) => a && a.key && SID.test(String(a.sessionId || "")));
+  const ps = prev && prev.seen && typeof prev.seen === "object" ? prev.seen : null;
+  const sameBoot = !!prev && prev.boot === boot;
+  const seen = { boot, up: ps && ps.boot === boot ? { ...(ps.up || {}) } : {}, was: {}, held: {} };
+  const lines = [];
+  const acts = out.acts || [], st = out.state || {};
+  const acted = new Set(acts.map((x) => x.key));
+  const upMs = now - Number(boot) * 1000;
+  const afterBoot = Number.isFinite(upMs) && upMs >= 0 && upMs < ROUND_END_MS;
+  // The plan's per-agent pass ran (not a stop, a hold or a relaunch tick, which return before it).
+  const passed = out.mode === "run" && !acts.some((x) => x.do === "launch");
+  for (const a of live) {
+    const k = a.key, state = stateWords(a);
+    seen.was[k] = state;
+    const old = prev && prev.rows && prev.rows[k];
+    const before = (ps && ps.was && ps.was[k]) || "not read";
+    if (!seen.up[k]) {
+      seen.up[k] = 1;
+      if (afterBoot) {
+        const owed = (st.wakeDue || {})[k] === "reboot" || acts.some((x) => x.key === k && x.done && x.done.wakeDue === k);
+        lines.push(`seen: ${k} is up after a reboot, started by another hand; ${owed ? "a boot wake is owed here" : "no boot wake owed here (not known when the reboot was first seen); one would be owed had this restarter started it"}`);
+      }
+    } else if (sameBoot && old && old.pid && a.pid && old.pid !== a.pid) {
+      const changed = !!account && !!old.account && !sameAccount(old.account, account);
+      lines.push(`seen: ${k} is a new process, restarted by another hand ${changed ? "after the account changed" : "on the same account"}; last tick here: ${before}`);
+    }
+    if (!passed || acted.has(k)) continue;
+    const r = (st.rows || {})[k] || {};
+    const asked = a.moved || a.consent || a.login;
+    let cond = null, why = null;
+    if (account && r.account && r.account !== account) {
+      const t = (st.tries || {})[k];
+      if (!(t && t.to === account && t.n >= TRIES)) { cond = "its account differs"; why = asked ? "a question is on its screen" : state; }
+    } else if (!a.rc && Number.isFinite(a.age) && a.age >= RC_GRACE_MS) {
+      cond = "Remote Control is off";
+      if (!r.rc) why = "never linked here, so not this restarter's to bring back";
+      else if (((st.rcTries || {})[k] || {}).n >= TRIES) cond = null;
+      else why = asked ? "a question is on its screen" : state;
+    }
+    if (!cond || why === "ready") continue;
+    const id = `${cond}|${why}|${a.pid}`;
+    seen.held[k] = id;
+    if (!(ps && ps.held && ps.held[k] === id)) lines.push(`seen: ${k}: ${cond}; held (${why})`);
+  }
+  return { lines, seen };
+}
+
 // The latest turn event per session from the hook log's lines (oldest first): a cut-off followed by a new prompt or a
 // finished turn is answered. → { sessionId: { event, ts, planLimit, transcript } }
 const TURN_EVENTS = new Set(["UserPromptSubmit", "Stop", "StopFailure"]);
@@ -516,4 +612,4 @@ function plistXml({ label, exec, script, logFile }) {
 `;
 }
 
-module.exports = { plan, applyDone, movedPick, menuOf, consentOf, consentPick, rcMenuOf, SWITCH_KEEP_MS, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };
+module.exports = { plan, shadowSeen, applyDone, isOwnLine, ownLines, OWN_MIN, movedPick, menuOf, consentOf, consentPick, rcMenuOf, SWITCH_KEEP_MS, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };

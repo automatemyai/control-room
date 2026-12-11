@@ -5,7 +5,9 @@
 // whenever one is on screen); its IPC door accepts the app's own window only, its phone door a signed-in phone.
 // Each body is one named function in the returned api; the IPC handlers and the phone API both call it.
 
-const { replyFor, rollUp } = require("../lib/broadcast");
+const { replyFor, rollUp, wrapClearsDue } = require("../lib/broadcast");
+const ClearAsk = require("../lib/clearask");
+const Central = require("../lib/central");
 const uploads = require("./uploads");
 const { askFromInput } = require("../lib/dialog");
 const { clearFlushBack } = require("../lib/state");
@@ -21,7 +23,8 @@ const isSwitchNote = (b) => !!b && (b.kind === "switch" || /^Account switch comi
 
 // deps: { composer, answerer, fromApp(event), validKey, records, isRunning, transcripts, store,
 //         setLiveMode(key, mode), requestModel(key, model), dialogChanged(key), clearNeeds(key), changed()?, ipc?, pickDialog?, clearLane?(key), restartAgent?(key), reconnectTools?(key),
-//         commandsOf?(key) → the agent's slash-command list, cardAnswered?(key, "Send" | "Dismiss") }
+//         commandsOf?(key) → the agent's slash-command list, cardAnswered?(key, "Send" | "Dismiss"),
+//         chatItems?(key) → its chat with earlier sessions (main.js) }
 function registerActions(deps) {
   const fileId = (p) => (deps.fileId && deps.fileId(p)) || null;
   const attached = (p) => { const id = fileId(p); return id ? { path: p, id } : { path: p }; };
@@ -48,11 +51,41 @@ function registerActions(deps) {
     }
   };
 
+  // A lane's chat with its earlier sessions (main.js chatItems), so a reply survives the clear it led to.
+  const itemsOf = (key) => deps.chatItems ? deps.chatItems(key) : (transcripts[key] ? transcripts[key].items : []);
+
+  // Wrap up ends in a clear (ruled 2026-12-11 8:11 AM CST): a Wrap up reply signed off "Ready to clear." clears that agent
+  // through the Clear button's path (deps.clearLane: the project's self-clear script, never a flush flag). Each clear's
+  // state is kept on the broadcast ({ state: running | cleared | refused, why }); a refusal reads "Not ready" in the pill.
+  const clearing = new Set();
+  function markClear(id, key, v) {
+    const list = store.get("broadcasts") || [], b = list.find((x) => x.id === id);
+    if (!b) return;
+    b.clears = { ...(b.clears || {}), [key]: v };
+    store.set("broadcasts", list);
+    if (deps.changed) deps.changed();
+  }
+  function wrapClears(now = Date.now()) {
+    if (!deps.clearLane) return;
+    for (const b of (store.get("broadcasts") || []).slice(0, 5)) {
+      for (const key of wrapClearsDue(b, (k) => replyFor(itemsOf(k), b, records[k]), now)) {
+        if (clearing.has(key)) continue;
+        clearing.add(key);
+        markClear(b.id, key, { state: "running", at: now });
+        (async () => { check(key); return deps.clearLane(key); })()
+          .then((r) => markClear(b.id, key, r && r.code === 0 && /^CLEARED /.test(r.line || "")
+            ? { state: "cleared", at: Date.now() }
+            : { state: "refused", at: Date.now(), why: String((r && (r.note || r.line)) || "no answer").slice(0, 200) }))
+          .catch((e) => markClear(b.id, key, { state: "refused", at: Date.now(), why: String(e && e.message || e).slice(0, 200) }))
+          .finally(() => clearing.delete(key));
+      }
+    }
+  }
+
   function summarize(b) {
     const entries = b.keys.map((key) => {
       if (b.results[key] !== "sent") return { key, error: b.results[key] || "Not sent." };
-      const t = transcripts[key];
-      return { key, ...replyFor(t ? t.items : [], b, records[key]) };
+      return { key, ...replyFor(itemsOf(key), b, records[key]), ...(b.clears && b.clears[key] ? { clear: b.clears[key] } : {}) };
     });
     return { id: b.id, kind: b.kind, text: b.text, at: b.at, keys: b.keys, rollup: rollUp(b.kind, entries),
       dismissed: !!b.dismissed, seen: Array.isArray(b.seen) ? b.seen : [] };
@@ -76,7 +109,9 @@ function registerActions(deps) {
       const typo = Array.isArray(list) ? unknownCommand(t, list) : null;
       if (typo) { refusedTypo.set(key, t); throw new Error(typo); }
       refusedTypo.delete(key);
-      await composer.sendText(key, t, button ? { button } : {}); sentByHim(key); return {};
+      // His answer to a question asked before the lane's latest clear carries Control Room's first line naming it (lib/clearask.js).
+      const out = button || !deps.chatItems ? t : ClearAsk.withAsk(t, deps.chatItems(key), Central.time, Central.label);
+      await composer.sendText(key, out, button ? { button } : {}); sentByHim(key); return {};
     }),
     // "Clear the box" (the user's click on a refusal that offered it): Backspaces only what Control Room typed and left there.
     clearBox: wrap(async (key) => { check(key); await composer.clearBox(key); return {}; }),
@@ -199,6 +234,7 @@ function registerActions(deps) {
       return { broadcast: summarize(b) };
     }),
     broadcasting: () => broadcasting > 0,
+    wrapClears,
     broadcasts: () => (store.get("broadcasts") || []).filter((b) => !isSwitchNote(b)).slice(0, 5).map(summarize),
     // The user's dismiss of a broadcast's pill (key null) or the user's opening one recipient's thread, kept on the broadcast so
     // the Mac and the phone agree (the user's 11:38 AM CST report, 2026-11-11: a Mac dismiss stayed on the phone).

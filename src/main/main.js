@@ -45,6 +45,7 @@ const { agents: AGENTS, defaultMuted: DEFAULT_MUTED, update: updateRoster, parse
 const { initialRecord, applyEvent, applyCompacted, applyPeerAsk, applyPeerNotes, applyHisMessage, applyPeerDone, doneAtOf, setLastTool, replyLine, lookingAt, limitPaused, hookLimit, laneRunning, applyLaneSession, applyIdleSession, applyStopped, adoptVerdict, wakeSnooze } = require("../lib/state");
 const { stepLimit, noticeText, modelName } = require("../lib/limits");
 const FA = require("../lib/folders");
+const Registry = require("../lib/registry");
 // Folder access (SPEC "Folder access"): the answer of the user's last folder click, kept for the self-check card and
 // Settings. Only a click reads a folder (askFoldersNow); nothing on a timer does.
 const saveFolders = (folders) => { if (store) store.set("folderAccess", { at: Date.now(), folders }); schedulePush(); };
@@ -341,6 +342,19 @@ function adoptSessionTranscripts() {
     dirty = true;
   }
   if (dirty) store.set("agents", records);
+  saveRegistry();
+}
+
+// registry.json (lib/registry.js): rewritten only when an agent's session changed since the last poll.
+const REGISTRY_FILE = path.join(os.homedir(), ".control-room", "registry.json");
+let lastRegistry = "";
+function saveRegistry() {
+  try {
+    const rows = Registry.registryRows(AGENTS, sessionInfo), body = JSON.stringify(rows);
+    if (body === lastRegistry) return;
+    Registry.writeRegistry(REGISTRY_FILE, CONFIG.macName() || os.hostname().replace(/\.local$/, ""), rows);
+    lastRegistry = body;
+  } catch (e) { console.error("registry:", e && e.message); }
 }
 
 // The ids of a thread agent's live proposals, for the lock-screen alert (alertwatch.js ticks once a second; the folder
@@ -1584,7 +1598,7 @@ app.whenReady().then(async () => {
     changed: () => schedulePush(),
     clearNeeds: (key) => clearNeedsNow(key, "read"),
     stopped: (key) => { const r = applyStopped(records[key]); if (r !== records[key]) { records[key] = r; store.set("agents", records); schedulePush(); } },
-    validKey, records, isRunning, transcripts, store,
+    validKey, records, isRunning, transcripts, store, chatItems,
     setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
     requestModel, modelStop: (key) => { const l = lanePause(key); return l && l.scope === "model" && limitPaused({ ...(records[key] || initialRecord()), limit: l }) ? (l.model || "model") : null; },
     clearLane: async (key) => {
@@ -1725,6 +1739,8 @@ app.whenReady().then(async () => {
   setInterval(pollT, 250);
   setInterval(guarded(pollStatus, "status:"), 1000);
   setInterval(() => dialogPoll.tick(), 300);
+  // Wrap up ends in a clear (actions.js wrapClears): a signed-off Wrap up reply starts its lane's clear.
+  if (!devSnapshot.snapshotMode()) setInterval(() => { try { actionsApi && actionsApi.wrapClears(); } catch (e) { console.error("wrap-clear:", e && e.message); } }, 2000);
   // Checked every 5 s; it reads at most once a minute, or at once when the window gains focus.
   if (mailWatch) { mailWatch.poll(); setInterval(() => mailWatch.poll(), 5000); }
   weatherWatch.poll();

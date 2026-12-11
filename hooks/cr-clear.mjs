@@ -45,14 +45,19 @@ const readJson = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } ca
 function record(pane) {
   let want = null;
   try { want = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id}.#{pane_id}").trim(); } catch {}
+  // A command in the pane can start another Claude Code that names the same pane (it inherits TMUX_PANE): the
+  // interactive one wins, the other only when it is the only one.
+  let other = null;
   for (const f of existsSync(SESSIONS) ? readdirSync(SESSIONS) : []) {
     try {
       const r = JSON.parse(readFileSync(join(SESSIONS, f), "utf8"));
       if (want ? r.tmux !== want : !String(r.tmux || "").endsWith(`.${pane}`)) continue;
       process.kill(r.pid, 0);
-      return r;
+      if (!r.kind || r.kind === "interactive") return r;
+      other ||= r;
     } catch {}
   }
+  if (other) return other;
   // No file names the pane: its own process or a child's session file (S.panePids).
   try {
     const ps = execFileSync("/bin/ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", timeout: 10000 });
@@ -103,31 +108,50 @@ async function tellPane(pane, sid, text) {
 }
 
 async function clearSelf(pane, yes) {
-  const r0 = record(pane);
+  let r0 = record(pane);
   if (!r0) return console.log("SKIP no live session"), 65;
-  const sid = r0.sessionId, agent = agentOf(pane), startMs = Date.now(), startIso = new Date(startMs).toISOString();
-  const transcript = transcriptOf(r0);
+  let sid = r0.sessionId, transcript = transcriptOf(r0);
+  const agent = agentOf(pane), startMs = Date.now(), startIso = new Date(startMs).toISOString();
+  const stamp = () => new Date().toISOString();
+  const giveUpMs = Number(process.env.CR_CLEAR_IDLE_MS) > 0 ? Number(process.env.CR_CLEAR_IDLE_MS) : S.IDLE_GIVE_UP_MS;
   const tell = async (why) => {
     if (agent) { mkdirSync(STATE, { recursive: true }); writeFileSync(stateFile(agent), JSON.stringify({ at: Date.now(), refused: why }) + "\n"); }
     await tellPane(pane, sid, S.refusedLine(why));
     return console.log(`SKIP ${why}`), 65;
   };
-  const quietNow = () => { const r = record(pane); return !!r && r.sessionId === sid && (r.status === "idle" || r.status === "shell"); };
-  let boxSince = 0, boxSaid = false;
+  // Every minute it waits, the run logs why; once the agent has sat idle giveUpMs without the clear going through, it
+  // gives up and tells the agent (a run that waited silently forever: a report, 2026-12-11).
+  let idleSince = 0, saidAt = startMs;
   for (;; await sleep(1500)) {
+    let r = record(pane);
+    if (!r) return console.log(`SKIP the agent's session ended`), 65;
+    const sw = S.sessionSwitch(r0, r);
+    if (sw === "stop") return console.log(`SKIP this pane's session changed (${sid} -> ${r.sessionId}) without this run's clear`), 65;
+    if (sw === "follow") {
+      console.log(`${stamp()} FOLLOW ${pane}: the start matched pid ${r0.pid} session ${sid}; the pane's Claude Code is pid ${r.pid} session ${r.sessionId}`);
+      r0 = r; sid = r.sessionId; transcript = transcriptOf(r);
+    }
     const { note, noteMs } = noteCheck(agent, r0);
     const why = S.clearRefusal({ agent, note, lastClearMs: agent && (readJson(stateFile(agent)) || {}).at, noteMs });
     if (why) return tell(why);
-    if (!record(pane)) return console.log("SKIP the agent's session ended"), 65;
-    if (S.clearedTo(events(), pane, sid, startIso)) return console.log("SKIP this pane was already cleared"), 65;
-    if (S.heldForNote({ yes, lastHumanMs: S.lastHuman(tail(transcript, 8_000_000)), startMs, noteMs }) || !quietNow()) continue;
-    await sleep(1500);
-    let screen = "";
-    try { screen = screenOf(pane); } catch {}
-    if (quietNow() && S.inputEmpty(screen)) break;
-    if (!quietNow()) { boxSince = 0; continue; }
-    boxSince ||= Date.now();
-    if (!boxSaid && Date.now() - boxSince > 60_000) { boxSaid = true; console.log(`${new Date().toISOString()} WAITING ${pane} is idle but its input box has text; the clear goes through once the box is empty`); }
+    if (S.clearedTo(events(), pane, sid, startIso)) return console.log(`SKIP this pane was already cleared`), 65;
+    const lastHumanMs = yes ? null : S.lastHuman(tail(transcript, 8_000_000));
+    const held = S.heldForNote({ yes, lastHumanMs, startMs, noteMs });
+    let wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: true });
+    if (!wait) {
+      await sleep(1500);
+      let screen = "";
+      try { screen = screenOf(pane); } catch {}
+      r = record(pane);
+      wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: S.inputEmpty(screen) });
+      if (!wait) break;
+    }
+    idleSince = r && (r.status === "idle" || r.status === "shell") ? idleSince || Date.now() : 0;
+    if (Date.now() - saidAt >= 60_000) {
+      saidAt = Date.now();
+      console.log(`${stamp()} WAITING ${pane}: ${wait} (status ${r ? r.status : "none"}, session ${sid}${idleSince ? `, idle since ${new Date(idleSince).toISOString()}` : ""})`);
+    }
+    if (idleSince && Date.now() - idleSince >= giveUpMs) return tell(`gave up after ${Math.round(giveUpMs / 60000)} min with you idle and the clear still waiting (${wait})`);
   }
   const sentIso = new Date(Date.now() - 2000).toISOString();
   await typeSlash(pane, "/clear");

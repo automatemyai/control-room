@@ -508,7 +508,7 @@ test("update bar placement, both doors: Mac right under the rail's foot, phone r
   assert.match(panels, /\.updbar \{ flex: none;/);
   assert.match(panels, /\.ub-go \{[^}]*background: var\(--primary\); color: var\(--on-primary\);/, "filled with the primary-button teal (ruled 2026-12-09)");
   const phone = read("phone/phone.css");
-  assert.match(phone, /--ptabs-h: calc\(64px \+ env\(safe-area-inset-bottom\)\)/, "the bottom bar owns the home-indicator inset");
+  assert.match(phone, /--pbot: max\(10px, calc\(env\(safe-area-inset-bottom\) - 12px\)\);(?: --pside: max\(12px, var\(--pbot\)\);)? --ptabs-h: calc\(62px \+ var\(--pbot\)\)/, "the bottom bar owns the home-indicator band, dipping into it as iOS 26's bar");
   assert.match(phone, /\.phone \.rail, \.phone \.pnotes \{ padding-bottom: var\(--ptabs-h\); \}/, "so the update bar sits right above the bottom bar");
   assert.doesNotMatch(phone, /\.updbar[^{]*\{[^}]*env\(safe-area-inset-bottom\)/, "the update bar takes no inset of its own");
   // The button's fill and label are set once for every theme, light and dark (themes.css; contrast in themes.test.js).

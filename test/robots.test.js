@@ -342,3 +342,18 @@ test("config robots: each part checked, a bad part dropped", () => {
   for (const ownerKey of ["s/x.plist", "{label}/{label}", "../{label}", "a b/{label}"]) assert.equal(robotsCatalog({ robots: { ownerKey } }).ownerKey, "", ownerKey);
   assert.equal(robotsCatalog({ robots: { runDir: "rel/dir" } }).runDir, "");
 });
+
+test("the self-check's failing checks become plain rows: cap lines as file and count, paths cut to two parts", () => {
+  const home = "~/Developer/Work/Some Project";
+  const p = R.selfCheckProblems([
+    { name: "Start files within their caps", reason: `${home}/tmp/handoff/b.md is 4,635 characters, cap 4,000; ${home}/docs/context/e.md can't be read` },
+    { name: "Event shapes", reason: "2 of 40 lines unread (see /Users/someone/x y/z/log.txt)" },
+    { name: "Empty", reason: "" },
+  ]);
+  assert.deepEqual(p, [
+    { name: "Start files within their caps", items: [{ label: "handoff/b.md", value: "4,635 of 4,000" }, { label: "context/e.md", value: "Can't read" }] },
+    { name: "Event shapes", items: [{ label: "2 of 40 lines unread (see z/log.txt)", value: "" }] },
+    { name: "Empty", items: [] },
+  ]);
+  assert.deepEqual(R.selfCheckProblems(null), []);
+});
