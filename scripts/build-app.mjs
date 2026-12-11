@@ -44,9 +44,11 @@ for (const rel of runtimeDeps(root)) fs.cpSync(path.join(root, rel), path.join(r
 fs.cpSync(path.join(root, "hooks"), path.join(res, "app/hooks"), { recursive: true });
 fs.mkdirSync(path.join(res, "app/scripts"));
 fs.copyFileSync(path.join(root, "scripts/add-listen-hooks.mjs"), path.join(res, "app/scripts/add-listen-hooks.mjs"));
-// tmux inside the app (scripts/bundle-tmux.mjs). A release must carry it; a Mac building for itself without Homebrew's
-// tmux just goes without (it found tmux somewhere else to run agents at all).
-if (!bundleTmux(out, { run }) && process.argv.includes("--release")) throw new Error("A release needs Homebrew's tmux on this Mac to bundle.");
+// tmux inside the app (scripts/bundle-tmux.mjs: Homebrew's builds for macOS 26, downloaded once and checked). A
+// release must carry it; a Mac building for itself with no network on its first build just goes without (it found
+// tmux somewhere else to run agents at all). MIN_MACOS is also the Info.plist's LSMinimumSystemVersion below.
+const MIN_MACOS = "26.0";
+if (!bundleTmux(out, { run, minOs: MIN_MACOS }) && process.argv.includes("--release")) throw new Error("A release needs the tmux downloads (scripts/bundle-tmux.mjs); this build could not get them.");
 fs.copyFileSync(path.join(root, "build/icon.icns"), path.join(res, "electron.icns"));
 // The version stamp (SPEC "Updates"): the running app watches it and offers Reload or Relaunch; it never restarts itself.
 // A copy built from the shared repo (no shared.private.json: it never ships) also records where it came from, so it can
@@ -69,9 +71,10 @@ for (const [key, val] of [["CFBundleName", "Control Room"], ["CFBundleDisplayNam
   run("plutil", ["-replace", key, "-string", val, plist]);
 }
 // Local Network (SPEC "Links"): reaching the laptop (its SSH port, then ssh) needs his Allow in Privacy › Local Network.
-// The tmux and its three libraries inside the app are built for macOS 27 (`vtool -show-build`: minos 27.0), so Finder
-// refuses an older Mac up front instead of the app opening with agents that can never start.
-run("plutil", ["-replace", "LSMinimumSystemVersion", "-string", "27.0", plist]);
+// The tmux and its three libraries inside the app are built for macOS 26 (bundle-tmux.mjs reads each one's minos back
+// and stops the build on a newer one), so Finder refuses an older Mac up front instead of the app opening with agents
+// that can never start. Keep the number equal to MIN_MACOS above and install.sh's MIN_OS (a test reads all three).
+run("plutil", ["-replace", "LSMinimumSystemVersion", "-string", "26.0", plist]);
 run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Control Room checks whether your laptop is here and opens links on it.", plist]);
 // Deep links (SPEC "Deep links"): macOS opens controlroom://… in this app. Navigation only; main checks every link.
 run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);

@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.24
+- [everyone] Control Room now runs on macOS 26 (it needed macOS 27). The install line and the no-window setup refuse only a Mac older than that.
+
 ## 0.1.23
 - [everyone] Closing the window keeps Control Room running in the menu bar, with the number of agents waiting on you beside its icon. The icon or the Dock opens the window again. Cmd-Q quits. With one chat open, Cmd-W closes the window.
 - [settings] Settings › Quit and restart has a new choice, "When I close the window": Keep running in the menu bar, or Quit.

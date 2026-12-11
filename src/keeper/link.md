@@ -76,7 +76,7 @@ Then on this Mac: Settings › Devices › Enter a code…, the address and the 
   after "The code ran out.", they paste the same line again.
 - **To pair only**, with setup done: the menu bar icon › Show Pairing Code… on that Mac (a small panel with the
   address and the code), or `pair-cli.js` in the add-on's folder (its first lines give the one command).
-- **It needs macOS 27 or newer** and says so before it downloads or changes anything.
+- **It needs macOS 26 or newer** and says so before it downloads or changes anything.
 - **It refuses** a Mac whose config names `watchdogDir` (it has its own program that restarts agents), a config or
   Claude settings file that is not valid JSON, and a Mac where Tailscale is off, signed out or has no https name. Each
   refusal is one sentence saying what to fix; nothing was changed.

@@ -100,7 +100,7 @@ function obHtml() {
     else signin = `<div class="ob-acts">${obBtn("data-ob-signin", "Sign in", !idle || !claude)}</div>`;
   }
 
-  const tmux = v.tmux ? "" : `<div class="ob-sub">${v.tmuxBroken ? "tmux is here but won't run. Control Room needs macOS 27 or newer." : v.intel ? "Install Homebrew, then tmux." : "tmux isn't on this Mac."}</div>`;
+  const tmux = v.tmux ? "" : `<div class="ob-sub">${v.tmuxBroken ? "tmux is here but won't run. Control Room needs macOS 26 or newer." : v.intel ? "Install Homebrew, then tmux." : "tmux isn't on this Mac."}</div>`;
 
   const hooks = v.hooksWired ? "" : `<div class="ob-sub">Adds hooks to ~/.claude/settings.json (backed up).</div>` +
     (p === "hooks" ? busy : `<div class="ob-acts">${obBtn("data-ob-hooks", "Allow", !idle)}</div>`);

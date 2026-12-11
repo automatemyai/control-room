@@ -138,8 +138,8 @@ function refusal(cfg) {
   return "";
 }
 
-// The app's oldest macOS (its Info.plist's LSMinimumSystemVersion, "27.0") against this Mac's (`sw_vers
-// -productVersion`, "26.6.2") → one sentence when the Mac is older, else "". Either one unreadable: "" (go on; the
+// The app's oldest macOS (its Info.plist's LSMinimumSystemVersion, "26.0") against this Mac's (`sw_vers
+// -productVersion`, "15.7.3") → one sentence when the Mac is older, else "". Either one unreadable: "" (go on; the
 // start step still says when the app didn't start).
 function tooOld(min, have) {
   const parts = (v) => { const m = /^\s*(\d+)(?:\.(\d+))?/.exec(String(v == null ? "" : v)); return m ? [Number(m[1]), Number(m[2] || 0)] : null; };

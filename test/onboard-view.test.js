@@ -68,9 +68,9 @@ test("Intel without tmux says to install Homebrew; Apple silicon without it says
   assert.ok(html({ ...BASE, tmux: null, intel: false }).includes("tmux isn't on this Mac."));
 });
 
-test("tmux that won't run names macOS 27; opened from the disk image, only the Applications line shows", () => {
+test("tmux that won't run names macOS 26; opened from the disk image, only the Applications line shows", () => {
   const { html } = make();
-  assert.ok(html({ ...BASE, tmux: null, tmuxBroken: true }).includes("needs macOS 27 or newer"));
+  assert.ok(html({ ...BASE, tmux: null, tmuxBroken: true }).includes("needs macOS 26 or newer"));
   const out = html({ ...BASE, misplaced: true });
   assert.ok(out.includes("Drag Control Room to Applications, then open it from there."));
   assert.ok(!out.includes("data-ob-hooks") && !out.includes("data-ob-start"));

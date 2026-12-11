@@ -21,7 +21,7 @@ stop() { say "$*" >&2; exit 1; }
 [ "$(uname -m)" = "arm64" ] || stop "This download is for Apple silicon Macs. On an Intel Mac, build from source (the README's last section)."
 # The app refuses an older macOS (its Info.plist's LSMinimumSystemVersion, set by scripts/build-app.mjs: keep the two
 # numbers the same), so say it here, before anything is downloaded or changed.
-MIN_OS=27
+MIN_OS=26
 HAVE_OS="$(sw_vers -productVersion 2>/dev/null || true)"
 case "${HAVE_OS%%.*}" in
   ''|*[!0-9]*) ;;

@@ -5,7 +5,7 @@ chat. Your iPhone can show the same thing.
 
 ## What you need
 
-- A Mac with Apple silicon (M1 or newer), macOS 27 or newer (the tmux inside the app needs it).
+- A Mac with Apple silicon (M1 or newer), macOS 26 or newer (the tmux inside the app needs it).
 - Your own Claude subscription. The app installs Claude Code for you if it is missing.
 
 ## Install

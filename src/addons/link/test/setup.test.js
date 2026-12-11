@@ -265,19 +265,21 @@ test("what stops it before anything changes", async () => {
 
 test("a Mac older than the app's oldest macOS stops before step 1, with nothing changed", async () => {
   assert.equal(S.tooOld("27.0", "26.6.2"), "Control Room needs macOS 27 or newer. This Mac has macOS 26.6.2. Nothing was changed.");
+  assert.equal(S.tooOld("26.0", "15.7.3"), "Control Room needs macOS 26 or newer. This Mac has macOS 15.7.3. Nothing was changed.");
+  assert.equal(S.tooOld("26.0", "26.6.2"), "", "the Mac of the 2026-12-11 report is new enough now");
   assert.equal(S.tooOld("27.1", "27.0\n"), "Control Room needs macOS 27.1 or newer. This Mac has macOS 27.0. Nothing was changed.");
   for (const [min, have] of [["27.0", "27.0"], ["27.0", "27.2.1\n"], ["27.0", "28"], ["27.1", "27.1"], ["", "26.0"], ["27.0", ""], [null, undefined], ["x", "26"], ["27.0", "beta"]]) assert.equal(S.tooOld(min, have), "", `${min} / ${have}`);
-  const withOs = (have, min = "27.0\n") => { const m = fakeMac({ answers: ["y", "", "y", "y", "y", "y", "y"], serve: ["No serve config\n", SERVE] }); const run = m.d.run;
+  const withOs = (have, min = "26.0\n") => { const m = fakeMac({ answers: ["y", "", "y", "y", "y", "y", "y"], serve: ["No serve config\n", SERVE] }); const run = m.d.run;
     m.d.run = async (bin, args) => { if (/plutil$/.test(bin)) { m.ran.push(args.join(" ")); return min; } if (/sw_vers$/.test(bin)) return have; return run(bin, args); }; return m; };
-  const old = withOs("26.6.2\n");
+  const old = withOs("15.7.3\n");
   assert.equal(await main(old.d), 1);
-  assert.match(old.text(), /^Control Room needs macOS 27 or newer\. This Mac has macOS 26\.6\.2\. Nothing was changed\.$/, "the only line said");
+  assert.match(old.text(), /^Control Room needs macOS 26 or newer\. This Mac has macOS 15\.7\.3\. Nothing was changed\.$/, "the only line said");
   assert.deepEqual(old.ran, ["-extract LSMinimumSystemVersion raw -o - /Applications/Control Room.app/Contents/Info.plist"], "the app's own number; nothing else run");
   assert.ok(!old.disk.has(CFG) && !old.disk.has(SET) && old.asked.length === 0);
-  const ok = withOs("27.2.1\n");
+  const ok = withOs("26.6.2\n");
   assert.equal(await main(ok.d), 0);
   assert.match(ok.text(), /Set up and linked\.$/);
-  const unread = withOs("26.6.2\n", "");
+  const unread = withOs("15.7.3\n", "");
   assert.equal(await main(unread.d), 0, "an app with no stated minimum goes on");
 });
 
@@ -344,6 +346,8 @@ test("the install line: https only, checked before it is copied, no sudo", () =>
   // The macOS check: the app's own number (build-app.mjs), asked before the first download.
   const min = /"LSMinimumSystemVersion", "-string", "(\d+)\.0"/.exec(fs.readFileSync(path.join(ROOT, "scripts", "build-app.mjs"), "utf8"))[1];
   assert.equal(/^MIN_OS=(\d+)$/m.exec(sh)[1], min, "install.sh and the built app name the same oldest macOS");
+  assert.equal(min, "26");
+  assert.equal(/^const MIN_MACOS = "(\d+)\.0";$/m.exec(fs.readFileSync(path.join(ROOT, "scripts", "build-app.mjs"), "utf8"))[1], min, "and nothing put inside the app may need a newer one");
   assert.ok(sh.indexOf("sw_vers -productVersion") > 0 && sh.indexOf("sw_vers -productVersion") < sh.indexOf("curl -fsSL -H"), "before anything is downloaded");
   assert.match(sh, /stop "Control Room needs macOS \$MIN_OS or newer\. This Mac has macOS \$HAVE_OS\. Nothing was installed or changed\."/);
   assert.match(fs.readFileSync(path.join(ROOT, "README.md"), "utf8"), /raw\.githubusercontent\.com\/automatemyai\/control-room\/main\/install\.sh/);
