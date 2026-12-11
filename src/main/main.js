@@ -1076,6 +1076,17 @@ function devLaptopHere() {
 // Remote Control as the user's choice (SPEC "Remote Control"): true | false | null (nothing chosen) for one agent.
 const rcWantOf = (key) => { const S = require("../lib/settingsmenu"); return S.rcWant(S.rcPick((store && store.get("settings")) || {}), key); };
 const restarterOn = () => !MODEL_REQ_DIR && !!(store && (store.get("settings") || {}).restarter === true);
+// The self-check's Tailscale row (lib/selfcheck.js tailnetCheck): one read of its status where the phone door is set
+// up; null elsewhere (no row). Never changed from here: the background restarter turns it on after a boot.
+async function tailnetNow() {
+  if (!CONFIG.phoneHost()) return null;
+  const TN = require("../lib/tailnet");
+  const bin = TN.BINS.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+  const backend = !bin ? null : await new Promise((resolve) => require("child_process").execFile(bin, ["status", "--json"], { timeout: 5000, maxBuffer: 8 << 20 }, (err, stdout) => resolve(TN.backendOf(stdout))));
+  let rec = null;
+  try { rec = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".control-room", "restarter", TN.FILE), "utf8")); } catch { rec = null; }
+  return { backend, rec, restarter: restarterOn() || (!!MODEL_REQ_DIR && CONFIG.restarterShadow()) };
+}
 // Settings › Quit and restart or first open turned it on or off: the job follows; a Turn on that didn't take is undone.
 function setRestarter(value) {
   if (!restarterJob) return;
@@ -1437,6 +1448,7 @@ app.whenReady().then(async () => {
       panes: [...paneToKey].filter(([, k]) => k === key).map(([p]) => p) })),
     tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null,
     setupConfig: () => CONFIG.config(),
+    tailnet: () => tailnetNow(),
     startReads: () => { const all = store.get("startReads") || {}; return AGENTS.map((a) => ({ name: a.letter || a.name || a.key, list: all[a.key] || [] })); },
     keeper: () => { const k = CONFIG.keeper(); return k && AGENTS.some((a) => a.key === k) ? k : null; } });
   // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).

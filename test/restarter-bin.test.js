@@ -473,3 +473,28 @@ test("wholeTyped: only a box whose every row is on screen and typed", () => {
   assert.equal(B.wholeTyped({ found: true, empty: false, typed: "abc" }), "abc");
   for (const more of [{ card: true }, { chips: true }, { clipped: true }, { scrolled: true }, { hidden: 2 }, { empty: true }, { found: false }]) assert.equal(B.wholeTyped({ found: true, empty: false, typed: "abc", ...more }), "");
 });
+
+// One launchd run: every 15 s while a boot is being handled, over before launchd's next start a minute later.
+test("ticks: one tick when no boot is owed; every 15 s while one is, the last starting by 45 s", async () => {
+  const run = async (states, cost = 0) => {
+    let clock = T0; const at = [];
+    const d = { now: () => clock, sleep: async (ms) => { assert.ok(ms >= 0); clock += ms; } };
+    const n = await B.ticks(d, async () => { at.push(clock - T0); clock += typeof cost === "function" ? cost(at.length) : cost; return { state: states[Math.min(at.length - 1, states.length - 1)] }; });
+    return { n, at };
+  };
+  const boot = Math.floor(T0 / 1000) - 60;
+  const owed = { boot, bootDue: true, wakeDue: {} }, wake = { boot, bootDue: false, wakeDue: { a: "reboot" } }, done = { boot, bootDue: false, wakeDue: {} };
+  assert.deepEqual(await run([done]), { n: 1, at: [0] });
+  assert.deepEqual(await run([owed]), { n: 4, at: [0, 15000, 30000, 45000] });
+  assert.deepEqual(await run([owed, wake, done]), { n: 3, at: [0, 15000, 30000] }, "stops as soon as the boot is handled");
+  assert.deepEqual(await run([owed], 4000), { n: 4, at: [0, 15000, 30000, 45000] }, "a tick's own time does not push the marks");
+  assert.deepEqual(await run([owed], (i) => (i === 1 ? 20000 : 1000)), { n: 3, at: [0, 30000, 45000] }, "a tick that overran a mark waits for the next");
+  assert.deepEqual(await run([owed], 40000), { n: 2, at: [0, 45000] });
+  assert.deepEqual(await run([owed], 50000), { n: 1, at: [0] }, "nothing starts after 45 s");
+  assert.deepEqual(await run([{ ...owed, boot: boot - 600 }]), { n: 1, at: [0] }, "past the 10 minute cap");
+  assert.equal(B.RUN_LAST_MS + R.FAST_TICK_MS, 60000);
+  // Only the run's first tick does the sign-in check (it counts minutes).
+  let clock = T0; const extra = [];
+  await B.ticks({ now: () => clock, sleep: async (ms) => { clock += ms; } }, async (d) => { extra.push(!!d.extra); return { state: owed }; });
+  assert.deepEqual(extra, [false, true, true, true]);
+});

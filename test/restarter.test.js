@@ -99,7 +99,7 @@ test("a reboot with the session already up: nothing forgotten, a line per row, a
   const first = tick({ prev: s1, boot: 2, windows: ["a", "b"], live: [agent("a", { pid: 9, idle: false })] });
   assert.deepEqual([first.acts, first.state.bootDue, first.log], [[], true, [GAINING]]);
   assert.deepEqual(Object.keys(first.state.rows).sort(), ["a", "b", "c"]);
-  const r = tick({ prev: first.state, boot: 2, windows: ["a", "b"], live: [agent("a", { pid: 9, idle: false })] });
+  const r = tick({ prev: first.state, boot: 2, now: T0 + 60000, windows: ["a", "b"], live: [agent("a", { pid: 9, idle: false })] });
   assert.deepEqual(does(r), ["launch:c"]);
   assert.equal(r.acts[0].why, "the Mac restarted");
   assert.deepEqual(Object.keys(r.state.rows).sort(), ["a", "b", "c"]);
@@ -131,6 +131,43 @@ test("a reboot with another starter still opening windows: nothing started until
   assert.deepEqual(does(u3), ["launch:d"]);
   // Its own launch is counted: the next tick's four windows are not "still gaining".
   assert.equal(u3.state.wins, 4);
+});
+
+// After a boot the ticks come every 15 s (bootBusy): the same count on two ticks 15 s apart is not yet "held".
+test("fast ticks after a boot: the window count must hold 30 s, not one 15 s tick", () => {
+  const SID3 = "33333333-3333-3333-3333-333333333333";
+  const s1 = tick({ windows: ["a", "c"], live: [agent("a"), agent("c", { sessionId: SID3, pane: "%c" })] }).state;
+  const at = (prev, ms) => tick({ prev, boot: 2, now: T0 + ms, windows: ["a"], live: [agent("a", { pid: 9, idle: false })] });
+  const t0 = at(s1, 0), t15 = at(t0.state, 15000), t30 = at(t15.state, 30000);
+  assert.deepEqual([t0.acts, t0.log], [[], [GAINING]]);
+  assert.deepEqual([t15.acts, t15.state.bootDue, t15.log], [[], true, [GAINING]], "15 s unchanged: another starter may be between windows");
+  assert.deepEqual(does(t30), ["launch:c"], "30 s unchanged: this restarter's to start");
+  // A window added at 15 s starts the 30 s over.
+  const u15 = tick({ prev: t0.state, boot: 2, now: T0 + 15000, windows: ["a", "x"], live: [agent("a", { pid: 9, idle: false })] });
+  const u30 = tick({ prev: u15.state, boot: 2, now: T0 + 30000, windows: ["a", "x"], live: [agent("a", { pid: 9, idle: false })] });
+  assert.deepEqual([u30.acts, u30.log], [[], [GAINING]]);
+  assert.equal(R.GAIN_HOLD_MS, 30000);
+});
+
+test("fast ticks: a window at a shell is started in only after 45 s there", () => {
+  const s1 = tick({ windows: ["a"], live: [agent("a")] }).state;
+  const t1 = tick({ prev: s1, now: T0 + 60000, windows: ["a"], shells: ["a"], live: [] });
+  const t2 = tick({ prev: t1.state, now: T0 + 75000, windows: ["a"], shells: ["a"], live: [] });
+  assert.deepEqual(t2.acts, []);
+  const t3 = tick({ prev: t2.state, now: T0 + 90000, windows: ["a"], shells: ["a"], live: [] });
+  assert.deepEqual(t3.acts, []);
+  assert.deepEqual(does(tick({ prev: t3.state, now: T0 + 105000, windows: ["a"], shells: ["a"], live: [] })), ["launch:a"]);
+});
+
+test("bootBusy: a relaunch pass or a boot wake still owed, within 10 minutes of the boot", () => {
+  const boot = 1765000000, t = boot * 1000;
+  assert.equal(R.bootBusy({ boot, bootDue: true, wakeDue: {} }, t + 60000), true);
+  assert.equal(R.bootBusy({ boot, bootDue: false, wakeDue: { a: "reboot" } }, t + 60000), true);
+  assert.equal(R.bootBusy({ boot, bootDue: false, wakeDue: { a: "restarted" } }, t + 60000), false, "only a boot's own wakes");
+  assert.equal(R.bootBusy({ boot, bootDue: false, wakeDue: {} }, t + 60000), false);
+  assert.equal(R.bootBusy({ boot, bootDue: true, wakeDue: { a: "reboot" } }, t + R.FAST_BOOT_MS), false, "a held or busy boot stops costing after the cap");
+  assert.equal(R.bootBusy({ boot: null, bootDue: true }, t), false, "boot time unread");
+  assert.equal(R.bootBusy(null, t), false);
 });
 
 test("a session still gaining windows: an agent at a shell is not started in it, then is", () => {

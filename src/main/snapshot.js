@@ -46,7 +46,9 @@ async function run(win, app, { chatFiles = null } = {}) {
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === 3) errors.push(String(e.message).slice(0, 300) + (e.sourceId ? " @ " + String(e.sourceId).split("/").pop() + ":" + e.lineNumber : "")); });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const shot = async (name) => fs.writeFileSync(path.join(dir, name), (await win.webContents.capturePage()).toPNG());
+  // CR_SNAPSHOT_AUDIT=1: every shot also lists that state's small visual slips in audit.json (snapshot-audit.js).
+  const audit = require("./snapshot-audit");
+  const shot = async (name) => { fs.writeFileSync(path.join(dir, name), (await win.webContents.capturePage()).toPNG()); await audit.record(win.webContents, dir, name); };
   await wait(4000);
   const open = String(process.env.CR_SNAPSHOT_OPEN || "").split(",").map((s) => s.trim()).filter(Boolean);
   const js = open.map((k, i) => `${i ? "openSplit" : "openHere"}(${JSON.stringify(k)});`).join("");

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 "use strict";
 // The background restarter's tick (SPEC "Background restarter"): the launchd job the user turned on runs this every
-// minute as `ELECTRON_RUN_AS_NODE=1 <app binary> <app>/src/bin/restarter.js`. It reads the Mac, asks lib/restarter.js
+// minute (every 15 s inside that run while a boot is being handled: ticks) as
+// `ELECTRON_RUN_AS_NODE=1 <app binary> <app>/src/bin/restarter.js`. It reads the Mac, asks lib/restarter.js
 // plan() what to do, and does it. Plain node only: nothing here may load electron.
 //
 // Files (~/.control-room/restarter/): state.json (plan's state; `at` = the last tick, read by the account switch's
@@ -24,6 +25,7 @@ const OB = require("../lib/onboard");
 const { limitOfRow } = require("../lib/limits");
 const { loggedInOf } = require("../lib/signalcheck");
 const TEAM = require("../addons/integrator/main");
+const TN = require("../lib/tailnet");
 
 const HOME = os.homedir();
 const DIR = path.join(HOME, ".control-room", "restarter");
@@ -535,7 +537,7 @@ async function tick(d) {
     for (const i of leads) res[i] = await doAct(out.acts[i]);
     for (const l of res) if (l) log.push(...l);
   }
-  if (d.signedOutPath) log.push(...await signedOutTick(d, inp.signedIn === undefined ? null : inp.signedIn).catch((e) => [`signed-out check failed (${String((e && e.message) || e).slice(0, 120)})`]));
+  if (d.signedOutPath && !d.extra) log.push(...await signedOutTick(d, inp.signedIn === undefined ? null : inp.signedIn).catch((e) => [`signed-out check failed (${String((e && e.message) || e).slice(0, 120)})`]));
   fs.writeFileSync(d.statePath + ".tmp", JSON.stringify(st) + "\n", { mode: 0o600 });
   fs.renameSync(d.statePath + ".tmp", d.statePath);
   appendLog(d.logPath, log, d.now());
@@ -584,6 +586,50 @@ function shadowTick(d, inp, prev, out) {
   return { ...out, log };
 }
 
+// Tailscale back on after a boot (lib/tailnet.js): where the phone door is set up, once per boot, only while it reads
+// stopped and signed in. Real in a shadow run too (no other starter does it). Never throws.
+// deps: { on, bin (path|null), run(bin, args, opts), boot() → seconds|null, now(), file, log(lines) }
+async function tailnetTick(t) {
+  try {
+    if (!t.on || !t.bin) return null;
+    let prev = null;
+    try { prev = JSON.parse(readText(t.file)); } catch { prev = null; }
+    const boot = await t.boot();
+    if (!TN.due({ on: true, boot, now: t.now(), prev })) return null;
+    const backend = TN.backendOf(await t.run(t.bin, ["status", "--json"], { timeout: 5000 }).catch((e) => (e && e.stdout) || ""));
+    let out = TN.decide({ boot, now: t.now(), prev, backend });
+    const log = out.log.slice();
+    if (out.up) {
+      const err = await t.run(t.bin, ["up"], { timeout: 20000 }).then(() => null, (e) => String((e && (e.stderr || e.message)) || "failed").trim());
+      out = TN.after({ state: out.state, ok: !err, err, now: t.now() });
+      log.push(...out.log);
+    }
+    fs.writeFileSync(t.file + ".tmp", JSON.stringify(out.state) + "\n", { mode: 0o600 });
+    fs.renameSync(t.file + ".tmp", t.file);
+    if (log.length) t.log(log);
+    return out.state;
+  } catch { return null; }
+}
+
+// One launchd run: a tick, and while a boot is still being handled (lib bootBusy) another every FAST_TICK_MS, on the
+// run's own 15 s marks (a tick that overran one waits for the next), the last one starting by RUN_LAST_MS so the run is
+// over before launchd's next start a minute after this one. One process, one tick at a time. → the ticks run.
+const RUN_LAST_MS = 45000;
+async function ticks(d, one = tick) {
+  const start = d.now();
+  let n = 0;
+  for (;;) {
+    // The sign-in check counts minutes ("2 ticks running"): once per run, on its first tick (d.extra on the rest).
+    if (d.tailnet) await tailnetTick(d.tailnet);
+    const out = await one(n ? { ...d, extra: true } : d);
+    n++;
+    if (!R.bootBusy(out && out.state, d.now())) return n;
+    const next = (Math.floor((d.now() - start) / R.FAST_TICK_MS) + 1) * R.FAST_TICK_MS;
+    if (next > RUN_LAST_MS) return n;
+    await d.sleep(start + next - d.now());
+  }
+}
+
 async function main() {
   capLog(path.join(DIR, "launchd.log"));
   const CONFIG = require("../main/config");
@@ -610,12 +656,14 @@ async function main() {
       profile: createLaunchProfile({ home: HOME, template: CONFIG.launchSettings(), lean: (key) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(HOME, ".control-room"), key), run: (argv) => run(argv[0], argv.slice(1), { timeout: 10000 }), exists: (p) => fs.existsSync(p), log: (l) => appendLog(logPath, [l], Date.now()) }),
       restartOne, now: Date.now, sleep, statePath: path.join(DIR, shadow ? "shadow-state.json" : "state.json"), logPath, read: readMac,
       ...(shadow ? { shadow: true } : { signedOutPath: path.join(DIR, "signed-out.json"), notify: notifyMac }),
+      tailnet: { on: !!CONFIG.phoneHost(), bin: TN.BINS.find(isFile) || null, run, now: Date.now, file: path.join(DIR, TN.FILE),
+        boot: async () => bootOf(await run("/usr/sbin/sysctl", ["-n", "kern.boottime"]).catch(() => "")), log: (lines) => appendLog(logPath, lines, Date.now()) },
     };
-    await tick(d);
+    await ticks(d);
   } finally { release(); }
   return 0;
 }
 
 if (require.main === module) main().then((c) => process.exit(c), (e) => { process.stderr.write(`restarter: ${String((e && e.stack) || e).slice(0, 400)}\n`); process.exit(1); });
 
-module.exports = { tick, shadowTick, actWords, readMac, driftOf, repointTick, typeLine, clearOwn, wholeTyped, authAccountOf, signedOutTick, SIGNED_OUT_TITLE, SIGNED_OUT_BODY, SIGNED_IN_TITLE, capLog, bootOf, accountOf, boxOf, bgOnlyScreen, resetFromTranscript, tailLines, takeLock, LOGIN_DONE, DIR };
+module.exports = { tick, ticks, tailnetTick, RUN_LAST_MS, shadowTick, actWords, readMac, driftOf, repointTick, typeLine, clearOwn, wholeTyped, authAccountOf, signedOutTick, SIGNED_OUT_TITLE, SIGNED_OUT_BODY, SIGNED_IN_TITLE, capLog, bootOf, accountOf, boxOf, bgOnlyScreen, resetFromTranscript, tailLines, takeLock, LOGIN_DONE, DIR };

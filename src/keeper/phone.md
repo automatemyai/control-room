@@ -72,6 +72,10 @@ first and follow it where it differs. On a Mac the command may live inside the a
 - The same with `https://<phoneHost>/` from the Mac prints `200`.
 - The user's phone shows the agents list, and a message they send from it reaches an agent.
 - With Tailscale switched off on the phone, the page says it cannot reach the Mac. Switch it back on.
+- After the Mac restarts, Tailscale can come back open but off. With the background restarter on (Settings › Quit and
+  restart), Control Room turns it back on once, within ten minutes of the restart, and only when it is signed in; a
+  user who turns it off later is left alone. With the restarter off, they turn it on from Tailscale's menu.
+  Self-check's "Tailscale is on for your phone" row shows which it is.
 - Alerts: say plainly that an alert was not seen unless the user locked the Mac, something needed them, and the
   phone showed it.
 

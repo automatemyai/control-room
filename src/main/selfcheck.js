@@ -81,7 +81,8 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 //         tracked() → [transcript paths the app has open], onChange(), home?, now?, log?, version?() (tests),
 //         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()), install?() (claudebin.js install shape),
 //         folderAccess?() → the stored folder answer (lib/folders.js), keeper?() → the keeper's roster key or null,
-//         startReads?() → [{ name, list }] (lib/startread.js, per agent) }
+//         startReads?() → [{ name, list }] (lib/startread.js, per agent),
+//         tailnet?() → Promise of lib/selfcheck.js tailnetCheck's input, or null (no phone door) }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
   const log = d.log || ((m) => console.log("selfcheck: " + m));
@@ -173,6 +174,8 @@ function createSelfCheck(d) {
     if (d.setupConfig) { const c = SC.setupStepsCheck(d.setupConfig()); if (c) checks.push(c); }
     // 9. start-file caps: each capped file's length now against the cap its project's agent agreed (config startCaps)
     if (d.setupConfig) { const c = SC.startCapsCheck(d.setupConfig(), d.fileChars || fileChars); if (c) checks.push(c); }
+    // 10. Tailscale, where the phone door is set up (one read of its status; never changed here)
+    if (d.tailnet) { const c = SC.tailnetCheck(await d.tailnet().catch(() => null)); if (c) checks.push(c); }
 
     const sum = SC.summarize(checks);
     const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ms: now() - start, ...sum, checks };

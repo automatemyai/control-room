@@ -78,7 +78,7 @@ async function runSettingsSteps({ win, wait, shot, errors, dir }) {
   const pw = new BrowserWindow({ show: false, width: 390, height: 844, webPreferences: { contextIsolation: true, sandbox: true } });
   pw.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   pw.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === 3) errors.push("phone: " + String(e.message).slice(0, 300)); });
-  const pshot = async (name) => { pw.webContents.invalidate(); await wait(700); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); };
+  const pshot = async (name) => { pw.webContents.invalidate(); await wait(700); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); await require("./snapshot-audit").record(pw.webContents, dir, name); };
   try {
     const done = new Promise((r) => { pw.webContents.once("did-finish-load", r); setTimeout(r, 8000); });
     pw.loadURL(origin + "/").catch(() => {}); await done; await wait(3500);

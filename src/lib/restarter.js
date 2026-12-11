@@ -45,6 +45,8 @@ const SHELL_RETRY_MS = 10 * 60 * 1000; // one relaunch per window per session th
 const SWITCH_KEEP_MS = 60 * 60 * 1000; // a switch restart's consent question is ours this long after it
 // A team of agents (inp.team, the integrator add-on): the boot wake round's clocks, and one profile relaunch per pane and
 // profile this often (a profile the relaunch cannot take never loops).
+const SHELL_HOLD_MS = 45 * 1000;        // a window at a shell this long (two one-minute ticks) before it is started in
+const GAIN_HOLD_MS = 30 * 1000;         // the session's window count unchanged this long = no other starter at work
 const ROUND_LEAD_MS = 20 * 60 * 1000;  // the lead's boot wake waits for the others this long at most
 const ROUND_END_MS = 90 * 60 * 1000;   // the round closes: whoever wasn't woken is logged and dropped
 const PROFILE_RETRY_MS = 30 * 60 * 1000;
@@ -257,6 +259,7 @@ function plan(inp) {
   // "still gaining" check compares against it).
   const out = () => {
     st.wins = (sessionUp ? (inp.windows || []).length : 0) + acts.filter((x) => x.do === "launch" && !(sessionUp && windows.has(x.key))).length;
+    st.winsAt = st.wins === (inp.windows || []).length && sessionUp ? winsAt : now; // its own launches change the count too
     return { state: st, acts: lead ? [...acts.filter((x) => x.key !== lead), ...acts.filter((x) => x.key === lead)] : acts, log, mode };
   };
   for (const [k, t] of Object.entries(st.profTried)) if (!(now - t.at < WOKE_KEEP_MS)) delete st.profTried[k];
@@ -286,7 +289,11 @@ function plan(inp) {
   // 12-11 reboot: 4 of 12 windows up at this tick, the other 8 would have been started twice). A session already up
   // whose window count is not the one the last tick left (its own launches counted; unknown after a reboot or on a
   // first tick) is still gaining windows: nothing is started into it until the count holds across two ticks.
-  const gaining = sessionUp && !(prev && !newBoot && prev.wins === (inp.windows || []).length);
+  // Held = the same count as the last tick AND unchanged for GAIN_HOLD_MS (ticks come every 15 s after a boot, bootBusy;
+  // a state written before winsAt reads as held long ago).
+  const winsSame = !!prev && !newBoot && prev.wins === (inp.windows || []).length;
+  const winsAt = winsSame ? prev.winsAt || 0 : now;
+  const gaining = sessionUp && !(winsSame && now - winsAt >= GAIN_HOLD_MS);
   const GAINING = "the agents' session is still gaining windows (another starter); nothing started this tick";
   // Not after a reboot: the restart closed every window, not his hand (another starter may have the session up first).
   if (sessionUp && !st.bootDue) for (const k of Object.keys(st.rows)) if (!liveBy.has(k) && !windows.has(k) && !st.stopped.includes(k)) { delete st.rows[k]; delete st.wakeDue[k]; log.push(`${k}: not running and its window is closed; left closed`); }
@@ -509,6 +516,7 @@ function plan(inp) {
     const r = st.rows[k];
     if (!r || liveBy.has(k) || !SID.test(String(r.sessionId || "")) || !r.cwd) continue;
     if (st.shellSeen[k] === undefined) { st.shellSeen[k] = now; continue; }
+    if (now - st.shellSeen[k] < SHELL_HOLD_MS) continue; // a fast tick after a boot is not "two ticks running"
     if (gaining) continue; // a window another starter just opened is at a shell for a moment
     const tr = st.shellTried[k];
     if (tr && tr.sessionId === r.sessionId && now - tr.at < SHELL_RETRY_MS) continue;
@@ -624,6 +632,16 @@ function signedOutPlan(prev, signedIn, nowMs) {
   return { state, alert: null };
 }
 
+// A boot still being handled: the relaunch pass not yet run, or a boot wake still owed, within FAST_BOOT_MS of the boot
+// (st.boot = kern.boottime seconds). While true the bin ticks every FAST_TICK_MS inside one launchd run (bin ticks);
+// after that, or with nothing owed, once a minute as ever. A hold (waiting for Control Room) or a busy agent keeps a
+// boot open for long: the cap keeps that from costing four reads of the Mac a minute all day.
+const FAST_TICK_MS = 15000, FAST_BOOT_MS = 10 * 60 * 1000;
+function bootBusy(st, now) {
+  if (!st || !Number.isFinite(st.boot) || !(now - st.boot * 1000 < FAST_BOOT_MS)) return false;
+  return !!st.bootDue || Object.values(st.wakeDue || {}).includes("reboot");
+}
+
 const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function plistXml({ label, exec, script, logFile }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -645,4 +663,4 @@ function plistXml({ label, exec, script, logFile }) {
 `;
 }
 
-module.exports = { plan, shadowSeen, applyDone, isOwnLine, ownLines, OWN_MIN, movedPick, menuOf, consentOf, consentPick, rcMenuOf, SWITCH_KEEP_MS, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };
+module.exports = { plan, bootBusy, FAST_TICK_MS, FAST_BOOT_MS, GAIN_HOLD_MS, SHELL_HOLD_MS, shadowSeen, applyDone, isOwnLine, ownLines, OWN_MIN, movedPick, menuOf, consentOf, consentPick, rcMenuOf, SWITCH_KEEP_MS, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };

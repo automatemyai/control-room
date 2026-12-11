@@ -34,6 +34,7 @@ const PLAIN = {
   "session-status": { name: "Busy or idle status", bad: "Busy and idle may show swapped." },
   "setup-steps": { name: "Setup steps from updates", bad: "An update added a setup step." },
   "start-caps": { name: "Start files within their caps", bad: "A file agents read at every start grew past its cap." },
+  tailnet: { name: "Tailscale is on for your phone", bad: "Your phone can't reach this Mac.", fixRobot: null }, // the user's own switch
   "start-read": { name: "Fresh starts stay light", bad: "Starts are bigger than earlier this week." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";

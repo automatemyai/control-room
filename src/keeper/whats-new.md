@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.20
+- [phone] After the Mac restarts, Tailscale can come back open but off, which leaves the phone unable to reach the Mac. With the background restarter on, Control Room now turns it back on once, within ten minutes of the restart, and only when it is signed in; turned off later, it is left alone. Self-check has a new row, "Tailscale is on for your phone".
+- [everyone] Background restarter: after the Mac restarts, agents come back sooner. It looks every 15 seconds for the first ten minutes instead of once a minute.
+
 ## 0.1.19
 - [self-clear] An agent whose scripts run headless `claude -p` helpers can clear itself again: a helper is no longer taken for the agent, and a refused clear no longer blocks the next try.
 - [settings] The Settings window on the Mac has a close button at its top right.

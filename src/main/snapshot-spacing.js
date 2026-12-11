@@ -30,7 +30,7 @@ async function runSpacingSteps({ wait, errors, dir }) {
   pw.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   pw.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === 3) errors.push("phone: " + String(e.message).slice(0, 300)); });
   const js = (code) => pw.webContents.executeJavaScript(code);
-  const shot = async (name) => { pw.webContents.invalidate(); await wait(600); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); };
+  const shot = async (name) => { pw.webContents.invalidate(); await wait(600); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); await require("./snapshot-audit").record(pw.webContents, dir, name); };
   const check = {}, inbox = (() => { try { return require("../addons/desk/snapshot-inbox").states(Date.now()).ready; } catch { return null; } })(); // the desk add-on's sample Inbox; none without it
   try {
     const done = new Promise((r) => { pw.webContents.once("did-finish-load", r); setTimeout(r, 8000); });

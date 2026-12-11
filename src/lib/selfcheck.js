@@ -434,6 +434,21 @@ function startCapsCheck(cfg, chars) {
   return check("start-caps", name, "fail", bad.join("; "));
 }
 
+// Tailscale, where the phone door is set up (lib/tailnet.js). t: { backend (tailnet backendOf, null = no answer),
+// rec (the restarter's tailnet.json or null), restarter (its job runs here) } or null → the row is left out.
+function tailnetCheck(t) {
+  if (!t) return null;
+  const name = "Tailscale is on for your phone";
+  const rec = t.rec && typeof t.rec === "object" ? t.rec : null;
+  if (t.backend === "Running" || t.backend === "Starting") {
+    const more = rec && rec.why === "turned on" ? "; turned back on after this Mac's last restart" : t.restarter ? "; turned back on by itself after a restart" : "; the background restarter is off, so a restart can leave it off";
+    return check("tailnet", name, "pass", "on" + more);
+  }
+  if (t.backend == null) return check("tailnet", name, "unknown", "Tailscale did not answer");
+  if (t.backend === "NeedsLogin") return check("tailnet", name, "fail", "Tailscale is signed out on this Mac: sign in from its menu");
+  return check("tailnet", name, "fail", "Tailscale is off on this Mac, so your phone and other views can't reach it: turn it on from its menu" + (rec && rec.why === "failed" ? " (it would not turn on by itself after the last restart)" : ""));
+}
+
 // cfg: the whole config.json object. No keeper in it → null (no one to run the steps; the row is left out). Config
 // `setupSteps: false` leaves it out too (ruled 2026-12-10 10:57 AM CST): the Mac where the steps themselves are
 // written has its own rules for what they cover, and is never asked.
@@ -476,5 +491,5 @@ function noticeText(view) {
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
   nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
 };
