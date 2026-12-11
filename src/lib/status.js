@@ -53,18 +53,24 @@ class StatusReader {
 // by ts flickered at a reset (2026-11-05): lanes still holding the old window and lanes on the new one took turns,
 // and a window that had just reset vanished. A window that reset with no new reading yet reads 0%, "just reset".
 function latestUsage(statuses, now = Date.now()) {
+  // How new a whole reading is: the reset time of its live 5-hour window. Both windows come from one answer, so a file
+  // on a later 5-hour window is the later reading, whatever its ts (an idle session re-writes its old numbers with a
+  // fresh ts). -1 = no live 5-hour window in the file.
+  const age = (s) => { const f = s.usage.five_hour; return f && f.resetsAt !== null && f.resetsAt * 1000 > now ? f.resetsAt : -1; };
   const pick = (k) => {
     let best = null, expired = false;
     for (const s of statuses) {
       const w = s && s.usage && s.usage[k];
       if (!w) continue;
       if (w.resetsAt !== null && w.resetsAt * 1000 <= now) { expired = true; continue; }
-      const r = w.resetsAt === null ? -1 : w.resetsAt;
-      // Same window: the HIGHEST reading wins (use only grows inside a window; a lane's cached number is older, not
-      // lower by truth), so lanes holding 1% and 7% no longer take turns on screen (2026-11-05 9:34 AM CST).
-      if (!best || r > best.r || (r === best.r && (w.pct > best.w.pct || (w.pct === best.w.pct && s.ts > best.ts)))) best = { w, r, ts: s.ts };
+      const r = w.resetsAt === null ? -1 : w.resetsAt, a = age(s);
+      // Same window: the LATER reading wins (a bought reset drops the number inside the window: 94% stayed on screen
+      // over the true 44%, 2026-12-11). Equally new: the HIGHEST wins (use only grows; a lane's cached number is older,
+      // not lower by truth), so lanes holding 1% and 7% do not take turns on screen (2026-11-05 9:34 AM CST).
+      const later = !best ? true : r !== best.r ? r > best.r : a !== best.a ? a > best.a : w.pct !== best.w.pct ? w.pct > best.w.pct : s.ts > best.ts;
+      if (later) best = { w, r, a, ts: s.ts };
     }
-    return best ? best : expired ? { w: { pct: 0, resetsAt: null, justReset: true }, ts: 0 } : null;
+    return best ? { w: best.w, ts: best.ts } : expired ? { w: { pct: 0, resetsAt: null, justReset: true }, ts: 0 } : null;
   };
   const f = pick("five_hour"), d = pick("seven_day");
   if (!f && !d) return null;

@@ -395,7 +395,7 @@ function bothDoors() {
   });
   const stateApi = createStateApi({ snapshot: () => ({ roster: [] }), validKey, commandReader: { list: () => [] }, cwdOf: () => null,
     itemsOf: () => [], setFocus: () => {}, onActivity: () => {}, records, store, schedulePush: () => {},
-    settings: { alertStuck: [true, false], theme: ["studio"] }, afterSetting: () => {},
+    settings: { alertStuck: [true, false], theme: ["studio"], remoteControl: ["on", "off"], remoteControlAgents: null }, afterSetting: () => {},
     chat: { page: () => ({ items: [], more: false, before: null }), search: (q) => ({ query: q, lanes: [] }), today: () => ({ lanes: [] }) },
     push: null });
   registerStateIpc(ipc, stateApi, { fromApp: (e) => !!(e && e.fromApp) });
@@ -409,7 +409,7 @@ function bothDoors() {
   // An add-on's routes (the table names them; main merges the add-on's functions into runApi): a stand-in registers each
   // one's function and its IPC door, the way an add-on does.
   for (const [name, r] of Object.entries(ROUTES)) {
-    if (!/^(phoneP|p)roposal/.test(name)) continue;
+    if (!/^(phoneP|p)roposal|^link[A-Z]/.test(name)) continue;
     runApi[name] = async () => ({ ok: true });
     if (r.channel) ipc.handle(r.channel, (e, ...a) => (e && e.fromApp ? runApi[name](...a) : { ok: false, error: "Not from the app window." }));
   }
@@ -449,6 +449,7 @@ const SAMPLE = {
   phoneProposalConfirm: ["0123abcd", { id: "cred-1", challenge: "x" }], phoneProposalDecline: ["0a1b2c3d-1111-4222-8333-444455556666", "a".repeat(64)],
   phoneUpdateApply: [], phoneUpdateStatus: [], phoneUpdateFetch: [], phoneUpdateCheck: [], laptopOpen: ["https://acme.ledgerly.example/x"],
   phoneShots: [], phoneShotAct: ["keep", "Screenshot 1.png", false],
+  linkSnapshot: ["Laptop"], linkItems: ["A@Laptop"], linkPage: ["A@Laptop", 5, 80],
   pushKey: [], pushSubscribe: [{ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "a", auth: "b" } }], pushUnsubscribe: ["https://web.push.apple.com/x"],
 };
 
@@ -539,6 +540,17 @@ test("the phone cannot reach the Mac's Run door, Open in Terminal, the Mac's fil
   }
   assert.equal((await callApi(ctx, sid, "setSetting", ["alertStuck", false])).status, 204);
   assert.equal(d.store.data.settings.alertStuck, false);
+  // Remote Control (SPEC "Remote Control"): one switch on both doors; the agents' map is checked key by key.
+  assert.equal((await callApi(ctx, sid, "setSetting", ["remoteControl", "off"])).status, 204);
+  assert.equal(d.store.data.settings.remoteControl, "off");
+  await callApi(ctx, sid, "setSetting", ["remoteControl", "sometimes"]);
+  assert.equal(d.store.data.settings.remoteControl, "off");
+  await callApi(ctx, sid, "setSetting", ["remoteControlAgents", { A: "on" }]);
+  assert.deepEqual(d.store.data.settings.remoteControlAgents, { A: "on" });
+  for (const bad of [{ nope: "on" }, { A: "yes" }, ["A"], null, "on"]) await callApi(ctx, sid, "setSetting", ["remoteControlAgents", bad]);
+  assert.deepEqual(d.store.data.settings.remoteControlAgents, { A: "on" }, "an unknown agent, another word or another shape changes nothing");
+  await callApi(ctx, sid, "setSetting", ["remoteControlAgents", {}]);
+  assert.deepEqual(d.store.data.settings.remoteControlAgents, {});
   assert.equal((await callApi(ctx, sid, "attachPath", ["/etc/passwd"])).status, 404);
   // A real read through the shared function: markRead on the phone marks the same record the window would.
   d.records.A = { status: "unread" };

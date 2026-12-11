@@ -8,12 +8,16 @@
   const localMore = {};   // key -> blocks already on the phone are still undrawn
   const fetching = new Set();
 
+  // A linked Mac's chat (the link add-on; SPEC "Stage 2 piece D") pages over the link: its cursor is renderer.js's.
+  const hasOlder = (k) => (isLinked(k) ? typeof lkHasOlder === "function" && lkHasOlder(k) : !!window.crHasOlder && window.crHasOlder(k));
+  const still = async (k) => { for (let i = 0; i < 100 && scrollBusy(k); i++) await new Promise((r) => setTimeout(r, 50)); };
+
   const deskLogHtml = logHtml;
   logHtml = function (k) {
     const html = deskLogHtml(k);
     localMore[k] = !!moreBlocks[k];
     // Older history on the Mac counts as "more": the scroll handler then asks loadOlder for it.
-    if (!moreBlocks[k] && window.crHasOlder && window.crHasOlder(k)) moreBlocks[k] = true;
+    if (!moreBlocks[k] && hasOlder(k)) moreBlocks[k] = true;
     return html;
   };
 
@@ -27,14 +31,20 @@
   const deskLoadOlder = loadOlder;
   loadOlder = async function (k) {
     if (localMore[k] || !window.crOlder) { deskLoadOlder(k); return; }
-    if (fetching.has(k) || !window.crHasOlder(k)) return;
+    if (fetching.has(k) || !hasOlder(k)) return;
     fetching.add(k);
+    if (isLinked(k)) { // lkOlder puts the page in front of what is held; drawn here once the scroll is still
+      try { await lkOlder(k, false); } catch { /* that Mac away: the next scroll asks again */ } finally { fetching.delete(k); }
+      await still(k);
+      deskLoadOlder(k);
+      return;
+    }
     try {
       const p = await window.crOlder(k);
       if (p && p.items.length) prepend(k, p.items);
     } catch { /* signed out or the Mac away: the next scroll asks again */ } finally { fetching.delete(k); }
     // The page can land mid-fling: drawing it then writes scrollTop under the user's finger (chat.js SETTLE_MS). Wait for still.
-    for (let i = 0; i < 100 && scrollBusy(k); i++) await new Promise((r) => setTimeout(r, 50));
+    await still(k);
     deskLoadOlder(k);
   };
 

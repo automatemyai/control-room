@@ -2,16 +2,19 @@
 // Settings › Quit and restart (SPEC "Quit and restart"): this Mac's two choices, mirrored to
 // ~/.control-room/lane-power.json for the lanes watchdog, which alone starts and stops lanes and reads this file each
 // tick and at boot. Control Room only writes it. Shape: { whenQuit: "keep"|"stop", afterRestart: "resume"|"wait",
-// changedAt: ISO }; no file or a bad value = keep + resume (the watchdog's default). Atomic: temp file + rename, mode 600.
+// remoteControl?: "on"|"off", remoteControlAgents?: { key: "on"|"off" }, changedAt: ISO }; no file or a bad value =
+// keep + resume (the watchdog's default), Remote Control as before the setting. Atomic: temp file + rename, mode 600.
 
 const fs = require("fs");
 const path = require("path");
-const { powerPick } = require("../lib/settingsmenu");
+const { powerPick, rcPick } = require("../lib/settingsmenu");
 
-const KEYS = Object.freeze(["lanesWhenQuit", "lanesAfterRestart"]);
+const KEYS = Object.freeze(["lanesWhenQuit", "lanesAfterRestart", "remoteControl", "remoteControlAgents"]);
 
 function lanePowerBody(settings, now = new Date()) {
-  return { ...powerPick(settings), changedAt: now.toISOString() };
+  // Remote Control (SPEC "Remote Control"): written only once chosen, so a reader with no such key keeps its old ways.
+  const rc = rcPick(settings);
+  return { ...powerPick(settings), ...(rc.app ? { remoteControl: rc.app } : {}), ...(Object.keys(rc.by).length ? { remoteControlAgents: rc.by } : {}), changedAt: now.toISOString() };
 }
 
 // settings: the app's settings. force false: write only when either choice was ever made (an untouched Mac keeps no

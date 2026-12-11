@@ -55,14 +55,15 @@ function needsCta(k) {
 
 // One row, as the desktop's (ruled 2026-11-05 8:01 AM CST; app.js modelOf / timeHtml / line2Html): line 1 the name
 // and ONE time, the unread dot after it; line 2 the label, the newest message and the chips at its right.
+// A linked Mac's row (the link add-on; look-only): no broadcast or mode mark, the ring is no button, the button reads Open.
 function agentRow(a) {
-  const k = a.key, r = rec(k), look = lookOf(k), m = modelOf(k);
+  const k = a.key, r = rec(k), look = lookOf(k), m = modelOf(k), linked = isLinked(k);
   const chips = waitPillHtml(m.chip) + activityChipHtml(k, r, !!(m.chip || mailChipHtml(k))) + mailChipHtml(k);
   const cls = ["ag", look, muted[k] ? "muted" : "", r.running ? "" : "offline", m.kind === "stage" ? "staged" : ""].filter(Boolean).join(" ");
   const html = `${discHtml(a)}
-    <span class="ag-t"><span class="ag-n"><b>${esc(a.name)}</b>${bcMarkHtml(k)}${rowModeHtml(k)}${timeHtml(m.time, "ag-tm")}${look === "unread" ? `<span class="udot" aria-label="Unread"></span>` : ""}</span>
+    <span class="ag-t"><span class="ag-n"><b>${esc(a.name)}</b>${linked ? "" : bcMarkHtml(k) + rowModeHtml(k)}${timeHtml(m.time, "ag-tm")}${look === "unread" ? `<span class="udot" aria-label="Unread"></span>` : ""}</span>
       <span class="ag-p${fitCls(lineFit(k, r, m))}">${line2Html(k, m)}${chips ? `<span class="ag-c">${chips}</span>` : ""}</span></span>
-    ${m.kind === "needs" ? `<span class="cta">${esc(needsCta(k))}</span>` : rowRingHtml(k)}`;
+    ${m.kind === "needs" ? `<span class="cta">${esc(linked ? "Open" : needsCta(k))}</span>` : linked ? pringHtml(r.ctx) : rowRingHtml(k)}`;
   return { id: "a:" + k, tag: "button", cls, html, attrs: { "data-ag": k, "aria-label": a.name } };
 }
 
@@ -105,16 +106,20 @@ function phoneGroups(order, isNeeds) {
 renderRail = function () {
   const order = CRUi.sidebarOrder(roster);
   const box = document.getElementById("pinbox");
-  if (box) patchList(box, inboxPhoneCards()); // the Inbox card: the desk add-on's, else none (inboxshim.js)
+  // A linked Mac in view (the link add-on; SPEC "Stage 2 piece D"): its rows stand in, without this Mac's Inbox card or robots.
+  if (box && linkView) patchList(box, []);
+  else if (box) patchList(box, inboxPhoneCards()); // the Inbox card: the desk add-on's, else none (inboxshim.js)
   const list = [];
   for (const g of phoneGroups(order, (a) => lookOf(a.key) === "needs")) {
     list.push({ id: "g:" + g.id, tag: "div", cls: "pgroup" + (g.id === "needs" ? " needs" : ""), html: esc(g.label) }, ...g.list.map(agentRow));
   }
   // The Robots group (robots.js): running or needing a look, folded until the user opens it; a tap opens that robot's page.
-  const bots = typeof robotsShown === "function" ? robotsShown() : [];
+  if (linkView && !roster.length && typeof lkEmpty === "function") list.push({ id: "lk:none", tag: "div", cls: "lk-none", html: esc(lkEmpty()) });
+  const bots = !linkView && typeof robotsShown === "function" ? robotsShown() : [];
   if (bots.length) list.push({ id: "g:robots", tag: "button", cls: "pgroup rb-fold" + (rbRailOpen ? " open" : ""), html: robotsHeadInner(bots), attrs: robotsHeadAttrs() },
     ...(rbRailOpen ? bots : []).map((b) => ({ id: "rb:" + b.id, tag: "button", cls: "srobot", html: robotRailInner(b), attrs: { "data-rb-rail": b.id } })));
   patchList(document.getElementById("rows"), list);
+  if (typeof lkRailDraw === "function") lkRailDraw(); // the Mac picker atop the list (the link add-on)
   renderFlushStrip();
   renderNotice(); // tmux not answering, and the self-check banner (selfcheck.js)
   renderUsage();
@@ -153,24 +158,24 @@ function showNotes(fromHistory) {
 
 paneHtml = function (k) {
   if (isInbox(k)) return inboxPhonePane();
-  const a = byKey[k];
+  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat is look-only: no compact ring, mute, cards or composer
   return `<section class="pane ${lookOf(k)} focused" data-pane="${esc(k)}">
     <header class="phead">
       <button type="button" class="pback" data-pv-back aria-label="Back to agents">${P_ICON.back}</button>
       ${discHtml(a, "sm")}
       <span class="phead-t"><b>${esc(a.name)}</b><span class="phead-l"><span class="phead-s" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></span></span>
-      ${ringBtn(k)}
-      <button type="button" class="pmute" data-mute="${esc(k)}" aria-pressed="${!!muted[k]}" aria-label="Mute" title="Muted: shows only working and needs you">${muteHtml(k)}</button>
+      ${linked ? "" : `${ringBtn(k)}
+      <button type="button" class="pmute" data-mute="${esc(k)}" aria-pressed="${!!muted[k]}" aria-label="Mute" title="Muted: shows only working and needs you">${muteHtml(k)}</button>`}
     </header>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
       ${youJumpHtml(k)}
       <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
-    <div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
+    ${linked ? `<div class="lk-foot">View only · ${esc(linkView)}</div>` : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
     <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
     <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
     <div class="bgt-slot" data-bgt="${esc(k)}">${bgtHtml(k)}</div>
-    ${composerHtml(k)}
+    ${composerHtml(k)}`}
   </section>`;
 };
 
@@ -189,13 +194,17 @@ refreshPanes = function () {
 };
 
 openHere = function (k, fromHistory = false) {
+  if (notInView(k)) { lkPick(null, k); return; } // one of This Mac's chats asked for while a linked Mac shows (app.js)
   if (!byKey[k] && !isInbox(k)) return;
   closeMenu();
   if (typeof closeSlash === "function") closeSlash();
   const was = PV.view;
   panes = [k]; focusedId = k;
-  window.cr.focus(k); // looking at it while the page is visible (shim.js reportFocus); the Inbox: main takes it as none
-  window.cr.markRead(k);
+  if (isLinked(k)) window.cr.focus(null); // a look at another Mac: no chat of this Mac's is in view, nothing is marked read
+  else {
+    window.cr.focus(k); // looking at it while the page is visible (shim.js reportFocus); the Inbox: main takes it as none
+    window.cr.markRead(k);
+  }
   setView("chat");
   render();
   loadItems(k);
@@ -380,7 +389,7 @@ showPlusMenu = function (btn, k) {
   document.addEventListener("pointerdown", (e) => {
     clearTimeout(timer);
     const row = e.pointerType === "touch" && e.target.closest?.("[data-ag]");
-    if (!row) return;
+    if (!row || isLinked(row.dataset.ag)) return; // a linked Mac's row is look-only: the tap opens, nothing else
     const k = row.dataset.ag, p = at = { x: e.clientX, y: e.clientY };
     timer = setTimeout(() => {
       const items = (S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : "") +

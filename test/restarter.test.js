@@ -12,13 +12,16 @@ const agent = (key, o = {}) => ({ key, pane: "%1", pid: 100, sessionId: key === 
 const tick = (o) => R.plan({ now: T0, boot: 1, crUp: true, power: KEEP, account: "x@y.z", sessionUp: true, live: [], turns: {}, prev: null, ...o });
 const does = (r) => r.acts.map((x) => `${x.do}:${x.key}`);
 // The bin's part: every wake (and a restart's follow-up line) landed, so its `done` is applied.
+const GAINING = "the agents' session is still gaining windows (another starter); nothing started this tick";
 const landed = (r) => { for (const x of r.acts) if (x.done) R.applyDone(r.state, x.done, T0); return r; };
 
 test("readPower: defaults per field", () => {
-  assert.deepEqual(R.readPower(""), KEEP);
-  assert.deepEqual(R.readPower("{bad"), KEEP);
-  assert.deepEqual(R.readPower('{"whenQuit":"stop","afterRestart":"wait"}'), { whenQuit: "stop", afterRestart: "wait" });
-  assert.deepEqual(R.readPower('{"whenQuit":"x"}'), KEEP);
+  const NORC = { rc: { app: null, by: {} } };
+  assert.deepEqual(R.readPower(""), { ...KEEP, ...NORC });
+  assert.deepEqual(R.readPower("{bad"), { ...KEEP, ...NORC });
+  assert.deepEqual(R.readPower('{"whenQuit":"stop","afterRestart":"wait"}'), { whenQuit: "stop", afterRestart: "wait", ...NORC });
+  assert.deepEqual(R.readPower('{"whenQuit":"x"}'), { ...KEEP, ...NORC });
+  assert.deepEqual(R.readPower('{"remoteControl":"off","remoteControlAgents":{"a":"on","b":"maybe"}}').rc, { app: "off", by: { a: "on" } });
 });
 
 test("a first tick records each agent on the live account and does nothing", () => {
@@ -92,7 +95,11 @@ test("a reboot with the session already up: nothing forgotten, a line per row, a
   const c = (k, sid) => agent(k, { sessionId: sid, pane: `%${k}` });
   const SID3 = "33333333-3333-3333-3333-333333333333";
   const s1 = tick({ live: [agent("a"), agent("b"), c("c", SID3)] }).state;
-  const r = tick({ prev: s1, boot: 2, windows: ["a", "b"], live: [agent("a", { pid: 9, idle: false })] });
+  // The first tick after the boot cannot tell a session still being built from a finished one: it starts nothing.
+  const first = tick({ prev: s1, boot: 2, windows: ["a", "b"], live: [agent("a", { pid: 9, idle: false })] });
+  assert.deepEqual([first.acts, first.state.bootDue, first.log], [[], true, [GAINING]]);
+  assert.deepEqual(Object.keys(first.state.rows).sort(), ["a", "b", "c"]);
+  const r = tick({ prev: first.state, boot: 2, windows: ["a", "b"], live: [agent("a", { pid: 9, idle: false })] });
   assert.deepEqual(does(r), ["launch:c"]);
   assert.equal(r.acts[0].why, "the Mac restarted");
   assert.deepEqual(Object.keys(r.state.rows).sort(), ["a", "b", "c"]);
@@ -100,6 +107,38 @@ test("a reboot with the session already up: nothing forgotten, a line per row, a
   assert.deepEqual(r.log, ["a: already running after the restart; wake owed", "b: its window is open after the restart, not running yet; wake owed"]);
   const w = tick({ prev: r.state, boot: 2, windows: ["a", "b", "c"], live: [agent("a", { pid: 9 }), agent("b", { pid: 10 }), c("c", SID3)] });
   assert.deepEqual(does(w).sort(), ["wake:a", "wake:b", "wake:c"]);
+});
+
+// The 12-11 reboot: the tick ran while a login job was still opening the agents' windows (4 of 12 up) and would have
+// started the other 8 a second time. Nothing is started until the window count holds across two ticks.
+test("a reboot with another starter still opening windows: nothing started until the count holds", () => {
+  const SIDS = ["a", "b", "c", "d"].map((k, i) => `${i + 1}`.repeat(8) + "-1111-1111-1111-111111111111");
+  const c = (k, o = {}) => agent(k, { sessionId: SIDS["abcd".indexOf(k)], pane: `%${k}`, ...o });
+  const s1 = tick({ windows: ["a", "b", "c", "d"], live: [c("a"), c("b"), c("c"), c("d")] }).state;
+  // 1 of 4 up.
+  const t1 = tick({ prev: s1, boot: 2, windows: ["a"], live: [c("a", { pid: 9 })] });
+  assert.deepEqual([t1.acts, t1.state.bootDue, t1.log], [[], true, [GAINING]]);
+  // 3 of 4: the count moved since the last tick.
+  const t2 = tick({ prev: t1.state, boot: 2, now: T0 + 60000, windows: ["a", "b", "c"], live: [c("a", { pid: 9 }), c("b", { pid: 10 })] });
+  assert.deepEqual([t2.acts, t2.state.bootDue, t2.log], [[], true, [GAINING]]);
+  // All 4 up: no row is left to start, so the pass runs at once and every row is owed its wake.
+  const t3 = tick({ prev: t2.state, boot: 2, now: T0 + 120000, windows: ["a", "b", "c", "d"], live: [c("a", { pid: 9 }), c("b", { pid: 10 }), c("c", { pid: 11, idle: false }), c("d", { pid: 12, idle: false })] });
+  assert.equal(t3.state.bootDue, false);
+  assert.deepEqual(does(t3).sort(), ["wake:a", "wake:b"]);
+  assert.deepEqual(t3.state.wakeDue, { a: "reboot", b: "reboot", c: "reboot", d: "reboot" });
+  // The other starter stopped at 3 of 4: the count held for a tick, so the fourth is this restarter's to start.
+  const u3 = tick({ prev: t2.state, boot: 2, now: T0 + 120000, windows: ["a", "b", "c"], live: [c("a", { pid: 9 }), c("b", { pid: 10 }), c("c", { pid: 11 })] });
+  assert.deepEqual(does(u3), ["launch:d"]);
+  // Its own launch is counted: the next tick's four windows are not "still gaining".
+  assert.equal(u3.state.wins, 4);
+});
+
+test("a session still gaining windows: an agent at a shell is not started in it, then is", () => {
+  const s1 = tick({ windows: ["a"], live: [agent("a")] }).state;
+  const t1 = tick({ prev: s1, windows: ["a"], shells: ["a"], live: [] });
+  const t2 = tick({ prev: t1.state, now: T0 + 60000, windows: ["a", "x"], shells: ["a"], live: [] });
+  assert.deepEqual(t2.acts, []);
+  assert.deepEqual(does(tick({ prev: t2.state, now: T0 + 120000, windows: ["a", "x"], shells: ["a"], live: [] })), ["launch:a"]);
 });
 
 test("afterRestart wait carries the reboot to the first run tick: launched and woken as a reboot", () => {
@@ -462,9 +501,10 @@ test("#50 turnEnds: a server error is not a plan limit; a later non-turn event l
 });
 
 test("#78/#80 readPower: an unknown value falls back per field; JSON null is the defaults", () => {
-  assert.deepEqual(R.readPower('{"whenQuit":"stop","afterRestart":"later"}'), { whenQuit: "stop", afterRestart: "resume" });
-  assert.deepEqual(R.readPower("null"), KEEP);
-  assert.deepEqual(R.readPower("3"), KEEP);
+  const NORC = { rc: { app: null, by: {} } };
+  assert.deepEqual(R.readPower('{"whenQuit":"stop","afterRestart":"later"}'), { whenQuit: "stop", afterRestart: "resume", ...NORC });
+  assert.deepEqual(R.readPower("null"), { ...KEEP, ...NORC });
+  assert.deepEqual(R.readPower("3"), { ...KEEP, ...NORC });
 });
 
 test("#82/#87/#88/#91/#93 Quit and restart's modes (the watchdog's powerPlan cases)", () => {
@@ -474,7 +514,7 @@ test("#82/#87/#88/#91/#93 Quit and restart's modes (the watchdog's powerPlan cas
   // #87: stop switched to keep while closed → run; the stopped agent launched.
   const s1 = tick({ live: [agent("a")], power: STOP }).state;
   const h = tick({ prev: s1, crUp: false, power: STOP, live: [agent("a")] }).state;
-  const s2 = tick({ prev: h, crUp: false, power: STOP, now: T0 + R.GRACE_MS, live: [agent("a")] });
+  const s2 = tick({ prev: h, crUp: false, power: STOP, now: T0 + R.GRACE_MS, windows: ["a"], live: [agent("a")] });
   assert.deepEqual(does(s2), ["exit:a"]);
   const k = tick({ prev: s2.state, crUp: false, power: KEEP, now: T0 + R.GRACE_MS + 60000, windows: ["a"], live: [] });
   assert.equal(k.mode, "run");
@@ -593,6 +633,19 @@ test("shadow trace: Remote Control off: never linked is said once; a linked one 
   assert.deepEqual(shadow({ live: [agent("a", { age: 1000 })] }).lines, []);
 });
 
+test("shadow trace: a limit cut-off read while the agent is busy is said once; a ready one is the plan's to say", () => {
+  const turns = { [SID1]: { event: "StopFailure", ts: "t9", planLimit: true } };
+  const s1 = shadow({ turns, live: [agent("a", { idle: false })] });
+  assert.deepEqual(s1.lines, ["seen: a: cut off by the usage limit (the hook log; no reset time); held (busy)"]);
+  assert.deepEqual(shadow({ prev: s1.state, turns, live: [agent("a", { idle: false })] }).lines, [], "said once");
+  // Ready: the plan logs its own line and the trace stays quiet.
+  const s2 = shadow({ prev: s1.state, turns, live: [agent("a")] });
+  assert.deepEqual(s2.lines, []);
+  // A notice on screen, with a reset time in the hook event for another agent.
+  const s3 = shadow({ turns: { [SID2]: { event: "StopFailure", ts: "t1", planLimit: true, resetsAt: T0 + 3600000 } }, live: [agent("a", { idle: false, notice: "11pm" }), agent("b", { idle: false })] });
+  assert.deepEqual(s3.lines, ['seen: a: cut off by the usage limit (the notice on screen: "11pm"); held (busy)', "seen: b: cut off by the usage limit (the hook log; its reset time read); held (busy)"]);
+});
+
 test("shadow trace: first sightings after a boot, with whether a boot wake is owed", () => {
   const boot1 = T0 / 1000 - 86400, boot2 = T0 / 1000 - 120;
   const s1 = shadow({ boot: boot1, live: [agent("a", { idle: false })] });
@@ -640,4 +693,60 @@ test("plan: a box holding the restarter's own unsent line is cleared when idle; 
   assert.equal(s.seen.was.a, "its box has text", "several rows of text read as text, not as unreadable");
   const u = R.shadowSeen({ ...base, live: [{ ...a, own: false, hasText: false }] }, base.prev, R.plan({ ...base, live: [{ ...a, own: false, hasText: false }] }));
   assert.equal(u.seen.was.a, "its box not readable");
+});
+
+// Remote Control as the user's choice (SPEC "Remote Control"): power.rc = { app, by } from lane-power.json.
+const RCP = (app, by = {}) => ({ ...KEEP, rc: { app, by } });
+const OLD = 10 * 60 * 1000;
+
+test("Remote Control On: an agent never linked is linked (asked first, then restarted with it); the boot relaunch carries it", () => {
+  const s1 = tick({ power: RCP("on"), live: [agent("a", { age: OLD })] });
+  assert.equal(s1.state.rows.a.rc, true);
+  assert.deepEqual(does(s1), ["rc:a"]);
+  const s2 = tick({ power: RCP("on"), prev: s1.state, live: [agent("a", { age: OLD })] });
+  assert.deepEqual(does(s2), ["restart:a"]);
+  assert.equal(s2.acts[0].rc, true);
+  const boot = tick({ power: RCP("on"), prev: tick({ power: RCP("on"), live: [agent("a", { age: OLD })] }).state, boot: 2, sessionUp: false, live: [] });
+  assert.equal(boot.acts.find((x) => x.do === "launch").row.rc, true);
+});
+
+test("Remote Control Off: a dropped link is not brought back, a switch restart comes back without one, and so does the boot relaunch", () => {
+  const s1 = tick({ power: RCP("off"), live: [agent("a", { rc: true, age: OLD })] });
+  assert.equal(s1.state.rows.a.rc, false, "a link it has now is left alone, not remembered");
+  const s2 = tick({ power: RCP("off"), prev: s1.state, live: [agent("a", { age: OLD })] });
+  assert.deepEqual(s2.acts, []);
+  assert.deepEqual(s2.log, []);
+  const sw = tick({ power: RCP("off"), prev: s2.state, account: "n@y.z", live: [agent("a", { age: OLD })] });
+  assert.deepEqual(does(sw), ["restart:a"]);
+  assert.equal(sw.acts[0].rc, false, "the 2026-12-09 ruling (a switch links) gives way to Off");
+  assert.equal(sw.state.rows.a.rc, false);
+  const boot = tick({ power: RCP("off"), prev: s1.state, boot: 2, sessionUp: false, live: [] });
+  assert.equal(boot.acts.find((x) => x.do === "launch").row.rc, false);
+  // Turned off after the restarter had seen a link: its memory of it is overruled on the next tick.
+  const seen = tick({ live: [agent("a", { rc: true, age: OLD })] }).state;
+  const late = tick({ power: RCP("off"), prev: seen, live: [agent("a", { age: OLD })] });
+  assert.deepEqual(late.acts, []);
+  assert.equal(late.state.rows.a.rc, false);
+});
+
+test("Remote Control: one agent's exception wins over the app's answer, both ways; nothing chosen is as before", () => {
+  const two = () => [agent("a", { age: OLD }), agent("b", { age: OLD })];
+  const p = RCP("off", { b: "on" });
+  const s1 = tick({ power: p, live: two() });
+  assert.deepEqual(does(s1), ["rc:b"]);
+  assert.deepEqual(does(tick({ power: p, prev: s1.state, live: two() })), ["restart:b"]);
+  const q = RCP("on", { a: "off" });
+  const t1 = tick({ power: q, live: two() });
+  assert.deepEqual(does(t1), ["rc:b"]);
+  assert.deepEqual([t1.state.rows.a.rc, t1.state.rows.b.rc], [false, true]);
+  // No rc in power at all (an older lane-power.json, or none): the plan is the one before the setting.
+  const n1 = tick({ power: RCP(null), live: two() });
+  assert.deepEqual(n1.acts, []);
+  assert.deepEqual(tick({ power: RCP(null), prev: n1.state, live: two() }).acts, []);
+});
+
+test("shadow trace: Remote Control turned off in Settings is not held and not said", () => {
+  assert.deepEqual(shadow({ power: RCP("off"), live: [agent("a", { age: OLD }), agent("b", { rc: true, age: OLD })] }).lines, []);
+  const one = shadow({ power: RCP(null, { a: "off" }), live: [agent("a", { age: OLD }), agent("b", { age: OLD })] });
+  assert.deepEqual(one.lines, ["seen: b: Remote Control is off; held (never linked here, so not this restarter's to bring back)"]);
 });

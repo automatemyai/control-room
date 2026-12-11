@@ -151,7 +151,7 @@ test("B: the phone reports its open chat on open, null on leaving or hiding, aga
   assert.deepEqual(p.sent(), ["A", "A", null, "A", null]);
   assert.equal(p.beat(), false, "no heartbeat after leaving the chat");
   const phone = fs.readFileSync(path.join(SRC, "phone", "phone.js"), "utf8");
-  assert.match(phone, /panes = \[k\]; focusedId = k;\s*window\.cr\.focus\(k\);[^\n]*\n\s*window\.cr\.markRead\(k\);/, "opening a chat reports and reads it");
+  assert.match(phone, /panes = \[k\]; focusedId = k;\s*if \(isLinked\(k\)\) window\.cr\.focus\(null\);[^\n]*\n\s*else \{\n\s*window\.cr\.focus\(k\);[^\n]*\n\s*window\.cr\.markRead\(k\);\n\s*\}/, "opening a chat reports and reads it");
   assert.match(phone, /function leaveChat\(\) \{ panes = \[\]; focusedId = null; window\.cr\.focus\(null\);/, "Back / swipe back clears it");
 });
 

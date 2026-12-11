@@ -1,0 +1,170 @@
+"use strict";
+// The link's calling side, in main (SPEC "Linked Control Rooms"): for each saved peer, one event stream to that Mac's
+// link door and a read of its snapshot when it says its state moved. What the picker shows of a linked Mac (online,
+// last seen, how many agents wait on the user) comes from here; a linked Mac's agents never enter this Mac's own list.
+// Offline is each Mac's own call: no beat for 30 s. Back online: the snapshot is read again, whole, never replayed.
+// A 401 means the other Mac unlinked: that peer stops being tried and reads `gone` until it is removed or paired again.
+// 🚨 The pair key goes out only in the Authorization header to that peer's own https address. Never logged, never in view().
+// deps: { store (store.js), me() → { name, host }, fetch?, now?, onChange?(), base?(peer) → its address (tests),
+//         retryMs?, refreshMs?, offlineMs?, callMs?, log? }
+
+const L = require("./lib");
+
+function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = Date.now, onChange = () => {}, base = (p) => "https://" + p.host,
+  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, log = (m) => console.log("link: " + m) }) {
+  const watchers = new Map(); // peer key → { peer, seenAt, quiet, proto, gone, snapshot, abort, timers… }
+  let stopped = true;
+  const changed = () => { try { onChange(); } catch { /* the push is best effort */ } };
+  const headers = (peer, body) => ({ "X-CR-Link": "1", ...(peer ? { Authorization: "Bearer " + peer.key } : {}), ...(body ? { "Content-Type": "application/json" } : {}) });
+  const timer = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; };
+
+  // One POST to a Mac's link door. → { status, body } (body: the JSON answer, or null) ; throws when unreachable.
+  async function post(url, peer, body) {
+    const res = await fetchFn(url, { method: "POST", headers: headers(peer, true), body: JSON.stringify(body || {}), signal: AbortSignal.timeout(callMs) });
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    return { status: res.status, body: data };
+  }
+
+  // A look-only read on a linked Mac. → { ok: true, result } · { ok: false, error, offline?, gone? }
+  async function call(name, method, args = []) {
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: false, error: "That Mac isn't linked." };
+    const w = watchers.get(peer.key);
+    let r;
+    try { r = await post(`${base(peer)}/link/call/${method}`, peer, { args }); } catch { return { ok: false, offline: true, error: `${peer.name} is offline.` }; }
+    if (w && r.body && Number.isFinite(r.body.proto)) w.proto = r.body.proto;
+    if (r.status === 401) { if (w) gone(w); return { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }; }
+    if (r.status !== 200 || !r.body || r.body.ok !== true) return { ok: false, error: (r.body && typeof r.body.error === "string" && r.body.error) || `${peer.name} could not answer.` };
+    return { ok: true, result: r.body.result };
+  }
+
+  function gone(w) {
+    if (w.gone) return;
+    w.gone = true;
+    halt(w);
+    changed();
+  }
+  function halt(w) {
+    clearTimeout(w.retry); clearTimeout(w.refresh); clearTimeout(w.watchdog);
+    w.retry = w.refresh = w.watchdog = null;
+    if (w.abort) { try { w.abort.abort(); } catch { /* done */ } w.abort = null; }
+  }
+
+  async function refresh(w) {
+    w.refresh = null;
+    const r = await call(w.peer.name, "snapshot");
+    if (!watchers.has(w.peer.key) || w.gone) return;
+    if (!r.ok) { changed(); return; }
+    const sig = L.stateSig(r.result), same = sig === w.sig;
+    w.snapshot = r.result; w.sig = sig; w.quiet = L.quietCount(r.result); w.seenAt = now();
+    if (!same) changed(); // the same rows again: nothing to draw
+  }
+  const refreshSoon = (w, ms) => { if (!w.refresh && !w.gone) w.refresh = timer(() => { refresh(w).catch(() => {}); }, ms); };
+  // No beat for offlineMs: the stream is cut and tried again; the row reads offline from its own last-seen time.
+  function heard(w) {
+    w.seenAt = now();
+    clearTimeout(w.watchdog);
+    w.watchdog = timer(() => { if (w.abort) { try { w.abort.abort(); } catch { /* done */ } } changed(); }, offlineMs);
+  }
+
+  async function stream(w) {
+    const ac = new AbortController();
+    w.abort = ac;
+    const res = await fetchFn(`${base(w.peer)}/link/events`, { headers: headers(w.peer), signal: ac.signal });
+    if (res.status === 401) { gone(w); return; }
+    if (res.status !== 200 || !res.body) throw new Error("no stream");
+    const was = Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs;
+    heard(w);
+    if (!was) changed();
+    refreshSoon(w, 0);
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      heard(w);
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, i); buf = buf.slice(i + 2);
+        const ev = /^event: (\w+)$/m.exec(block), data = /^data: (.*)$/m.exec(block);
+        if (ev && ev[1] === "open" && data) { try { const p = JSON.parse(data[1]).proto; if (Number.isFinite(p)) w.proto = p; } catch { /* no number */ } }
+        if (ev && ev[1] === "changed") refreshSoon(w, refreshMs);
+      }
+      if (buf.length > 65536) buf = "";
+    }
+  }
+
+  function run(w) {
+    if (stopped || w.gone || !watchers.has(w.peer.key)) return;
+    stream(w).catch(() => {}).then(() => {
+      w.abort = null;
+      clearTimeout(w.watchdog); w.watchdog = null;
+      if (stopped || w.gone || watchers.get(w.peer.key) !== w) return;
+      changed();
+      w.retry = timer(() => run(w), retryMs);
+    });
+  }
+
+  // Follows the saved list: a new peer gets a watcher, a removed (or re-keyed) one loses it.
+  function sync() {
+    if (stopped) return;
+    const peers = store.peers();
+    for (const [key, w] of watchers) if (!peers.some((p) => p.key === key)) { halt(w); watchers.delete(key); }
+    for (const peer of peers) {
+      if (watchers.has(peer.key)) continue;
+      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", abort: null, retry: null, refresh: null, watchdog: null };
+      watchers.set(peer.key, w);
+      run(w);
+    }
+  }
+
+  // The user typed, on this Mac, the code the other Mac shows. → { ok: true, name } · { ok: false, error }
+  async function pairWith(host, code) {
+    const mine = me();
+    if (!L.validHost(host) || host === mine.host) return { ok: false, error: "That isn't another Mac's Control Room address." };
+    const there = { host, key: "" };
+    let r;
+    try { r = await post(`${base(there)}/link/pair`, null, { code: L.normCode(code), name: mine.name, host: mine.host }); }
+    catch { return { ok: false, error: "That Mac didn't answer. Is Control Room open on it?" }; }
+    const b = r.body;
+    if (r.status !== 200 || !b || b.ok !== true) return { ok: false, error: (b && typeof b.error === "string" && b.error) || "That Mac refused the link." };
+    const peer = L.parsePeer({ name: b.name, host, key: b.key });
+    await store.load();
+    const refusal = peer ? L.pairRefusal(peer, mine, store.peers()) : "That Mac's answer could not be read.";
+    const saved = refusal ? { ok: false, error: refusal } : await store.add(peer);
+    if (!saved.ok) {
+      // The other Mac already saved its half: take it back, so no half-made link is left there.
+      if (peer) { try { await post(`${base(peer)}/link/unlink`, peer, {}); } catch { /* it reads `gone` there on its next try */ } }
+      return { ok: false, error: saved.error };
+    }
+    log("this Mac was linked to another");
+    sync();
+    return { ok: true, name: peer.name };
+  }
+
+  // Unlink ends it here at once; the other Mac is told when it can be reached, and learns from its next 401 if not.
+  async function unlink(name) {
+    await store.load();
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: true };
+    const r = await store.remove(peer.name);
+    if (!r.ok) return r;
+    sync();
+    try { await post(`${base(peer)}/link/unlink`, peer, {}); } catch { /* offline: its next request here is refused */ }
+    return { ok: true };
+  }
+
+  function view() {
+    const t = now();
+    return store.peers().map((p) => L.peerRow(p, watchers.get(p.key), t, offlineMs));
+  }
+  const snapshotOf = (name) => { const p = store.peers().find((x) => L.sameName(x.name, name)); const w = p && watchers.get(p.key); return (w && w.snapshot) || null; };
+
+  function start() { stopped = false; sync(); }
+  function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }
+  return { start, stop, sync, call, pairWith, unlink, view, snapshotOf };
+}
+
+module.exports = { createLinkClient };

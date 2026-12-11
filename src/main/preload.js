@@ -174,6 +174,18 @@ contextBridge.exposeInMainWorld("cr", {
   shots: () => ipcRenderer.invoke("cr:shots"),
   shotAct: (action, name, kept) => ipcRenderer.invoke("cr:shot", action, name, kept === true),
   shotDrag: (name, kept) => ipcRenderer.send("cr:shot-drag", name, kept === true),
+  // Linked Control Rooms (the link add-on; SPEC "Linked Control Rooms"), look-only. linkSnapshot(mac) → { ok, view:
+  // { mac, roster, agents, muted, groups } } with every key "<key>@<Mac>"; linkItems / linkPage are that Mac's
+  // transcriptItems / transcriptPage for such a key. The user's clicks in Settings › Devices, the app window only:
+  // linkOpenPairing → { ok, code, expiresAt, host }; linkPair(the other Mac's address, its code) → { ok, name };
+  // linkUnlink(name).
+  linkSnapshot: (mac) => ipcRenderer.invoke("cr:link-snapshot", mac),
+  linkItems: (key) => ipcRenderer.invoke("cr:link-items", key),
+  linkPage: (key, before, count) => ipcRenderer.invoke("cr:link-page", key, before, count),
+  linkOpenPairing: () => ipcRenderer.invoke("cr:link-open-pairing"),
+  linkClosePairing: () => ipcRenderer.invoke("cr:link-close-pairing"),
+  linkPair: (host, code) => ipcRenderer.invoke("cr:link-pair", host, code),
+  linkUnlink: (name) => ipcRenderer.invoke("cr:link-unlink", name),
   // Phone (SPEC "Phone"), from Settings clicks only: pairPhone opens a 5-minute pairing window and returns
   // { code, url, expiresAt } for this window to show; forgetPhones removes every phone's passkey ({ forgot: n }).
   pairPhone: () => ipcRenderer.invoke("cr:pair-phone"),

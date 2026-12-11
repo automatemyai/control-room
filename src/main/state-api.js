@@ -456,6 +456,10 @@ function createStateApi(d) {
       if (name === "zoom" && !Sizes.validZoom(value)) return;
       if (name === "paneWeights") { if (!Sizes.validWeights(value, d.validKey)) return; value = { ...value }; }
       if (name === "sideSplit" && !(Number.isFinite(value) && value >= 0.2 && value <= 0.8)) return;   // CRShots.SPLIT_MIN / SPLIT_MAX
+      if (name === "remoteControlAgents") { // { agent key: "on" | "off" } (SPEC "Remote Control")
+        if (!value || typeof value !== "object" || Array.isArray(value) || !Object.keys(value).every((k) => d.validKey(k) && (value[k] === "on" || value[k] === "off"))) return;
+        value = { ...value };
+      }
       if (name === "layout") {
         const ok = value && typeof value === "object" && Array.isArray(value.panes) && value.panes.length <= 4 &&
           value.panes.every(d.validKey) && new Set(value.panes).size === value.panes.length &&

@@ -42,6 +42,27 @@ test("quotes in the question become single quotes; long ones are capped", () => 
   assert.ok(CA.questionOf("For you\n" + "a".repeat(400) + "?").length <= 300);
 });
 
+test("the sign-off lines are no part of the question", () => {
+  assert.equal(CA.questionOf("For you\n• Keychain or a file?\n\nClearing now — back on piece 1."), "Keychain or a file?");
+  assert.equal(CA.questionOf("Turn it on now?\nClearing now - idle after."), "Turn it on now?");
+});
+
+test("the ask line splits from his words: a quiet line above the bubble, the bubble only his words", () => {
+  const F = require("../src/lib/fold");
+  assert.deepEqual(F.askSplit('[Control Room · re your question at 7:29 AM Central, before your clear] "Ship?"\n\nyes\n\nand more'),
+    { at: "7:29 AM Central", question: "Ship?", text: "yes\n\nand more" });
+  assert.equal(F.askSplit("yes"), null);
+  assert.equal(F.askSplit('He wrote [Control Room · re your question at 7 AM] "x"\n\nyes'), null, "only as the first line");
+  // chat.js draws it: the line escaped, the bubble from his words alone.
+  const vm = require("vm"), fs = require("fs"), path = require("path");
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "chat.js"), "utf8");
+  const fn = /function askTurnHtml[\s\S]*?\n}\n/.exec(src)[0];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const html = vm.runInNewContext(fn + "askTurnHtml", { esc })("<b>", { at: "7:29 AM Central", question: "Ship <it>?" });
+  assert.equal(html, '<div class="askturn"><div class="note asknote" title="Re your question at 7:29 AM Central: “Ship &lt;it&gt;?”">Re your question at 7:29 AM Central: “Ship &lt;it&gt;?”</div><b></div>');
+  assert.match(src, /const as = CRFold\.askSplit\(b\.text\); if \(as\) return askTurnHtml\(blockHtml\(\{ \.\.\.b, text: as\.text \}\), as\);/);
+});
+
 test("fold matches a sent text to its row with the ask line", () => {
   const F = require("../src/lib/fold");
   const items = [{ kind: "user", text: '[Control Room · re your question at 7:29 AM Central, before your clear] "Ship?"\n\nyes', ts: 5000, id: "u1" }];

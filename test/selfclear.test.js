@@ -223,6 +223,26 @@ test("panePids: the pane's own process, then its direct children only", () => {
   assert.deepEqual(S.panePids("", 42), [42], "no ps output: the pane's own process");
 });
 
+test("paneOwner: a headless helper naming the pane is never the agent", () => {
+  // Shapes measured 2.1.337: `claude -p` writes kind "interactive", entrypoint "sdk-cli", and has no terminal.
+  const agent = { pid: 50985, sessionId: "agent", kind: "interactive", entrypoint: "cli" };
+  const helper = { pid: 48234, sessionId: "helper", kind: "interactive", entrypoint: "sdk-cli" };
+  const ttys = S.ttyMap(" 50985 ttys007\n 48234 ??\n 9 ttys001\n");
+  assert.equal(ttys.get(50985), "ttys007");
+  assert.equal(ttys.has(48234), false, "?? is no terminal");
+  assert.equal(S.headless(helper), true);
+  assert.equal(S.headless(agent), false);
+  assert.equal(S.headless({ pid: 1, kind: "background" }), true);
+  assert.equal(S.paneOwner([helper, agent], { ttys, paneTty: "/dev/ttys007" }), agent, "the helper's file sorts first: the agent still wins");
+  assert.equal(S.paneOwner([helper, agent]), agent, "no terminal read: the one that is not headless");
+  assert.equal(S.paneOwner([helper], { ttys, paneTty: "/dev/ttys007" }), null, "only a helper: no agent in the pane");
+  const second = { pid: 60000, sessionId: "other", kind: "interactive", entrypoint: "cli" };
+  assert.equal(S.paneOwner([second, agent], { keepPid: 50985 }), agent, "the run keeps the process it started on");
+  assert.equal(S.paneOwner([second, agent], { ttys, paneTty: "ttys007" }), agent, "the one on the pane's terminal");
+  assert.equal(S.paneOwner([{ pid: 7, sessionId: "old" }]).pid, 7, "a record with no kind or entrypoint still counts");
+  assert.equal(S.paneOwner([]), null);
+});
+
 test("sessionSwitch: same process with a new session stops; another process is followed", () => {
   const r0 = { pid: 10, sessionId: "a" };
   assert.equal(S.sessionSwitch(r0, { pid: 10, sessionId: "a" }), null);

@@ -163,10 +163,11 @@ function recordFor(records, sessionId, alive) {
 // fresh start after the swap (a new session id, or the same one after its SessionEnd) is the restart at once; the
 // sessions-json pid stays the fallback (kill -9 sends no SessionEnd). Remote Control and the account have no event:
 // they still come from the session record (bridgeSessionId) and `claude auth status`.
-function laneProgress(lane, rec, liveEmail, target, { start = null, swapAt = 0 } = {}) {
+// noRc: Remote Control is turned off for it and the background restarter restarts here (SPEC "Remote Control"): no link is owed.
+function laneProgress(lane, rec, liveEmail, target, { start = null, swapAt = 0, noRc = false } = {}) {
   const hooked = !!start && start.fresh === true && Number.isFinite(start.at) && !!swapAt && start.at > swapAt;
   const restarted = hooked || (!!rec && rec.pid !== lane.pid);
-  return { restarted, rc: restarted && !!rec && !!rec.bridgeSessionId, account: restarted && liveEmail === target };
+  return { restarted, rc: restarted && (noRc || (!!rec && !!rec.bridgeSessionId)), account: restarted && liveEmail === target };
 }
 
 const central = require("./central.js").time;

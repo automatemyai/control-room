@@ -42,22 +42,28 @@ const events = () => tail(EVENTS, 4_000_000);
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return null; } };
 
 // The live Claude Code session in this pane: its record's "tmux" field is "<session>:<window>.<pane>".
-function record(pane) {
-  let want = null;
-  try { want = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id}.#{pane_id}").trim(); } catch {}
-  // A command in the pane can start another Claude Code that names the same pane (it inherits TMUX_PANE): the
-  // interactive one wins, the other only when it is the only one.
-  let other = null;
+// keepPid: the process this run started on; while it lives and names the pane it stays the answer.
+function record(pane, keepPid = 0) {
+  let want = null, paneTty = "";
+  try { [want, paneTty = ""] = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id}.#{pane_id}\t#{pane_tty}").trim().split("\t"); } catch {}
+  // A command in the pane can start another Claude Code that names the same pane (it inherits TMUX_PANE), headless
+  // `claude -p` included: S.paneOwner picks the agent's own, never a headless one off the pane's terminal.
+  const named = [];
   for (const f of existsSync(SESSIONS) ? readdirSync(SESSIONS) : []) {
+    if (!f.endsWith(".json")) continue;
     try {
       const r = JSON.parse(readFileSync(join(SESSIONS, f), "utf8"));
       if (want ? r.tmux !== want : !String(r.tmux || "").endsWith(`.${pane}`)) continue;
       process.kill(r.pid, 0);
-      if (!r.kind || r.kind === "interactive") return r;
-      other ||= r;
+      named.push(r);
     } catch {}
   }
-  if (other) return other;
+  if (named.length) {
+    let ttys = new Map();
+    if (named.length > 1 || S.headless(named[0])) { try { ttys = S.ttyMap(execFileSync("/bin/ps", ["-A", "-o", "pid=,tty="], { encoding: "utf8", timeout: 10000 })); } catch {} }
+    const own = S.paneOwner(named, { ttys, paneTty, keepPid });
+    if (own) return own;
+  }
   // No file names the pane: its own process or a child's session file (S.panePids).
   try {
     const ps = execFileSync("/bin/ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", timeout: 10000 });
@@ -97,9 +103,9 @@ async function typeSlash(pane, text) {
 }
 
 // A refusal the detached run hits is typed into the pane once it sits idle at an empty prompt (2 min at most).
-async function tellPane(pane, sid, text) {
+async function tellPane(pane, sid, text, pid = 0) {
   for (let i = 0; i < 60; i++) {
-    const r = record(pane);
+    const r = record(pane, pid);
     let screen = "";
     try { screen = screenOf(pane); } catch {}
     if (r && r.sessionId === sid && (r.status === "idle" || r.status === "shell") && S.inputEmpty(screen)) return type(pane, text);
@@ -115,15 +121,16 @@ async function clearSelf(pane, yes) {
   const stamp = () => new Date().toISOString();
   const giveUpMs = Number(process.env.CR_CLEAR_IDLE_MS) > 0 ? Number(process.env.CR_CLEAR_IDLE_MS) : S.IDLE_GIVE_UP_MS;
   const tell = async (why) => {
-    if (agent) { mkdirSync(STATE, { recursive: true }); writeFileSync(stateFile(agent), JSON.stringify({ at: Date.now(), refused: why }) + "\n"); }
-    await tellPane(pane, sid, S.refusedLine(why));
+    // `at` is the last clear that WENT THROUGH (the loop guard reads it): a refusal keeps it, never sets it.
+    if (agent) { mkdirSync(STATE, { recursive: true }); const prev = readJson(stateFile(agent)) || {}; writeFileSync(stateFile(agent), JSON.stringify({ ...(prev.at ? { at: prev.at } : {}), refusedAt: Date.now(), refused: why }) + "\n"); }
+    await tellPane(pane, sid, S.refusedLine(why), r0.pid);
     return console.log(`SKIP ${why}`), 65;
   };
   // Every minute it waits, the run logs why; once the agent has sat idle giveUpMs without the clear going through, it
   // gives up and tells the agent (a run that waited silently forever: a report, 2026-12-11).
   let idleSince = 0, saidAt = startMs;
   for (;; await sleep(1500)) {
-    let r = record(pane);
+    let r = record(pane, r0.pid);
     if (!r) return console.log(`SKIP the agent's session ended`), 65;
     const sw = S.sessionSwitch(r0, r);
     if (sw === "stop") return console.log(`SKIP this pane's session changed (${sid} -> ${r.sessionId}) without this run's clear`), 65;
@@ -142,7 +149,7 @@ async function clearSelf(pane, yes) {
       await sleep(1500);
       let screen = "";
       try { screen = screenOf(pane); } catch {}
-      r = record(pane);
+      r = record(pane, r0.pid);
       wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: S.inputEmpty(screen) });
       if (!wait) break;
     }
@@ -158,7 +165,7 @@ async function clearSelf(pane, yes) {
   let fresh = null;
   for (let i = 0; i < 30 && !fresh; i++) {
     await sleep(2000);
-    const r = record(pane);
+    const r = record(pane, r0.pid);
     fresh = S.clearedTo(events(), pane, sid, sentIso) || (r && r.pid === r0.pid && r.sessionId !== sid ? r.sessionId : null);
   }
   if (!fresh) return console.log("TIMEOUT /clear sent, no new session seen; not woken"), 1;
@@ -169,7 +176,7 @@ async function clearSelf(pane, yes) {
   if (idle) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (idle note, not woken)`), 0;
   for (let i = 0; i < 90; i++) {
     await sleep(2000);
-    const r = record(pane);
+    const r = record(pane, r0.pid);
     let screen = "";
     try { screen = screenOf(pane); } catch {}
     const atPrompt = r && (r.status === "idle" || r.status === "shell" || (r.status === "busy" && S.noPromptSince(events(), fresh, sentIso)));

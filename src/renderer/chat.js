@@ -29,7 +29,8 @@ function stepsHtml(b) {
 const peerAll = new Set(); // ids of opened peer messages showing their whole text
 function peerNoteHtml(b) {
   const id = (b.id || "peer:" + (b.ts || 0) + ":" + b.text) + ":p", open = expanded.has(id);
-  let html = `<button class="step note peer${open ? " open" : ""}" data-x="${esc(id)}" aria-expanded="${open}">${esc(b.text)}${ICON.chev}</button>`;
+  // peer === false: a transcript note that is no message (a task's notice, Stop hook feedback): no arrow.
+  let html = `<button class="step note${b.peer === false ? "" : " peer"}${open ? " open" : ""}" data-x="${esc(id)}" aria-expanded="${open}">${esc(b.text)}${ICON.chev}</button>`;
   if (open || Motion.stepClosing(id)) {
     const p = CRFold.peerText(b.body, peerAll.has(id));
     html += `<div class="step-more" data-more="${esc(id)}"><div class="step-body peer-body md">${md(p.text)}</div>${p.more ? `<button class="peer-all" data-peer-all="${esc(id)}">Show all</button>` : ""}</div>`;
@@ -66,11 +67,20 @@ function sentHtml(b) {
   return `<div class="steps ran${b.queued ? " queued" : ""}">${html}</div>`;
 }
 
+// His answer to a question asked before the lane's clear: the app's reminder as one quiet line (two at most; the whole
+// question in its title), his bubble under it holding only his words.
+function askTurnHtml(bubble, as) {
+  const line = `Re your question at ${as.at}: “${as.question}”`;
+  return `<div class="askturn"><div class="note asknote" title="${esc(line)}">${esc(line)}</div>${bubble}</div>`;
+}
+
 function blockHtml(b) {
   switch (b.type) {
     case "ran": return ranHtml(b);
     case "sent": return sentHtml(b);
     case "user": { // his attachments' trailing lines: hidden, thumbnails above his words (files.js fcHisInner)
+      // Control Room's "re your question" first line is not his words: a quiet line above the bubble (CRFold.askSplit).
+      const as = CRFold.askSplit(b.text); if (as) return askTurnHtml(blockHtml({ ...b, text: as.text }), as);
       const ht = CRFiles.hisTail(b.text);
       // A waiting message (caption, Send now) keeps its words in .me-text with or without files, so the caption and
       // Send now always sit under the bubble, right-aligned (his 4:45 PM CST 12-04: inside on text-only, outside with files).
@@ -144,7 +154,8 @@ function holdLiveCard(k, blocks) {
 const firstDrawn = {};
 function logHtml(k, keepTop = false) {
   // Account and model switches show as note lines at their time (lib/acctview.js; never a transcript row).
-  const list = CRAcct.mergeNotes(items[k] || [], [...((typeof acctView === "object" && acctView && acctView.switches) || []), ...(rec(k).modelSwitches || [])]);
+  // A linked Mac's chat never carries this Mac's account switches.
+  const list = CRAcct.mergeNotes(items[k] || [], [...((!isLinked(k) && typeof acctView === "object" && acctView && acctView.switches) || []), ...(rec(k).modelSwitches || [])]);
   const working = rec(k).status === "working", subagents = rec(k).subagents || [];
   const waiting = CRState.waitingChip(rec(k), Date.now(), shortName);
   if (!list.length && !working && !subagents.length && !waiting) {
@@ -209,12 +220,14 @@ function fillShort(k) {
 // The app window's own door to older sessions (the phone pages them instead: paging.js). trimmed: app.js dropped this
 // log's oldest items while pinned; the Mac sends them back with the next read.
 const olderTrimmed = {}, olderAsking = new Set();
-const olderHere = (k) => !window.crOlder && typeof window.cr.olderHistory === "function" && (!!rec(k).olderMore || !!olderTrimmed[k]);
+// A linked Mac's chat pages over the link instead (the link add-on: lkHasOlder, lkOlder).
+const olderHere = (k) => (isLinked(k) ? !window.crOlder && typeof lkHasOlder === "function" && lkHasOlder(k)
+  : !window.crOlder && typeof window.cr.olderHistory === "function" && (!!rec(k).olderMore || !!olderTrimmed[k]));
 async function fetchOlder(k) {
   if (olderAsking.has(k)) return false;
   olderAsking.add(k);
   let r = null;
-  try { r = await window.cr.olderHistory(k); } catch { /* the next scroll asks again */ } finally { olderAsking.delete(k); }
+  try { r = await (isLinked(k) ? lkOlder(k) : window.cr.olderHistory(k)); } catch { /* the next scroll asks again */ } finally { olderAsking.delete(k); }
   olderTrimmed[k] = false;
   const el = logEl(k);
   if (el && moreBlocks[k] && el.scrollTop < 400 && !pinned[k] && !scrollBusy(k)) loadOlder(k);

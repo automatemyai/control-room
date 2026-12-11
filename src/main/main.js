@@ -144,7 +144,8 @@ const Themes = require("../lib/themes");
 const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, railShut: [true, false], layout: null, phoneServer: [true, false],
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
   notesOpen: [true, false], notesWidth: null, paneWeights: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
-  lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false], appIcon: require("../lib/appicons").IDS }; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
+  lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false],
+  remoteControl: ["on", "off"], remoteControlAgents: null, appIcon: require("../lib/appicons").IDS }; // Remote Control as the user's choice (SPEC "Remote Control"): the app's answer and each agent's exception, mirrored to lane-power.json too; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
 
 // Light or dark for the whole window (vibrancy and the page's prefers-color-scheme follow it): a dark-only theme
 // forces dark, else the user's Appearance setting. The dev snapshot's CR_SNAPSHOT_THEME wins there.
@@ -230,6 +231,7 @@ let connectorsWatch = null;         // each lane's MCP servers from Claude Code'
 let weatherWatch = null;            // the user's weather for the aquarium (weatherwatch.js)
 let mailWatch = null;               // unread bot-board counts for the mail chips (mailwatch.js)
 let phone = null;                   // the phone door (phone/door.js): its server, passkeys and pairing
+let link = null;                    // the link add-on (src/addons/link/main.js): the user's other Macs, look-only; null when off
 let alertWatch = null;              // lock-screen alerts while the user is away (alertwatch.js)
 let mailSidebar = null;             // the mail add-on's sidebar door (MailMain.createSidebar): looking() after a tap there
 // Nobody is looking (the Mac locked or idle 5 min, the phone not in use, no tap in the mail sidebar for 5 min): lane C's
@@ -651,7 +653,7 @@ async function pollTranscripts() {
       }
       // The plan-limit notice while it is the newest thing in the transcript (anything rendered after it is a new turn).
       if (item.kind === "note" && item.limit) { t.limit = { ...item.limit, at: item.ts || Date.now() }; dirty = true; }
-      else if (t.limit && LIMIT_ENDERS.has(item.kind)) { t.limit = null; dirty = true; }
+      else if (t.limit && LIMIT_ENDERS.has(item.kind) && !item.hook) { t.limit = null; dirty = true; }
       // The user's message mid-turn in a turn a peer started: the turn is the user's from here (no more "Helping E").
       if (item.kind === "user" && records[key] && records[key].fromPeer && records[key].status === "working") {
         const next = applyHisMessage(records[key], item.ts);
@@ -964,6 +966,7 @@ const PHONE_EVENTS = { "cr:state": "state", "cr:transcript": "transcript" };
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   if (phone && PHONE_EVENTS[channel]) phone.push(PHONE_EVENTS[channel], payload);
+  if (link && channel === "cr:state") link.changed(payload);
 }
 
 function firstLine(s) {
@@ -1050,6 +1053,7 @@ function snapshot() {
     folders: { state: FA.stateOf(store.get("folderAccess")), blocked: FA.names((store.get("folderAccess") || {}).folders, false) }, // Settings › Folder access: names only
     selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null, settingsRestart,
     addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only: the page loads each one's renderer (renderer/addons.js)
+    link: link ? link.snapshotView() : null, // the link add-on: { me, peers: [{ name, host, online, lastSeen, quiet, update, gone }] }, never a key
     workflows: workflows ? workflows.view() : null, // one strip's words per open run (addons/workflows/lib.js stripOf)
     robots: robots ? robots.view() : null, // counts only: the menu row's badge and the gear's dot
     browsers: browsers ? browsers.view() : [], // who holds a browser and its tab's host: never a URL or a frame
@@ -1069,6 +1073,8 @@ function devLaptopHere() {
 }
 
 // The background restarter (SPEC "Background restarter"): on only where no lanes watchdog restarts and the user said so.
+// Remote Control as the user's choice (SPEC "Remote Control"): true | false | null (nothing chosen) for one agent.
+const rcWantOf = (key) => { const S = require("../lib/settingsmenu"); return S.rcWant(S.rcPick((store && store.get("settings")) || {}), key); };
 const restarterOn = () => !MODEL_REQ_DIR && !!(store && (store.get("settings") || {}).restarter === true);
 // Settings › Quit and restart or first open turned it on or off: the job follows; a Turn on that didn't take is undone.
 function setRestarter(value) {
@@ -1155,6 +1161,7 @@ const stateApi = createStateApi({
     if (name === "zoom") applyZoom();
     if (name === "phoneServer" && phone) (value ? phone.start() : phone.stop());
     if (LanePower.KEYS.includes(name)) LanePower.writeLanePower(LANE_POWER_FILE, store.get("settings"));
+    if (name === "remoteControl" || name === "remoteControlAgents") schedulePush(); // one switch on both doors (SPEC "Remote Control")
     if (name === "restarter") setRestarter(value);
     if (name === "appIcon" && appIcon) appIcon.change(value); // SPEC "App icon": the Dock and Finder now; the phone serves it from the setting
     if (name.startsWith("alert")) schedulePush(); // one switch on both doors: the other door's menu reads it from the state
@@ -1492,7 +1499,11 @@ app.whenReady().then(async () => {
           const deps = { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) };
           (claude ? paneLocks.with(key, "model", async () => {
             if (!lane.pane || !(await CA.boxClear(deps, lane.pane))) throw new Error(WAIT);
-            return CA.restartOne({ ...lane, ...(await launchProfileOf(key)) }, claude, deps, ["--model", p.want]);
+            // Remote Control (SPEC "Remote Control"): the user's choice, else kept when this session has a link.
+            let linked = false;
+            try { linked = !!JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${(sessionInfo.get(key) || {}).pid}.json`), "utf8")).bridgeSessionId; } catch { linked = false; }
+            const RA = require("../lib/restartagent");
+            return CA.restartOne({ ...lane, ...(await launchProfileOf(key)) }, claude, deps, ["--model", p.want, ...RA.extra({ rc: require("../lib/settingsmenu").rcFlag(rcWantOf(key), linked), name: lane.name || rosterSessionName(key) })]);
           }, (what) => new Error(`busy (${what})`))
             : Promise.reject(new Error("Claude Code isn't found.")))
             .then(() => {
@@ -1624,7 +1635,7 @@ app.whenReady().then(async () => {
           let rc = false;
           try { rc = !!JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).bridgeSessionId; } catch { rc = false; }
           const name = rosterSessionName(key);
-          await CA.restartOne({ key, pane, sessionId: s.sessionId, cwd: s.cwd, name, ...(await launchProfileOf(key)) }, claude, d, RA.extra({ rc, name }));
+          await CA.restartOne({ key, pane, sessionId: s.sessionId, cwd: s.cwd, name, ...(await launchProfileOf(key)) }, claude, d, RA.extra({ rc: require("../lib/settingsmenu").rcFlag(rcWantOf(key), rc), name }));
         }, (what) => new Error(`busy (${what})`));
       } catch (e) { return no(String((e && e.message) || e) === BOX ? RA.refusal({ ...facts, boxClear: false }) : RA.failWords(e)); }
       return { restarted: true, note: "" };
@@ -1696,8 +1707,12 @@ app.whenReady().then(async () => {
     skin: () => (store.get("settings") || {}).theme || Themes.DEFAULT, page: DeskAddon ? DeskAddon.mailPage : null,
     shots: devSnapshot.snapshotMode() || !shots.on ? null : shots, prompts: () => Broadcast.promptsFor(LEAD, CONFIG.holdSends(), CONFIG.prompts()) });
   mailSidebar = sidebar || null;
+  // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
+  if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), safeStorage, api: stateApi,
+    macName: CONFIG.macName(), host: CONFIG.phoneHost(), onChange: () => schedulePush() });
+  if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads join Run's table, as the desk add-on's proposals do
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
-    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
+    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
   // The lanes watchdog's signed-out file, or the background restarter's while it is on, read every 5 s (account-io.js
@@ -1749,6 +1764,7 @@ app.whenReady().then(async () => {
   setInterval(() => connectorsWatch.poll().catch((e) => console.error("connectors:", e.message)), 5000);
   pollT();
   if ((store.get("settings") || {}).phoneServer !== false) phone.start();
+  if (link) link.start();
   if (!devSnapshot.snapshotMode()) { selfCheck.start(); signalCheck.start(); } // launch checks wait 30 / 45 s; never during startup
   if (!devSnapshot.snapshotMode()) updates.start();
   if (inbox) inbox.start();
@@ -1785,7 +1801,7 @@ app.whenReady().then(async () => {
   account = createAccountSwitch({ home: accountIo.HOME, parkedDirs: accountIo.PARKED_DIRS, files: accountIo.files,
     keychain: require("./keychain").createKeychain(), authStatus: accountIo.authStatus, loginWorks: accountIo.loginWorks, startLogin: accountIo.startLogin, newParkedDir: accountIo.newParkedDir, rememberParked: accountIo.rememberParked, sessions: accountIo.sessions, words: CONFIG.groupNames,
     statusReadings: accountIo.statusReadings, // the account screen's backfill (an account with no kept reading)
-    alive: accountIo.alive, watchdog: () => accountIo.watchdog(restarterOn()), watchdogLine: accountIo.watchdogLine, kickWatchdog: () => (restarterOn() ? kickRestarter() : nudgeWatchdog()),
+    alive: accountIo.alive, rcOff: (key) => restarterOn() && rcWantOf(key) === false, watchdog: () => accountIo.watchdog(restarterOn()), watchdogLine: accountIo.watchdogLine, kickWatchdog: () => (restarterOn() ? kickRestarter() : nudgeWatchdog()),
     // lanes, idleOf, broadcast, itemsOf, quietMsOf, bgOf, laneNow: main's live state (account-lanes.js).
     ...accountLaneDeps({ agents: AGENTS, nameOf: agentName, sessionOf: (key) => sessionInfo.get(key), isRunning, projectsDir: PROJECTS_DIR,
       records, transcripts, capture: (key) => runTmux(["capture-pane", "-p", "-e", "-t", `=${SESSION}:=${key}`]),
@@ -1800,7 +1816,7 @@ app.whenReady().then(async () => {
 
   // The Start card (agentstart.js): the user's click starts an offline agent in its roster folder.
   if (!devSnapshot.snapshotMode()) {
-    agentStart = require("./agentstart").createAgentStart({ roster: AGENTS, keeper: CONFIG.keeper(), home: os.homedir(),
+    agentStart = require("./agentstart").createAgentStart({ rcOf: (k) => k !== CONFIG.keeper() && rcWantOf(k) === true, roster: AGENTS, keeper: CONFIG.keeper(), home: os.homedir(),
       appDir: path.join(__dirname, "..", ".."), session: SESSION, tmux: runTmux, isRunning,
       findClaude: () => require("./claudebin").findClaude(), envPath: process.env.PATH, launchOf: (k) => launchProfileOf(k),
       isDir: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
@@ -1845,7 +1861,7 @@ app.whenReady().then(async () => {
 // The Update pill's relaunch (updates.js apply: the user's click, or the user's tap on the phone; relaunch.js): save what is in memory,
 // free the phone's port (its sign-ins stay: the session table is on disk), then start again with an 8 s kill backstop.
 const relaunchApp = createRelaunch({ app, spawn,
-  save: () => { if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (phone) phone.close(); } });
+  save: () => { if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (link) link.stop(); if (phone) phone.close(); } });
 
 app.on("before-quit", () => { shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });
 app.on("window-all-closed", () => { if (store) store.flush(); app.quit(); });

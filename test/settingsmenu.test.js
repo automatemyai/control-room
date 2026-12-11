@@ -189,6 +189,8 @@ test("Settings window (the Mac): a veil holds the window; the nav opens pages in
   // The veil is menuEl and is not a .menu, so app.js's click-outside and Escape close the window.
   assert.match(menu, /menuEl = document\.createElement\("div"\); menuEl\.className = "sm-veil";/);
   assert.match(menu, /win\.className = "menu settings-menu sm-win"/);
+  assert.match(menu, /class="sm-x" data-sm-close aria-label="Close Settings"/, "a close button on the window");
+  assert.match(menu, /closest\("\[data-sm-close\]"\)\) \{ e\.stopPropagation\(\); closeMenu\(\); return; \}/, "its click closes Settings");
   assert.match(menu, /if \(!window\.CR_PHONE\) \{ showSettingsWindow\(\); return; \}/, "the phone keeps its sheet");
   // A section's click gets the pane, so smGo(el, id) from a section redraws only the pane.
   assert.match(menu, /sec\.click\(e, pane\) === "keep"/);
@@ -278,4 +280,59 @@ test("smAct: a row that does something is its words and a real button (ruled 202
     '<div class="sm-row sm-act"><span class="sm-t"><span class="sm-l">Just the tank</span><small class="sm-why">Esc returns</small></span><button type="button" class="btn" data-x>Show</button></div>');
   assert.equal(ctx.smAct("data-y", "A <b>", "Open"), '<div class="sm-row sm-act"><span class="sm-l">A &lt;b></span><button type="button" class="btn" data-y>Open</button></div>');
   assert.match(menu, /smAct\("data-aq-tank", "Just the tank", "Show", "Esc returns"\)\}\$\{smAct\("data-aq-board", "Feeding leaderboard", "Open"\)/);
+});
+
+test("Remote Control: the app's answer, one agent's exception, and what a start or restart carries", () => {
+  const none = S.rcPick({}), on = S.rcPick({ remoteControl: "on" }), off = S.rcPick({ remoteControl: "off", remoteControlAgents: { a: "on", b: "maybe", c: "off" } });
+  assert.deepEqual(none, { app: null, by: {} });
+  assert.deepEqual(S.rcPick(null), { app: null, by: {} });
+  assert.deepEqual(S.rcPick({ remoteControl: true, remoteControlAgents: ["a"] }), { app: null, by: {} }, "only the two words count");
+  assert.deepEqual(off, { app: "off", by: { a: "on", c: "off" } });
+  // never chosen = null: every door keeps what it did before the setting existed.
+  assert.equal(S.rcWant(none, "a"), null);
+  assert.equal(S.rcWant(null, "a"), null);
+  assert.equal(S.rcWant(on, "a"), true);
+  assert.equal(S.rcWant(off, "a"), true, "the agent's exception wins");
+  assert.equal(S.rcWant(off, "z"), false);
+  assert.equal(S.rcWant(S.rcPick({ remoteControlAgents: { a: "off" } }), "a"), false, "an exception with no app answer");
+  assert.equal(S.rcWant(S.rcPick({ remoteControlAgents: { a: "off" } }), "b"), null);
+  assert.deepEqual([S.rcFlag(null, true), S.rcFlag(null, false), S.rcFlag(undefined, true), S.rcFlag(true, false), S.rcFlag(false, true)], [true, false, true, true, false]);
+});
+
+test("Remote Control: the switches as drawn, a flipped agent, and the rows' words", () => {
+  const none = S.rcPick({}), off = S.rcPick({ remoteControl: "off", remoteControlAgents: { a: "on" } });
+  assert.equal(S.rcOn(none), true, "never chosen draws on");
+  assert.equal(S.rcOn(none, "a"), true);
+  assert.deepEqual([S.rcOn(off), S.rcOn(off, "a"), S.rcOn(off, "b")], [false, true, false]);
+  // An agent that matches the app's answer keeps no entry.
+  assert.deepEqual(S.rcSet(none, "a", false), { a: "off" });
+  assert.deepEqual(S.rcSet(S.rcPick({ remoteControlAgents: { a: "off" } }), "a", true), {});
+  assert.deepEqual(S.rcSet(off, "b", true), { a: "on", b: "on" });
+  assert.deepEqual(S.rcSet(off, "a", false), {});
+  assert.deepEqual(off.by, { a: "on" }, "the pick itself is not changed");
+  assert.equal(S.rcAgentsValue(none, ["a", "b"]), "All on");
+  assert.equal(S.rcAgentsValue(S.rcPick({ remoteControlAgents: { a: "off" } }), ["a", "b", "c"]), "1 off");
+  assert.equal(S.rcAgentsValue(off, ["a", "b", "c"]), "1 on");
+  assert.equal(S.rcAgentsValue(S.rcPick({ remoteControl: "off" }), ["a", "b"]), "All off");
+  assert.equal(S.rcAgentsValue(none, []), "");
+  assert.equal(S.rcValue(none), "Claude app on");
+  assert.equal(S.rcValue(off), "Claude app off");
+  const w = S.rcWords({ many: "lanes" }, true);
+  assert.equal(w.label, "Reachable from the Claude app");
+  assert.equal(w.agents, "Lanes");
+  assert.match(w.why, /^Open any of your lanes at claude\.ai or in the Claude phone app/);
+  assert.equal(w.alone, "Your lanes keep running while Control Room is closed, but you can't reach them until it reopens.");
+  assert.equal(S.rcWords(null, false).alone, "", "agents stop on quit: nothing to warn of");
+  assert.equal(S.rcWords(null, false).agents, "Agents");
+});
+
+test("Remote Control in the menu: both doors draw it on the Quit and restart page, with an Agents screen and its Back", () => {
+  const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  assert.match(menu, /if \(window\.CR_PHONE \|\| typeof lanesRestart === "undefined"\) return rcHtml\(\);/, "the phone's page holds only this");
+  assert.match(menu, /smToggle\("data-rc-app", w\.label, CRSettings\.rcOn\(p\), w\.why\)/);
+  assert.match(menu, /rows\.length > 1 \? `<button type="button" class="sm-row" data-rc-agents>/, "one agent: no list to open");
+  assert.match(menu, /roster\.filter\(\(a\) => a && a\.key && !a\.remote\)/, "another Mac's rows are not this Mac's to start");
+  assert.match(menu, /window\.cr\.setSetting\("remoteControl", v\)/);
+  assert.match(menu, /window\.cr\.setSetting\("remoteControlAgents", by\)/);
+  assert.match(menu, /back\(\) \{\s*if \(!rcAgentsOpen\) return false;/);
 });

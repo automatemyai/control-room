@@ -142,7 +142,8 @@ const heldForNote = ({ yes, lastHumanMs, startMs, noteMs }) => !yes && Boolean(l
 // The pane's live record names another session than the one the run started on (a report, 2026-12-11: a run that
 // pinned the session at its start waited forever and logged nothing). Same process: the session changed under the run
 // (a clear or resume it did not type) → "stop". Another process: the start matched a different Claude Code naming the
-// pane (one a command in it ran) → "follow" the pane's own; the note check then judges the followed session.
+// pane (one a command in it ran) → "follow" the pane's own; the note check then judges the followed session. The run
+// keeps the process it started on while that lives (`paneOwner` keepPid), so a follow means that process is gone.
 function sessionSwitch(r0, r) {
   if (!r0 || !r || r.sessionId === r0.sessionId) return null;
   return r.pid === r0.pid ? "stop" : "follow";
@@ -228,10 +229,36 @@ function panePids(psOut, panePid) {
   return out;
 }
 
+// Which of the live session records naming a pane is the agent's own (a report, 2026-12-11: a command in the pane ran
+// headless `claude -p` helpers; each inherits TMUX_PANE and writes a record naming the pane, and it says
+// kind "interactive" (measured 2.1.337: only entrypoint "sdk-cli" and no terminal tell it apart). Order: the process the
+// run already holds (keepPid), then one on the pane's terminal, then one that is not headless. A headless record off
+// the pane's terminal is never the agent.
+const headless = (r) => /^sdk/.test(String((r && r.entrypoint) || "")) || Boolean(r && r.kind && r.kind !== "interactive");
+function ttyMap(psOut) {
+  const out = new Map();
+  for (const line of String(psOut || "").split("\n")) {
+    const m = line.trim().match(/^(\d+)\s+(\S+)/);
+    if (m && !m[2].startsWith("?")) out.set(Number(m[1]), m[2].replace(/^\/dev\//, ""));
+  }
+  return out;
+}
+function paneOwner(records, { ttys = new Map(), paneTty = "", keepPid = 0 } = {}) {
+  const tty = String(paneTty || "").replace(/^\/dev\//, "");
+  let best = null, bestRank = 9;
+  for (const r of records || []) {
+    if (!r) continue;
+    const onTty = Boolean(tty) && ttys.get(r.pid) === tty, h = headless(r);
+    const rank = keepPid && r.pid === keepPid ? 0 : onTty && !h ? 1 : onTty ? 2 : !h ? 3 : 9;
+    if (rank < bestRank) { best = r; bestRank = rank; }
+  }
+  return best;
+}
+
 const WAKE_LINE = "Cleared. Read your handoff note and continue.";
 
 module.exports = {
   DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
   NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
-  lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids,
+  lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

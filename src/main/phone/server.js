@@ -44,6 +44,7 @@ const MAX_SSE_BACKLOG = 8 << 20;
 
 // deps: { api (the window.cr functions), auth (auth.js), build?() (the installed page code's id, or null),
 //         mailDoor? ((req, res) → handled?: the mail add-on's own door, its sidebar page and probe; null = off),
+//         linkDoor? ((req, res) → handled?: the link add-on's door for the user's other Macs, /link/ only; null = off),
 //         files? (main/chatfiles.js: files in chat, GET /api/file/<id> for a signed-in session), port?, host?, log? }
 // The sign-in log (SPEC "Phone" > Sign-in log): why a Face ID try failed is known only to the phone, so its next
 // options request carries what the last try met, and each verify adds its outcome. Fixed-shape fields only (an
@@ -80,7 +81,7 @@ function noteSignin(file, line) {
   } catch { /* best effort: the log never breaks a sign-in */ }
 }
 
-function createPhoneServer({ api, auth, build = () => null, mailDoor = null, files = null, shots = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null }) {
+function createPhoneServer({ api, auth, build = () => null, mailDoor = null, linkDoor = null, files = null, shots = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null }) {
   const note = (line) => noteSignin(signinLog, line);
   const noteChat = (line) => noteSignin(chatLog, line);
   const clients = new Set(); // { res, sid, ping }
@@ -298,6 +299,8 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, fil
     // The user's own mail sidebar (the mail add-on): its key opens the mail sidebar's page only; nothing below ever reads it.
     // Its probe page (no data, no powers, no session) is the only framable route.
     if (mailDoor && mailDoor(req, res)) return;
+    // Another of the user's Macs (the link add-on): its pair key opens /link/ only, look-only; nothing below ever reads it.
+    if (linkDoor && linkDoor(req, res)) return;
     const get = req.method === "GET", post = req.method === "POST";
     if (!get && !post) { fail(res, 405, "Method not allowed."); return; }
     if (FRAMED.has(String(req.headers["sec-fetch-dest"] || "")) && !(/^\/api\/file\/[0-9a-f]{32}$/.test(p) && String(req.url).split("?")[1] === "page=1")) { fail(res, 404, "Not found."); return; }

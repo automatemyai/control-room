@@ -64,6 +64,17 @@ test("lane line after the swap: busy or next check → Back, and what is missing
   assert.equal(A.laneLine(lane("A", "ready"), null, { ...SW("swapping", []), swapAt: null }).word, "Ready");
 });
 
+test("starting card: the rail's words between the Switch click and Prepare's answer, in the user's word for agents", () => {
+  assert.deepEqual(A.startingCard("me@", { one: "lane", many: "lanes" }), { title: "Switching to me@", line: "Telling your lanes…" });
+  assert.equal(A.startingCard("me@").line, "Telling your agents…");
+  const page = fs.readFileSync(path.join(__dirname, "../src/renderer/account.js"), "utf8");
+  // The click closes the screen BEFORE Prepare is awaited, and nothing closes it after.
+  const br = page.slice(page.indexOf('else if (b.matches("[data-acct-prepare]"))'), page.indexOf('else if (b.matches("[data-acct-ask]"))'));
+  assert.ok(br.indexOf("acctClose()") > 0 && br.indexOf("acctClose()") < br.indexOf("accountPrepare("), "closed first");
+  assert.equal(br.split("acctClose()").length, 2, "one close only");
+  assert.match(br, /acctOpen\(email\)/, "a refusal reopens the confirm");
+});
+
 test("summary: n of m ready (skipped apart, a lane with a background task not ready), then n of m back", () => {
   const lanes = [lane("A", "ready"), lane("B", "ready"), lane("C", "waiting"), lane("D", "waiting", { skipped: true }), lane("F", "offline")];
   assert.equal(A.summary(SW("preparing", lanes)), "2 of 3 ready · 1 skipped");

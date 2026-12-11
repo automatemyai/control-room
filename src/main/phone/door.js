@@ -11,11 +11,12 @@
 //         dir (the app's data dir: the hashed session table, the alert keys and subscriptions),
 //         build() (the installed page code's id, stamped into the page as served: updates.js pageNow),
 //         mailDoor (the mail add-on's own door, (req, res) → handled?, or null when it is off),
+//         linkDoor (the link add-on's door for the user's other Macs, (req, res) → handled?, or null when it is off),
 //         files (main/chatfiles.js: files in chat, served by id to a signed-in phone, or null),
 //         shots (main/shots.js: the Screenshots folder's thumbnails and files, by bare name, to a signed-in phone, or null),
 //         host (config phoneHost: the door's https name; "" → no door, no alerts), user (config userName: the passkey's name),
 //         macName (config macName: the sign-in page's line under the title; "" → none) }
-function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, files = null, shots = null, host = "", user = "", macName = "" }) {
+function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, linkDoor = null, files = null, shots = null, host = "", user = "", macName = "" }) {
   let server = null, auth = null, alerts = null;
   try {
     if (!host) throw new Error("no phone host (config phoneHost)");
@@ -28,7 +29,7 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
     if (server || !auth || off) return;
     try {
       const { createPhoneServer } = require("./server");
-      const s = createPhoneServer({ api, auth, build, mailDoor, files, shots, macName, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
+      const s = createPhoneServer({ api, auth, build, mailDoor, linkDoor, files, shots, macName, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
         signinLog: require("path").join(require("os").homedir(), ".control-room", "phone-signin.log"),
         chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log") });
       server = s;

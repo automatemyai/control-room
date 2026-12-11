@@ -297,6 +297,9 @@ const armOffered = (flush, view) => !!flush && flush.phase === "running" && !!vi
 
 // The rail card while the lanes watchdog reports Claude Code signed out (main view().outage), at any time, not only in a
 // switch. The words are the switch card's (card title, main/account.js checkLive). → { title, line } or null.
+// The rail card between the user's click on "Switch to <short>" and Prepare's answer (the note is still being typed).
+const startingCard = (short, w = null) => ({ title: `Switching to ${short}`, line: `Telling your ${(w && w.many) || "agents"}…` });
+
 function outageCard(o, live, w = null, now = Date.now()) {
   if (!o || !o.alertedAt) return null;
   const one = (w && w.one) || "agent", many = (w && w.many) || "agents";
@@ -323,7 +326,7 @@ function endsCard(ends, w = null, now = Date.now()) {
   return { title, line, email: soon.email, short: soon.short, tag: `${soon.short}${soon.at}` };
 }
 
-const api = { endsCard, ENDS_WARN_MS, outageCard, taskChip, laneLine, laneState, card, summary, bgWarning, mergeNotes, readingText, asOfText, resetShort, accountMeters, armOffered, central, roomOf, limitBanner, modelLimitOf, modelBanner };
+const api = { startingCard, endsCard, ENDS_WARN_MS, outageCard, taskChip, laneLine, laneState, card, summary, bgWarning, mergeNotes, readingText, asOfText, resetShort, accountMeters, armOffered, central, roomOf, limitBanner, modelLimitOf, modelBanner };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRAcct = api;
 }

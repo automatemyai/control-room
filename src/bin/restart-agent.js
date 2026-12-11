@@ -14,6 +14,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const RA = require("../lib/restartagent");
+const SM = require("../lib/settingsmenu");
 const { sessionName } = require("../lib/agents");
 const OB = require("../lib/onboard");
 
@@ -28,7 +29,10 @@ async function restartAgent(d) {
   const name = sessionName(row) || key;
   const no = (why) => ({ ok: false, line: RA.note(name, { why }) });
   if (row.remote) return no(RA.refusal({ remote: true }));
-  const a = ((await d.read(d)).live || []).find((x) => x.key === key);
+  const mac = await d.read(d);
+  const a = (mac.live || []).find((x) => x.key === key);
+  // Remote Control: the user's choice (lane-power.json, settingsmenu.js rcWant), else kept when it was linked.
+  const rc = !!a && SM.rcFlag(SM.rcWant((mac.power && mac.power.rc) || null, key), a.rc);
   const why = RA.refusal({ running: !!a, claude: d.claude, pane: a && a.pane, sessionId: a && a.sessionId, idle: !!(a && a.idle), boxClear: !!a && a.box === "" });
   if (why) return no(why);
   const release = d.lock();
@@ -37,9 +41,9 @@ async function restartAgent(d) {
     const prof = await d.profile.of(row).catch(() => ({}));
     // The agent's PATH on every tmux call: respawn-pane gives the pane the caller's (bin/restarter.js).
     const pathEnv = OB.agentPath({ claude: d.claude, home: d.home || HOME, envPath: d.envPath === undefined ? process.env.PATH : d.envPath });
-    await d.restartOne({ ...a, name, ...prof }, d.claude, { tmux: (args, o = {}) => d.tmux(args, { path: pathEnv, ...o }), sleep: d.sleep, now: d.now }, RA.extra({ rc: a.rc, name }));
+    await d.restartOne({ ...a, name, ...prof }, d.claude, { tmux: (args, o = {}) => d.tmux(args, { path: pathEnv, ...o }), sleep: d.sleep, now: d.now }, RA.extra({ rc, name }));
   } catch (e) { return no(RA.failWords(e)); } finally { release(); }
-  return { ok: true, line: `Restarted ${name}, resuming its own chat (${a.sessionId})${a.rc ? ", Remote Control kept" : ""}. Send it nothing: it is waiting where it stopped.` };
+  return { ok: true, line: `Restarted ${name}, resuming its own chat (${a.sessionId})${rc ? (a.rc ? ", Remote Control kept" : ", Remote Control on") : a.rc ? ", Remote Control off (Settings › Quit and restart)" : ""}. Send it nothing: it is waiting where it stopped.` };
 }
 
 async function main(argv) {

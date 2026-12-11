@@ -537,6 +537,10 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .log { gap: 18px; }
 .turn.me.md > :last-child, .turn.me .me-text > :last-child { margin-bottom: 0; } /* text under a file card sits in .me-text */
 .turn.me.queued { opacity: .6; border: .5px dashed var(--line-strong); }
+/* His answer to a question asked before a clear: the app's reminder, quiet, above his bubble (chat.js askTurnHtml). */
+.askturn { align-self: flex-end; max-width: 80%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-top: 10px; }
+.log .askturn > .turn.me { max-width: 100%; margin-top: 0; align-self: flex-end; }
+.asknote { text-align: right; font-size: 11px; line-height: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .turn.me .heldnote { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
 /* Pull back a waiting message: a small × always shown on a held bubble's top-right corner (compose.js unhold). The
    bubble stays dimmed and dashed; the × itself is not dimmed. */

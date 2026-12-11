@@ -9,6 +9,8 @@
 //              { kind: "thinking", ms, text }   a thinking block; text is usually "" (only a signature is
 //                                               stored); ms is filled in by parseLines from row timestamps
 //              { kind: "note", text, peer }     one quiet line (peer message, idle notice, slash command, interrupt);
+//                                               a background task's notice, a scheduled check-in and Stop hook
+//                                               feedback (hook: true) carry a body too when there is more to read;
 //                                               a peer message also has from (sender name), head (first line) and
 //                                               body (the whole message, capped; the note opens to show it);
 //                                               Claude Code's plan-limit notice also has limit: { scope, resetsAt }
@@ -176,6 +178,15 @@ function userItems(content, tur, denialKind) {
   return [...results, ...userText(texts.join("\n\n"), images)];
 }
 
+// Text kept as typed inside a markdown code block; the fence is longer than any run of backticks in it.
+function fenced(s) {
+  const run = (String(s).match(/`+/g) || []).reduce((n, x) => Math.max(n, x.length), 0);
+  const f = "`".repeat(Math.max(3, run + 1));
+  return f + "\n" + s + "\n" + f;
+}
+// An agent's <result> that only says its report came as a message (measured 2026-12-11): nothing to open.
+const HANDED_BACK = /^This agent's report was delivered to you as a message\b/;
+
 function userText(text, images) {
   const t = String(text).trim();
   const imgCount = typeof images === "number" ? images : 0;
@@ -185,7 +196,18 @@ function userText(text, images) {
     const taskId = tag("task-id"), toolUseId = tag("tool-use-id");
     const out = taskId || toolUseId ? [{ kind: "taskdone", taskId, toolUseId }] : [];
     const summary = t.match(/<summary>([\s\S]*?)<\/summary>/);
-    if (summary) out.push({ kind: "note", text: oneLine(unxml(summary[1]), 100) });
+    if (summary) {
+      // The line opens to the notice's own text when it holds more than the line shows: the whole summary, a
+      // Monitor's <event> lines (kept as typed, in a code block) and an agent's <result> (ruled 2026-12-11).
+      const full = unxml(summary[1]).trim(), text = oneLine(full, 100);
+      const inner = (n) => unxml((t.match(new RegExp(`<${n}>([\\s\\S]*)</${n}>`)) || [])[1] || "").trim();
+      const event = inner("event"), result = inner("result");
+      const parts = [full];
+      if (event) parts.push(fenced(event));
+      if (result && !HANDED_BACK.test(result)) parts.push(result);
+      const more = parts.length > 1 || oneLine(full, Infinity) !== text;
+      out.push({ kind: "note", text, ...(more ? { body: parts.join("\n\n").slice(0, PEER_BODY_MAX) } : {}) });
+    }
     return out;
   }
   if (INJECTED.test(t)) return [];
@@ -269,16 +291,23 @@ function isHandback(org, body, text) {
 // A message with no sender name (C's lane_asks relay, `lane-ask-lane.mts`, sends from a script: origin.from
 // "unknown"; measured 2026-11-13) is named from its own opening: "The thread session on mail thread …" → Thread
 // agent (the sidebar's name for it), "The user's desk session …" → Desk agent.
+// Measured 2026-12-11 (7 days of transcripts): the opening is "Request for Lane X." / "Request for the Assistant." /
+// "Lane ask for Lane X.", then at most one "Lane B handed this on to you: …" line, then "The thread session …" /
+// "A thread session …" / "His desk session …"; the browser keeper's "Your hold on <slot> ended: …" → Browser hold.
 function unnamedSender(body) {
-  const b = String(body ?? "").slice(0, 400);
-  if (/^\s*Request for Lane \w+\.\s*\n\s*The thread session\b/.test(b)) return "Thread agent";
-  if (/^\s*Request for Lane \w+\.\s*\n\s*His desk session\b/.test(b)) return "Desk agent";
+  const b = String(body ?? "").slice(0, 2000);
+  const m = b.match(/^\s*(?:Request|Lane ask) for (?:Lane \w+|the Assistant)\.[^\n]*\n(?:\s*Lane \w+ handed this on to you:[^\n]*\n)?\s*(The thread session|A thread session|His desk session)\b/);
+  if (m) return m[1] === "His desk session" ? "Desk agent" : "Thread agent";
+  if (/^\s*Your hold on \S+ ended:/.test(b)) return "Browser hold";
   return "";
 }
 function peerNote(org, text, bare) {
   const wrapped = String(text ?? "").match(/<(cross-session-message|agent-message)\b[^>]*>\n?([\s\S]*?)(?:<\/\1>|$)/);
   // bare: a mid-turn (queued) message's prompt is the body itself, with no wrapper.
-  const body = typeof org.body === "string" ? org.body : wrapped ? wrapped[2] : bare ? String(text ?? "") : "";
+  // No wrapper at all (a script's relay, measured 2026-12-11: the text is "Another Claude session sent a message:" and
+  // then the message): the rest is the body, so the line is named from it and opens to show it.
+  const plain = String(text ?? "").match(/^\s*Another Claude session sent a message:\s*\n([\s\S]*)$/);
+  const body = typeof org.body === "string" ? org.body : wrapped ? wrapped[2] : bare ? String(text ?? "") : plain ? plain[1] : "";
   const head = oneLine(body.split("\n").find((l) => l.trim()) || "", 120);
   const sub = isHandback(org, body, text);
   return { kind: "note", peer: true, text: "Message from " + (sub ? "sub agent" : oneLine(org.name || unnamedSender(body) || "another agent", 40)),
@@ -316,9 +345,18 @@ function rowItems(o) {
     // Written once the Stop hooks finish. A hook error (the project's canon-gates "Not ready yet…") blocks the stop:
     // the turn goes on, and a later summary ends it.
     const ts = Date.parse(o.timestamp);
-    return [{ kind: "stophook", blocked: Array.isArray(o.hookErrors) && o.hookErrors.length > 0, ...(Number.isFinite(ts) ? { ts } : {}) }];
+    const out = [{ kind: "stophook", blocked: Array.isArray(o.hookErrors) && o.hookErrors.length > 0, ...(Number.isFinite(ts) ? { ts } : {}) }];
+    // What the hook sent back is shown: a quiet line that opens to its text (ruled 2026-12-11; it was drawn nowhere).
+    // hook: true, so main never reads it as the lane working again (LIMIT_ENDERS).
+    const said = (Array.isArray(o.hookErrors) ? o.hookErrors : []).filter((e) => typeof e === "string" && e.trim()).map((e) => e.trim()).join("\n\n");
+    if (said) out.push({ kind: "note", text: "Stop hook feedback", hook: true, body: said.slice(0, PEER_BODY_MAX) });
+    return out;
   }
-  if (o.type === "system" && o.subtype === "scheduled_task_fire") return [{ kind: "note", text: "Scheduled check-in" }];
+  if (o.type === "system" && o.subtype === "scheduled_task_fire") {
+    // The row carries the start of the task's own prompt (measured 2026-12-11): the line opens to it.
+    const said = typeof o.prompt === "string" ? o.prompt.trim() : "";
+    return [{ kind: "note", text: "Scheduled check-in", ...(said ? { body: said.slice(0, PEER_BODY_MAX) } : {}) }];
+  }
   const msg = o.message && typeof o.message === "object" ? o.message : null;
   if (o.type === "user" && o.isCompactSummary) return []; // the summary a compact feeds back in; "Compacted" marks it
   if (o.type === "user" && msg) {

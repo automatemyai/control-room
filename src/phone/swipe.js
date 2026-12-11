@@ -66,7 +66,8 @@
     swallow = false;
     if (e.target.closest?.(".sw-tray")) { g = null; return; }
     if (open && open !== row) { close(); swallow = true; } // a touch elsewhere only closes the open row
-    if (!row || e.touches.length !== 1 || document.body.dataset.pv !== "agents") { g = null; return; }
+    // A linked Mac's row (the link add-on) is look-only: no swipe.
+    if (!row || (typeof isLinked === "function" && isLinked(row.dataset.ag)) || e.touches.length !== 1 || document.body.dataset.pv !== "agents") { g = null; return; }
     const base = open === row ? (openSide === "lead" ? LEAD_W : -OPEN_W) : 0;
     g = { row, x: e.touches[0].clientX, y: e.touches[0].clientY, axis: null, base, dx: base, lead: leadOf(row.dataset.ag) };
   }, { passive: true });

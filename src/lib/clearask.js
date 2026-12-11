@@ -5,7 +5,7 @@
 
 const WAKE = "Cleared. Read your handoff note and continue."; // lib/pastchats.js WAKE (a test holds them equal)
 const ASKS = /\bfor you\b|\?\s*$|\bneeds? your\b|\bneed you to\b|\bwaiting on you\b|\byour (yes|call|answer|word)\b/i;
-const SIGNOFF = /^(ready to (clear|compact)|not ready:)/i;
+const SIGNOFF = /^(ready to (clear|compact)|not ready:|clearing now\b)/i; // the sign-off lines are no part of the question
 const MAX_Q = 300;
 
 const clean = (l) => String(l).replace(/^(?:[\s>*_`#•-]+|\d+[.)]\s+)+|[\s*_`]+$/g, "").replace(/\*\*/g, "").trim();

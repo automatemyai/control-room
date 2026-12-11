@@ -88,6 +88,9 @@ async function runAccountSteps({ win, wait, shot, errors }) {
       await setView(base);
       await js(`acctClose(); acctOpen(${JSON.stringify(JG)})`); await wait(400); await shot(`account-confirm-${mode}.png`);
       await js(`acctClose(); acctFolded = false`);
+      // Between the Switch click and Prepare's answer: the starting card alone, the suggestion waiting.
+      await js(`acctStarting = { email: ${JSON.stringify(JG)}, short: "me@", at: Date.now() }; renderNotice()`); await wait(400); await shot(`account-card-starting-${mode}.png`);
+      await js(`acctStarting = null`);
       await setView({ ...base, switch: PREPARING }); await wait(500); await shot(`account-card-preparing-${mode}.png`);
       await js(`acctOpen("")`); await wait(500); await shot(`account-screen-preparing-${mode}.png`);
       await js(`acctClose()`);

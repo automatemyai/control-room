@@ -187,6 +187,7 @@ test("compaction, background-task notices and scheduled check-ins are quiet line
   ].map((r, i) => JSON.stringify({ uuid: "u" + i, timestamp: "2026-11-04T20:00:00Z", ...r }));
   assert.deepEqual(parseLines(rows).filter((i) => i.kind !== "taskdone").map((i) => [i.kind, i.text]), [
     ["note", "Compacted"], ["note", "Agent \"Build step 3\" finished"], ["note", "Background command \"tests\" completed"], ["note", "Scheduled check-in"]]);
+  assert.ok(!parseLines(rows).some((i) => i.peer), "none of them is a peer's message");
 });
 
 test("an assistant row's usage gives the context size for the ring, and its numbers for the daily recap", () => {
@@ -216,6 +217,18 @@ test("a script-sent mid-turn message (no name, no wrapper; C's lane_asks) is nam
   assert.equal(c.text, "Message from another agent"); assert.equal(c.body, "Something else entirely.");
 });
 
+test("a script's relay with no wrapper (\"Another Claude session sent a message:\" and then the message) is named from it and opens to its text", () => {
+  const row = (text) => JSON.stringify({ type: "user", uuid: "u2", timestamp: "2026-12-11T17:20:00.000Z", isMeta: true, origin: { kind: "peer", from: "unknown" },
+    message: { role: "user", content: text } });
+  const thread = "Request for Lane H.\nThe thread session on mail thread 0e78 passes on something the user wrote.\nREQUEST: «show me the PDF»";
+  const [a] = parseLines([row("Another Claude session sent a message:\n" + thread)]);
+  assert.equal(a.text, "Message from Thread agent"); assert.equal(a.body, thread); assert.equal(a.head, "Request for Lane H.");
+  const [b] = parseLines([row("Another Claude session sent a message:\nSomething else entirely.")]);
+  assert.equal(b.text, "Message from another agent"); assert.equal(b.body, "Something else entirely.");
+  const [c] = parseLines([row("No lead-in at all.")]);
+  assert.equal(c.body, "", "no wrapper and no lead-in: as before");
+});
+
 // The keeper's 2.1.332 field sample (12-08): a mid-turn send written only as an api-request-blob user row, wrapped.
 test("a wrapped mid-turn message (api-request-blob) ends the dimmed send; with its queued_command twin it shows once", () => {
   const { fold } = require("../src/lib/fold");
@@ -242,4 +255,59 @@ test("a wrapped mid-turn message (api-request-blob) ends the dimmed send; with i
 
   // a peer's or a task's wrapped message is never his bubble
   assert.deepEqual(parseLines([blob('<cross-session-message from="uds:x">hi</cross-session-message>'), blob("<task-notification>x</task-notification>")]), []);
+});
+
+test("a background task's notice opens to its own text when it holds more than the line shows", () => {
+  const row = (content) => JSON.stringify({ type: "user", uuid: "n1", timestamp: "2026-12-11T18:00:00Z", message: { role: "user", content } });
+  const note = (content) => parseLines([row(content)]).find((i) => i.kind === "note");
+  // A Monitor's event lines are kept as typed (a code block), decoded once.
+  const mon = note("<task-notification>\n<task-id>b1</task-id>\n<summary>Monitor event: \"lane clears\"</summary>\n<event>%0 STALL 181s &amp; waiting\n%1 CLEARED</event>\n</task-notification>");
+  assert.equal(mon.text, "Monitor event: \"lane clears\"");
+  assert.equal(mon.body, "Monitor event: \"lane clears\"\n\n```\n%0 STALL 181s & waiting\n%1 CLEARED\n```");
+  assert.ok(!mon.peer, "never a peer's message: it starts no turn and ends no wait");
+  // Backticks in the event never close the block early.
+  assert.ok(note("<task-notification><summary>Monitor event: \"x\"</summary><event>a ``` b</event></task-notification>").body.endsWith("````\na ``` b\n````"));
+  // A summary longer than the line: the whole of it. A short one with nothing else stays a plain line.
+  const long = "Background command \"" + "word ".repeat(40).trim() + "\" completed (exit code 0)";
+  const bg = note(`<task-notification><task-id>b2</task-id><summary>${long}</summary></task-notification>`);
+  assert.equal(bg.text.length, 100); assert.equal(bg.body, long);
+  assert.ok(!("body" in note("<task-notification><summary>Background command \"tests\" completed</summary></task-notification>")));
+  // An agent's result is shown; the line that only says its report came as a message is not.
+  const ag = note("<task-notification><task-id>a1</task-id><summary>Agent \"Audit\" finished</summary><note>boilerplate</note><result>Audited 25.\n\n**Billed (10)**</result><usage><tool_uses>3</tool_uses></usage></task-notification>");
+  assert.equal(ag.body, "Agent \"Audit\" finished\n\nAudited 25.\n\n**Billed (10)**");
+  assert.ok(!("body" in note("<task-notification><task-id>a2</task-id><summary>Agent \"Audit\" finished</summary><result>This agent's report was delivered to you as a message from \"a2\" (its SubagentHandback call). Read it there; it is not repeated here.\n</result></task-notification>")));
+  // The same notice arriving mid-turn (a queued command).
+  const q = parseLines([JSON.stringify({ type: "attachment", uuid: "n2", attachment: { type: "queued_command", commandMode: "task-notification", prompt: "<task-notification><summary>Monitor event: \"x\"</summary><event>one</event></task-notification>" } })])[0];
+  assert.equal(q.body, "Monitor event: \"x\"\n\n```\none\n```");
+});
+
+test("a scheduled check-in opens to the prompt its row carries; the line itself never shows it", () => {
+  const row = (extra) => JSON.stringify({ type: "system", subtype: "scheduled_task_fire", uuid: "s1", timestamp: "2026-12-11T18:00:00Z", content: "Running scheduled task (Dec 11 12:00pm)", ...extra });
+  const [a] = parseLines([row({ prompt: "  Reply watch: look for new mail.  " })]), [b] = parseLines([row({})]), [c] = parseLines([row({ prompt: 7 })]);
+  assert.equal(a.text, "Scheduled check-in"); assert.equal(a.body, "Reply watch: look for new mail.");
+  assert.ok(!("body" in b) && !("body" in c));
+});
+
+test("Stop hook feedback is a quiet line that opens to what the hook sent back, beside the Stop row", () => {
+  const row = (hookErrors) => JSON.stringify({ type: "system", subtype: "stop_hook_summary", uuid: "h1", timestamp: "2026-12-11T18:00:00Z", hookCount: 2, hookErrors });
+  const said = parseLines([row(["Not ready yet: re-read your notes.", "  ", 7, "Background task b1 is still running."])]);
+  assert.deepEqual(said.map((i) => i.kind), ["stophook", "note"]);
+  assert.equal(said[0].blocked, true);
+  assert.deepEqual({ text: said[1].text, hook: said[1].hook, body: said[1].body, peer: said[1].peer }, { text: "Stop hook feedback", hook: true, body: "Not ready yet: re-read your notes.\n\nBackground task b1 is still running.", peer: undefined });
+  assert.ok(said[1].id && said[1].ts, "stamped like any drawn line");
+  assert.deepEqual(parseLines([row([])]).map((i) => i.kind), ["stophook"], "no feedback: no line");
+  assert.deepEqual(parseLines([row(["  "])]).map((i) => [i.kind, i.blocked]), [["stophook", true]], "nothing to read: still a blocked Stop, no line");
+});
+
+test("the script-sent relays measured 2026-12-11 are each named from their opening", () => {
+  const row = (text) => JSON.stringify({ type: "user", uuid: "r1", timestamp: "2026-12-11T18:00:00Z", isMeta: true, origin: { kind: "peer", from: "unknown" }, message: { role: "user", content: "Another Claude session sent a message:\n" + text } });
+  const name = (text) => parseLines([row(text)])[0].text;
+  assert.equal(name("Request for the Assistant.\nThe thread session on mail thread 0e78 passes on something the user wrote in that thread's sidebar."), "Message from Thread agent");
+  assert.equal(name("Lane ask for Lane A.\nA thread session reading the user's mail on mail thread 0e78 asks a question about our records."), "Message from Thread agent");
+  assert.equal(name("Lane ask for Lane E.\nHis desk session, reading the whole Inbox, asks a question about our records."), "Message from Desk agent");
+  assert.equal(name("Request for Lane A.\nLane B handed this on to you: Cause is in A's route (line 615).\nThe thread session on mail thread 0e78 passes on something."), "Message from Thread agent");
+  assert.equal(name("Your hold on test-login ended: nothing ran in it for 30 minutes (last step or page load at 8:32 PM Central), so the slot is free for others."), "Message from Browser hold");
+  // Only the opening names it: the same words further down do not.
+  assert.equal(name("Something else.\nRequest for Lane A.\nThe thread session on mail thread 0e78."), "Message from another agent");
+  assert.equal(name("Request for Lane A.\nA note.\nAnother note.\nThe thread session on mail thread 0e78."), "Message from another agent");
 });

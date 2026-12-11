@@ -1,0 +1,324 @@
+"use strict";
+// The link add-on's page half (SPEC "Linked Control Rooms" › Stage 2 piece B): Settings › Devices, in the Mac's window
+// only. Each linked Mac (online, or when it was last seen) with Unlink; "Link a Mac…" shows this Mac's address and a
+// 6-digit code for 2 minutes (held in that screen only: never logged, never saved; leaving the screen closes the
+// pairing window in main); "Enter a code…" takes the other Mac's address and its code. Every one is the user's click
+// here: the phone has no such page, and its calls answer "not here". Words: lib-devices.js. Loaded once by
+// renderer/addons.js when snapshot.addons lists "link"; app.js takeState calls linkTake on every state push.
+// The stylesheet and the words load on both doors: the phone draws the picker and a linked Mac's view (piece D).
+
+const lkBase = (location.protocol === "file:" ? "../addons/" : "/addons/") + "link/";
+let lkDrawn = "";   // lib-devices.js sig of the page as last drawn
+let lkPairing = null; // while "Link a Mac…" shows its code: { before: the linked names then, done(name) }
+
+{
+  const css = document.createElement("link");
+  css.rel = "stylesheet"; css.href = lkBase + "link.css";
+  document.head.appendChild(css);
+  const lib = document.createElement("script");
+  lib.src = lkBase + "lib-devices.js";
+  lib.onerror = () => console.error("link: could not load lib-devices.js");
+  // Loaded after the first draw: the picker shows at once (the phone's list has no other reason to draw again).
+  lib.onload = () => { if (typeof renderRail === "function" && lkLink()) renderRail(); };
+  document.head.appendChild(lib);
+}
+
+// The snapshot's `link` (core addons.js keeps the latest snapshot): null while the add-on is off.
+const lkLink = () => (typeof crAddonSnap !== "undefined" && crAddonSnap && crAddonSnap.link) || null;
+const lkHas = () => typeof CRLinkDevices !== "undefined" && !!lkLink(); // the picker and a linked Mac's view: both doors
+const lkReady = () => !window.CR_PHONE && lkHas();                      // Settings › Devices: the Mac's window only
+
+if (typeof settingsSection === "function") settingsSection({ id: "devices", label: "Devices",
+  value: () => (lkReady() ? CRLinkDevices.value(lkLink()) : ""),
+  html() {
+    if (!lkReady()) return "";
+    const D = CRLinkDevices, now = Date.now();
+    lkDrawn = D.sig(lkLink(), now);
+    return D.peersOf(lkLink()).map((p) => smAct(`data-lk-unlink="${esc(p.name)}"`, p.name, "Unlink…", D.peerLine(p, now))).join("") +
+      smRow('data-lk="show"', "Link a Mac…") + smRow('data-lk="enter"', "Enter a code…");
+  },
+  click(e) { // each opens a screen inside Settings
+    const un = e.target.closest("[data-lk-unlink]"), b = e.target.closest("[data-lk]");
+    if (un) lkShowUnlink(un.dataset.lkUnlink);
+    else if (b && b.dataset.lk === "show") lkShowCode();
+    else if (b && b.dataset.lk === "enter") lkShowEnter();
+    return "keep";
+  },
+});
+
+// Every state push. A Mac linked while the code shows ends that screen with its name; the Devices page, when it is
+// the one showing and no screen is inside it, is drawn again only when its words moved.
+function linkTake() {
+  if (!lkReady()) return;
+  const D = CRLinkDevices, link = lkLink();
+  if (lkPairing) { const name = D.newPeer(lkPairing.before, link); if (name) lkPairing.done(name); return; }
+  const pane = typeof menuEl !== "undefined" && menuEl && menuEl.querySelector(".sm-pane");
+  if (!pane || pane.dataset.page !== "devices" || pane.querySelector(":scope > .sm-screen")) return;
+  if (D.sig(link, Date.now()) !== lkDrawn) smDrawPage(pane, "devices");
+}
+
+const lkClose = `<div class="confirm-actions"><button class="btn" data-run-cancel>Close</button></div>`;
+const lkLinked = (name) => `<div class="run-quiet">Linked to ${esc(name)}.</div><div class="confirm-actions"><button class="btn primary" data-run-cancel>Done</button></div>`;
+
+// "Link a Mac…": this Mac's address and a code, for 2 minutes. Leaving the screen any way (Close, Back, Esc, another
+// page, Settings closed) closes the pairing window in main.
+async function lkShowCode() {
+  const r = await window.cr.linkOpenPairing().catch(() => null);
+  const end = () => { lkPairing = null; window.cr.linkClosePairing().catch(() => {}); };
+  if (!r || !r.ok) {
+    const el = openOverlay(`<div class="run-title">Link a Mac</div><div class="run-msg">${esc((r && r.error) || "Could not open linking.")}</div>${lkClose}`, null, "Link a Mac");
+    el.querySelector("[data-run-cancel]").onclick = () => closeOverlay();
+    return;
+  }
+  const D = CRLinkDevices;
+  const el = openOverlay(`<div class="run-title">Link a Mac</div><div data-lk-body>
+    <div class="run-quiet">On the other Mac: Settings › Devices › Enter a code…</div>
+    <div class="lk-field">This Mac's address<div class="lk-host">${esc(r.host || "")}</div></div>
+    <div class="pair-code" aria-label="Linking code">${esc(D.shownCode(r.code))}</div>
+    <div class="run-quiet" data-lk-left></div>${lkClose}</div>`, end, "Link a Mac");
+  el.onclick = (e) => { if (e.target.closest("[data-run-cancel]")) cancelOverlay(); };
+  const body = el.querySelector("[data-lk-body]"), left = el.querySelector("[data-lk-left]");
+  const tick = () => {
+    if (!el.isConnected || !left.isConnected) { clearInterval(t); return; }
+    const line = D.leftLine(r.expiresAt, Date.now());
+    left.textContent = line || D.EXPIRED;
+    if (!line) { el.querySelector(".pair-code").classList.add("gone"); clearInterval(t); lkPairing = null; }
+  };
+  const t = setInterval(tick, 1000);
+  lkPairing = { before: D.peersOf(lkLink()).map((p) => p.name), done(name) { lkPairing = null; clearInterval(t); if (body.isConnected) body.innerHTML = lkLinked(name); } };
+  tick();
+}
+
+// "Enter a code…": the other Mac's address and the code it shows.
+function lkShowEnter() {
+  const el = openOverlay(`<div class="run-title">Enter a code</div><div data-lk-body>
+    <label class="lk-field">The other Mac's address<input class="lk-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name.example.ts.net" data-lk-host></label>
+    <label class="lk-field">Its code<input class="lk-in lk-code" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" data-lk-code></label>
+    <div class="run-msg" data-lk-msg></div>
+    <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn primary" data-lk-go>Link</button></div></div>`, null, "Enter a code");
+  const body = el.querySelector("[data-lk-body]");
+  body.querySelector("[data-lk-host]").focus();
+  el.onclick = async (e) => {
+    if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; }
+    const go = e.target.closest("[data-lk-go]");
+    if (!go || go.disabled) return;
+    const host = body.querySelector("[data-lk-host]").value, code = body.querySelector("[data-lk-code]").value;
+    go.disabled = true;
+    const r = await window.cr.linkPair(host, code).catch(() => null);
+    if (!body.isConnected) return;
+    if (r && r.ok) { body.innerHTML = lkLinked(r.name); return; }
+    go.disabled = false;
+    body.querySelector("[data-lk-msg]").textContent = (r && r.error) || "Could not link.";
+  };
+}
+
+// Unlink: one confirm, a pointer click only.
+function lkShowUnlink(name) {
+  const el = openOverlay(`<div class="run-title">Unlink ${esc(name)}?</div>
+    <div class="run-quiet">Each Mac stops showing the other's agents.</div>
+    <div class="run-msg" data-lk-msg></div>
+    <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn danger" data-lk-go>Unlink</button></div>`, null, "Unlink");
+  el.onclick = async (e) => {
+    if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; }
+    const go = e.target.closest("[data-lk-go]");
+    if (!go || go.disabled || e.detail < 1) return;
+    go.disabled = true;
+    const r = await window.cr.linkUnlink(name).catch(() => null);
+    if (!el.isConnected) return;
+    if (r && r.ok) { closeOverlay(); return; }
+    go.disabled = false;
+    el.querySelector("[data-lk-msg]").textContent = (r && r.error) || "Could not unlink.";
+  };
+}
+
+// ---------- The picker and a linked Mac's view (SPEC "Linked Control Rooms" › Stage 2 piece C; the phone: piece D) ----------
+// app.js holds `linkView` (null = This Mac) and asks here by name: lkApply (takeState's last step), lkAfterState (after
+// each push is drawn), lkRailDraw (after the sidebar), lkEmpty, lkNewest (a chat opening), lkHasOlder / lkOlder (a
+// scroll to its top), lkPick. LOOK-ONLY: nothing here sends, answers, mutes or marks read; main would refuse a linked
+// key anyway (it is none of this Mac's agents) and the other Mac's door answers three reads only.
+
+const LK_PAGE = 80;          // a chat comes by pages over the link, as the phone's does
+const LK_RETRY_MS = 3000;    // a chat that would not load is asked again at most this often
+const lkLay = {};            // view ("" = This Mac) -> { panes, focused }: each view keeps its own open chats
+let lkData = null;           // the Mac in view as last read (lib.js viewOf); null until it answers
+let lkSig = "";              // lkData as text: a read that says the same draws nothing
+let lkErr = "";              // why it has not answered, in main's words
+let lkHereGroups = null;     // This Mac's two headings, put back on return
+let lkTurn = 0;              // counts picks: an answer for an earlier pick is dropped
+const lkOlderAt = {};        // linked key -> the cursor of the page before the oldest item held (null: none)
+const lkAsked = {};          // linked key -> when its newest page was last asked for
+const lkAsking = new Set();
+const lkLater = {};          // linked key -> the timer of one more ask (lkAskLater)
+const LK_CHEV = '<svg class="lk-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const LK_CHECK = '<svg class="lk-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+
+// The Mac in view stands in for this Mac's rows. The lead, the flush view and the mail chips are this Mac's: none there.
+function lkApply() {
+  if (!linkView) return;
+  const v = lkData || { roster: [], agents: {}, muted: {}, groups: {} };
+  roster = v.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a]));
+  agents = v.agents; muted = v.muted; leadKey = null; flush = null; mailCounts = null;
+  groupNames = { agents: (v.groups && v.groups.agents) || "Agents", desk: (v.groups && v.groups.desk) || "Desk" };
+}
+
+// A read's answer into lkData. → true when the rows moved.
+function lkTakeRead(r) {
+  const view = r && r.ok && r.view && Array.isArray(r.view.roster) ? r.view : null;
+  lkErr = view ? "" : (r && r.error) || "";
+  if (!view) return false; // offline keeps the rows last read, greyed (lkRailDraw)
+  const sig = JSON.stringify(view);
+  if (sig === lkSig) return false;
+  lkSig = sig; lkData = view;
+  return true;
+}
+
+const lkPeerNow = (mac) => (lkHas() ? CRLinkDevices.peersOf(lkLink()).find((p) => p.name === mac) : null) || null;
+// How many of this Mac's own agents wait on the user (the picker's count for This Mac while another is in view).
+function lkHereQuiet() {
+  const s = crAddonSnap || {}, a = s.agents || {}, m = s.muted || {};
+  return (Array.isArray(s.roster) ? s.roster : []).filter((x) => a[x.key] && CRState.look(a[x.key], !!m[x.key]) === "needs").length;
+}
+const lkPickRows = () => (lkHas() ? CRLinkDevices.pickerRows(lkLink(), linkView, Date.now(), lkHereQuiet()) : []);
+
+// Show a Mac's agents (null = This Mac), then open one of them (`open`: a key of that view). Each view keeps its own
+// open chats; only This Mac's are saved (app.js saveLayout). The Mac's rows are read before anything changes on screen.
+async function lkPick(mac, open) {
+  mac = mac || null;
+  if (mac !== linkView) {
+    if (mac && !lkPeerNow(mac)) return;
+    const turn = ++lkTurn;
+    const r = mac ? await window.cr.linkSnapshot(mac).catch(() => null) : null;
+    if (turn !== lkTurn) return;
+    if (typeof closeMenu === "function") closeMenu();
+    lkLay[linkView || ""] = { panes: panes.slice(), focused: focusedId };
+    if (!linkView) lkHereGroups = groupNames;
+    for (const k of Object.keys(items)) if (isLinked(k)) { delete items[k]; delete lkOlderAt[k]; delete lkAsked[k]; } // read again on return
+    linkView = mac; lkData = null; lkSig = ""; lkErr = "";
+    if (mac) lkTakeRead(r); else groupNames = lkHereGroups || groupNames;
+    takeState(crAddonSnap);
+    const L = (!window.CR_PHONE && lkLay[mac || ""]) || { panes: [], focused: null }; // the phone shows one screen: no chats to put back
+    panes = L.panes.filter((k) => byKey[k] || (!mac && typeof isInbox === "function" && isInbox(k))).slice(0, MAX_SPLITS);
+    focusedId = panes.includes(L.focused) ? L.focused : panes[0] || null;
+    document.getElementById("app").classList.toggle("lk-away", !!mac); // Broadcast is This Mac's (link.css)
+    window.cr.focus(mac ? null : focusedId);
+    render();
+    lkPhoneHome();
+    panes.forEach(loadItems);
+  }
+  if (open && (byKey[open] || (!linkView && typeof isInbox === "function" && isInbox(open)))) openHere(open);
+}
+
+// After each state push is drawn: the Mac in view is read again (main holds its latest; no network), drawn only when
+// its rows moved, and its open chats catch up. A Mac unlinked while in view: back to This Mac.
+async function lkAfterState() {
+  if (!linkView) return;
+  const mac = linkView;
+  if (!lkPeerNow(mac)) { lkPick(null); return; }
+  const r = await window.cr.linkSnapshot(mac).catch(() => null);
+  if (linkView !== mac) return;
+  if (lkTakeRead(r)) {
+    lkApply();
+    if (panes.some((k) => !byKey[k])) { // an agent left that Mac's list: its chat closes
+      panes = panes.filter((k) => byKey[k]);
+      if (!panes.includes(focusedId)) focusedId = panes[0] || null;
+      render();
+      lkPhoneHome();
+    } else { renderRail(); refreshPanes(); }
+  }
+  lkCatchUp();
+}
+
+// The phone shows one screen: a chat that closed under the user (its agent left, its Mac was unlinked, another Mac
+// came into view) returns to the list (phone.js goAgents).
+function lkPhoneHome() {
+  if (window.CR_PHONE && !panes.length && typeof PV !== "undefined" && PV.view === "chat" && typeof goAgents === "function") goAgents();
+}
+
+// An open chat behind its row's newest item (lastSeq, as the phone's catch-up reads it) asks for the newest page.
+function lkCatchUp() {
+  for (const k of panes) {
+    if (!isLinked(k)) continue;
+    const have = items[k] || [], top = have.length ? have[have.length - 1].seq : 0;
+    if (!items[k] || ((agents[k] && agents[k].lastSeq) || 0) > top) lkNewest(k);
+  }
+}
+
+// One more ask after the pause, for a chat still open in the Mac still in view. One timer a chat: no loop.
+function lkAskLater(k, ms) {
+  if (lkLater[k]) return;
+  lkLater[k] = setTimeout(() => { delete lkLater[k]; if (isLinked(k) && panes.includes(k)) lkNewest(k); }, Math.max(50, ms));
+}
+
+// The newest page of a linked chat, merged into what is held (lib-devices.js mergeNewest). Also how a chat opens.
+async function lkNewest(k) {
+  const wait = lkAsking.has(k) ? LK_RETRY_MS : LK_RETRY_MS - (Date.now() - (lkAsked[k] || 0));
+  if (wait > 0) { lkAskLater(k, wait); return; } // asked a moment ago: once more when the pause is over, so no item is left behind
+  lkAsking.add(k); lkAsked[k] = Date.now();
+  let p = null;
+  try { p = await window.cr.linkPage(k, null, LK_PAGE); } catch { /* the next push asks again */ } finally { lkAsking.delete(k); }
+  if (!isLinked(k)) return; // another Mac is in view by now
+  const first = !items[k], m = CRLinkDevices.mergeNewest(items[k], p && p.items);
+  if (m.reset || first) lkOlderAt[k] = p && p.more && Number.isFinite(p.before) ? p.before : null;
+  items[k] = m.items;
+  if (!panes.includes(k) || !(first || m.changed)) return;
+  renderLog(k, first || m.reset ? { forceBottom: first || pinned[k] !== false, quiet: true } : {});
+}
+
+// Scrolled to a linked chat's top: the page before the oldest item held, drawn above with his place kept (chat.js
+// fetchOlder calls this where This Mac's own chat reads an older session). draw false: the caller draws (the phone's
+// paging.js, which waits for the scroll to settle first).
+const lkHasOlder = (k) => lkOlderAt[k] !== null && lkOlderAt[k] !== undefined;
+async function lkOlder(k, draw = true) {
+  if (!lkHasOlder(k)) return { more: false };
+  const p = await window.cr.linkPage(k, lkOlderAt[k], LK_PAGE);
+  if (!isLinked(k) || !items[k]) return { more: false };
+  const n = items[k].length;
+  items[k] = CRLinkDevices.prependOlder(items[k], p && p.items);
+  lkOlderAt[k] = p && p.more && Number.isFinite(p.before) && items[k].length > n ? p.before : null;
+  if (draw && items[k].length > n && panes.includes(k)) { moreBlocks[k] = true; loadOlder(k); }
+  return { more: lkHasOlder(k) };
+}
+
+// The stage with no chat open while a linked Mac shows.
+function lkEmpty() {
+  if (!lkData) return lkErr || `${linkView} hasn't answered yet.`;
+  return roster.length ? "⌘-click to open side by side." : `No agents on ${linkView}.`;
+}
+
+// The picker atop the sidebar, only while a Mac is linked: the Mac in view, and how many agents wait on the others.
+// An offline Mac in view keeps the rows last read, greyed.
+function lkRailDraw() {
+  const rows = lkPickRows();
+  let el = document.getElementById("lkpick");
+  if (!el) {
+    if (rows.length < 2) return;
+    const at = document.getElementById("bcpill");
+    if (!at) return;
+    el = document.createElement("div"); el.id = "lkpick"; el.className = "lkpick";
+    at.parentNode.insertBefore(el, at);
+  }
+  el.hidden = rows.length < 2;
+  const rowsEl = document.getElementById("rows");
+  if (el.hidden) { if (rowsEl) rowsEl.classList.remove("lk-off"); return; }
+  const h = CRLinkDevices.pickerHead(rows);
+  const html = `<button type="button" class="lk-btn${h.off ? " off" : ""}" data-lk-pick aria-haspopup="menu" aria-label="Showing ${esc(h.name)}. Choose a Mac"${h.line && linkView ? ` title="${esc(h.line)}"` : ""}>` +
+    `<span class="lk-name">${esc(h.name)}</span>${h.quiet ? `<span class="lk-n" title="Waiting on you on another Mac">${h.quiet}</span>` : ""}${LK_CHEV}</button>`;
+  if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
+  if (rowsEl) rowsEl.classList.toggle("lk-off", !!linkView && h.off);
+}
+
+function lkShowMenu(btn) {
+  closeMenu();
+  menuEl = document.createElement("div"); menuEl.className = "menu lk-menu"; menuEl.setAttribute("role", "menu");
+  menuEl.innerHTML = lkPickRows().map((r) => `<button type="button" role="menuitemradio" aria-checked="${r.on}" class="lk-opt${r.off ? " off" : ""}" data-lk-go="${esc(r.mac || "")}">` +
+    `<span class="lk-o"><span class="lk-oname">${esc(r.name)}</span>${r.line ? `<span class="lk-oline">${esc(r.line)}</span>` : ""}</span>` +
+    `${r.quiet ? `<span class="lk-n">${r.quiet}</span>` : ""}${r.on ? LK_CHECK : '<span class="lk-check"></span>'}</button>`).join("");
+  const b = btn.getBoundingClientRect();
+  placeMenu(b.left, b.bottom + 4);
+  menuEl.style.minWidth = Math.round(b.width) + "px";
+  menuEl.onclick = (e) => { const g = e.target.closest("[data-lk-go]"); if (!g) return; closeMenu(); lkPick(g.dataset.lkGo || null); };
+}
+
+if (typeof document.addEventListener === "function") {
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lk-pick]"); if (b) lkShowMenu(b); });
+}

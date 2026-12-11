@@ -49,6 +49,7 @@ const SM_ICON = {
   mailsidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   sidetank: '<path d="M2 9c3-3 5 3 8 0s5 3 8 0 3 0 4 0M2 15c3-3 5 3 8 0s5 3 8 0 3 0 4 0"/>',
   phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  devices: '<rect x="2" y="5" width="13" height="9" rx="1.5"/><path d="M5 18h7M8.5 14v4"/><rect x="17" y="9" width="5" height="10" rx="1.2"/>',
   lanepower: '<path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/>',
   laptop: '<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
   folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -216,7 +217,9 @@ function smDrawWin(win) {
     `<label class="sm-search">${SM_SVG(SM_SEARCH)}<input type="search" data-sm-search placeholder="Search settings" aria-label="Search settings" spellcheck="false"></label>` +
     CRSettings.layout(smPresent()).map((g) => `<div class="sm-glabel" data-sm-g>${esc(g.label)}</div>` +
       g.ids.map((id) => smTop(settingsSections[id], true)).join("")).join("") + `<div class="sm-nomatch" hidden>No match</div>` + smOff() + `</nav>` +
-    `<div class="sm-pane"></div>`;
+    `<div class="sm-pane"></div>` +
+    // A close button anyone can see (a report, 2026-12-11: "don't see X button to close settings"); Esc and a click outside still close.
+    `<button type="button" class="sm-x" data-sm-close aria-label="Close Settings" title="Close">${SM_SVG('<path d="M6 6l12 12M18 6L6 18"/>')}</button>`;
   smGo(win.querySelector(".sm-pane"), smFirstPage());
 }
 
@@ -251,6 +254,7 @@ function showSettingsWindow() {
     e.preventDefault(); win.querySelector(".sm-nav .sm-top:not([hidden])")?.click();
   };
   win.onclick = (e) => {
+    if (e.target.closest("[data-sm-close]")) { e.stopPropagation(); closeMenu(); return; }
     if (smInScreen(e)) return;
     if (e.target.closest(".sm-pane [data-sm-back]")) { e.stopPropagation(); smBack(pane); return; } // the button leaves the DOM
     const page = e.target.closest(".sm-nav [data-sm-page]")?.dataset.smPage;
@@ -418,23 +422,75 @@ settingsSection({
 // on their own after the Mac restarts. Stored with the app's settings and mirrored by main to lane-power.json, which
 // the lanes watchdog obeys (it alone starts and stops lanes). The Mac only, and only where a watchdog restarts lanes
 // (snapshot restarts): elsewhere nothing would act on it.
+// Remote Control (SPEC "Remote Control"), on both doors: one switch for every agent, and an Agents row that opens the
+// list where one agent can differ. The Mac draws it under the two choices above; the phone's page holds only this.
+let rcAgentsOpen = false, rcHost = null;
+const rcWordsNow = () => CRSettings.rcWords(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames),
+  !window.CR_PHONE && typeof lanesRestart !== "undefined" && (lanesRestart || (restarterOffer && settings.restarter === true)) && CRSettings.powerPick(settings).whenQuit === "keep");
+// The agents this Mac starts: the roster without another Mac's rows.
+const rcRows = () => (typeof roster === "undefined" ? [] : roster.filter((a) => a && a.key && !a.remote));
+const rcName = (a) => (a.letter && a.letter !== a.name ? `${a.letter} · ${a.name}` : a.name || a.key);
+function rcHtml() {
+  const p = CRSettings.rcPick(settings), w = rcWordsNow(), rows = rcRows();
+  if (rcAgentsOpen) return `<div class="sm-note">${esc(w.agentsHead)}</div>` +
+    rows.map((a) => smToggle(`data-rc-agent="${esc(a.key)}"`, rcName(a), CRSettings.rcOn(p, a.key))).join("") +
+    `<div class="sm-note">${esc(w.next)}</div>`;
+  return `<div class="sm-note">${esc(w.head)}</div>` + smToggle("data-rc-app", w.label, CRSettings.rcOn(p), w.why) +
+    `<div class="sm-note" data-rc-alone${!CRSettings.rcOn(p) && w.alone ? "" : " hidden"}>${esc(w.alone)}</div>` +
+    (rows.length > 1 ? `<button type="button" class="sm-row" data-rc-agents><span class="sm-l">${esc(w.agents)}</span><span class="sm-s">${esc(CRSettings.rcAgentsValue(p, rows.map((a) => a.key)))}</span>${SM_CHEV}</button>` : "");
+}
+function rcClick(e, el) {
+  const p = CRSettings.rcPick(settings);
+  if (e.target.closest("[data-rc-agents]")) { rcAgentsOpen = true; e.stopPropagation(); smDrawPage(el, "lanepower"); el.scrollTop = 0; return "keep"; }
+  const app = e.target.closest("[data-rc-app]");
+  if (app) {
+    const on = !CRSettings.rcOn(p), v = on ? "on" : "off";
+    settings.remoteControl = v; window.cr.setSetting("remoteControl", v);
+    smSetToggle(app, on);
+    const p2 = CRSettings.rcPick(settings), alone = el.querySelector("[data-rc-alone]"), val = el.querySelector("[data-rc-agents] .sm-s");
+    if (alone) alone.hidden = on || !alone.textContent;
+    if (val) val.textContent = CRSettings.rcAgentsValue(p2, rcRows().map((a) => a.key));
+    return "keep";
+  }
+  const one = e.target.closest("[data-rc-agent]");
+  if (one) {
+    const k = one.dataset.rcAgent, on = !CRSettings.rcOn(p, k), by = CRSettings.rcSet(p, k, on);
+    settings.remoteControlAgents = by; window.cr.setSetting("remoteControlAgents", by);
+    smSetToggle(one, on);
+    return "keep";
+  }
+  return null;
+}
+
 settingsSection({
   id: "lanepower", label: "Quit and restart",
-  value: () => (restarterOffer && settings.restarter !== true ? "Off" : CRSettings.powerValue(settings)),
+  value: () => (window.CR_PHONE || typeof lanesRestart === "undefined" ? CRSettings.rcValue(CRSettings.rcPick(settings))
+    : restarterOffer && settings.restarter !== true ? "Off" : lanesRestart || restarterOffer ? CRSettings.powerValue(settings) : CRSettings.rcValue(CRSettings.rcPick(settings))),
   html() {
-    if (window.CR_PHONE || typeof lanesRestart === "undefined") return "";
+    if (rcAgentsOpen) return rcHtml();
+    if (window.CR_PHONE || typeof lanesRestart === "undefined") return rcHtml();
     // No lanes watchdog here: the background restarter (SPEC "Background restarter") is the user's to turn on first.
     const on = settings.restarter === true;
     const head = restarterOffer ? `<div class="sm-note">Restart agents in the background</div>` +
       smRow('data-restarter="on"', "On", smCheck(on)) +
       smRow('data-restarter="off"', "Off", smCheck(!on)) +
       (restarterError ? `<div class="sm-note">${esc(restarterError)}</div>` : "") : "";
-    if (!lanesRestart && !(restarterOffer && on)) return head;
+    if (!lanesRestart && !(restarterOffer && on)) return head + rcHtml();
     const p = CRSettings.powerPick(settings), now = { lanesWhenQuit: p.whenQuit, lanesAfterRestart: p.afterRestart };
     return head + CRSettings.powerGroups(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames)).map(([head, k, opts]) =>
-      `<div class="sm-note">${esc(head)}</div>` + opts.map(([v, label, why]) => smRow(`data-power="${k}" data-power-v="${v}"`, label, smCheck(now[k] === v), why)).join("")).join("");
+      `<div class="sm-note">${esc(head)}</div>` + opts.map(([v, label, why]) => smRow(`data-power="${k}" data-power-v="${v}"`, label, smCheck(now[k] === v), why)).join("")).join("") + rcHtml();
+  },
+  // The Agents screen inside the page: the header names it and its Back leads to the page.
+  fill(el) { rcHost = el; if (rcAgentsOpen) smSetHead(el.querySelector(".sm-sec"), rcWordsNow().agents, el.classList.contains("sm-pane") ? "Quit and restart" : "Back"); },
+  back() {
+    if (!rcAgentsOpen) return false;
+    rcAgentsOpen = false;
+    if (rcHost && rcHost.isConnected) { smDrawPage(rcHost, "lanepower"); rcHost.scrollTop = 0; }
+    return true;
   },
   click(e, el) {
+    const rc = rcClick(e, el);
+    if (rc) return rc;
     const r = e.target.closest("[data-restarter]");
     if (r) {
       const v = r.dataset.restarter === "on";
@@ -447,6 +503,8 @@ settingsSection({
     const k = b.dataset.power, v = b.dataset.powerV;
     settings[k] = v; window.cr.setSetting(k, v);
     for (const r of el.querySelectorAll(`[data-power="${k}"]`)) r.querySelector(".sm-s").textContent = smCheck(r.dataset.powerV === v);
+    const alone = el.querySelector("[data-rc-alone]"); // "keep running" decides whether the line under the switch has anything to say
+    if (alone) { alone.textContent = rcWordsNow().alone; alone.hidden = CRSettings.rcOn(CRSettings.rcPick(settings)) || !alone.textContent; }
     return "keep";
   },
 });

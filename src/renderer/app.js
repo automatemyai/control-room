@@ -23,6 +23,11 @@ let focusedId = null;
 let lastWorking = {};      // key -> working flag last drawn in its pane
 let lastSubs = {};         // key -> running sub-agent ids (and peers waited on) last drawn in its pane
 
+// A linked Mac's view (the link add-on, SPEC "Linked Control Rooms" › Stage 2 piece C): null = This Mac. While set, the
+// sidebar and panes show that Mac's agents, look-only, under keys "<key>@<Mac>" (addons/link/renderer.js lkApply).
+let linkView = null;
+const isLinked = (k) => !!linkView && typeof k === "string" && k.length > linkView.length + 1 && k.endsWith("@" + linkView);
+
 const rec = (k) => agents[k] || S.initialRecord();
 const lookOf = (k) => S.look(rec(k), !!muted[k]);
 
@@ -61,7 +66,7 @@ function renderRail() {
   renderTracker();
   // The Inbox entry (desk.js) is pinned above the groups while a desk link is saved.
   const rowsEl = document.getElementById("rows");
-  CRHold.keepFocus(rowsEl, () => { rowsEl.innerHTML = inboxEntryHtml() + railGroups().map(({ label, list, gid }) =>
+  CRHold.keepFocus(rowsEl, () => { rowsEl.innerHTML = (linkView ? "" : inboxEntryHtml()) + railGroups().map(({ label, list, gid }) =>
     `<div class="group"${gid ? ` data-gid="${gid}"` : ""}>${esc(label)}${gid ? `<span class="gcount">${list.length}</span>` : ""}</div>` + list.map((a) => {
       const r = rec(a.key), m = !!muted[a.key], model = modelOf(a.key);
       const cls = ["row", lookOf(a.key), a.letter ? "has-letter" : "", focusedId === a.key ? "focused" : "",
@@ -70,15 +75,16 @@ function renderRail() {
       return `<button class="${cls}" data-id="${esc(a.key)}" aria-label="${esc(a.name)}"${n <= 9 ? ` title="${esc(a.name)} · ⌘${n}"` : ""}>
         <span class="lead">${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<span class="dot"${phase(2600)}></span></span>
         <span class="l1"><span class="name">${esc(a.name)}</span>${timeHtml(model.time)}</span>
-        <span class="side">${bcMarkHtml(a.key)}${rowModeHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" title="${m ? "Unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span></span>
+        <span class="side">${isLinked(a.key) ? ctxHtml(r.ctx, true) : `${bcMarkHtml(a.key)}${rowModeHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" title="${m ? "Unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span>`}</span>
         <span class="l2${fitCls(lineFit(a.key, r, model))}">${line2Html(a.key, model)}${waitPillHtml(model.chip)}${activityChipHtml(a.key, r, !!(model.chip || mailChipHtml(a.key) || connChipHtml(a.key)))}${mailChipHtml(a.key)}${connChipHtml(a.key)}</span>
       </button>`;
-    }).join("")).join("") + (typeof robotsRailHtml === "function" ? robotsRailHtml() : ""); }); // robots running or needing a look (robots.js); focus kept (CRHold)
+    }).join("")).join("") + (!linkView && typeof robotsRailHtml === "function" ? robotsRailHtml() : ""); }); // robots running or needing a look (robots.js); focus kept (CRHold)
   flipPlay(places);
   Motion.railSettle(before, lookOf);
   bcAfterRail();
   renderNotice(); // tmux not answering, and the self-check banner (selfcheck.js)
   renderUsage();
+  if (typeof lkRailDraw === "function") lkRailDraw(); // the Mac picker atop the sidebar (the link add-on)
 }
 
 const TANK_DOOR = '<button type="button" class="u-tank" data-aq-tank-door aria-label="Just the tank" title="Just the tank"><svg width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6c2.2-3.3 5-4.5 7.8-4.5 3 0 5.6 1.8 6.9 4.5-1.3 2.7-3.9 4.5-6.9 4.5-2.8 0-5.6-1.2-7.8-4.5z"/><path d="M5.2 3.6 3 1.5v9l2.2-2.1"/><circle cx="12.6" cy="5.4" r=".7" fill="currentColor" stroke="none"/></svg></button>';
@@ -237,12 +243,12 @@ function paneHtml(k) {
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
       ${youJumpHtml(k)}
       <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
-    <div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
+    ${isLinked(k) ? `<div class="lk-foot">View only · ${esc(linkView)}</div>` : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
     <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
     <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
     <div class="start-slot" data-start="${esc(k)}">${startCardHtml(k)}</div>
     <div class="bgt-slot" data-bgt="${esc(k)}">${bgtHtml(k)}</div>
-    ${composerHtml(k)}
+    ${composerHtml(k)}`}
   </section>`;
 }
 
@@ -250,7 +256,8 @@ function paneHtml(k) {
 function renderStage() {
   const stage = document.getElementById("stage");
   stage.querySelectorAll("[data-log]").forEach((el) => rememberPlace(el.dataset.log)); // chat.js: put back after
-  if (!panes.length && typeof obShown === "function" && obShown()) { deskSetStage(stage, obStageHtml()); obAfterDraw(); return; } // onboard.js: the first-open page
+  if (!panes.length && !linkView && typeof obShown === "function" && obShown()) { deskSetStage(stage, obStageHtml()); obAfterDraw(); return; } // onboard.js: the first-open page
+  if (!panes.length && linkView && typeof lkEmpty === "function") { deskSetStage(stage, `<div class="empty">${esc(lkEmpty())}</div>`); return; } // a linked Mac in view (the link add-on)
   if (!panes.length) { deskSetStage(stage, `<div class="empty">${esc(CRUi.emptyStage(roster.length, groupNames))}</div>`); return; }
   const chats = panes.filter((k) => !isInbox(k)); // the Inbox pane is the native Inbox view, no chat
   chats.forEach(resetLogWindow); // a chat opens on its newest page (chat.js)
@@ -261,7 +268,7 @@ function renderStage() {
   });
   watchLogs();
   panes.forEach(restorePlace); // scrolled up when the user left: the user's place, and the jump button counts what is new
-  chats.forEach(loadRuns);
+  chats.filter((k) => !isLinked(k)).forEach(loadRuns); // a linked Mac's chat is look-only: no run panel
   panes.forEach(deskMount); // the native Inbox view in the Inbox pane (desk.js)
   sizePanes(); // chat widths and the drag lines between them
 }
@@ -275,11 +282,13 @@ function refreshPanes() {
     p.className = `pane ${lookOf(k)}${focusedId === k ? " focused" : ""}`;
     const st = p.querySelector("[data-pstatus]"), head = headHtml(k); if (st && st.dataset.key !== head) { st.dataset.key = head; st.innerHTML = head; }
     const pa = p.querySelector("[data-pact]"), act = headActHtml(k); if (pa && pa.dataset.key !== actKey(act)) { pa.dataset.key = actKey(act); pa.innerHTML = act; }
-    refreshComposerLabels(k);
-    drawAsk(k);
-    drawConn(k); // Connectors card (connectors.js)
-    drawStart(k); // Start card of an agent that is not running (agentstart.js)
-    drawBgt(k); // background-task row (bgtrow.js)
+    if (!isLinked(k)) { // a linked Mac's chat has no composer and no cards (look-only)
+      refreshComposerLabels(k);
+      drawAsk(k);
+      drawConn(k); // Connectors card (connectors.js)
+      drawStart(k); // Start card of an agent that is not running (agentstart.js)
+      drawBgt(k); // background-task row (bgtrow.js)
+    }
     const working = rec(k).status === "working", subs = subIds(k);
     if (lastWorking[k] !== working || lastSubs[k] !== subs) { lastWorking[k] = working; lastSubs[k] = subs; renderLog(k); }
   }
@@ -293,6 +302,7 @@ const subIds = (k) => (rec(k).subagents || []).map((a) => a.id).join(",") + "|" 
 // Which chats were open, in what order, and which had focus: restored on the next launch.
 let savedLayout = "";
 function saveLayout() {
+  if (linkView) return; // only This Mac's open chats are remembered
   const v = JSON.stringify({ panes, focused: focusedId });
   if (v === savedLayout) return;
   savedLayout = v;
@@ -303,6 +313,7 @@ function saveLayout() {
 
 function focus(k) {
   focusedId = k;
+  if (isLinked(k)) return void window.cr.focus(null); // a look at another Mac reads nothing here and marks nothing there
   saveLayout();
   // The Inbox is no agent: main takes it as no chat in view and marks nothing read (validKey).
   window.cr.focus(k);
@@ -311,17 +322,23 @@ function focus(k) {
 }
 
 async function loadItems(k) {
+  if (isLinked(k)) { if (typeof lkNewest === "function") lkNewest(k); return; } // over the link, by pages
   if (items[k] || isInbox(k)) return;
   items[k] = await window.cr.transcriptItems(k);
   renderLog(k, { forceBottom: true, quiet: true });
 }
 
+// A chat of This Mac asked for while a linked Mac shows (a find result, a notification): back to This Mac first.
+const notInView = (k) => !!linkView && !isLinked(k) && typeof lkPick === "function";
+
 function openHere(k) {               // click: show it in the focused pane
+  if (notInView(k)) { lkPick(null, k); return; }
   if (!panes.includes(k)) { const i = panes.indexOf(focusedId); if (i >= 0) panes[i] = k; else panes.push(k); }
   focus(k); render(); loadItems(k);
 }
 
 function openSplit(k) {              // right-click menu or ⌘-click: add beside the focused pane
+  if (notInView(k)) { lkPick(null, k); return; }
   let added = false;
   if (!panes.includes(k)) {
     if (panes.length >= MAX_SPLITS) { openHere(k); return; }
@@ -350,7 +367,7 @@ function closeSplit(k, then) {
   if (el && panes.length > 1) Motion.paneOut(el, done); else done();
 }
 
-function toggleMute(k) { muted[k] = !muted[k]; window.cr.setMuted(k, muted[k]); renderRail(); refreshPanes(); }
+function toggleMute(k) { if (isLinked(k)) return; muted[k] = !muted[k]; window.cr.setMuted(k, muted[k]); renderRail(); refreshPanes(); }
 
 // ---------- Menus ----------
 
@@ -376,11 +393,11 @@ function showRowMenu(x, y, k) {
   menuEl = document.createElement("div"); menuEl.className = "menu"; menuEl.setAttribute("role", "menu");
   menuEl.innerHTML = `<button data-m="open">Open<kbd>Click</kbd></button>
     <button data-m="split">Open in split<kbd>⌘ Click</kbd></button>
-    ${panes.includes(k) && panes.length > 1 ? `<button data-m="close">Close split</button>` : ""}<hr>
+    ${panes.includes(k) && panes.length > 1 ? `<button data-m="close">Close split</button>` : ""}${isLinked(k) ? "" : `<hr>
     ${S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : ""}
     ${S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : ""}
     <button data-m="mute">${muted[k] ? "Unmute" : "Mute"}</button>
-    ${restartOffered(k) ? `<hr><button data-m="restart">Restart agent</button>` : ""}`;
+    ${restartOffered(k) ? `<hr><button data-m="restart">Restart agent</button>` : ""}`}`;
   placeMenu(x, y);
   menuEl.onclick = (e) => {
     const m = e.target.closest("[data-m]")?.dataset.m; closeMenu();
@@ -553,16 +570,18 @@ function takeState(s) {
   agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; lanesRestart = s.restarts !== false; restarterOffer = s.restarterOffer === true; restarterError = s.restarterError || ""; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
   faSnap = s.folders || null; // Settings › Folder access (selfcheck.js)
   selfCheck = s.selfcheck || null; update = s.update || null; updSettings = Number(s.settingsRestart) || 0;
-  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s); if (typeof workflowsTake === "function") workflowsTake(s);
+  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s); if (typeof workflowsTake === "function") workflowsTake(s); if (typeof linkTake === "function") linkTake(s);
   if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only
   if (typeof obTake === "function") obTake(s); // onboard.js: the Mac window only
   if (typeof shTake === "function") shTake(s); // shots.js: the sidebar's Screenshots tab, after ntTake (it reads nt.open)
+  if (typeof lkApply === "function") lkApply(); // a linked Mac in view: its rows stand in for this Mac's (the link add-on)
 }
 
 window.cr.onState((s) => {
   const deskChanged = deskTake(s);
   takeState(s); renderRail(); refreshPanes(); afterFlushState(); if (bc.open) syncBcLocks();
   if (deskChanged && panes.includes(INBOX)) renderStage(); // a link saved or removed: the Inbox pane's page comes or goes
+  if (typeof lkAfterState === "function") lkAfterState(); // a linked Mac in view is read again
 });
 
 window.cr.onTranscript(({ key, items: list, reset }) => {

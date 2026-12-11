@@ -14,7 +14,11 @@ const TZ = CTZ.TZ; // the Mac's zone: Claude Code words a reset on the machine's
 const LIMIT_TEXT = /\b(?:hit|reached)\s+your\s+(?:[\w-]+\s+){0,2}limit\b/i;
 // One model's own limit, not the account's (measured 2026-12-02 11:32 AM CST: four lanes on Fable 5.2 stopped while the
 // Opus lanes ran on): error "rate_limit", no quotaLimits, text "You're out of usage credits. /model to switch models.".
-const MODEL_TEXT = /out of usage credits|\/model to switch/i;
+// Measured 2026-12-11 9:27 AM CST: the same stop now reads "You've hit your Fable limit · resets Dec 15 at 6am
+// (America/Chicago). /model to switch models." WITH quotaLimits { status: "rejected", rateLimitType:
+// "seven_day_overage_included", resetsAt }: a seven_day type that is not the account's week (the banner said "Weekly
+// limit reached" at week 94%). The words decide: "/model to switch" or a limit named for a model is that model's own.
+const MODEL_TEXT = /out of usage credits|\/model to switch|\b(?:hit|reached)\s+your\s+(?:opus|fable|sonnet|haiku)\b[\w .-]{0,20}?\s*limit\b/i;
 // The server's per-minute limit, also error "rate_limit" ("Server is temporarily limiting requests (not your usage
 // limit) · … per-minute rate limit", measured 2026-12-02): over in seconds, never a pause or a banner.
 const BRIEF_TEXT = /not your usage limit|temporarily limiting requests/i;
@@ -76,17 +80,17 @@ function limitOfRow(o) {
   const limited = o.error === "rate_limit" || (q && q.status === "rejected");
   if (!(o.isApiErrorMessage === true && limited) && !(o.isApiErrorMessage === true && LIMIT_TEXT.test(text))) return null;
   if (BRIEF_TEXT.test(text)) return null;
-  if (!q && MODEL_TEXT.test(text)) return { scope: "model", resetsAt: null };
-  const type = q && typeof q.rateLimitType === "string" ? q.rateLimitType : "";
-  const scope = /^seven_day/.test(type) || (!type && /\bweek(?:ly)?\b/i.test(text)) ? "week" : "session";
   const at = Date.parse(o.timestamp);
   const resetsAt = q && Number.isFinite(q.resetsAt) && q.resetsAt > 0 ? q.resetsAt * 1000 : resetFromText(text, Number.isFinite(at) ? at : Date.now());
+  if (MODEL_TEXT.test(text)) return { scope: "model", resetsAt: Number.isFinite(resetsAt) ? resetsAt : null };
+  const type = q && typeof q.rateLimitType === "string" ? q.rateLimitType : "";
+  const scope = /^seven_day/.test(type) || (!type && /\bweek(?:ly)?\b/i.test(text)) ? "week" : "session";
   return { scope, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null };
 }
 
 // The note the chat shows in the notice's place: "Session limit reached · resets 5:00 PM" (Central).
 function noticeText(l, now = Date.now()) {
-  if (l.scope === "model") return `${l.model || "Model"} limit reached`;
+  if (l.scope === "model") return `${l.model || "Model"} limit reached${Number.isFinite(l.resetsAt) ? ` · resets ${CTZ.weekday(l.resetsAt)} ${CTZ.time(l.resetsAt)}` : ""}`;
   const head = l.scope === "week" ? "Weekly limit reached" : "Session limit reached";
   if (!Number.isFinite(l.resetsAt)) return head;
   const sameDay = partsOf(l.resetsAt).d === partsOf(now).d && l.resetsAt - now < 86400000;

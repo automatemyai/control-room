@@ -24,13 +24,18 @@ const thr = (v) => v === null || v === undefined || (str(v, 36) && UUID_RE.test(
 
 // Settings the phone may change: the alert kinds (Settings → Alerts, one switch on both doors). Theme and appearance
 // are the phone's own (kept on the phone); layout and the sidebar width belong to the Mac's window; phoneServer is the Mac's switch.
-const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut"];
+const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut", "remoteControl", "remoteControlAgents"];
 
 const any = (list) => list;
 const ROUTES = {
   snapshot: { channel: "cr:snapshot", passive: true, args: () => [] },
   transcriptItems: { channel: "cr:transcript-items", args: any },
   transcriptPage: { channel: "cr:transcript-page", args: any },
+  // The link add-on's look-only reads of the user's other Macs (addons/link/main.js `reads`; absent when it is off, so
+  // the server answers 404). The rows are the screen's own read (passive); a chat is opened by a tap.
+  linkSnapshot: { channel: "cr:link-snapshot", passive: true, args: (l) => (str(l[0], 40) ? [l[0]] : null) },
+  linkItems: { channel: "cr:link-items", args: (l) => (str(l[0], 200) ? [l[0]] : null) },
+  linkPage: { channel: "cr:link-page", args: (l) => (str(l[0], 200) && (l[1] === null || l[1] === undefined || Number.isFinite(l[1])) && (l[2] === undefined || (Number.isInteger(l[2]) && l[2] > 0 && l[2] <= 500)) ? [l[0], l[1] ?? null, l[2]] : null) },
   searchChats: { channel: "cr:search-chats", args: any },
   dailyRecap: { channel: "cr:daily-recap", args: () => [] },
   robots: { channel: "cr:robots", args: () => [] }, // the Robots panel, read only (SPEC "Robots")

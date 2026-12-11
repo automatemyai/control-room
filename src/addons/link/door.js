@@ -1,0 +1,152 @@
+"use strict";
+// The link door (SPEC "Linked Control Rooms"): the routes another of the user's Macs calls on this one, served by the
+// phone server under /link/ (server.js hands every request here first; this answers only its own paths).
+// 🚨 LOOK-ONLY. A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK) and nothing
+// else: every other call is refused 403 "<this Mac> is linked look-only." No send, no card answer, no Run.
+// Who may call: POST /link/pair needs the 6-digit code the user's click opened (2 minutes, 5 wrong tries); every
+// other route needs that pair's key (Authorization: Bearer, compared in constant time against every saved peer).
+// Every request also needs `X-CR-Link: 1`, which a web page cannot add without a preflight this door never answers.
+// No cookie is read or set; the phone's session opens nothing here, and a pair key opens nothing outside /link/.
+// X-Forwarded-* headers are never read: whether a request came from the paired Mac's tailnet address is NOT checked
+// (what `tailscale serve` passes on is unmeasured; a local process could set any header anyway).
+// Never logs a code, a key or a body. Every answer carries the protocol number.
+// Routes: POST /link/pair { code, name, host } → { key, name, host } · POST /link/call/<name> { args } → { result } ·
+// GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
+
+const L = require("./lib");
+const { ROUTES } = require("../../main/phone/routes");
+
+const MAX_BODY = 64 << 10;
+const MAX_BACKLOG = 1 << 20;
+
+// The pairing window: opened only by the user's click on this Mac; the code lives in memory only.
+function createPairing({ now = Date.now, log = () => {} } = {}) {
+  let cur = null; // { code, until, bad }
+  const isOpen = () => !!cur && now() < cur.until;
+  function open() {
+    cur = { code: L.newCode(), until: now() + L.PAIR_MS, bad: 0 };
+    return { code: cur.code, expiresAt: cur.until };
+  }
+  // true and the window closes (one Mac per click); a miss counts, and the 5th closes it.
+  function take(input) {
+    if (!isOpen()) { cur = null; return false; }
+    if (L.same(L.normCode(input), cur.code)) { cur = null; return true; }
+    cur.bad++;
+    if (cur.bad >= L.MAX_BAD_CODES) { cur = null; log("linking closed after 5 wrong codes"); }
+    return false;
+  }
+  return { open, isOpen, take, close: () => { cur = null; } };
+}
+
+// deps: { api (the window.cr functions), store (store.js), pairing (createPairing), me() → { name, host },
+//         now?, log?, beatMs? }
+function createLinkDoor({ api, store, pairing, me, log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
+  const streams = new Set(); // { res, key, beat }
+
+  function json(res, status, body) {
+    res.writeHead(status, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ proto: L.PROTO, ...body }));
+  }
+  const fail = (res, status, error) => json(res, status, { ok: false, error });
+
+  // The rest of an oversize body is read and dropped, never destroyed (the answer goes out on that socket).
+  function readJson(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = []; let n = 0, over = false;
+      req.on("data", (c) => { if (over) return; n += c.length; if (n > MAX_BODY) { over = true; chunks.length = 0; } else chunks.push(c); });
+      req.on("end", () => {
+        if (over) { reject(Object.assign(new Error("too large"), { status: 413 })); return; }
+        try { resolve(n ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}); } catch { reject(Object.assign(new Error("bad json"), { status: 400 })); }
+      });
+      req.on("error", reject);
+    });
+  }
+
+  function drop(s) {
+    if (!streams.delete(s)) return;
+    clearInterval(s.beat);
+    try { s.res.end(); } catch { /* gone */ }
+  }
+  const linked = (key) => store.peers().some((p) => p.key === key);
+  function write(s, data) {
+    if (!linked(s.key) || s.res.writableLength > MAX_BACKLOG) { drop(s); return; }
+    s.res.write(data);
+  }
+  function events(req, res, peer) {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff" });
+    res.write(`event: open\ndata: ${JSON.stringify({ proto: L.PROTO })}\n\n`);
+    const s = { res, key: peer.key, beat: null };
+    s.beat = setInterval(() => write(s, "event: beat\ndata: {}\n\n"), beatMs);
+    if (s.beat.unref) s.beat.unref();
+    streams.add(s);
+    req.on("close", () => drop(s));
+  }
+  // This Mac's state moved: each linked Mac reads it again, whole. Carries nothing.
+  function changed() { for (const s of [...streams]) write(s, "event: changed\ndata: {}\n\n"); }
+
+  async function pair(req, res) {
+    const mine = me();
+    const closed = `Linking is closed. Click Link a Mac on ${mine.name} first.`;
+    if (!pairing.isOpen()) { fail(res, 403, closed); return; }
+    const body = await readJson(req);
+    const refusal = L.pairRefusal({ name: body && body.name, host: body && body.host }, mine, store.peers());
+    if (!pairing.take(body && body.code)) { fail(res, 403, pairing.isOpen() ? "That code is wrong." : closed); return; }
+    if (refusal) { fail(res, 409, refusal); return; }
+    const key = L.newKey();
+    const saved = await store.add({ name: body.name, host: body.host, key });
+    if (!saved.ok) { fail(res, 500, saved.error); return; }
+    log("a Mac was linked");
+    json(res, 200, { ok: true, key, name: mine.name, host: mine.host });
+  }
+
+  async function call(req, res, name) {
+    const route = L.LOOK.includes(name) && Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;
+    if (!route || typeof api[name] !== "function") { fail(res, 403, L.lookOnly(me().name)); return; }
+    const body = await readJson(req);
+    const args = route.args(Array.isArray(body && body.args) ? body.args : []);
+    if (!args) { fail(res, 400, "Not allowed over the link."); return; }
+    json(res, 200, { ok: true, result: await api[name](...args) });
+  }
+
+  async function handle(req, res, p) {
+    const get = req.method === "GET", post = req.method === "POST";
+    if (!get && !post) { fail(res, 405, "Method not allowed."); return; }
+    if (req.headers["x-cr-link"] !== "1") { fail(res, 403, "Not from a linked Mac."); return; }
+    if (p === "/link/pair") { if (!post) { fail(res, 405, "Method not allowed."); return; } await pair(req, res); return; }
+    // The saved keys are still behind the keychain: not a refusal, the caller tries again.
+    if (store.state() !== "ok") { store.warm(); fail(res, 503, "The linked Macs aren't unlocked yet."); return; }
+    const peer = L.peerOf(req.headers.authorization, store.peers());
+    if (!peer) { fail(res, 401, "Not linked."); return; }
+    if (get && p === "/link/events") { events(req, res, peer); return; }
+    if (post && p === "/link/unlink") {
+      const r = await store.remove(peer.name);
+      if (!r.ok) { fail(res, 500, r.error); return; }
+      for (const s of [...streams]) if (s.key === peer.key) drop(s);
+      log("a Mac unlinked itself");
+      json(res, 200, { ok: true }); return;
+    }
+    const m = /^\/link\/call\/([A-Za-z]{1,40})$/.exec(p);
+    if (m) { if (!post) { fail(res, 405, "Method not allowed."); return; } await call(req, res, m[1]); return; }
+    fail(res, post ? 403 : 404, post ? L.lookOnly(me().name) : "Not found.");
+  }
+
+  // (req, res) → handled?: true for every /link/ path, answered here; anything else is the phone server's.
+  function door(req, res) {
+    const p = String(req.url || "/").split("?")[0];
+    if (p !== "/link" && !p.startsWith("/link/")) return false;
+    handle(req, res, p).catch((e) => {
+      if (res.headersSent) { res.destroy(); return; }
+      if (e && e.status) { fail(res, e.status, e.status === 413 ? "Too large." : "Could not read that."); return; }
+      log(`request failed (${(e && e.name) || "error"})`); // never the message: it can quote a body
+      fail(res, 500, "Something went wrong.");
+    });
+    return true;
+  }
+
+  function close() { for (const s of [...streams]) drop(s); }
+  return { door, changed, close, streams: () => streams.size };
+}
+
+module.exports = { createPairing, createLinkDoor };

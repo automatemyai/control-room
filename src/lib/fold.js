@@ -8,6 +8,9 @@
 const Btn = typeof module !== "undefined" && module.exports ? require("./buttontag") : globalThis.CRButton;
 // "continue — …" / "continue D — …" / "continue Integrator — …": how agent-watchdog and the Integrator wake a lane.
 const AGENT_WAKE = /^continue(?: [A-Z][A-Za-z]*)? — \S/;
+// Who typed it, from its own words (ruled 2026-12-11: a reboot wake is the watchdog's, not an agent's): Control Room's
+// restarter and a "<name>-watchdog" script name themselves in their fixed lines; anything else is another agent's.
+const wakeLabel = (t) => (/Control Room's restarter/.test(t) ? "Wake-up from Control Room" : /\b[a-z]+-watchdog\b/.test(t) ? "Wake-up from the watchdog" : "Wake-up from an agent");
 const WAKE = "Cleared. Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
 // A script's message typed into the pane (his 1:38 PM CST 12-07: "not actually typed by me"): "[Tag] text", or a known
 // script line with no tag yet (the self-clear script's "Clear refused: …", its compact wake). Its label, or null.
@@ -101,7 +104,13 @@ const squash = (t) => String(t ?? "").replace(/\s+|(?!\u200d)\p{Cf}/gu, "");
 // His message for the "has it arrived" match: its words and how many files it carries. The echo holds his attachments'
 // paths and the transcript row their ids (lib/chatfiles.js hisTail), so the two are never the same text.
 // Control Room's "re your question" first line (lib/clearask.js) is not his words: a sent text matches its row without it.
-const ASK_LINE = /^\[Control Room · re your question at [^\]\n]*\] "[^\n]*"\n\n/;
+const ASK_LINE = /^\[Control Room · re your question at ([^\]\n]*?)(?:, before your clear)?\] "([^\n]*)"\n\n/;
+// That line apart from his words (ruled 2026-12-11 10:05 AM CST: a small quiet line above his bubble, the bubble only
+// his words). → { at: "9:55 AM Central", question, text: his words } or null.
+function askSplit(t0) {
+  const t = String(t0 ?? ""), m = ASK_LINE.exec(t);
+  return m ? { at: m[1], question: m[2], text: t.slice(m[0].length) } : null;
+}
 const hisKey = (t0) => {
   const t = String(t0 ?? "").replace(ASK_LINE, "");
   const F = typeof module !== "undefined" && module.exports ? require("./chatfiles") : globalThis.CRFiles;
@@ -275,7 +284,7 @@ function fold(items, opts = {}) {
     else if (it.kind === "user" && String(it.text || "").trim() === WAKE) blocks.push({ type: "note", text: it.text, id: it.id, ts: it.ts || 0 });
     // An agent's wake-up typed into the pane ("continue D — the Mac rebooted…", the Integrator or agent-watchdog) is not
     // the user's message (his 7:28 AM CST 12-05): a quiet line that opens to the text, never his bubble or "↑ You".
-    else if (it.kind === "user" && AGENT_WAKE.test(String(it.text || "").trim())) blocks.push({ type: "note", text: "Wake-up from an agent", body: it.text, id: it.id, ts: it.ts || 0 });
+    else if (it.kind === "user" && AGENT_WAKE.test(String(it.text || "").trim())) blocks.push({ type: "note", text: wakeLabel(String(it.text || "")), body: it.text, id: it.id, ts: it.ts || 0 });
     // A script's message ("[Clear refused] …", "Clear refused: …"): the same quiet line, its label, opening to the text.
     else if (it.kind === "user" && autoLabel(it.text)) blocks.push({ type: "note", text: autoLabel(it.text), body: it.text, id: it.id, ts: it.ts || 0 });
     else if (it.kind === "user") blocks.push({ type: "user", text: it.text, images: it.images || 0, id: it.id, midTurn: !!it.midTurn, ts: it.ts || 0 });
@@ -292,8 +301,9 @@ function fold(items, opts = {}) {
         const who = (opts.nameOf && opts.nameOf(it.peerKey)) || it.peerKey;
         blocks.push({ type: "waited", id: "waited:" + (it.id || n), label: "Waited on " + who, ms: from && it.ts ? Math.max(0, it.ts - from) : 0 });
       }
-      // A peer message keeps its text (body) so the line can open in place to show it (chat.js, peerText).
-      if (!dup) blocks.push({ type: "note", text: it.text, peer: !!it.peer, id: it.id, ts: it.ts || 0, ...(it.divider ? { divider: true, ...(Number.isFinite(it.tokens) ? { tokens: it.tokens } : {}) } : {}), ...(it.peer && !it.idle && peerText(it.body).text ? { body: it.body } : {}) });
+      // A peer message keeps its text (body) so the line can open in place to show it (chat.js, peerText); so does
+      // any other note that has one (a background task's notice, a scheduled check-in, Stop hook feedback).
+      if (!dup) blocks.push({ type: "note", text: it.text, peer: !!it.peer, id: it.id, ts: it.ts || 0, ...(it.divider ? { divider: true, ...(Number.isFinite(it.tokens) ? { tokens: it.tokens } : {}) } : {}), ...(!it.idle && peerText(it.body).text ? { body: it.body } : {}) });
     }
   });
   for (const b of blocks) {
@@ -361,7 +371,7 @@ function fold(items, opts = {}) {
   return clearAfterCommand(blocks);
 }
 
-const api = { fold, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE, autoLabel };
+const api = { fold, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE, autoLabel, askSplit };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFold = api;
 }

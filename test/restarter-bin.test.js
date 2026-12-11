@@ -59,6 +59,10 @@ test("resetFromTranscript: the last limit notice, unless a prompt came after it"
     quotaLimits: { status: "rejected", resetsAt: 1765249200, rateLimitType: "five_hour" }, message: { content: [{ type: "text", text: "You've hit your session limit" }] } });
   assert.equal(B.resetFromTranscript([notice]), 1765249200 * 1000);
   assert.equal(B.resetFromTranscript([notice, JSON.stringify({ type: "user", message: { content: "go" } })]), null);
+  // A finished background task's notification after the notice is not a prompt; one the agent replied to is.
+  const note = JSON.stringify({ type: "user", isSidechain: false, message: { content: "<task-notification>\n<task-id>a1</task-id>" } });
+  assert.equal(B.resetFromTranscript([notice, note, note]), 1765249200 * 1000);
+  assert.equal(B.resetFromTranscript([notice, note, JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "done" }] } })]), null);
 });
 
 test("takeLock: one at a time; a stale lock is taken over", () => {
@@ -91,7 +95,7 @@ test("the session gone after a reboot: a new session resuming its id with its pr
 });
 
 test("an open shell window gets the line typed; one still running claude is left alone", async () => {
-  const prev = { boot: 1, crSeen: true, stopped: ["a"], rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "x@y.z", pid: 100 } } };
+  const prev = { boot: 1, crSeen: true, wins: 0, stopped: ["a"], rows: { a: { sessionId: SID, cwd: os.tmpdir(), name: "A: Alpha", rc: false, account: "x@y.z", pid: 100 } } };
   const m = fakeMac({ prev, up: true, windows: ["a"], cmd: "zsh" });
   await B.tick(m.d);
   assert.ok(m.calls.some((c) => c.args && c.args[0] === "send-keys" && /--resume/.test(c.args[c.args.length - 1])));

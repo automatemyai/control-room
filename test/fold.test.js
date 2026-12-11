@@ -241,6 +241,16 @@ test("a peer message's line carries its text to open in place; idle notices and 
   assert.ok(!("body" in blocks[1]) && !("body" in blocks[2]) && !("body" in blocks[3]), "nothing to open: a plain line");
 });
 
+test("a note that is no peer's message opens too when it has a text (a task's notice, a check-in, Stop hook feedback)", () => {
+  const blocks = fold([
+    { kind: "note", text: "Monitor event: \"x\"", body: "Monitor event: \"x\"\n\n```\none\n```", id: "m1" },
+    { kind: "stophook", blocked: true, ts: 5 },
+    { kind: "note", hook: true, text: "Stop hook feedback", body: "Not ready yet.", id: "h1", ts: 5 },
+  ]);
+  assert.deepEqual(blocks.map((b) => [b.type, b.text, b.peer, b.body]), [
+    ["note", "Monitor event: \"x\"", false, "Monitor event: \"x\"\n\n```\none\n```"], ["note", "Stop hook feedback", false, "Not ready yet."]]);
+});
+
 test("peerText: drops Claude Code's lead-in, cuts a long message on a line break, Show all gives it whole", () => {
   assert.deepEqual(peerText("Another Claude session sent a message:\n\nflush 1200: full"), { text: "flush 1200: full", more: false });
   assert.deepEqual(peerText(undefined), { text: "", more: false });
@@ -316,9 +326,11 @@ test("his sent message with attachments: the echo holds paths, the row ids, and 
 test("an agent's wake-up typed into the pane is a quiet line that opens, not his bubble (his 12-05)", () => {
   const { fold } = require("../src/lib/fold");
   const text = "continue D — the Mac rebooted. Read your notes (tmp/handoff/d.md) and do your NEXT STEP.";
-  for (const t of [text, "continue — the Mac rebooted and agent-watchdog brought you back.", "continue Integrator — restarted by agent-watchdog (x)."]) {
+  // The label names who typed it, from the line's own words (ruled 2026-12-11).
+  for (const [t, who] of [[text, "an agent"], ["continue — the Mac rebooted and agent-watchdog brought you back.", "the watchdog"], ["continue Integrator — restarted by agent-watchdog (x).", "the watchdog"],
+    ["continue — the Mac rebooted and Control Room's restarter brought you back. Read your notes.", "Control Room"], ["continue — your last turn was cut off by the usage limit, which has now reset (Control Room's restarter).", "Control Room"]]) {
     const b = fold([{ kind: "user", text: t, ts: 1, id: "w" }]);
-    assert.deepEqual(b.map((x) => [x.type, x.text, x.body]), [["note", "Wake-up from an agent", t]]);
+    assert.deepEqual(b.map((x) => [x.type, x.text, x.body]), [["note", `Wake-up from ${who}`, t]]);
   }
   // His own words stay his.
   for (const t of ["continue", "continue with the bank lines", "Continue — go on"]) assert.equal(fold([{ kind: "user", text: t, ts: 1, id: "u" }])[0].type, "user");

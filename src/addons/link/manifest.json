@@ -1,0 +1,5 @@
+{
+  "name": "link",
+  "needs": ["phoneHost", "macName"],
+  "settings": []
+}

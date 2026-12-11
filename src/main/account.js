@@ -586,7 +586,7 @@ function createAccountSwitch(d) {
       if (!i) continue;
       const nowId = (cur.get(l.key) || {}).sessionId || null;
       const rec = (nowId && nowId !== i.sessionId ? L.recordFor(recs, nowId, d.alive) : null) || L.recordFor(recs, i.sessionId, d.alive);
-      Object.assign(l, L.laneProgress({ pid: i.pid }, rec, email, mine.to, { start: hookOf(l.key, "lastStart"), swapAt: mine.swapAt }));
+      Object.assign(l, L.laneProgress({ pid: i.pid }, rec, email, mine.to, { start: hookOf(l.key, "lastStart"), swapAt: mine.swapAt, noRc: !!(d.rcOff && d.rcOff(l.key)) }));
       l.bg = bgOf(l.key);
       l.why = late && !(l.restarted && l.rc && l.account)
         ? L.notBackWhy({ rec, wd, wait: wd && wd.waits ? wd.waits[l.key] : null, bg: l.bg, logLine: (() => { try { return d.watchdogLine(i.wdName, mine.swapAt); } catch { return ""; } })(), now: t, w: d.words ? d.words() : null }) : "";

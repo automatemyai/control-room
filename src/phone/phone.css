@@ -324,6 +324,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .log { padding: 16px 16px 8px; gap: 14px; user-select: text; }
 .phone .turn { max-width: 100%; font-size: 15px; line-height: 21px; }
 .phone .turn.me { max-width: 85%; }
+.phone .askturn { max-width: 85%; }
 /* The steps line keeps a 44px tap target but takes only its text's height in the chat (the margins give the extra back),
    so a quiet line is not a tall block (on a theme's plate, a tall box) between replies. */
 .phone .step { min-height: 44px; margin-block: -12px; }

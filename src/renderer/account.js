@@ -17,6 +17,7 @@ let acctEl = null;       // the open account screen (an overlay the user closes 
 let acctAsk = null;      // { email } while the screen shows the confirm step (no switch yet)
 let acctErr = "";        // the last refused call, shown in the screen or the card
 let acctFolded = false;  // the rail card shows only its summary line
+let acctStarting = null; // { email, short, at }: Switch was clicked and Prepare has not answered yet (the rail's "starting" card)
 let acctAdding = false;  // the screen's "Add an account" row is open (an email box) — SPEC "Add an account"
 let acctArmed = { token: "", at: 0 }; // phone: when the Face ID check for Switch now was last fetched
 let acctArmPrep = { email: "", at: 0 }; // phone: when the Face ID check for an arm was last fetched
@@ -32,6 +33,7 @@ function accountTake(s) {
   acctView = (s && s.account) || null;
   acctFlush = (s && s.flush) || null;
   acctLimit = (s && s.limit) || null;
+  if (acctStarting && acctView && acctView.switch && (acctActive(acctView.switch) || acctStarting.answered)) acctStarting = null; // the real card takes over
   if (acctEl && acctEl.isConnected) acctDraw(); else acctEl = null;
   acctPrefetch();
   acctAutoDismiss();
@@ -122,7 +124,13 @@ function accountNoticeHtml() {
     out += `<div class="rn rn-bad" role="alert"><div class="rn-row"><span class="rn-text"><b>${esc(ec.title)}</b></span></div>` +
       `<div class="rn-line">${esc(ec.line)}</div>${si ? "" : acctSignInButton(ec.email, ec.short)}</div>`;
   }
-  if (acctCardShown(sw)) {
+  // Switch was just clicked: the card is here before Prepare answers (it types the note to every agent first).
+  const going = !!(sw && acctActive(sw)) || !!acctStarting;
+  if (acctStarting && !(sw && acctActive(sw))) {
+    const st = CRAcct.startingCard(acctStarting.short, CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames));
+    out += `<div class="rn acct-card acct-starting" role="status"><div class="rn-row"><span class="rn-text"><b><span class="acct-pulse" aria-hidden="true"></span>${esc(st.title)}</b>` +
+      `<span class="rn-q">${esc(st.line)}</span></span></div></div>`;
+  } else if (acctCardShown(sw)) {
     const m = acctModel(sw);
     if (m.allBack) {
       out += `<div class="rn rn-ok" role="status"><div class="rn-row"><span class="rn-text"><b>${esc(m.title)}</b><span class="rn-q">${esc(rnCap(m.line))}</span></span>` +
@@ -156,8 +164,8 @@ function accountNoticeHtml() {
   }
   // The live account at its limit (both doors): the fact, the other account's last numbers, and its switch only when it
   // has room ("Switch anyway" with the warning near its own limit; none at 99%+). Replaces the suggestion.
-  const lb = !(sw && acctActive(sw)) ? CRAcct.limitBanner(acctLimit, v.accounts) : null;
-  const mb = lb || (sw && acctActive(sw)) ? null : CRAcct.modelBanner(CRAcct.modelLimitOf(typeof agents === "object" ? agents : null), v.accounts,
+  const lb = !going ? CRAcct.limitBanner(acctLimit, v.accounts) : null;
+  const mb = lb || going ? null : CRAcct.modelBanner(CRAcct.modelLimitOf(typeof agents === "object" ? agents : null), v.accounts,
     CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames));
   if (!mb) acctOpusErr = "";
   if (lb) {
@@ -167,7 +175,7 @@ function accountNoticeHtml() {
       (lb.button ? `<button type="button" class="rn-sub" data-acct-open="${esc(lb.target)}">${esc(lb.button)}</button>` : "") + `</div>`;
   } else if (mb) {
     out += acctModelHtml(mb);
-  } else if (!(sw && acctActive(sw)) && v.suggest) {
+  } else if (!going && v.suggest) {
     // Never a switch to an account near its own limit without saying so (main drops it at 99%+).
     const room = acctRoom(v.suggest.target), warn = !!room && room.level === "warn";
     const text = warn ? v.suggest.text.replace(/\?$/, " anyway?") : v.suggest.text;
@@ -275,7 +283,7 @@ function acctOpen(email) {
   acctErr = "";
   const v = acctView;
   if (!v) return;
-  acctAsk = email && !(v.switch && acctActive(v.switch)) ? { email } : null;
+  acctAsk = email && !(v.switch && acctActive(v.switch)) && !acctStarting ? { email } : null;
   acctMenu = "";
   acctEl = openOverlay(`<div data-acct-body></div>`, () => { acctEl = null; }, "Accounts");
   acctEl.querySelector(".run-dlg").classList.add("acct-dlg");
@@ -332,7 +340,7 @@ function acctSwitchHtml(a, warn) {
       `<button type="button" role="menuitem" data-acct-arm="${esc(a.email)}">Switch when the flush ends</button></div>` : "") + `</div>`;
 }
 function acctAccountsHtml(v, sw, tail = "") {
-  const busy = !!(sw && acctActive(sw)) || !!v.armed;
+  const busy = !!(sw && acctActive(sw)) || !!v.armed || !!acctStarting;
   return `<div class="acct-accs">${(v.accounts || []).map((a) => {
     // Near its own limit the button says "Switch anyway" and the row says why (CRAcct.roomOf); the choice stays the user's.
     const room = a.live ? null : CRAcct.roomOf(a.short, a.reading), warn = !!room && (room.level === "warn" || room.level === "none");
@@ -466,9 +474,28 @@ async function acctAct(e, b) {
   b.disabled = true;
   if (b.matches("[data-acct-now]") && sw) r = await window.cr.accountSwitch(sw.token); // the phone's Face ID starts inside this call
   else if (b.matches("[data-acct-prepare]")) {
-    // Started: the screen closes at once and the rail card carries on (ruled 2:07 PM CST 11-19).
-    r = await window.cr.accountPrepare(b.dataset.acctPrepare);
-    if (r && r.ok) { acctAsk = null; acctErr = ""; acctFolded = false; if (acctEl) acctClose(); renderNotice(); return; }
+    // The click closes the screen at once and the rail shows a "starting" card (ruled 2026-12-11: Prepare types the note
+    // to every agent before it answers, about 3 s of a frozen dialog). Nothing closes after that: a screen the user opens
+    // meanwhile (Details) stays. A refused Prepare brings the confirm step back with its reason.
+    const email = b.dataset.acctPrepare, to = ((acctView && acctView.others) || []).find((o) => o.email === email);
+    if (acctStarting) return;
+    const mine = acctStarting = { email, short: (to && to.short) || email, at: Date.now() };
+    acctAsk = null; acctErr = ""; acctFolded = false;
+    if (acctEl) acctClose();
+    renderNotice();
+    try { r = await window.cr.accountPrepare(email); } catch (err) { r = { ok: false, error: String((err && err.message) || err) }; }
+    if (acctStarting !== mine) return;
+    if (r && r.ok) {
+      // The snapshot carrying the switch ends the starting card (accountTake); one that never comes ends it here.
+      if (acctView && acctView.switch) acctStarting = null; else { mine.answered = true; setTimeout(() => { if (acctStarting === mine) { acctStarting = null; renderNotice(); } }, 8000); }
+      renderNotice();
+      return;
+    }
+    acctStarting = null;
+    if (acctEl) acctAsk = { email }; else acctOpen(email);
+    acctErr = String((r && r.error) || "That didn't work.");
+    acctDraw(); renderNotice();
+    return;
   }
   else if (b.matches("[data-acct-ask]")) r = await window.cr.accountAskAgain(b.dataset.acctAsk);
   else if (b.matches("[data-acct-skip]")) r = await window.cr.accountSkip(b.dataset.acctSkip, true);

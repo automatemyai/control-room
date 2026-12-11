@@ -163,6 +163,11 @@ test("one model's limit is its own scope, never the session; the per-minute limi
   const fable = row({ quotaLimits: null, message: { model: "<synthetic>", content: [{ type: "text", text: "You're out of usage credits. /model to switch models." }] } });
   assert.deepEqual(Lim.limitOfRow(fable), { scope: "model", resetsAt: null });
   assert.equal(Lim.noticeText({ scope: "model", model: "Fable" }), "Fable limit reached");
+  // 2026-12-11: the same stop with a seven_day quota type and a reset is still the model's own, never the week
+  const fable2 = row({ quotaLimits: { status: "rejected", rateLimitType: "seven_day_overage_included", resetsAt: 1797336000 }, message: { model: "<synthetic>", content: [{ type: "text", text: "You've hit your Fable limit · resets Dec 15 at 6am (America/Chicago). /model to switch models." }] } });
+  assert.deepEqual(Lim.limitOfRow(fable2), { scope: "model", resetsAt: 1797336000000 });
+  assert.equal(Lim.noticeText({ scope: "model", model: "Fable", resetsAt: 1797336000000 }), "Fable limit reached · resets Tue 6:00 AM");
+  assert.equal(Lim.stepLimit(null, { usage: null, notices: [{ scope: "model", resetsAt: 1797336000000, at: AT }], now: AT + 1000 }), null, "no weekly banner");
   assert.equal(Lim.modelName("claude-fable-5-2"), "Fable");
   assert.equal(S.limitWords ? S.limitWords({ scope: "model", model: "Fable" }) : S.statusLine({ status: "read", limit: { scope: "model", model: "Fable", resetsAt: null, at: AT } }).text, "Paused · Fable limit");
   const brief = row({ quotaLimits: null, message: { model: "<synthetic>", content: [{ type: "text", text: "API Error: Server is temporarily limiting requests (not your usage limit) · per-minute rate limit" }] } });

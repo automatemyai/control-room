@@ -1,0 +1,82 @@
+"use strict";
+// Linked Control Rooms, main's side (SPEC "Linked Control Rooms"): the saved peers (store.js), the door another Mac
+// calls (door.js, look-only) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
+// Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
+// the window both reach the three look-only reads (`reads`), nothing else.
+// deps: { dir (the app's data dir), safeStorage, api (the window.cr functions), macName, host (config phoneHost),
+//         onChange?(), fetch?, now?, base? (tests), log? }
+
+const { createPeerStore } = require("./store");
+const { createPairing, createLinkDoor } = require("./door");
+const { createLinkClient } = require("./client");
+const L = require("./lib");
+
+function createLink({ dir, safeStorage, api, macName, host, onChange = () => {}, fetch, now, base, log, ...timing }) {
+  const me = () => ({ name: macName, host });
+  let client = null;
+  const store = createPeerStore({ dir, safeStorage, log, onChange: () => { if (client) client.sync(); onChange(); } });
+  const pairing = createPairing({ now, log });
+  const door = createLinkDoor({ api, store, pairing, me, log, beatMs: timing.beatMs });
+  client = createLinkClient({ store, me, fetch, now, onChange, base, log, ...timing });
+
+  // This Mac's rows moved (main's state push): linked Macs read it again. A push that changed only this Mac's view
+  // of other Macs (or nothing a row shows) tells nobody, so two linked Macs never wake each other in a loop.
+  let lastSig = null;
+  function changed(snapshot) {
+    if (snapshot !== undefined) { const sig = L.stateSig(snapshot); if (sig === lastSig) return; lastSig = sig; }
+    door.changed();
+  }
+  // A linked agent's chat, by the key this Mac draws it under ("<key>@<Mac>"). → what the owning Mac's own read
+  // answers, or the empty answer when that Mac is offline or the key is not a linked one.
+  async function read(method, linked, rest, none) {
+    const k = L.splitKey(linked);
+    if (!k) return none;
+    const r = await client.call(k.mac, method, [k.key, ...rest]);
+    return r.ok ? r.result : { ...none, error: r.error };
+  }
+  // The reads both doors reach (the app window's IPC and the signed-in phone; registerIpc), look-only by construction: three calls,
+  // each one of lib.js LOOK on the other Mac. linkSnapshot → { ok, view: lib.js viewOf } | { ok: false, error }.
+  const reads = {
+    linkSnapshot(mac) {
+      const peer = typeof mac === "string" ? store.peers().find((p) => L.sameName(p.name, mac)) : null;
+      if (!peer) return { ok: false, error: "That Mac isn't linked." };
+      const s = client.snapshotOf(peer.name);
+      return s ? { ok: true, view: L.viewOf(s, peer.name) } : { ok: false, error: `${peer.name} hasn't answered yet.` };
+    },
+    linkItems: async (key) => { const r = await read("transcriptItems", key, [], []); return Array.isArray(r) ? r : []; },
+    linkPage: (key, before, count) => read("transcriptPage", key, [before ?? null, count], { items: [], more: false, before: null }),
+  };
+  // The app window's door. `into`: the table main hands the phone (the reads join it, so both doors run one function).
+  // Pairing and Unlink answer the window's top frame only (fromApp), each the user's click.
+  function registerIpc(ipc, fromApp, into = {}) {
+    const NOT_APP = { ok: false, error: "Not from the app window." };
+    Object.assign(into, reads);
+    ipc.handle("cr:link-snapshot", (_e, mac) => into.linkSnapshot(mac));
+    ipc.handle("cr:link-items", (_e, key) => into.linkItems(key));
+    ipc.handle("cr:link-page", (_e, key, before, count) => into.linkPage(key, before ?? null, count));
+    ipc.handle("cr:link-open-pairing", (e) => (fromApp(e) ? { ok: true, ...pairing.open(), host } : NOT_APP));
+    ipc.handle("cr:link-close-pairing", (e) => { if (fromApp(e)) pairing.close(); return { ok: true }; });
+    ipc.handle("cr:link-pair", (e, to, code) => (fromApp(e) ? client.pairWith(String(to ?? "").trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, ""), String(code ?? "")) : NOT_APP));
+    ipc.handle("cr:link-unlink", (e, name) => (fromApp(e) ? client.unlink(String(name ?? "")) : NOT_APP));
+  }
+
+  return {
+    door: door.door,             // the phone server's linkDoor: (req, res) → handled?
+    changed,                     // main's state push, with its snapshot
+    reads, registerIpc,
+    snapshotView: () => ({ me: macName, peers: client.view() }), // the snapshot's `link`: names and states, never a key
+    start() { store.warm(); client.start(); },
+    stop() { client.stop(); door.close(); pairing.close(); },
+    openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
+    pairingOpen: pairing.isOpen,
+    closePairing: pairing.close,
+    pairWith: client.pairWith,
+    unlink: client.unlink,
+    call: client.call,
+    view: client.view,
+    snapshotOf: client.snapshotOf,
+    keychain: store.state,
+  };
+}
+
+module.exports = { createLink };

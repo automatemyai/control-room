@@ -134,8 +134,9 @@ const keeperPrompt = (appDir) => `Read ${appDir}/src/keeper/README.md in full, t
 // when given. → tmux argument list.
 // name: the roster's session name (agents.js sessionName), passed as --name so listings and the Claude app show it.
 // env / settings: the row's launch profile (launchLine).
-function agentLaunch({ claude, key, session, exists, cwd, resume, prompt, name, env, settings }) {
-  const bin = launchLine({ claude, name, env, settings });
+// rc: started linked to Remote Control under its name (SPEC "Remote Control": the user's choice says so).
+function agentLaunch({ claude, key, session, exists, cwd, resume, prompt, name, env, settings, rc }) {
+  const bin = launchLine({ claude, name, env, settings }) + (rc ? ` --remote-control${name ? ` ${shq(name)}` : ""}` : "");
   const cmd = typeof resume === "string" ? `${bin} --resume ${shq(resume)}` : resume ? `${bin} --continue` : prompt ? `${bin} ${shq(prompt)}` : bin;
   return exists
     ? ["new-window", "-d", "-t", `=${session}:`, "-n", key, "-c", cwd, cmd]

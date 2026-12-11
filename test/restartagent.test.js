@@ -50,7 +50,7 @@ function fake(o = {}) {
   const d = {
     key: o.key === undefined ? "a" : o.key, claude: o.claude === undefined ? "/bin/claude" : o.claude, home: "/home/u", envPath: "/usr/bin",
     roster: createRoster([{ key: "a", letter: "A", name: "Alpha", env: { LANE: "a" } }, { key: "far", name: "Far", remote: { host: "mini", window: "far" } }]),
-    read: async () => ({ live: o.live === undefined ? [{ key: "a", pane: "%3", pid: 9, sessionId: SID, cwd: "/w", name: "old name", rc: !!o.rc, idle: o.idle !== false, box: o.box === undefined ? "" : o.box }] : o.live }),
+    read: async () => ({ ...(o.power ? { power: o.power } : {}), live: o.live === undefined ? [{ key: "a", pane: "%3", pid: 9, sessionId: SID, cwd: "/w", name: "old name", rc: !!o.rc, idle: o.idle !== false, box: o.box === undefined ? "" : o.box }] : o.live }),
     profile: { of: async (row) => ({ env: row.env, settings: "/s.json" }) },
     restartOne: async (l, claude, deps, extra) => { calls.push({ l, claude, extra }); await deps.tmux(["probe"]); if (o.fail) throw new Error(o.fail); },
     tmux: async (args, opts) => { calls.push({ args, path: opts && opts.path }); return ""; },
@@ -128,4 +128,50 @@ test("Start: its own last chat by id; --continue only alone in its folder; a sha
   assert.equal(await start(two, "b", () => null), "/c --name b", "never the other agent's chat");
   assert.equal(await start(one, "a", () => null), "/c --name a --continue");
   assert.equal(await start(one, "a", undefined), "/c --name a --continue");
+});
+
+test("the keeper's command obeys the Remote Control setting: On links an unlinked agent, Off drops a link, nothing chosen keeps what it had", async () => {
+  const run = async (o) => { const f = fake(o), r = await restartAgent(f.d); assert.equal(r.ok, true); return { line: r.line, extra: f.calls.find((x) => x.l).extra }; };
+  const on = { rc: { app: "on", by: {} } }, off = { rc: { app: "off", by: {} } };
+  let r = await run({ rc: false, power: on });
+  assert.deepEqual(r.extra, ["--remote-control", "A: Alpha"]);
+  assert.match(r.line, /\), Remote Control on\. Send it nothing/);
+  r = await run({ rc: true, power: on });
+  assert.match(r.line, /\), Remote Control kept\./);
+  r = await run({ rc: true, power: off });
+  assert.deepEqual(r.extra, []);
+  assert.match(r.line, /\), Remote Control off \(Settings › Quit and restart\)\. Send it nothing/);
+  r = await run({ rc: false, power: off });
+  assert.deepEqual(r.extra, []);
+  assert.match(r.line, /^Restarted A: Alpha, resuming its own chat \([0-9a-f-]{36}\)\. Send it nothing/);
+  r = await run({ rc: true, power: { rc: { app: "off", by: { a: "on" } } } });
+  assert.deepEqual(r.extra, ["--remote-control", "A: Alpha"], "this agent's exception");
+  r = await run({ rc: false });
+  assert.deepEqual(r.extra, [], "no power read at all: as before");
+  r = await run({ rc: true, power: { rc: { app: null, by: {} } } });
+  assert.deepEqual(r.extra, ["--remote-control", "A: Alpha"]);
+});
+
+test("Start: an agent the setting says to link starts with --remote-control and its name; the rest as before", async () => {
+  const base = { claude: "/c", key: "a", session: "cc", exists: true, cwd: "/w" };
+  assert.equal(O.agentLaunch({ ...base, name: "A: Alpha", rc: true, resume: SID })[8], `/c --name 'A: Alpha' --remote-control 'A: Alpha' --resume ${SID}`);
+  assert.equal(O.agentLaunch({ ...base, rc: true })[8], "/c --remote-control");
+  assert.equal(O.agentLaunch({ ...base, name: "A: Alpha", rc: false })[8], "/c --name 'A: Alpha'");
+  const RULE = "─".repeat(30), INPUT = `${RULE}\n❯ \n${RULE}\n  auto mode on`;
+  const start = async (rcOf) => {
+    const calls = [];
+    let t = 0;
+    const s = createAgentStart({ roster: [{ key: "a", dir: "~/shop" }, { key: "b", dir: "~/other" }], keeper: null, home: "/home/u", appDir: "/App", session: "cc", rcOf,
+      tmux: async (args) => { calls.push(args); return args[0] === "capture-pane" ? INPUT : ""; },
+      findClaude: () => "/c", isRunning: () => false, isDir: () => true, hasHistory: () => false, lastSession: () => null,
+      onChange: () => {}, now: () => t, sleep: async (ms) => { t += ms; } });
+    assert.deepEqual(await s.start("a"), { ok: true });
+    return calls.find((a) => a[0] === "new-window")[8];
+  };
+  assert.equal(await start((k) => k === "a"), "/c --name a --remote-control a");
+  assert.equal(await start(() => false), "/c --name a");
+  assert.equal(await start(undefined), "/c --name a");
+  // main's rule for it: linked only on an explicit On, and never the keeper.
+  const main = require("fs").readFileSync(require("path").join(__dirname, "../src/main/main.js"), "utf8");
+  assert.match(main, /rcOf: \(k\) => k !== CONFIG\.keeper\(\) && rcWantOf\(k\) === true/);
 });

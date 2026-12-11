@@ -7,7 +7,7 @@
 const GROUPS = [
   { label: "Claude", ids: ["account", "usage"] },
   { label: "This app", ids: ["alerts", "appearance", "appicon", "updates"] },
-  { label: "Your Mac", ids: ["mac", "lanepower", "folders", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop"] },
+  { label: "Your Mac", ids: ["mac", "lanepower", "folders", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "devices", "laptop"] },
   { label: "Troubleshooting", ids: ["selfcheck"] },
 ];
 
@@ -99,7 +99,49 @@ function powerGroups(w) {
   ];
 }
 
-const api = { GROUPS, layout, accountValue, alertsValue, alertRows, ALERTS_UNSET, appearanceValue, addonsOffLines, browsersHome, phoneValue, PHONE_UNSET, powerPick, powerValue, powerGroups };
+// Remote Control as the user's choice (SPEC "Remote Control"): one app-wide answer (setting remoteControl "on" | "off";
+// never chosen = null: every door keeps doing what it did before the setting existed) and a per-agent exception
+// (setting remoteControlAgents { key: "on" | "off" }). s: the app's settings, or lane-power.json's object (same names).
+function rcPick(s) {
+  const app = s && (s.remoteControl === "on" || s.remoteControl === "off") ? s.remoteControl : null;
+  const by = {}, raw = s && s.remoteControlAgents && typeof s.remoteControlAgents === "object" && !Array.isArray(s.remoteControlAgents) ? s.remoteControlAgents : {};
+  for (const k of Object.keys(raw)) if (raw[k] === "on" || raw[k] === "off") by[k] = raw[k];
+  return { app, by };
+}
+// What one agent is started and restarted with: true (always linked) | false (never) | null (never chosen: as before).
+function rcWant(pick, key) {
+  const v = (pick && pick.by && pick.by[key]) || (pick && pick.app) || null;
+  return v === "on" ? true : v === "off" ? false : null;
+}
+// The flag for one start or restart. linked: the running session has a link now (what a door carried before the setting).
+const rcFlag = (want, linked) => (want === null || want === undefined ? !!linked : !!want);
+// The switch as drawn: on unless turned off (never chosen draws on). key: one agent's row; none: the app's.
+const rcOn = (pick, key) => ((key !== undefined && pick.by[key]) || pick.app) !== "off";
+// One agent's switch flipped → the new remoteControlAgents (an agent that matches the app's answer keeps no entry).
+function rcSet(pick, key, on) {
+  const by = { ...pick.by };
+  if (on === (pick.app !== "off")) delete by[key]; else by[key] = on ? "on" : "off";
+  return by;
+}
+// The Agents row's right-hand words. keys: the agents listed.
+function rcAgentsValue(pick, keys) {
+  const on = keys.filter((k) => rcOn(pick, k)).length;
+  return !keys.length ? "" : on === keys.length ? "All on" : on === 0 ? "All off" : pick.app !== "off" ? `${keys.length - on} off` : `${on} on`;
+}
+// The section row's words for it (the phone, where the page holds nothing else).
+const rcValue = (pick) => (pick.app !== "off" ? "Claude app on" : "Claude app off");
+// w: CRUi.agentWords(). quitKeep: Quit and restart keeps agents running once Control Room is closed.
+function rcWords(w, quitKeep) {
+  const many = (w && w.many) || "agents", M = many[0].toUpperCase() + many.slice(1);
+  return {
+    head: "Claude app", label: "Reachable from the Claude app",
+    why: `Open any of your ${many} at claude.ai or in the Claude phone app, even when Control Room is closed.`,
+    alone: quitKeep ? `Your ${many} keep running while Control Room is closed, but you can't reach them until it reopens.` : "",
+    agents: M, agentsHead: `Reachable from the Claude app`, next: "Each one changes the next time it starts or restarts.",
+  };
+}
+
+const api = { rcPick, rcWant, rcFlag, rcOn, rcSet, rcAgentsValue, rcValue, rcWords, GROUPS, layout, accountValue, alertsValue, alertRows, ALERTS_UNSET, appearanceValue, addonsOffLines, browsersHome, phoneValue, PHONE_UNSET, powerPick, powerValue, powerGroups };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSettings = api;
 }

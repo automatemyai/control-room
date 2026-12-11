@@ -53,7 +53,7 @@ function createAgentStart(d) {
       const resume = (d.lastSession && d.lastSession(k, cwd)) || (!shared && d.hasHistory(cwd));
       const prompt = !resume && k === d.keeper ? OB.keeperPrompt(d.appDir) : null;
       const launch = d.launchOf ? await d.launchOf(k).catch(() => ({})) : {}; // { env?, settings? } (main/launchprofile.js)
-      await d.tmux(OB.agentLaunch({ claude, key: k, session: d.session, exists, cwd, resume, prompt, name: sessionName(a), ...launch }), { path: OB.agentPath({ claude, home: d.home, envPath: d.envPath }) });
+      await d.tmux(OB.agentLaunch({ claude, key: k, session: d.session, exists, cwd, resume, prompt, name: sessionName(a), ...launch, rc: !!(d.rcOf && d.rcOf(k)) }), { path: OB.agentPath({ claude, home: d.home, envPath: d.envPath }) });
     } catch (e) {
       return fail(k, `It didn't start (${String((e && e.message) || e).slice(0, 120)}).`);
     }

@@ -101,13 +101,19 @@ function boxOf(b) {
 const wholeTyped = (b) => (b.found && !b.card && !b.empty && !b.chips && !b.clipped && !b.scrolled && !b.hidden ? String(b.typed || "") : "");
 const bgOnlyScreen = (plainScreen, box) => box === "" && !/esc to interrupt/i.test(plainScreen) && BG_FOOTER.test(plainScreen);
 
-// The usage limit's reset from a transcript's tail: the last limit notice row (lib/limits.js), or null.
+// The usage limit's reset from a transcript's tail: the last limit notice row (lib/limits.js), or null. A finished
+// background task's notification is written as a user row with no turn behind it (measured on a 2026-12-04 transcript:
+// two of them 28 s after the notice, nothing after): it answers nothing unless the agent replied after it.
+const taskNote = (o) => { const c = o.message && o.message.content; const t = typeof c === "string" ? c : Array.isArray(c) && c[0] && typeof c[0].text === "string" ? c[0].text : ""; return t.trimStart().startsWith("<task-notification>"); };
 function resetFromTranscript(lines) {
+  let replied = false;
   for (let i = lines.length - 1; i >= 0; i--) {
     let o; try { o = JSON.parse(lines[i]); } catch { continue; }
     const l = limitOfRow(o);
     if (l) return l.scope === "model" ? null : l.resetsAt;
-    if (o && o.type === "user" && !o.isMeta && !o.isSidechain) return null; // a newer prompt: that notice is answered
+    if (!o || o.isSidechain) continue;
+    if (o.type === "assistant") replied = true;
+    if (o.type === "user" && !o.isMeta && (replied || !taskNote(o))) return null; // a newer prompt: that notice is answered
   }
   return null;
 }

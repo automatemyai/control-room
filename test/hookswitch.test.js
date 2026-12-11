@@ -259,6 +259,10 @@ test("restart: laneProgress takes a fresh start after the swap at once; the sess
   assert.equal(A.laneProgress({ pid: 500 }, rec, "me@", "me@", { start: { ...fresh, at: sec(90) }, swapAt }).restarted, false, "a start before the swap");
   assert.equal(A.laneProgress({ pid: 500 }, rec, "me@", "me@", { start: { ...fresh, fresh: false }, swapAt }).restarted, false);
   assert.equal(A.laneProgress({ pid: 500 }, null, "me@", "me@", { start: fresh, swapAt }).rc, false, "Remote Control still needs the session record");
+  // Remote Control turned off for it where the background restarter restarts (SPEC "Remote Control"): no link is owed.
+  assert.deepEqual(A.laneProgress({ pid: 500 }, null, "me@", "me@", { start: fresh, swapAt, noRc: true }), { restarted: true, rc: true, account: true });
+  assert.equal(A.laneProgress({ pid: 500 }, { ...rec, bridgeSessionId: null }, "me@", "me@", { noRc: true }).rc, false, "not restarted yet: still not done");
+  assert.match(require("fs").readFileSync(require("path").join(__dirname, "../src/main/main.js"), "utf8"), /rcOff: \(key\) => restarterOn\(\) && rcWantOf\(key\) === false/);
   assert.equal(A.laneProgress({ pid: 500 }, { ...rec, pid: 501 }, "me@", "me@").restarted, true, "no event: a new pid, as before");
 });
 

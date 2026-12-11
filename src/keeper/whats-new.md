@@ -8,6 +8,14 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.19
+- [self-clear] An agent whose scripts run headless `claude -p` helpers can clear itself again: a helper is no longer taken for the agent, and a refused clear no longer blocks the next try.
+- [settings] The Settings window on the Mac has a close button at its top right.
+- [settings] Remote Control is your choice: one switch in Settings, with exceptions per agent.
+- [accounts] Switching accounts: the confirm closes on the click. After a bought reset the usage meters show the later reading. A "hit your limit" notice that names a model counts as that model's limit, not the week's.
+- [everyone] Chat: quiet lines (task notices, scheduled check-ins, relayed messages) open to their full text and say who sent them; Stop hook feedback shows as a quiet line. Answering after a clear: the reminder sits above your bubble, not inside it.
+- [everyone] Background restarter: nothing is started into a session that another starter is still filling.
+
 ## 0.1.18
 - [everyone] A message an agent sends to another agent by its short name, its letter or an old name is now stopped with the right name to use, instead of reaching no one. A project with its own message check is left alone. Control Room also keeps `~/.control-room/registry.json`: which agent is which session right now.
 - [phone] Typing no longer shrinks the chat to its header when iOS reports a wrong screen height; the text box stays right above the keyboard.

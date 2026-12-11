@@ -111,12 +111,14 @@ function applyDone(st, done, now) {
   return st;
 }
 
+const { rcPick, rcWant } = require("./settingsmenu");
 // lane-power.json's text → { whenQuit: "keep"|"stop", afterRestart: "resume"|"wait" }; anything unknown = the default.
 function readPower(text) {
   let j = null;
   try { j = JSON.parse(String(text || "")); } catch { /* none or broken */ }
   const o = j && typeof j === "object" ? j : {};
-  return { whenQuit: o.whenQuit === "stop" ? "stop" : "keep", afterRestart: o.afterRestart === "wait" ? "wait" : "resume" };
+  // rc: Remote Control as the user's choice (settingsmenu.js rcPick: { app, by }; nothing chosen = as before).
+  return { whenQuit: o.whenQuit === "stop" ? "stop" : "keep", afterRestart: o.afterRestart === "wait" ? "wait" : "resume", rc: rcPick(o) };
 }
 
 const SID = /^[0-9a-f-]{36}$/i;
@@ -245,8 +247,18 @@ function plan(inp) {
     at: new Date(now).toISOString(),
   };
   const acts = [], log = [];
+  // Remote Control as the user's choice (SPEC "Remote Control"): true = this agent always comes back linked, false =
+  // never (a link it has is left alone; none is made or brought back), null = nothing chosen (a link once seen sticks).
+  const rcp = (power && power.rc) || { app: null, by: {} };
+  const want = (k) => rcWant(rcp, k);
+  for (const k of Object.keys(st.rows)) { const w = want(k); if (w !== null && st.rows[k]) st.rows[k] = { ...st.rows[k], rc: w }; }
   // The lead's acts after everyone else's (its restart, boot wake and limit wake come last).
-  const out = () => ({ state: st, acts: lead ? [...acts.filter((x) => x.key !== lead), ...acts.filter((x) => x.key === lead)] : acts, log, mode });
+  // wins: the session's window count this tick plus the windows this tick's own launches add (the next tick's
+  // "still gaining" check compares against it).
+  const out = () => {
+    st.wins = (sessionUp ? (inp.windows || []).length : 0) + acts.filter((x) => x.do === "launch" && !(sessionUp && windows.has(x.key))).length;
+    return { state: st, acts: lead ? [...acts.filter((x) => x.key !== lead), ...acts.filter((x) => x.key === lead)] : acts, log, mode };
+  };
   for (const [k, t] of Object.entries(st.profTried)) if (!(now - t.at < WOKE_KEEP_MS)) delete st.profTried[k];
   if (crUp) { st.absentSince = null; st.crSeen = true; } else if (!st.absentSince) st.absentSince = now;
   for (const [k, t] of Object.entries(st.woke)) if (!(now - t < WOKE_KEEP_MS)) delete st.woke[k];
@@ -263,12 +275,19 @@ function plan(inp) {
     const acct = old && old.pid === a.pid ? old.account || account : account;
     const b = boxOf(a);
     // rc sticks: an agent that once had a link is restarted with one (it loses it only by a drop).
-    st.rows[a.key] = cleanRow({ ...a, rc: !!a.rc || !!(old && old.rc), account: acct, boxSum: b ? sum(b) : null, boxEmpty: b === "" });
+    const w = want(a.key);
+    st.rows[a.key] = cleanRow({ ...a, rc: w !== null ? w : !!a.rc || !!(old && old.rc), account: acct, boxSum: b ? sum(b) : null, boxEmpty: b === "" });
   }
   st.stopped = st.stopped.filter((k) => !liveBy.has(k) && st.rows[k]);
   // A window gone while the session lives: closed by hand, so forgotten. One still open but not yet running Claude Code
   // (just started, or Claude Code exited in a shell pane) keeps its row and any wake owed to it.
   const windows = new Set(inp.windows || []);
+  // Another starter may be building the session right now (a login job that opens the agents' windows one by one; the
+  // 12-11 reboot: 4 of 12 windows up at this tick, the other 8 would have been started twice). A session already up
+  // whose window count is not the one the last tick left (its own launches counted; unknown after a reboot or on a
+  // first tick) is still gaining windows: nothing is started into it until the count holds across two ticks.
+  const gaining = sessionUp && !(prev && !newBoot && prev.wins === (inp.windows || []).length);
+  const GAINING = "the agents' session is still gaining windows (another starter); nothing started this tick";
   // Not after a reboot: the restart closed every window, not his hand (another starter may have the session up first).
   if (sessionUp && !st.bootDue) for (const k of Object.keys(st.rows)) if (!liveBy.has(k) && !windows.has(k) && !st.stopped.includes(k)) { delete st.rows[k]; delete st.wakeDue[k]; log.push(`${k}: not running and its window is closed; left closed`); }
 
@@ -308,8 +327,10 @@ function plan(inp) {
   // After a reboot: every row it last saw is owed a wake; one with no process and no window is started again, and one
   // already back (another starter got there first) or starting in its window is only woken. One line per row says which.
   if (st.bootDue) {
-    st.bootDue = false;
     const keys = Object.keys(st.rows);
+    // A row to start while another starter is still at work: the whole pass waits (bootDue kept).
+    if (gaining && keys.some((k) => { const r = st.rows[k]; return r && SID.test(String(r.sessionId || "")) && r.cwd && !liveBy.has(k) && !windows.has(k); })) { log.push(GAINING); return out(); }
+    st.bootDue = false;
     for (const k of keys) {
       const r = st.rows[k];
       if (!r || !SID.test(String(r.sessionId || "")) || !r.cwd) { log.push(`${k}: after the restart, no session to resume; left out`); continue; }
@@ -324,6 +345,7 @@ function plan(inp) {
   }
   // Back: the session gone (each row it last saw), or agents this stopped when Control Room quit.
   const relaunch = !sessionUp ? Object.keys(st.rows) : st.stopped.slice();
+  if (gaining && relaunch.some((k) => { const r = st.rows[k]; return r && SID.test(String(r.sessionId || "")) && r.cwd; })) { log.push(GAINING); return out(); }
   for (const k of relaunch) {
     const r = st.rows[k];
     if (!r || !SID.test(String(r.sessionId || "")) || !r.cwd) continue;
@@ -417,7 +439,7 @@ function plan(inp) {
         const cut = cutOf(a);
         // Back with Remote Control on, linked before or not (ruled 2026-12-09 3:29 PM CST: "Switch doesn't seem to be
         // turning on remote control"); rc then sticks, so a dropped link is restarted like any other.
-        st.rows[a.key].rc = true;
+        if (want(a.key) !== false) st.rows[a.key].rc = true;
         st.switched[a.key] = { from: r.account, to: account, at: now };
         restart(a, stopTasks ? (turns[a.sessionId] && turns[a.sessionId].saidReady) ? "the account changed; it said Ready with a background task still running (stopped)" : "the account changed; only background tasks kept it busy for 5 minutes (they were stopped)" : "the account changed",
           { wakeLead: true, ...(stopTasks ? { stopTasks: true } : {}), ...(cut && !st.woke[cut.id] ? { then: lineFor(a.key, "limitSwitched"), done: { woke: cut.id }, owe: "limitSwitched" } : {}) });
@@ -487,6 +509,7 @@ function plan(inp) {
     const r = st.rows[k];
     if (!r || liveBy.has(k) || !SID.test(String(r.sessionId || "")) || !r.cwd) continue;
     if (st.shellSeen[k] === undefined) { st.shellSeen[k] = now; continue; }
+    if (gaining) continue; // a window another starter just opened is at a shell for a moment
     const tr = st.shellTried[k];
     if (tr && tr.sessionId === r.sessionId && now - tr.at < SHELL_RETRY_MS) continue;
     st.shellTried[k] = { sessionId: r.sessionId, at: now };
@@ -505,7 +528,8 @@ function plan(inp) {
 //       account had changed and what this restarter read there last tick;
 //   (b) an agent's first sighting within ROUND_END_MS of a boot (boot = kern.boottime seconds), and whether a boot
 //       wake is owed here;
-//   (c) a condition the plan saw and held on (the account differs, Remote Control off), once per reason and process.
+//   (c) a condition the plan saw and held on (the account differs, Remote Control off), once per reason and process;
+//   (d) a usage-limit cut-off read while the agent is not ready (the plan speaks of it only once it is), once each.
 const stateWords = (a) => {
   if (!a.idle) return a.bgOnly ? "busy with background tasks only" : "busy";
   const b = a.box !== undefined ? a.box : a.empty ? "" : null;
@@ -516,7 +540,7 @@ function shadowSeen(inp, prev, out) {
   const live = (inp.live || []).filter((a) => a && a.key && SID.test(String(a.sessionId || "")));
   const ps = prev && prev.seen && typeof prev.seen === "object" ? prev.seen : null;
   const sameBoot = !!prev && prev.boot === boot;
-  const seen = { boot, up: ps && ps.boot === boot ? { ...(ps.up || {}) } : {}, was: {}, held: {} };
+  const seen = { boot, up: ps && ps.boot === boot ? { ...(ps.up || {}) } : {}, was: {}, held: {}, cut: {} };
   const lines = [];
   const acts = out.acts || [], st = out.state || {};
   const acted = new Set(acts.map((x) => x.key));
@@ -548,9 +572,18 @@ function shadowSeen(inp, prev, out) {
       if (!(t && t.to === account && t.n >= TRIES)) { cond = "its account differs"; why = asked ? "a question is on its screen" : state; }
     } else if (!a.rc && Number.isFinite(a.age) && a.age >= RC_GRACE_MS) {
       cond = "Remote Control is off";
-      if (!r.rc) why = "never linked here, so not this restarter's to bring back";
+      if (rcWant((inp.power && inp.power.rc) || null, k) === false) cond = null; // turned off in Settings: nothing held
+      else if (!r.rc) why = "never linked here, so not this restarter's to bring back";
       else if (((st.rcTries || {})[k] || {}).n >= TRIES) cond = null;
       else why = asked ? "a question is on its screen" : state;
+    }
+    // A cut-off read while the agent is not ready: the plan logs and wakes only once it is, so until then say so here.
+    const ev = (inp.turns || {})[a.sessionId];
+    const hook = !!(ev && ev.event === "StopFailure" && ev.planLimit);
+    const cutId = hook ? `${a.sessionId}|${ev.ts}` : a.notice ? `${a.sessionId}|screen|${a.pid}|${a.notice}` : null;
+    if (cutId && state !== "ready" && !(st.woke || {})[cutId]) {
+      seen.cut[k] = cutId;
+      if (!(ps && ps.cut && ps.cut[k] === cutId)) lines.push(`seen: ${k}: cut off by the usage limit (${hook ? `the hook log; ${Number.isFinite(ev.resetsAt) ? "its reset time read" : "no reset time"}` : `the notice on screen: "${a.notice}"`}); held (${state})`);
     }
     if (!cond || why === "ready") continue;
     const id = `${cond}|${why}|${a.pid}`;

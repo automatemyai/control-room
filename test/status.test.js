@@ -108,7 +108,7 @@ test("latestUsage at a reset: the newest window wins per meter, whichever file i
   for (const list of [[x, y], [y, x]]) {
     const u = latestUsage(list, now);
     assert.equal(u.five_hour.pct, 2);
-    assert.equal(u.seven_day.pct, 60, "same week window: the highest reading");
+    assert.equal(u.seven_day.pct, 59, "same week window: the reading on the later 5-hour window");
   }
   assert.equal(U.meters(latestUsage([{ usage: { five_hour: { pct: 99, resetsAt: 1 }, seven_day: null }, ts: 1 }], now), now)[0].reset, "just reset");
 });
@@ -154,6 +154,21 @@ test("latestUsage: inside one window the highest reading wins, whichever lane wr
   for (const list of [[{ usage: w(7), ts: 1 }, { usage: w(1), ts: 2 }], [{ usage: w(1), ts: 2 }, { usage: w(7), ts: 1 }]]) {
     assert.equal(latestUsage(list, now).five_hour.pct, 7);
   }
+});
+
+test("latestUsage after a bought reset: the week drops inside its window; idle sessions' old numbers lose (2026-12-11, 94% over 44%)", () => {
+  const now = 1797003000 * 1000, week = 1797336000;
+  const fresh = { usage: { five_hour: { pct: 2, resetsAt: 1797020400 }, seven_day: { pct: 44, resetsAt: week } }, ts: 5 };
+  const held = { usage: { five_hour: { pct: 13, resetsAt: 1797017400 }, seven_day: { pct: 94, resetsAt: week } }, ts: 3 };
+  const idle = { usage: { five_hour: null, seven_day: { pct: 90, resetsAt: week } }, ts: 9 }; // re-written last, old number
+  const gone = { usage: { five_hour: { pct: 80, resetsAt: 1797000000 }, seven_day: { pct: 92, resetsAt: week } }, ts: 8 }; // its 5-hour window has passed
+  for (const list of [[fresh, held, idle, gone], [gone, idle, held, fresh], [idle, fresh, gone, held]]) {
+    const u = latestUsage(list, now);
+    assert.equal(u.seven_day.pct, 44);
+    assert.equal(u.five_hour.pct, 2);
+  }
+  // No file has a live 5-hour window: nothing says which is later, so the highest still wins.
+  assert.equal(latestUsage([idle, gone], now).seven_day.pct, 92);
 });
 
 test("compact confirm bar: tokens of size, %, marks at the hook's lines inside the window", () => {

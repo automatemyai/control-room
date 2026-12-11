@@ -152,7 +152,7 @@ test("a selection or a field he is in survives a redraw: chat, rail, notes and I
   assert.match(util, /document\.addEventListener\("selectionchange", \(\) => \{ if \(!pressIn\) release\(false\); \}\);/);
   const chat = rd("renderer/chat.js");
   assert.match(chat, /if \(selecting\) CRHold\.later\(`log:\$\{k\}`, el, \(\) => \{ if \(deferred\[k\]\) renderLog\(k, deferred\[k\]\); \}\);/);
-  assert.match(rd("renderer/app.js"), /CRHold\.keepFocus\(rowsEl, \(\) => \{ rowsEl\.innerHTML = inboxEntryHtml\(\)/);
+  assert.match(rd("renderer/app.js"), /CRHold\.keepFocus\(rowsEl, \(\) => \{ rowsEl\.innerHTML = \(linkView \? "" : inboxEntryHtml\(\)\)/);
   const notes = rd("renderer/notes.js");
   assert.match(notes, /if \(CRHold\.busy\(list\)\) CRHold\.later\("notes", list, ntDraw\);\n    else \{[^}]*?CRHold\.keepFocus\(list,/);
 });
