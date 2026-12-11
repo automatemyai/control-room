@@ -98,6 +98,11 @@
 //   macName          what the user calls this Mac, shown under "Control Room" on the phone's sign-in page ("Office
 //                    Mac"): letters, digits, spaces, . ' -; at most 40. Unset or anything else → no line there.
 
+//   deviceOnly       true: this Mac runs Control Room with no window and no Dock icon (SPEC "Device-only mode"), for a
+//                    Mac the user does not sit at. Read only with the link add-on on; anything else → a window as usual.
+//   deviceRestarter  true: on a deviceOnly Mac, the background restarter is on (it has no Settings to turn it on in;
+//                    addons/link/setup-cli.js asks and writes it). Read only in device-only mode.
+
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -232,6 +237,8 @@ const serverRobotsUrl = () => httpsUrl(config(), "serverRobotsUrl");
 const rosterRows = () => (Array.isArray(config().roster) ? config().roster : []);
 const watchdogDir = () => absPath(config(), "watchdogDir");
 const restarterShadow = () => config().restarterShadow === true;
+const deviceOnly = () => config().deviceOnly === true;
+const deviceRestarter = () => config().deviceRestarter === true;
 const browsersDir = () => absPath(config(), "browsersDir");
 const watchdogLogs = () => absPath(config(), "watchdogLogs");
 const watchdogJob = () => launchdLabel(config(), "watchdogJob");
@@ -333,4 +340,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };
+module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };

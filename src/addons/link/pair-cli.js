@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+"use strict";
+// Link a Mac that runs Control Room with no window (SPEC "Device-only mode" › Pairing without a window):
+//
+//   ELECTRON_RUN_AS_NODE=1 "/Applications/Control Room.app/Contents/MacOS/Electron" \
+//     "/Applications/Control Room.app/Contents/Resources/app/src/addons/link/pair-cli.js"
+//
+// Run by the user in a Terminal window on that Mac. Control Room writes the 6-digit code and this Mac's address
+// straight onto that terminal (pairdoor.js; the code never passes through this command), and this waits until the
+// other Mac has typed it. Ctrl-C closes the pairing. Exit 0 linked, 1 not.
+
+const net = require("net");
+const os = require("os");
+const path = require("path");
+
+const SOCKET = path.join(os.homedir(), ".control-room", "link-pair.sock");
+
+// What each answer line prints, and whether the command is over. → { say, exit? }
+function onLine(msg) {
+  if (!msg || typeof msg !== "object") return { say: "Control Room gave no answer.", exit: 1 };
+  if (msg.ok === false) return { say: String(msg.error || "Refused."), exit: 1 };
+  if (msg.linked) return { say: `Linked to ${msg.linked}.`, exit: 0 };
+  if (msg.closed) return { say: "The code ran out. Run this again for a new one.", exit: 1 };
+  if (msg.ok === true) return { say: `On your other Mac: Settings › Devices › Enter a code… and type the address and code above.\nThe code lasts 2 minutes. Waiting (Ctrl-C to cancel)…` };
+  return { say: "Control Room gave no answer.", exit: 1 };
+}
+
+function main({ sock = SOCKET, out = (s) => process.stdout.write(s + "\n"), exit = (n) => process.exit(n), tty = process.stdin.isTTY && process.stdout.isTTY, pid = process.pid } = {}) {
+  if (!tty) { out("Run this yourself in a Terminal window on this Mac."); exit(1); return null; }
+  let buf = "", done = false;
+  const finish = (say, code) => { if (done) return; done = true; out(say); exit(code); };
+  const c = net.createConnection(sock);
+  c.setEncoding("utf8");
+  c.on("connect", () => c.write(JSON.stringify({ pid }) + "\n"));
+  c.on("error", (e) => finish(e && (e.code === "ENOENT" || e.code === "ECONNREFUSED")
+    ? "Control Room isn't running with no window on this Mac (config deviceOnly, the link add-on on)." : "Couldn't reach Control Room.", 1));
+  c.on("data", (chunk) => {
+    buf += chunk;
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      let msg = null;
+      try { msg = JSON.parse(buf.slice(0, nl)); } catch { msg = null; }
+      buf = buf.slice(nl + 1);
+      const r = onLine(msg);
+      if (r.exit === undefined) out(r.say); else { finish(r.say, r.exit); c.destroy(); return; }
+    }
+  });
+  c.on("close", () => finish("Control Room closed the pairing.", 1));
+  return c;
+}
+
+if (require.main === module) main();
+module.exports = { main, onLine, SOCKET };

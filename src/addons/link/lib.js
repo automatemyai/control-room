@@ -4,6 +4,7 @@
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
 
 const crypto = require("crypto");
+const net = require("net");
 const State = require("../../lib/state.js");
 
 const PROTO = 1;                     // the link's protocol number, in every answer
@@ -71,6 +72,15 @@ function peerOf(header, peers) {
   return hit;
 }
 
+// The calling device's tailnet address, as `tailscale serve` states it: the one X-Forwarded-For value, or "" when it
+// is missing, repeated or no address. Measured 2026-12-11: serve overwrites a forged value with the caller's own
+// address, always one. Nothing else says where a request came from (the socket is always 127.0.0.1; X-Real-Ip is
+// passed through as sent, so it is never read).
+function callerOf(headers) {
+  const v = headers && headers["x-forwarded-for"];
+  return typeof v === "string" && net.isIP(v) !== 0 ? v : "";
+}
+
 const lookOnly = (mac) => `${mac} is linked look-only.`;
 const updateLine = (mac) => `Update Control Room on ${mac}`;
 
@@ -131,4 +141,4 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 }
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, newKey, newCode, normCode, same,
-  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, lookOnly, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };
+  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, lookOnly, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };

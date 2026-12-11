@@ -111,6 +111,10 @@ test("byRole, mainOf and links: the first turned-on add-on with the role; its ma
   assert.equal(A.mainOf(on, "inbox"), null);
   assert.deepEqual(A.links(on), ["side-tank", "other"]);
   assert.deepEqual(A.links([]), []);
+  // only an add-on with a renderer.js has a page half for the page to load
+  fs.writeFileSync(path.join(dir, "second", "renderer.js"), "");
+  assert.deepEqual(A.pages(on), ["second"]);
+  assert.deepEqual(A.pages(null), []);
 });
 
 test("every add-on with a role ships a main.js that loads, and main.js names no add-on it loads by role", () => {

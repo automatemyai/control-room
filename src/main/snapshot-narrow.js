@@ -25,6 +25,7 @@ async function runNarrowSteps({ win, wait, errors, dir, keys }) {
       await js(`document.getAnimations().forEach((a) => { try { a.finish(); } catch { a.cancel(); } }); true`); // a hidden window never ticks them
       win.webContents.invalidate(); await wait(700); win.webContents.invalidate(); await wait(400);
       fs.writeFileSync(path.join(dir, name + ".png"), (await win.webContents.capturePage(r)).toPNG());
+      await require("./snapshot-audit").record(win.webContents, dir, name + ".png");
       checks[name] = await js(`(${measure})()`);
     } catch (e) { errors.push(name + ": " + e.message); }
   };

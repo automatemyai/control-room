@@ -3,20 +3,21 @@
 // calls (door.js, look-only) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
 // the window both reach the three look-only reads (`reads`), nothing else.
-// deps: { dir (the app's data dir), safeStorage, api (the window.cr functions), macName, host (config phoneHost),
-//         onChange?(), fetch?, now?, base? (tests), log? }
+// deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
+//         onChange?(), fetch?, now?, base?, addressesOf? (tests), log? }
 
 const { createPeerStore } = require("./store");
 const { createPairing, createLinkDoor } = require("./door");
 const { createLinkClient } = require("./client");
 const L = require("./lib");
+const { createPairDoor } = require("./pairdoor");
 
-function createLink({ dir, safeStorage, api, macName, host, onChange = () => {}, fetch, now, base, log, ...timing }) {
+function createLink({ dir, api, macName, host, onChange = () => {}, fetch, now, base, addressesOf, log, ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
-  const store = createPeerStore({ dir, safeStorage, log, onChange: () => { if (client) client.sync(); onChange(); } });
+  const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
   const pairing = createPairing({ now, log });
-  const door = createLinkDoor({ api, store, pairing, me, log, beatMs: timing.beatMs });
+  const door = createLinkDoor({ api, store, pairing, me, addressesOf, now, log, beatMs: timing.beatMs });
   client = createLinkClient({ store, me, fetch, now, onChange, base, log, ...timing });
 
   // This Mac's rows moved (main's state push): linked Macs read it again. A push that changed only this Mac's view
@@ -67,6 +68,8 @@ function createLink({ dir, safeStorage, api, macName, host, onChange = () => {},
     snapshotView: () => ({ me: macName, peers: client.view() }), // the snapshot's `link`: names and states, never a key
     start() { store.warm(); client.start(); },
     stop() { client.stop(); door.close(); pairing.close(); },
+    // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
+    servePairing: ({ procs, agentPids, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
     pairingOpen: pairing.isOpen,
     closePairing: pairing.close,
@@ -75,7 +78,7 @@ function createLink({ dir, safeStorage, api, macName, host, onChange = () => {},
     call: client.call,
     view: client.view,
     snapshotOf: client.snapshotOf,
-    keychain: store.state,
+    stored: store.state,
   };
 }
 

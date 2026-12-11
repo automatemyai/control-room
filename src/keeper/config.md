@@ -36,6 +36,8 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `screenshotsDir` | Screenshots (`screenshots.md`) | Their screenshots folder. |
 | `devServers` | The shared dev servers (Dev servers on the rail; the lane command `src/bin/devserver.js up`) | A list of `{ "id", "name", "dir", "port", "readyPath", "stopLock" }`: `id` letters, digits, `-`; `name` the project's own name; `dir` the absolute folder holding `node_modules/next`; `readyPath` default `/`; `stopLock` an absolute lock folder its builds take. Unset = no Dev servers area. |
 | `phoneHost` | The phone door, its lock-screen alerts, a mail add-on's sidebar address | A bare host name (`mac.example.ts.net`): no `https://`, port or path. |
+| `deviceOnly` | A Mac nobody sits at: no window, no Dock icon | `true`, and only with `link` in `addons` (ignored without it). Set up and linked by one pasted line at that Mac (`link.md`), which writes this. Restart to apply. |
+| `deviceRestarter` | The background restarter on a `deviceOnly` Mac (it has no Settings to turn it on in) | `true` = on. Written by that Mac's setup (`link.md`); read only with `deviceOnly`. |
 | `macName` | The line under "Control Room" on the phone's sign-in page | What they call this Mac (`Office Mac`): letters, digits, spaces, `.` `'` `-`; at most 40. Unset = no line. |
 | `updateFeed` | Updates for a copy installed from the disk image (`install.md` › Updates) | The https link of the release list it checks (`https://api.github.com/repos/<owner>/<repo>/releases/latest`). Unset = the one the disk image was built with. |
 | `linkBrowser` | The link router add-on (`linkrouter.md`): the browser links open in on this Mac | One bundle id (`com.google.Chrome`). Unset = Safari. |

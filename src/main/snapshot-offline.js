@@ -38,7 +38,7 @@ async function runOfflineSteps({ wait, errors, dir }) {
   pw.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   pw.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === 3) errors.push("phone: " + String(e.message).slice(0, 300)); });
   const js = (code) => pw.webContents.executeJavaScript(code);
-  const shot = async (name) => { pw.webContents.invalidate(); await wait(450); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); };
+  const shot = async (name) => { pw.webContents.invalidate(); await wait(450); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); await require("./snapshot-audit").record(pw.webContents, dir, name); };
   const load = async (url) => { const done = new Promise((r) => { pw.webContents.once("did-finish-load", r); setTimeout(r, 8000); }); pw.loadURL(url).catch(() => {}); await done; };
 
   await load(origin + "/");

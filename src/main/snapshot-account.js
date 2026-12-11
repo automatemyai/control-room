@@ -120,12 +120,14 @@ async function runAccountSteps({ win, wait, shot, errors }) {
     await wait(600);
     let img = await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 });
     require("fs").writeFileSync(require("path").join(process.env.CR_SNAPSHOT, "account-phone-card.png"), img.toPNG());
+    await require("./snapshot-audit").record(win.webContents, process.env.CR_SNAPSHOT, "account-phone-card.png");
     await js(`document.getElementById("notice").removeAttribute("style"); acctOpen(""); Object.assign(document.querySelector(".run-wrap").style, { right: "auto", bottom: "auto", width: "390px", height: "844px", padding: "60px 8px 8px" })`);
     await wait(800);
     const seen = await win.webContents.executeJavaScript(`JSON.stringify({ sw: !!(acctView && acctView.switch), dlg: !!document.querySelector(".acct-dlg"), lanes: document.querySelectorAll(".acct-dlg .acct-tl, .acct-dlg .acct-discs .acct-disc").length })`);
     if (!/"sw":true,"dlg":true,"lanes":11/.test(seen)) errors.push("account phone: " + seen);
     img = await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 });
     require("fs").writeFileSync(require("path").join(process.env.CR_SNAPSHOT, "account-phone-screen.png"), img.toPNG());
+    await require("./snapshot-audit").record(win.webContents, process.env.CR_SNAPSHOT, "account-phone-screen.png");
     // The account cards at phone width (no switch; the flush offer on the other card).
     await js(`window.__fake.flush = ${JSON.stringify(FLUSH)}; acctFlush = window.__fake.flush`);
     await setView(afterBase);
@@ -134,6 +136,7 @@ async function runAccountSteps({ win, wait, shot, errors }) {
     if (cards !== "2:4") errors.push("account phone cards: " + cards);
     img = await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 });
     require("fs").writeFileSync(require("path").join(process.env.CR_SNAPSHOT, "account-phone-accounts.png"), img.toPNG());
+    await require("./snapshot-audit").record(win.webContents, process.env.CR_SNAPSHOT, "account-phone-accounts.png");
   } catch (e) { errors.push("account phone: " + e.message); }
 }
 

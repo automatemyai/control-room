@@ -14,4 +14,19 @@ function install({ env = process.env, dialog, proc = process, exit, log = (m) =>
   return true;
 }
 
-module.exports = { install };
+// A dev snapshot never types into, answers, restarts or changes a real agent's pane (2026-12-11: the files run's made-up
+// held message was sent to a real agent, because that one run had not switched the page's own sender off). The stop is
+// here, under every caller: main's one tmux function asks this first, and in a snapshot only tmux commands that read
+// are let through. CR_TMUX_SESSION (a scratch session named by the developer) lifts it.
+const TMUX_READS = new Set(["list-panes", "list-windows", "list-sessions", "list-clients", "display", "display-message", "capture-pane",
+  "has-session", "show-options", "show-option", "show-environment", "show-window-options", "-V"]);
+const TMUX_REFUSAL = "A dev snapshot never types into or changes an agent's pane.";
+// → "" (run it) or the refusal's words. args: one tmux command's arguments.
+function tmuxRefusal(args, env = process.env) {
+  if (!env.CR_SNAPSHOT || env.CR_TMUX_SESSION) return "";
+  const list = Array.isArray(args) ? args : [];
+  if (list.includes(";")) return TMUX_REFUSAL; // a second command chained on a read
+  return TMUX_READS.has(String(list[0] ?? "")) ? "" : TMUX_REFUSAL;
+}
+
+module.exports = { install, tmuxRefusal, TMUX_REFUSAL };

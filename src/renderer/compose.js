@@ -20,7 +20,7 @@ function modeButton(k) {
   const v = shownMode(k);
   if (v.switching) return "Switching…";
   const icon = v.mode === "acceptEdits" ? ICON.edits : ICON.auto;
-  return `${icon}${esc(MODE_LABEL[v.mode] || "Mode")}`;
+  return `${icon}<span class="mode-t">${esc(MODE_LABEL[v.mode] || "Mode")}</span>`; // the words give way first in a very narrow pane (styles.css)
 }
 
 // The model picker (SPEC "Model switch"): the lane's own model, "Switching to Fable…" while the watchdog waits for the

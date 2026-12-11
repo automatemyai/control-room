@@ -78,6 +78,7 @@ async function runCompactSteps({ win, wait, shot, errors, dir, k }) {
           await js(`document.getAnimations().forEach((a) => { try { a.finish(); } catch { a.cancel(); } }); true`);
           pw.webContents.invalidate(); await wait(700);
           fs.writeFileSync(path.join(dir, name + ".png"), (await pw.webContents.capturePage()).toPNG());
+          await require("./snapshot-audit").record(pw.webContents, dir, name + ".png");
         } catch (e) { errors.push(name + ": " + e.message); }
       }
     }

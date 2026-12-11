@@ -1,9 +1,9 @@
 "use strict";
 // Linked Control Rooms (SPEC "Linked Control Rooms"), stage 1: pairing by a 6-digit code, the pair key kept behind
-// the keychain, the look-only door and each linked Mac's watcher; stage 2 piece A: a linked Mac's rows re-keyed for
+// a locked file, the look-only door and each linked Mac's watcher; stage 2 piece A: a linked Mac's rows re-keyed for
 // this Mac's page and the three reads both doors reach; piece B: Settings > Devices; piece C: the picker and a
 // linked Mac's look-only view. Two Control Rooms stand on 127.0.0.1 with a
-// stand-in keychain: no Electron, no tailnet.
+// scratch folder: no Electron, no tailnet.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -12,8 +12,9 @@ const path = require("path");
 const http = require("http");
 const vm = require("vm");
 const L = require("../lib");
-const { createPeerStore, FILE } = require("../store");
+const { createPeerStore, FILE, UNREAD } = require("../store");
 const { createPairing } = require("../door");
+const { createAddresses } = require("../addresses");
 const { createLink } = require("../main");
 const A = require("../../../main/addons");
 const { createPhoneServer } = require("../../../main/phone/server");
@@ -25,23 +26,27 @@ async function until(fn, ms = 3000) {
   while (Date.now() < end) { if (await fn()) return true; await wait(15); }
   return false;
 }
-// Stands in for Electron's safeStorage: "encrypts" by reversing, so a plain read of the file never shows a key.
-function fakeSafe(o = {}) {
-  return {
-    isAsyncEncryptionAvailable: async () => o.available !== false,
-    encryptStringAsync: async (s) => Buffer.from([...Buffer.from("enc:" + s)].reverse()),
-    decryptStringAsync: async (b) => { if (o.deny) throw new Error("denied"); return { result: Buffer.from([...b].reverse()).toString().slice(4), shouldReEncrypt: false }; },
-  };
-}
 const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "cr-link-")); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 const KEY = L.newKey();
 // A Mac's snapshot as main pushes it (the three parts a row is drawn from): one agent per status given.
 const snap = (...statuses) => ({ roster: statuses.map((_, i) => ({ key: "K" + i, name: "Agent " + i })), agents: Object.fromEntries(statuses.map((status, i) => ["K" + i, { status }])), muted: {} });
 
+// Each Mac's tailnet address, and the lookup that answers it (addresses.js, stubbed: no DNS in a test).
+const IPS = { "desk.example.ts.net": "100.64.0.1", "laptop.example.ts.net": "100.64.0.2", "church.example.ts.net": "100.64.0.3" };
+const addressesOf = async (host) => (IPS[host] ? [IPS[host]] : null);
+// Stands in for `tailscale serve` in front of the other Mac: every request a Mac makes carries its own address.
+// `ip`: a function, so a test can move a Mac to another address (or to none) while it runs.
+const served = (ip, seen = () => {}) => async (url, o = {}) => {
+  const from = ip();
+  const res = await fetch(url, { ...o, headers: { ...(o.headers || {}), ...(from ? { "X-Forwarded-For": from } : {}) } });
+  seen(res.status);
+  return res;
+};
+
 // One Control Room: its link add-on behind a bare server on 127.0.0.1. `ports` maps a host name to that Mac's port.
 async function mac(t, name, host, ports, api = {}, deps = {}) {
   const logs = [];
-  const link = createLink({ dir: tmp(t), safeStorage: fakeSafe(), api: { snapshot: () => snap(), ...api }, macName: name, host, ...deps,
+  const link = createLink({ dir: tmp(t), api: { snapshot: () => snap(), ...api }, macName: name, host, addressesOf, fetch: served(() => IPS[host]), ...deps,
     base: (p) => "http://127.0.0.1:" + ports[p.host], log: (m) => logs.push(m), beatMs: 40, retryMs: 40, refreshMs: 10, offlineMs: 200, callMs: 1000 });
   const server = http.createServer((req, res) => { if (!link.door(req, res)) { res.writeHead(404); res.end("core"); } });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -50,17 +55,18 @@ async function mac(t, name, host, ports, api = {}, deps = {}) {
   link.start();
   return { link, server, logs, url: "http://127.0.0.1:" + ports[host] };
 }
-async function pair(t, apiA = {}, apiB = {}, depsB = {}) {
+async function pair(t, apiA = {}, apiB = {}, depsB = {}, depsA = {}) {
   const ports = {};
-  const a = await mac(t, "Desk", "desk.example.ts.net", ports, apiA);
+  const a = await mac(t, "Desk", "desk.example.ts.net", ports, apiA, depsA);
   const b = await mac(t, "Laptop", "laptop.example.ts.net", ports, apiB, depsB);
   const { code } = a.link.openPairing();
   const r = await b.link.pairWith("desk.example.ts.net", code);
   assert.deepEqual(r, { ok: true, name: "Desk" });
   return { a, b, ports };
 }
-const req = (url, { method = "POST", key, body, link = true } = {}) => fetch(url, { method,
-  headers: { ...(link ? { "X-CR-Link": "1" } : {}), ...(key ? { Authorization: "Bearer " + key } : {}), "Content-Type": "application/json" },
+// A bare request to a Mac's door, from the laptop's address unless `from` says otherwise (null: no address at all).
+const req = (url, { method = "POST", key, body, link = true, from = IPS["laptop.example.ts.net"] } = {}) => fetch(url, { method,
+  headers: { ...(link ? { "X-CR-Link": "1" } : {}), ...(key ? { Authorization: "Bearer " + key } : {}), ...(from ? { "X-Forwarded-For": from } : {}), "Content-Type": "application/json" },
   ...(method === "POST" ? { body: JSON.stringify(body || {}) } : {}) }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) }));
 
 test("the add-on is off without a phone host and a Mac name, and on with both", () => {
@@ -123,18 +129,21 @@ test("pairing: 2 minutes, one Mac per click, closed by the 5th wrong code", () =
   assert.equal(p.take(code), false); // the right code after 5 misses
 });
 
-test("store: the file is 0600 and never holds a key in the clear; a new run reads it back; the last unlink removes it", async (t) => {
+test("store: the file is 0600; a new run reads it back; the last unlink removes it; a file left open to others is locked again", async (t) => {
   const dir = tmp(t);
-  const s = createPeerStore({ dir, safeStorage: fakeSafe(), log: () => {} });
+  const s = createPeerStore({ dir, log: () => {} });
+  assert.equal(s.state(), "idle");
   assert.deepEqual(await s.load(), []);
+  assert.equal(s.state(), "ok");
   assert.deepEqual(await s.add({ name: "Laptop", host: "laptop.example.ts.net", key: KEY }), { ok: true });
   const file = path.join(dir, FILE);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.ok(!fs.readFileSync(file).includes(KEY));
   assert.deepEqual(fs.readdirSync(dir), [FILE]);
-  const again = createPeerStore({ dir, safeStorage: fakeSafe(), log: () => {} });
-  assert.deepEqual(again.peers(), []); // nothing before the unlock
+  fs.chmodSync(file, 0o644);
+  const again = createPeerStore({ dir, log: () => {} });
+  assert.deepEqual(again.peers(), []); // nothing before the read
   assert.equal((await again.load())[0].key, KEY);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   const key2 = L.newKey();
   await again.add({ name: "Laptop", host: "laptop.example.ts.net", key: key2 }); // paired again: one row, the new key
   assert.deepEqual(again.peers().map((p) => p.key), [key2]);
@@ -142,20 +151,27 @@ test("store: the file is 0600 and never holds a key in the clear; a new run read
   assert.equal(fs.existsSync(file), false);
 });
 
-test("store: no keychain saves nothing; a refused unlock never lets a save drop the peers behind it", async (t) => {
+test("store: a file that can't be read is never saved over, the door says try again, and no key reaches a log", async (t) => {
   const dir = tmp(t), logs = [];
-  const none = createPeerStore({ dir, safeStorage: fakeSafe({ available: false }), log: (m) => logs.push(m) });
-  assert.equal((await none.add({ name: "Laptop", host: "laptop.example.ts.net", key: KEY })).ok, false);
-  assert.deepEqual(fs.readdirSync(dir), []);
-  await createPeerStore({ dir, safeStorage: fakeSafe(), log: () => {} }).add({ name: "Laptop", host: "laptop.example.ts.net", key: KEY });
-  const before = fs.readFileSync(path.join(dir, FILE));
-  const denied = createPeerStore({ dir, safeStorage: fakeSafe({ deny: true }), log: (m) => logs.push(m) });
-  assert.deepEqual(await denied.load(), []);
-  assert.equal(denied.state(), "denied");
-  assert.equal((await denied.add({ name: "Church", host: "church.example.ts.net", key: L.newKey() })).ok, false);
-  assert.equal((await denied.remove("Laptop")).ok, false);
-  assert.deepEqual(fs.readFileSync(path.join(dir, FILE)), before);
+  await createPeerStore({ dir, log: () => {} }).add({ name: "Laptop", host: "laptop.example.ts.net", key: KEY });
+  const file = path.join(dir, FILE);
+  fs.writeFileSync(file, "{ not a list " + KEY);
+  const before = fs.readFileSync(file);
+  let pushes = 0;
+  const bad = createPeerStore({ dir, log: (m) => logs.push(m), onChange: () => { pushes++; } });
+  bad.warm(); bad.warm();
+  assert.equal(bad.state(), "unread");
+  assert.equal(pushes, 1);
+  assert.equal(logs.length, 1);
+  assert.deepEqual(await bad.load(), []);
+  assert.deepEqual(await bad.add({ name: "Church", host: "church.example.ts.net", key: L.newKey() }), { ok: false, error: UNREAD });
+  assert.deepEqual(await bad.remove("Laptop"), { ok: false, error: UNREAD });
+  assert.deepEqual(fs.readFileSync(file), before);
   assert.ok(!logs.join("\n").includes(KEY));
+  fs.rmSync(file); // gone: an empty list, and saves work again
+  assert.deepEqual(await bad.load(), []);
+  assert.equal(bad.state(), "ok");
+  assert.equal((await bad.add({ name: "Church", host: "church.example.ts.net", key: L.newKey() })).ok, true);
 });
 
 test("two Macs pair with the code: each holds the same key under the other's name, and the code is spent", async (t) => {
@@ -187,6 +203,117 @@ test("pairing over the door: closed without the click, wrong codes count, a shar
   for (let i = 0; i < 5; i++) assert.equal((await req(a.url + "/link/pair", { body: body(wrongOf(second)) })).status, 403);
   assert.equal((await req(a.url + "/link/pair", { body: body(second) })).status, 403);
   assert.deepEqual(a.link.view(), []);
+});
+
+test("pairing over the door: a request naming no usable host is refused before the code is read", async (t) => {
+  const ports = {};
+  const a = await mac(t, "Desk", "desk.example.ts.net", ports);
+  const { code } = a.link.openPairing();
+  const wrong = code === "111111" ? "222222" : "111111";
+  // Six wrong codes with no host to check the caller against: none counts, the window stays open.
+  for (const host of [undefined, "", "http://x/", 7, "laptop", null]) {
+    const r = await req(a.url + "/link/pair", { body: { code: wrong, name: "Laptop", host }, from: "100.64.0.9" });
+    assert.equal(r.status, 409);
+    assert.match(r.json.error, /can't use/);
+  }
+  assert.equal(a.link.pairingOpen(), true);
+  // The right code learns nothing either: the same answer, and the code is not spent.
+  const r = await req(a.url + "/link/pair", { body: { code, name: "Laptop" }, from: "100.64.0.9" });
+  assert.equal(r.status, 409);
+  assert.equal(a.link.pairingOpen(), true);
+  assert.equal((await req(a.url + "/link/pair", { body: { code, name: "Laptop", host: "laptop.example.ts.net" } })).status, 200);
+});
+
+test("client: a door's redirect is an error, never followed", async () => {
+  const seen = [];
+  const peer = { name: "Desk", host: "desk.example.ts.net", key: KEY };
+  const c = require("../client").createLinkClient({ store: { peers: () => [peer], load: async () => [peer] }, me: () => ({ name: "Laptop", host: "laptop.example.ts.net" }),
+    fetch: (url, o) => { seen.push(o.redirect); return Promise.reject(new Error("refused")); }, retryMs: 1 << 30 });
+  assert.deepEqual(await c.call("Desk", "snapshot"), { ok: false, offline: true, error: "Desk is offline." });
+  c.start();
+  await until(() => seen.length === 2);
+  c.stop();
+  assert.deepEqual(seen, ["error", "error"]);
+});
+
+test("lib: the caller's address is the one X-Forwarded-For value, and only when it is an address", () => {
+  assert.equal(L.callerOf({ "x-forwarded-for": "100.64.0.2" }), "100.64.0.2");
+  assert.equal(L.callerOf({ "x-forwarded-for": "fd7a:115c:a1e0::1" }), "fd7a:115c:a1e0::1");
+  for (const h of [{}, null, { "x-forwarded-for": "" }, { "x-forwarded-for": "100.64.0.2, 100.64.0.9" }, { "x-forwarded-for": ["100.64.0.2"] },
+    { "x-forwarded-for": "laptop" }, { "x-real-ip": "100.64.0.2" }, { "X-Forwarded-For": "100.64.0.2" }]) assert.equal(L.callerOf(h), "");
+});
+
+test("addresses: one lookup per name, kept a minute; a failure kept 5 seconds; callers at once share one lookup", async () => {
+  let t = 0, fail = false;
+  const asked = [];
+  const A2 = createAddresses({ now: () => t, lookup: async (h) => { asked.push(h); if (fail) throw new Error("ENOTFOUND"); return [{ address: "100.64.0.2", family: 4 }, { address: "nope" }]; } });
+  const both = await Promise.all([A2.addressesOf("laptop.example.ts.net"), A2.addressesOf("laptop.example.ts.net")]);
+  assert.deepEqual(both, [["100.64.0.2"], ["100.64.0.2"]]);
+  assert.equal(asked.length, 1);
+  t = 59999; await A2.addressesOf("laptop.example.ts.net");
+  assert.equal(asked.length, 1);
+  t = 60000; fail = true;
+  assert.equal(await A2.addressesOf("laptop.example.ts.net"), null);
+  assert.equal(asked.length, 2);
+  t = 64999; assert.equal(await A2.addressesOf("laptop.example.ts.net"), null);
+  assert.equal(asked.length, 2, "a failure is not asked again for 5 seconds");
+  t = 65000; fail = false;
+  assert.deepEqual(await A2.addressesOf("laptop.example.ts.net"), ["100.64.0.2"]);
+  assert.equal(asked.length, 3);
+  const none = createAddresses({ lookup: async () => [] });
+  assert.equal(await none.addressesOf("x.example.ts.net"), null, "no address is a failed lookup");
+});
+
+test("the door's address check: a right key from another address, or from none, is 403 and never ends the link; no lookup is 503", async (t) => {
+  let ip = IPS["laptop.example.ts.net"], down = false;
+  const statuses = [];
+  const { a, b } = await pair(t, { snapshot: () => snap("needs") }, {}, { fetch: served(() => ip, (s) => statuses.push(s)) },
+    { addressesOf: async (h) => (down ? null : addressesOf(h)) });
+  assert.ok(await until(() => b.link.view()[0].online && b.link.view()[0].quiet === 1));
+  ip = "100.64.0.9"; // the laptop's key, from a device that is not the laptop
+  statuses.length = 0;
+  for (let i = 0; i < 3; i++) assert.deepEqual(await b.link.call("Desk", "snapshot"), { ok: false, error: "Not from Laptop's address." });
+  assert.deepEqual(statuses, [403, 403, 403]);
+  const noted = a.logs.filter((m) => /refused a request/.test(m));
+  assert.deepEqual(noted, ["refused a request for Laptop from 100.64.0.9"], "logged once a minute at most");
+  assert.ok(!a.logs.join("\n").match(/[A-Za-z0-9_-]{43}/), "never a key");
+  a.server.closeAllConnections(); // the stream it held is cut: every new try is refused, and it keeps trying
+  assert.ok(await until(() => !b.link.view()[0].online));
+  statuses.length = 0;
+  assert.ok(await until(() => statuses.filter((s) => s === 403).length >= 2), "the watcher tries again after a 403");
+  assert.equal(b.link.view()[0].gone, false, "a 403 is not an unlink");
+  ip = null; // straight to the server, no serve in front
+  assert.deepEqual(await b.link.call("Desk", "snapshot"), { ok: false, error: "Not from Laptop's address." });
+  ip = IPS["laptop.example.ts.net"]; down = true;
+  statuses.length = 0;
+  assert.deepEqual(await b.link.call("Desk", "snapshot"), { ok: false, error: "Couldn't look up Laptop's address. Try again." });
+  assert.ok(statuses.includes(503));
+  assert.equal(b.link.view()[0].gone, false);
+  down = false;
+  assert.ok(await until(() => b.link.view()[0].online), "back at its own address, the link is live again");
+  assert.deepEqual(await b.link.call("Desk", "snapshot"), { ok: true, result: snap("needs") });
+});
+
+test("the door's address check, pairing: the request must come from the host it names, before the code is read", async (t) => {
+  const ports = {};
+  const a = await mac(t, "Desk", "desk.example.ts.net", ports);
+  const body = (code, host = "laptop.example.ts.net") => ({ code, name: "Laptop", host });
+  const { code } = a.link.openPairing();
+  for (let i = 0; i < 6; i++) { // the right code from the church Mac's address, naming the laptop: refused, and no try is counted
+    const r = await req(a.url + "/link/pair", { body: body(code), from: IPS["church.example.ts.net"] });
+    assert.equal(r.status, 403);
+    assert.equal(r.json.error, "Not from laptop.example.ts.net's address.");
+    assert.equal(r.json.key, undefined);
+  }
+  assert.equal((await req(a.url + "/link/pair", { body: body(code), from: null })).status, 403);
+  let r = await req(a.url + "/link/pair", { body: body(code, "x.example.ts.net") });
+  assert.equal(r.status, 503);
+  assert.match(r.json.error, /Couldn't look up x\.example\.ts\.net's address/);
+  assert.equal(a.link.pairingOpen(), true, "none of those spent the code or counted as a wrong one");
+  assert.deepEqual(a.link.view(), []);
+  r = await req(a.url + "/link/pair", { body: body(code) });
+  assert.equal(r.status, 200);
+  assert.match(r.json.key, L.KEY_RE);
 });
 
 test("look-only: the three reads answer with the protocol number; everything else is refused by name", async (t) => {
@@ -314,7 +441,7 @@ test("the same rows again tell nobody: a push that moved no row wakes no linked 
   const { a, b } = await pair(t, { snapshot: () => { reads++; return now; } }, {}, { onChange: () => { drew++; } });
   assert.ok(await until(() => b.link.view()[0].online && b.link.snapshotOf("Desk")));
   a.link.changed(now); // main's first push: its rows are new to the link
-  await wait(150);
+  for (let was = -1; was !== reads;) { was = reads; await wait(300); } // quiet for 300ms: under a loaded suite the first reads land late (150ms was a guess, red once 2026-12-11)
   const settled = reads, drawn = drew;
   a.link.changed(now);
   a.link.changed({ ...now, link: { me: "Desk", peers: [{ name: "Laptop", online: true }] }, usage: { week: 9 } }); // only this Mac's view of the other moved
@@ -561,10 +688,10 @@ test("Devices › Enter a code and Unlink: what was typed goes to main once; a r
   assert.match(ul.html, /Unlink Laptop\?/);
   await ul.onclick({ detail: 0, target: { closest: (s) => (s === "[data-lk-go]" ? ugo : null) } });
   assert.equal(u.calls.some((c) => c[0] === "linkUnlink"), false, "a key press unlinks nothing");
-  u.answers.linkUnlink = { ok: false, error: "Unlock this Mac's keychain for Control Room, then try again." };
+  u.answers.linkUnlink = { ok: false, error: "The saved linked Macs can't be read on this Mac, so nothing was changed." };
   await ul.onclick({ detail: 1, target: { closest: (s) => (s === "[data-lk-go]" ? ugo : null) } });
   assert.deepEqual(u.calls.at(-1), ["linkUnlink", "Laptop"]);
-  assert.match(ul.querySelector("[data-lk-msg]").textContent, /Unlock this Mac's keychain/);
+  assert.match(ul.querySelector("[data-lk-msg]").textContent, /can't be read on this Mac/);
   u.answers.linkUnlink = { ok: true };
   await ul.onclick({ detail: 1, target: { closest: (s) => (s === "[data-lk-go]" ? ugo : null) } });
   assert.deepEqual(u.calls.at(-1), ["closeOverlay"]);

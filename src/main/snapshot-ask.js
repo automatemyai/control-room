@@ -67,7 +67,7 @@ async function runAskSteps({ win, wait, shot, errors, k }) {
     await js(`for (const h of ["../phone/phone.css", "../phone/extras.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = h; document.head.appendChild(l); }
       document.body.classList.add("phone"); document.body.dataset.pv = "chat"; window.CR_PHONE = true;
       Object.assign(document.querySelector(".stage").style, { position: "fixed", inset: "auto", left: "0", top: "0", width: "390px", height: "844px", zIndex: 50 }); true`);
-    const box = async (name) => fs.writeFileSync(path.join(process.env.CR_SNAPSHOT, name), (await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 })).toPNG());
+    const box = async (name) => { fs.writeFileSync(path.join(process.env.CR_SNAPSHOT, name), (await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 })).toPNG()); await require("./snapshot-audit").record(win.webContents, process.env.CR_SNAPSHOT, name); };
     await show(D.tip); await wait(1200); await box("ask-phone-perm-light.png");
     await show(D.cut); await wait(600); await box("ask-phone-cut-light.png");
     nativeTheme.themeSource = "dark"; await wait(500);

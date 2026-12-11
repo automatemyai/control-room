@@ -76,7 +76,7 @@ async function runAquariumSteps({ win, wait, shot, errors, dir }) {
       await js(`Object.assign(document.querySelector(".app").style, { position: "fixed", left: "0", top: "0", width: "390px", height: "844px" });
         { const st = document.querySelector(".stage"); if (st) st.style.display = "none"; const r = document.querySelector(".rail"); if (r) r.style.width = "390px"; } true`);
       await wait(900);
-      const cap = async (name) => fs.writeFileSync(path.join(dir, name), (await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 })).toPNG());
+      const cap = async (name) => { fs.writeFileSync(path.join(dir, name), (await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 })).toPNG()); await require("./snapshot-audit").record(win.webContents, dir, name); };
       await setLimit(SESSION); await wait(11000); await cap(`aquarium-phone-session-${mode}.png`);
       await setLimit(WEEK); await wait(13000); await cap(`aquarium-phone-week-${mode}.png`);
       await setLimit(null); await wait(1300); await cap(`aquarium-phone-revive-${mode}.png`);

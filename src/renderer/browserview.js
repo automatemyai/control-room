@@ -120,7 +120,7 @@ function bvTake(s) {
     for (const b of want) {
       const sel = `:scope > [data-bv-card="${CSS.escape(b.id)}"]`;
       let card = slot.querySelector(sel);
-      if (card) { bvPaint(card, b, bvLast[b.id]); card = slot.querySelector(sel); } // bvPaint may swap card ↔ chip
+      if (card) { bvPaint(card, b, bvLast[b.id]); card = slot.querySelector(sel); if (ref && ref.parentNode !== slot) ref = card; } // bvPaint may swap card ↔ chip, the place marker included
       else {
         const t = document.createElement("template");
         t.innerHTML = bvCardHtml(b);

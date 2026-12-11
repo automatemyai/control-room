@@ -8,6 +8,12 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.21
+- [addon:link] New add-on, off by default: link two Macs that each run Control Room and look at the other Mac's agents from this one. Pair them in Settings › Devices (Link a Mac on one, Enter a code on the other). A picker at the top of the sidebar, and of the phone's Agents list, swaps the list to the other Mac and back. A linked Mac is view only: its chats can be read, never sent to. Both Macs need Tailscale and the same Control Room version. Setup: `link.md`.
+- [addon:link] A Mac with no window can be linked too: one pasted install line (README) sets Control Room up there, starts it at login, and pairs it from that Mac's own Terminal.
+- [everyone] In a very narrow chat the text box keeps the model's name whole and never wraps its mode and model labels.
+- [everyone] Small fixes: the attachment remove button's icon is centred, and a browser card no longer fails when it swaps with its chip.
+
 ## 0.1.20
 - [phone] After the Mac restarts, Tailscale can come back open but off, which leaves the phone unable to reach the Mac. With the background restarter on, Control Room now turns it back on once, within ten minutes of the restart, and only when it is signed in; turned off later, it is left alone. Self-check has a new row, "Tailscale is on for your phone".
 - [everyone] Background restarter: after the Mac restarts, agents come back sooner. It looks every 15 seconds for the first ten minutes instead of once a minute.

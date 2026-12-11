@@ -14,6 +14,9 @@ const path = require("path");
 async function runFilesSteps({ win, wait, shot, errors, dir, k, chatFiles = null }) {
   const { nativeTheme } = require("electron");
   const js = (code) => win.webContents.executeJavaScript(code);
+  // The made-up held message below must never go out: flushHeld (called by name on every state push) does nothing in
+  // this run, and main refuses a snapshot's typing whatever the page does (snapshot-guard.js tmuxRefusal).
+  try { await js("flushHeld = async function () {}; true"); } catch (e) { errors.push("stub: " + e.message); return; }
   let real = null;
   if (chatFiles) try {
     const hp = path.join(dir, "turn-board.html"), pp = path.join(dir, "one-page.pdf");

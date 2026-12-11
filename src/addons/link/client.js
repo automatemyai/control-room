@@ -5,6 +5,7 @@
 // Offline is each Mac's own call: no beat for 30 s. Back online: the snapshot is read again, whole, never replayed.
 // A 401 means the other Mac unlinked: that peer stops being tried and reads `gone` until it is removed or paired again.
 // 🚨 The pair key goes out only in the Authorization header to that peer's own https address. Never logged, never in view().
+// A door never redirects: a redirect is an error here, so a code or a key is never sent on to another address.
 // deps: { store (store.js), me() → { name, host }, fetch?, now?, onChange?(), base?(peer) → its address (tests),
 //         retryMs?, refreshMs?, offlineMs?, callMs?, log? }
 
@@ -20,7 +21,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   // One POST to a Mac's link door. → { status, body } (body: the JSON answer, or null) ; throws when unreachable.
   async function post(url, peer, body) {
-    const res = await fetchFn(url, { method: "POST", headers: headers(peer, true), body: JSON.stringify(body || {}), signal: AbortSignal.timeout(callMs) });
+    const res = await fetchFn(url, { method: "POST", headers: headers(peer, true), body: JSON.stringify(body || {}), redirect: "error", signal: AbortSignal.timeout(callMs) });
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     return { status: res.status, body: data };
@@ -71,7 +72,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   async function stream(w) {
     const ac = new AbortController();
     w.abort = ac;
-    const res = await fetchFn(`${base(w.peer)}/link/events`, { headers: headers(w.peer), signal: ac.signal });
+    const res = await fetchFn(`${base(w.peer)}/link/events`, { headers: headers(w.peer), redirect: "error", signal: ac.signal });
     if (res.status === 401) { gone(w); return; }
     if (res.status !== 200 || !res.body) throw new Error("no stream");
     const was = Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs;

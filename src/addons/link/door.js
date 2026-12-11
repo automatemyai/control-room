@@ -7,17 +7,23 @@
 // other route needs that pair's key (Authorization: Bearer, compared in constant time against every saved peer).
 // Every request also needs `X-CR-Link: 1`, which a web page cannot add without a preflight this door never answers.
 // No cookie is read or set; the phone's session opens nothing here, and a pair key opens nothing outside /link/.
-// X-Forwarded-* headers are never read: whether a request came from the paired Mac's tailnet address is NOT checked
-// (what `tailscale serve` passes on is unmeasured; a local process could set any header anyway).
+// Where it came from: a request with a pair key must arrive from that Mac's own tailnet address, and a pair request
+// from the address of the host it names (lib.js callerOf: the one X-Forwarded-For value `tailscale serve` sets and
+// overwrites; addresses.js: that Mac's addresses by name). A right key from elsewhere is 403, never 401 (the caller
+// reads 401 as "unlinked" and stops trying); addresses that can't be looked up are 503, try again.
+// 🚨 This stops another tailnet device holding a leaked key. It does not stop a program on THIS Mac: a request made
+// straight to 127.0.0.1 carries whatever headers its sender wrote. The key file's lock is what stands there.
 // Never logs a code, a key or a body. Every answer carries the protocol number.
 // Routes: POST /link/pair { code, name, host } → { key, name, host } · POST /link/call/<name> { args } → { result } ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
 const L = require("./lib");
 const { ROUTES } = require("../../main/phone/routes");
+const { createAddresses } = require("./addresses");
 
 const MAX_BODY = 64 << 10;
 const MAX_BACKLOG = 1 << 20;
+const NOTE_MS = 60 * 1000; // a refused address is logged at most this often
 
 // The pairing window: opened only by the user's click on this Mac; the code lives in memory only.
 function createPairing({ now = Date.now, log = () => {} } = {}) {
@@ -39,9 +45,22 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 }
 
 // deps: { api (the window.cr functions), store (store.js), pairing (createPairing), me() → { name, host },
-//         now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
+//         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
+function createLinkDoor({ api, store, pairing, me, addressesOf = createAddresses().addressesOf, now = Date.now,
+  log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
+  let notedAt = -Infinity;
+
+  // Did this request come from `host`'s own tailnet address? → null (yes) or the refusal { status, error }.
+  // `who`: the words for that Mac (a peer's name, or the host a pair request names).
+  async function notFrom(req, host, who) {
+    const caller = L.callerOf(req.headers);
+    const known = caller ? await addressesOf(host) : [];
+    if (!known) return { status: 503, error: `Couldn't look up ${who}'s address. Try again.` };
+    if (known.includes(caller)) return null;
+    if (now() - notedAt >= NOTE_MS) { notedAt = now(); log(`refused a request for ${who} from ${caller || "no tailnet address"}`); }
+    return { status: 403, error: `Not from ${who}'s address.` };
+  }
 
   function json(res, status, body) {
     res.writeHead(status, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
@@ -92,6 +111,11 @@ function createLinkDoor({ api, store, pairing, me, log = (m) => console.log("lin
     if (!pairing.isOpen()) { fail(res, 403, closed); return; }
     const body = await readJson(req);
     const refusal = L.pairRefusal({ name: body && body.name, host: body && body.host }, mine, store.peers());
+    // Before the code is read: a request from elsewhere never counts as a wrong code, and never learns a right one.
+    // A request naming no usable host has no address to be checked against, so it is refused here too.
+    if (!L.validHost(body && body.host)) { fail(res, 409, refusal); return; }
+    const away = await notFrom(req, body.host, body.host);
+    if (away) { fail(res, away.status, away.error); return; }
     if (!pairing.take(body && body.code)) { fail(res, 403, pairing.isOpen() ? "That code is wrong." : closed); return; }
     if (refusal) { fail(res, 409, refusal); return; }
     const key = L.newKey();
@@ -115,10 +139,12 @@ function createLinkDoor({ api, store, pairing, me, log = (m) => console.log("lin
     if (!get && !post) { fail(res, 405, "Method not allowed."); return; }
     if (req.headers["x-cr-link"] !== "1") { fail(res, 403, "Not from a linked Mac."); return; }
     if (p === "/link/pair") { if (!post) { fail(res, 405, "Method not allowed."); return; } await pair(req, res); return; }
-    // The saved keys are still behind the keychain: not a refusal, the caller tries again.
-    if (store.state() !== "ok") { store.warm(); fail(res, 503, "The linked Macs aren't unlocked yet."); return; }
+    // The saved keys could not be read yet: not a refusal, the caller tries again.
+    if (store.state() !== "ok") { store.warm(); fail(res, 503, "The linked Macs aren't loaded yet."); return; }
     const peer = L.peerOf(req.headers.authorization, store.peers());
     if (!peer) { fail(res, 401, "Not linked."); return; }
+    const away = await notFrom(req, peer.host, peer.name);
+    if (away) { fail(res, away.status, away.error); return; }
     if (get && p === "/link/events") { events(req, res, peer); return; }
     if (post && p === "/link/unlink") {
       const r = await store.remove(peer.name);

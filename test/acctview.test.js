@@ -286,6 +286,23 @@ test("a dev snapshot replaces Electron's error box and ends on an uncaught error
   assert.ok(main.indexOf('require("./snapshot-guard")') < main.indexOf('require("path")'));
 });
 
+// 2026-12-11: the files run's made-up held message was typed into a real agent's pane.
+test("snapshot guard: a dev snapshot's tmux may read and nothing else; every snapshot that makes a held message switches the page's sender off", () => {
+  const snap = { CR_SNAPSHOT: "/tmp/x" };
+  for (const a of [["list-panes", "-a"], ["capture-pane", "-p", "-t", "=cc:=A"], ["display", "-p", "-t", "=cc:=A", "#{pane_width}"]]) assert.equal(guard.tmuxRefusal(a, snap), "", a[0]);
+  for (const a of [["send-keys", "-t", "=cc:=A", "-l", "--", "hello"], ["send-keys", "-t", "=cc:=A", "Enter"], ["paste-buffer"], ["load-buffer", "-"], ["kill-window", "-t", "=cc:=A"],
+    ["respawn-pane", "-k"], ["new-window"], ["resize-window"], ["capture-pane", "-p", ";", "send-keys", "Enter"], [], undefined]) assert.equal(guard.tmuxRefusal(a, snap), guard.TMUX_REFUSAL, String(a && a[0]));
+  assert.equal(guard.tmuxRefusal(["send-keys", "Enter"], {}), "", "the real app types");
+  assert.equal(guard.tmuxRefusal(["send-keys", "Enter"], { ...snap, CR_TMUX_SESSION: "scratch" }), "", "a scratch session the developer named");
+  const dir = path.join(__dirname, "..", "src", "main");
+  // Every tmux command of main's goes through runTmux, and it asks the guard first.
+  assert.match(fs.readFileSync(path.join(dir, "main.js"), "utf8"), /const runTmux = \(args, opts\) => \{ const no = require\("\.\/snapshot-guard"\)\.tmuxRefusal\(args\) \|\|/);
+  for (const f of fs.readdirSync(dir).filter((n) => /^snapshot.*\.js$/.test(n))) {
+    const src = fs.readFileSync(path.join(dir, f), "utf8");
+    if (/whenFree: true/.test(src)) assert.match(src, /flushHeld = async function \(\) \{\}/, f + " makes a held message, so it stubs flushHeld");
+  }
+});
+
 // A Monitor is a background task (2026-11-14: the Integrator's monitor kept it busy through an account switch, row showed none).
 test("bgtasks: a Monitor counts until its TaskStop; the list pads to the lane's own count", () => {
   const { withCount } = require("../src/lib/bgtasks");

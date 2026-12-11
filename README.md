@@ -19,6 +19,16 @@ chat. Your iPhone can show the same thing.
 4. Follow the setup page. Each step waits for your click: install Claude Code, sign in, let Control Room see your
    agents, start your keeper.
 
+Or paste one line into Terminal. It downloads the same release, checks it, puts it in Applications and opens it, and
+macOS does not ask for Open Anyway:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/automatemyai/control-room/main/install.sh)"
+```
+
+For a Mac nobody sits at (no window; its agents show on your other Mac), end the line with ` -- no-window`. It then
+asks a few yes-or-no questions in that Terminal window.
+
 ## Your keeper
 
 The keeper is a Claude Code agent that looks after Control Room for you. Once the setup page finishes, it greets you

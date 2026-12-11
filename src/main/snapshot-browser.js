@@ -177,7 +177,7 @@ async function runBrowserSteps({ win, wait, shot, errors, dir }) {
     // Watch lives on the robot's own page (the grouped list, 2026-11-05 10:10 PM CST).
     await js(win, `robotsGo("com.example.hvac-nightly")`); await wait(1200); await shot("mac-robots-page.png");
     check.mac.robots = { watch: await val(win, `document.querySelectorAll(".bv-watch").length`), other };
-    await js(win, `closeRobots()`);
+    await js(win, `closeRobots(); closeMenu()`); // Robots is a Settings page: closing the panel alone left Settings over the next shots
   });
   // Narrow panes: three, then four splits (A and C have live cards, D the slim line).
   for (const n of [3, 4]) {
@@ -194,7 +194,8 @@ async function runBrowserSteps({ win, wait, shot, errors, dir }) {
   // browser entry gone, so its hold task counts and the header follows the row ("1 task"); the globe in A's header opens
   // the live view; E "2 tasks" beside A. The phone part below shoots E (words) and D (icons) in its header.
   await step("mac head", async () => {
-    await js(win, `openHere("E"); for (const k of panes.slice()) if (k !== "E") closeSplit(k); openSplit("A"); openSplit("D")`); await wait(1800);
+    await js(win, `openHere("E"); for (const k of panes.slice()) if (k !== "E") closeSplit(k); document.getAnimations().forEach((a) => { try { a.finish(); } catch { a.cancel(); } }); true`); await wait(900); // a close ends after its animation: opening A in the same breath lost it
+    await js(win, `openSplit("A"); openSplit("D"); true`); await wait(1800);
     for (const mode of ["light", "dark"]) { nativeTheme.themeSource = mode; await wait(700); await shot(`mac-head-${mode}.png`); }
     nativeTheme.themeSource = "light"; await wait(500);
     check.mac.head = await val(win, HEAD);
@@ -229,7 +230,7 @@ async function runBrowserSteps({ win, wait, shot, errors, dir }) {
     await wait(3500);
     await js(pw, FAKE); await wait(1500);
   });
-  const pshot = async (name) => { pw.webContents.invalidate(); await wait(400); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); };
+  const pshot = async (name) => { pw.webContents.invalidate(); await wait(400); fs.writeFileSync(path.join(dir, name), (await pw.webContents.capturePage()).toPNG()); await require("./snapshot-audit").record(pw.webContents, dir, name); };
   if (pw) {
     for (const mode of ["light", "dark"]) {
       nativeTheme.themeSource = mode; await wait(700);

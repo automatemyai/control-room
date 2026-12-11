@@ -385,7 +385,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .att img { display: block; box-sizing: border-box; width: 64px; height: 64px; object-fit: cover; border-radius: 12px; border: .5px solid var(--line-strong); box-shadow: 0 1px 2px rgba(0,0,0,.10), 0 4px 12px -4px rgba(0,0,0,.25); }
 .att.file { margin-top: 0; align-items: center; gap: 5px; font-size: 12px; height: 64px; box-sizing: border-box; padding: 0 30px 0 12px; border-radius: 12px; background: var(--hover); border: .5px solid var(--line); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The remove × is always shown (ruled 2026-11-05, as on the phone), inside the strip's padding so it is never clipped. */
-.att-x { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--menu); border: .5px solid var(--line-strong); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--muted); }
+.att-x { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: var(--menu); border: .5px solid var(--line-strong); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--muted); }
 .att-x:hover { color: var(--fg); }
 .att.file .att-x { top: 50%; right: 5px; margin-top: -10px; box-shadow: none; background: var(--menu); border: .5px solid var(--line); color: var(--fg); }
 .att.file .att-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -408,8 +408,16 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .comp-clear:hover { background: color-mix(in srgb, var(--fg) 13%, transparent); }
 .send.is-after { width: auto; border-radius: 12px; padding: 0 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .send.is-after > svg { display: none; } /* the clock is the phone's (phone.css) */
-/* With "Send after" in a narrow pane the chips give way (one line, cut) so the button stays inside the composer. */
-.comp-row:has(> .send.is-after) > .mode { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; }
+/* In a narrow pane the chips give way (one line, never wrapped onto two) so the row's buttons stay inside the composer. */
+.comp-row > .mode { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; }
+/* Very narrow: the mode chip keeps its icon alone (its title names it), so the model's name stays whole; a longer
+   model line ("Switching to …") ends in an ellipsis, never a bare cut. */
+@container pane (max-width: 360px) {
+  .comp-row > .mode > svg + .mode-t { display: none; }
+  .comp-row:has(> .send.is-after) { gap: 3px; }
+  .comp-row > .mode:has(> svg + .mode-t) { padding-inline: 4px; }
+}
+.comp-row > .mode.model { display: block; text-overflow: ellipsis; }
 .mode:disabled { opacity: .6; }
 
 .btn { border: .5px solid var(--line-strong); background: var(--panel); padding: 4px 12px; border-radius: 6px; font-size: 12px; line-height: 18px; box-shadow: 0 .5px 1px rgba(0,0,0,.06); }

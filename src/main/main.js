@@ -110,6 +110,11 @@ const { createSelfCheck, claudeVersion } = require("./selfcheck");
 const ADDONS = require("./addons");
 const ADDONS_NOW = ADDONS.resolve(require("./config").addons(), require("./config").config());
 const ADDON_ON = new Set(ADDONS_NOW.on.map((a) => a.name));
+const ADDON_PAGES = ADDONS.pages(ADDONS_NOW.on);
+// Device-only mode (SPEC "Device-only mode"): config deviceOnly with the link add-on on. No window, no Dock icon, no
+// first-open page; everything main does for the phone and for linked Macs runs as usual. Without the link add-on the
+// key is ignored (a Mac with no window and no linked Mac to show it would have no way in). Never in the dev snapshot.
+const DEVICE_ONLY = require("./config").deviceOnly() && ADDON_ON.has("link") && !devSnapshot.snapshotMode();
 // The mail add-on's on-screen rules (its setting's name); null while the add-on is off, so the setting is not one.
 // The mail add-on's main half (the add-on whose manifest role is "mail": its folder's main.js), or null.
 const MailMain = ADDONS.mainOf(ADDONS_NOW.on, "mail");
@@ -285,7 +290,7 @@ function exec(bin, args, envPath) {
   });
 }
 // A key or paste aimed at a remote agent's window is refused here, whoever asked (SPEC § Remote agents: sends stay off).
-const runTmux = (args, opts) => { const no = remote && remote.blockedCall(args); return no ? Promise.reject(new Error(no)) : exec(tmuxBin, args, opts && opts.path); };
+const runTmux = (args, opts) => { const no = require("./snapshot-guard").tmuxRefusal(args) || (remote && remote.blockedCall(args)); return no ? Promise.reject(new Error(no)) : exec(tmuxBin, args, opts && opts.path); };
 
 async function pollTmux() {
   // Only the pane list failing means tmux is down; a fault after it (session files, ps, adopting transcripts) keeps
@@ -1052,7 +1057,8 @@ function snapshot() {
     sideTank: sideTank ? sideTank.view() : null,
     folders: { state: FA.stateOf(store.get("folderAccess")), blocked: FA.names((store.get("folderAccess") || {}).folders, false) }, // Settings › Folder access: names only
     selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null, settingsRestart,
-    addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only: the page loads each one's renderer (renderer/addons.js)
+    addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only
+    addonPages: ADDON_PAGES, // the ones with a page half: the page loads each one's renderer (renderer/addons.js)
     link: link ? link.snapshotView() : null, // the link add-on: { me, peers: [{ name, host, online, lastSeen, quiet, update, gone }] }, never a key
     workflows: workflows ? workflows.view() : null, // one strip's words per open run (addons/workflows/lib.js stripOf)
     robots: robots ? robots.view() : null, // counts only: the menu row's badge and the gear's dot
@@ -1075,7 +1081,7 @@ function devLaptopHere() {
 // The background restarter (SPEC "Background restarter"): on only where no lanes watchdog restarts and the user said so.
 // Remote Control as the user's choice (SPEC "Remote Control"): true | false | null (nothing chosen) for one agent.
 const rcWantOf = (key) => { const S = require("../lib/settingsmenu"); return S.rcWant(S.rcPick((store && store.get("settings")) || {}), key); };
-const restarterOn = () => !MODEL_REQ_DIR && !!(store && (store.get("settings") || {}).restarter === true);
+const restarterOn = () => !MODEL_REQ_DIR && (DEVICE_ONLY ? CONFIG.deviceRestarter() : !!(store && (store.get("settings") || {}).restarter === true)); // device-only: no Settings to turn it on in, so config deviceRestarter (the setup command's own step) decides
 // The self-check's Tailscale row (lib/selfcheck.js tailnetCheck): one read of its status where the phone door is set
 // up; null elsewhere (no row). Never changed from here: the background restarter turns it on after a boot.
 async function tailnetNow() {
@@ -1284,6 +1290,7 @@ function createWindow() {
 }
 
 if (devSnapshot.snapshotMode()) devSnapshot.prepare(app);
+if (DEVICE_ONLY && app.dock) app.dock.hide();
 
 // ---------- deep links (SPEC "Deep links") ----------
 // controlroom://inbox · controlroom://thread/<mail conversation id> · controlroom://lane/<KEY>. Navigation only:
@@ -1294,7 +1301,7 @@ const linkActions = new Map(); // action link name → what its add-on does for 
 const deepLinks = createDeepLinks({
   keys: AGENTS.map((a) => a.key),
   show: () => {
-    if (!started) return; // at launch: the window is made by whenReady, and the link waits for its page
+    if (!started || DEVICE_ONLY) return; // at launch: the window is made by whenReady, and the link waits for its page; device-only: no window, ever
     reveal(win, createWindow);
   },
   actions: ADDONS.links(ADDONS_NOW.on), // the add-ons' own action links (e.g. a Dock app one installs)
@@ -1338,7 +1345,7 @@ app.whenReady().then(async () => {
   const defaultsMuted = Object.fromEntries(AGENTS.map((a) => [a.key, DEFAULT_MUTED.includes(a.key)]));
   store = new Store(app.getPath("userData"), { muted: defaultsMuted, agents: {}, eventsOffset: null, broadcasts: [], settings: { theme: "studio", railWidth: 272 }, bounds: null, fullScreen: false, flushWaits: {} });
   LanePower.writeLanePower(LANE_POWER_FILE, store.get("settings"), { force: false }); // the file follows the app's choice if it went missing
-  if (!devSnapshot.snapshotMode()) {
+  if (!devSnapshot.snapshotMode() && !DEVICE_ONLY) {
     appIcon = require("./appicon").createAppIcon({ dock: app.dock || null, nativeImage: require("electron").nativeImage, execPath: process.execPath,
       run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 15000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
       log: (m) => console.error("app icon: " + m) });
@@ -1352,6 +1359,12 @@ app.whenReady().then(async () => {
       restarterJob = job;
       restarterJob.reconcile(restarterOn()).then((r) => { if (!r.ok) { restarterError = r.error || ""; schedulePush(); } }, () => {}); // the job follows the setting (an app moved or updated gets its plist rewritten)
     } else job.reconcile(CONFIG.restarterShadow()).catch(() => {}); // beside a lanes watchdog: only the plan-only shadow run (config restarterShadow), never the setting; off → a former shadow job removed
+  }
+  if (!devSnapshot.snapshotMode()) { // start at login follows device-only mode (loginjob.js): on there, a former job removed on a Mac with a window
+    require("./loginjob").createLoginJob({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), cfg: CONFIG.config(), uid: process.getuid(),
+      run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
+      files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } })
+      .reconcile(DEVICE_ONLY).then((r) => { if (!r.ok) console.error("link: start at login: " + r.error); }, () => {});
   }
   for (const [k, rec] of Object.entries(store.get("agents") || {})) if (validKey(k)) records[k] = { ...initialRecord(), ...rec };
   // Chips saved before only reply-wanted asks counted (2026-11-04) were mostly FYIs: drop them once.
@@ -1720,7 +1733,7 @@ app.whenReady().then(async () => {
     shots: devSnapshot.snapshotMode() || !shots.on ? null : shots, prompts: () => Broadcast.promptsFor(LEAD, CONFIG.holdSends(), CONFIG.prompts()) });
   mailSidebar = sidebar || null;
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
-  if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), safeStorage, api: stateApi,
+  if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), onChange: () => schedulePush() });
   if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads join Run's table, as the desk add-on's proposals do
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
@@ -1757,7 +1770,7 @@ app.whenReady().then(async () => {
 
   applyAppearance();
   started = true;
-  createWindow();
+  if (!DEVICE_ONLY) createWindow();
   setInterval(() => tmuxPoll.tick(), 2000);
   // Four reads a second; a poll still running skips the next tick instead of overlapping it (lib/serial.js).
   const guarded = (fn, label) => { const s = serial(fn, (e) => console.error(label, e && e.message)); return () => s.tick(); };
@@ -1775,8 +1788,16 @@ app.whenReady().then(async () => {
   // Read at most every 30 s (connectors.js).
   setInterval(() => connectorsWatch.poll().catch((e) => console.error("connectors:", e.message)), 5000);
   pollT();
-  if ((store.get("settings") || {}).phoneServer !== false) phone.start();
+  if (DEVICE_ONLY || (store.get("settings") || {}).phoneServer !== false) phone.start(); // device-only: the link's door rides this server, and no Settings could turn it back on
   if (link) link.start();
+  // Device-only: the pairing code is asked for from this Mac's own Terminal (addons/link/pairdoor.js), never an agent's shell.
+  if (link && DEVICE_ONLY) {
+    try {
+      const pd = link.servePairing({ procs: () => exec("/bin/ps", ["-A", "-o", "pid=,ppid=,tty=,comm="]),
+        agentPids: () => new Set([...sockMap.keys(), ...[...tmuxAgents.values()].map((a) => Number(a.panePid)).filter(Boolean)]) });
+      app.on("will-quit", () => pd.close());
+    } catch (e) { console.error("link: pairing socket:", e && e.message); }
+  }
   if (!devSnapshot.snapshotMode()) { selfCheck.start(); signalCheck.start(); } // launch checks wait 30 / 45 s; never during startup
   if (!devSnapshot.snapshotMode()) updates.start();
   if (inbox) inbox.start();
@@ -1852,7 +1873,7 @@ app.whenReady().then(async () => {
   }
 
   // The first-open page (SPEC "First open"): only while the config names no keeper; each step runs on the user's click.
-  if (!devSnapshot.snapshotMode() && require("../lib/onboard").needsOnboarding(CONFIG.config())) {
+  if (!devSnapshot.snapshotMode() && !DEVICE_ONLY && require("../lib/onboard").needsOnboarding(CONFIG.config())) {
     onboard = require("./onboard").createOnboard({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), execPath: process.execPath,
       configFile: CONFIG.FILE, tmuxBin: tmuxFound || null, intel: process.arch === "x64", session: SESSION,
       findClaude: () => require("./claudebin").findClaude(), install: () => require("./claudebin").install(), envPath: process.env.PATH,
@@ -1867,7 +1888,7 @@ app.whenReady().then(async () => {
     onboard.refresh().catch(() => {});
   }
 
-  app.on("activate", () => reveal(win, createWindow)); // a Dock click always ends with the window on screen (reveal.js)
+  app.on("activate", () => { if (!DEVICE_ONLY) reveal(win, createWindow); }); // a Dock click always ends with the window on screen (reveal.js)
 });
 
 // The Update pill's relaunch (updates.js apply: the user's click, or the user's tap on the phone; relaunch.js): save what is in memory,

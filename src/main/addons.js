@@ -78,4 +78,10 @@ function links(on) {
   return [...new Set((Array.isArray(on) ? on : []).flatMap((a) => (a && a.manifest && a.manifest.links) || []))];
 }
 
-module.exports = { DIR, parseAddonNames, parseManifest, resolve, mailApp, byRole, mainOf, links };
+// The turned-on add-ons that have a page half (a renderer.js in their folder): the only ones the page asks for. An
+// add-on with a main half alone is on and has nothing to load there.
+function pages(on) {
+  return (Array.isArray(on) ? on : []).filter((a) => a && a.dir && fs.existsSync(path.join(a.dir, "renderer.js"))).map((a) => a.name);
+}
+
+module.exports = { DIR, parseAddonNames, parseManifest, resolve, mailApp, byRole, mainOf, links, pages };

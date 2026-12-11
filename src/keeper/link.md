@@ -1,0 +1,104 @@
+# Linked Macs: another Mac's agents in this Control Room
+
+For the keeper, never shown to the user. The link add-on (`src/addons/link/`) pairs two Macs that each run Control
+Room. A picker atop the sidebar (and atop the phone's Agents list) then swaps the list to the other Mac's agents and
+back. It is off by default.
+
+**Read the limits before you offer it.**
+
+- **Look-only.** A linked Mac's agents and chats can be read here. Sending, answering a card, Stop, mute and Start do
+  nothing for them: the chat reads "View only · <Mac>". The user answers on that Mac or on a phone paired with it.
+- **Never mixed.** The two Macs' agents are never in one list; the picker shows one Mac at a time.
+- **Both Macs need Tailscale**, signed in to the same account, each serving its own Control Room (`phone.md` steps 1
+  to 5: that is the same `phoneHost`). No ssh is used and none is needed; never set up ssh for this.
+- **Both need the same Control Room version**; a row reads "Update Control Room on <Mac>" when they differ.
+- At most 8 linked Macs. Two Macs may not share a `macName`.
+- The pair key is a file only the user's account can read (`link-peers.json` in the app's data folder). Never print,
+  copy or move it. A program run as the user could read it; that is why the link is look-only.
+- Not built: sends and cards across Macs; Start, Restart agent, Update and the account switch for another Mac.
+
+## A Mac with a window (both Macs, the usual case)
+
+**Ask first:** a restart of Control Room on each Mac (the config is read once, at start), and what they call each Mac.
+
+1. `phone.md` steps 1 to 5 on this Mac if `phoneHost` is unset (pairing a phone is not needed).
+2. Config (`config.md`; back up, write, read back): `macName` (what they call this Mac: `Office Mac`), and add
+   `"link"` to `addons`. Restart Control Room on their yes.
+3. The other Mac's keeper does steps 1 and 2 there. You cannot do them from here.
+4. **Pair, their hands only.** On one Mac: Settings › Devices › Link a Mac… shows that Mac's address and a 6-digit
+   code for 2 minutes. On the other: Settings › Devices › Enter a code…, type the address and the code. Never ask
+   them to read you the code and never type it yourself. Five wrong codes close the window until the next click.
+
+## A Mac nobody sits at (no window)
+
+For a Mac that runs agents but that the user does not work at (a production Mac, a server in a closet). Control Room
+runs there with no window and no Dock icon; it keeps reporting its agents, and the phone and link doors stay open.
+
+**Ask first:** this changes that Mac. Tell them what the line below does before they paste it: it installs Control
+Room there if it is missing, then asks, one question at a time, each needing a typed `y`:
+
+| Step | What it does there |
+|---|---|
+| `tailscale` | Only checks: Tailscale is on and signed in, and the Mac has its private https name. |
+| `serve` | `tailscale serve --bg 4180`, so their own devices reach Control Room. Never replaces something else served there. |
+| `name` | Asks what they call that Mac (`macName`). |
+| `hooks` | Adds Control Room's own entries to `~/.claude/settings.json`, a backup beside it (`hooks.md`). |
+| `agents` | Offers each window of the tmux session (`tmuxSession`, default `cc`) not yet in `roster`. |
+| `restarter` | Asks whether agents come back by themselves after they stop or the Mac restarts (config `deviceRestarter`). |
+| `config` | Writes `deviceOnly`, `link` in `addons`, `phoneHost`, `macName`, `deviceRestarter` and the new roster rows; a backup beside it. |
+| `start` | Starts Control Room with no window. From then on it starts at each login (a launchd job, `<appIdPrefix>.device`). |
+| `pair` | Shows that Mac's address and the 6-digit code in that Terminal window only. |
+
+They paste this into the **Terminal** app on that Mac, sitting at it (or through Screen Sharing). Over ssh, from tmux
+or from an agent the pairing step refuses.
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/automatemyai/control-room/main/install.sh)" -- no-window
+```
+
+Then on this Mac: Settings › Devices › Enter a code…, the address and the code from that Terminal window.
+
+- **Run it again any time.** A step already done says "Already set." and asks nothing. To link a second Mac, or
+  after "The code ran out.", they paste the same line again.
+- **To pair only**, with setup done: `pair-cli.js` in the add-on's folder (its first lines give the one command).
+- **It refuses** a Mac whose config names `watchdogDir` (it has its own program that restarts agents), a config or
+  Claude settings file that is not valid JSON, and a Mac where Tailscale is off, signed out or has no https name. Each
+  refusal is one sentence saying what to fix; nothing was changed.
+- **That Mac has no keeper and no Settings.** Anything else it needs (an agent's Claude sign-in, a new roster row,
+  lean start) is done at that Mac: the user in Terminal, or an agent there editing `~/.control-room/config.json` by
+  `config.md`'s rules. A config change there needs Control Room started again: `osascript -e 'tell application
+  "Control Room" to quit'`, then `open -g -j -a "/Applications/Control Room.app"`. Agents keep running.
+- **Updates.** A no-window Mac has no Update button. Until that is built, update it by quitting it (the line above),
+  deleting `/Applications/Control Room.app` and pasting the install line again. Their yes first; agents keep running.
+- **To give it a window again:** set `deviceOnly` to `false` in its config and start it again. The login job is
+  removed at that start.
+
+## ssh between two Macs is a separate thing
+
+Linking never needs it. Set up ssh between two of the user's Macs only when an agent's own work needs it (copying a
+file to the other Mac, running a program that only lives there), per pair and per direction: A to B does not imply B
+to A. It is their yes each time: Remote Login on the receiving Mac (System Settings › General › Sharing) and the
+sending Mac's key in its `~/.ssh/authorized_keys`. Never turn Remote Login off on a Mac where an agent already
+depends on it.
+
+## Check
+
+- Settings › Devices on each Mac lists the other as "Online".
+- The picker atop the sidebar lists the other Mac; picking it shows that Mac's agents, and a chat opens "View only".
+- A no-window Mac: `launchctl print gui/$(id -u)/<appIdPrefix>.device` prints the job; `curl -s -m 3 -o /dev/null -w
+  "%{http_code}" http://127.0.0.1:4180/` prints `200`; no Control Room icon in its Dock.
+- Say plainly that start at login was not seen unless that Mac was restarted and came back by itself.
+
+## When it does not work
+
+- **"Not from <Mac>'s address."** The other Mac reached this one from an address that is not its Tailscale one.
+  Nothing opened and the pair is not ended: do not unlink. Tell the user, and check both Macs' Tailscale is on.
+- **Offline, grey.** That Mac is asleep, off, or its Tailscale is off. Its last rows stay, greyed.
+- **"No longer linked from that Mac."** It was unlinked there. Unlink here too, then pair again if they want it.
+- **The pairing command says Control Room isn't running with no window.** `deviceOnly` or `link` is missing from that
+  Mac's config, or it was not started again after the change.
+
+## Turning it off
+
+Settings › Devices › Unlink… on either Mac ends that pair at once. To remove the part: take `"link"` out of `addons`
+(and `deviceOnly`, on a no-window Mac) and restart. `tailscale serve` stays if a phone uses it (`phone.md`).
