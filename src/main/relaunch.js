@@ -14,14 +14,35 @@ const relaunchArgs = (argv) => argv.slice(1).filter((a) => a !== UPDATED_FLAG).c
 // The backstop's shell line: only this pid, never a name or a group.
 const backstopScript = (pid) => `sleep ${BACKSTOP_S}; kill -9 ${Number(pid)} 2>/dev/null`;
 
-// deps: { app (Electron's: relaunch, exit), spawn (child_process), save() (chat, store, phone), pid?, argv? }
-function createRelaunch({ app, spawn, save = () => {}, pid = process.pid, argv = () => process.argv }) {
+// Coming back on the old version (SPEC "Linked Control Rooms" › Update a linked Mac): an update asked for from a
+// linked Mac kept the old bundle at <bundle>.old. COMEBACK_S after the exit, nothing answering on the phone's port
+// means the new app never started: whatever runs from the bundle is ended, the new bundle is set aside as .failed,
+// the old one moved back and opened (hidden on a Mac with no window). With no .old there, it does nothing.
+const COMEBACK_S = 90;
+const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+const reEsc = (s) => String(s).replace(/[.[\]{}()*+?^$|\\]/g, "\\$&");
+function comebackScript({ bundle, port, hidden = false }) {
+  const p = Number(port);
+  if (typeof bundle !== "string" || !bundle.startsWith("/") || !bundle.endsWith(".app") || /[\x00-\x1f]/.test(bundle) || !Number.isInteger(p) || p < 1 || p > 65535) return "";
+  const b = shq(bundle), old = shq(bundle + ".old"), bad = shq(bundle + ".failed");
+  return `sleep ${COMEBACK_S}; if ! /usr/bin/curl -s -m 5 -o /dev/null http://127.0.0.1:${p}/; then [ -d ${old} ] || exit 0; ` +
+    `/usr/bin/pkill -9 -f ${shq("^" + reEsc(bundle) + "/Contents/MacOS/")}; rm -rf ${bad}; ` +
+    `mv ${b} ${bad} && mv ${old} ${b} && /usr/bin/open ${hidden ? "-g -j " : ""}${b}; fi`;
+}
+
+// deps: { app (Electron's: relaunch, exit), spawn (child_process), save() (chat, store, phone), pid?, argv?,
+//         comeback?() → { bundle, port, hidden } | null (only after an update a linked Mac asked for) }
+function createRelaunch({ app, spawn, save = () => {}, pid = process.pid, argv = () => process.argv, comeback = () => null }) {
   return function relaunchApp() {
     save();
     app.relaunch({ args: relaunchArgs(argv()) });
     spawn("/bin/sh", ["-c", backstopScript(pid)], { detached: true, stdio: "ignore" }).unref();
+    let c = null;
+    try { c = comeback(); } catch { c = null; }
+    const line = c ? comebackScript(c) : "";
+    if (line) { try { spawn("/bin/sh", ["-c", line], { detached: true, stdio: "ignore" }).unref(); } catch { /* no comeback: the relaunch still goes */ } }
     app.exit(0);
   };
 }
 
-module.exports = { createRelaunch, relaunchArgs, backstopScript, UPDATED_FLAG };
+module.exports = { createRelaunch, relaunchArgs, backstopScript, comebackScript, UPDATED_FLAG, COMEBACK_S };

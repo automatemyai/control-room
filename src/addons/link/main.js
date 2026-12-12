@@ -1,13 +1,15 @@
 "use strict";
 // Linked Control Rooms, main's side (SPEC "Linked Control Rooms"): the saved peers (store.js), the door another Mac
-// calls (door.js: reads, the user's message and the user's card answer) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
+// calls (door.js: reads, the user's message, the user's card answer and the user's tap on Update) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
-// the window both reach the three reads (`reads`) and the two writes (`sends`: a message, a card answer), nothing else.
+// the window both reach the three reads (`reads`) and the three writes (`sends`: a message, a card answer, Update for a linked Mac), nothing else.
 // deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
 //         send?(key, text) (this Mac's own send, for a linked Mac's message), answer?(key, fp, answer) (this Mac's
 //         own card answer, for a linked Mac's click), sessionOf?(key) (the log's session id),
 //         agents? (agents' messages across Macs, only when the user turned them on: { roster(), isRunning(key),
 //         statusOf(key), blocked?(key), type(key, line), paneOf?(key) }; none: off both ways),
+//         update?() (this Mac's own updates.js remote(), for a linked Mac's tap on Update), updateStatus?() (its
+//         status()), version? (this Mac's Control Room version, for the rows' "older than mine"),
 //         onChange?(), fetch?, now?, base?, addressesOf? (tests), logFile? (link.log: linklog.js), log? (tests) }
 
 const { createPeerStore } = require("./store");
@@ -18,21 +20,76 @@ const { createPairDoor } = require("./pairdoor");
 const { createLinkLog } = require("./linklog");
 const { createAgentInbox, createAgentOutbox } = require("./agentsend");
 const A = require("./lib-agentsend");
+const D = require("./lib-devices");
+const ALL_WAIT_MS = 15 * 60 * 1000; // Update all: how long one Mac may take to come back on its new version
+const ALL_TICK_MS = 5000;
 
-function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
   const pairing = createPairing({ now, log });
   const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...agents }) : null;
-  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, addressesOf, now, log, beatMs: timing.beatMs });
-  client = createLinkClient({ store, me, fetch, now, onChange, base, log, ...timing });
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, update, updateStatus, addressesOf, now, log, beatMs: timing.beatMs });
+  client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
+  const clock = typeof now === "function" ? now : Date.now;
+
+  // Update all (the user's one tap): each linked Mac that is behind, ONE AT A TIME. The next is asked only once the
+  // one before is back online on another version; the first that fails, or is not back in ALL_WAIT_MS, stops the run,
+  // so a release that does not start never reaches every Mac. This Mac goes last (its own update, where it is a
+  // release copy). Memory only. all: { queue, at, from, since, busy, stopped } | null.
+  let all = null, allTimer = null;
+  const allEnd = (stopped) => { clearInterval(allTimer); allTimer = null; all = stopped ? { queue: [], at: null, stopped } : null; if (stopped) log(`update all: stopped (${stopped})`); onChange(); };
+  function allStep() {
+    if (!all || all.stopped || all.busy) return;
+    const rows = client.view();
+    if (all.at) {
+      const row = rows.find((r) => L.sameName(r.name, all.at));
+      if (!row || row.gone) { allEnd(`Stopped: ${all.at} is no longer linked.`); return; }
+      const st = row.online && row.upd ? row.upd.state : "";
+      if (st === "failed") { allEnd(`Stopped: ${all.at} couldn't update${row.upd.error ? `: ${row.upd.error}` : "."}`); return; }
+      if (row.online && row.version && row.version !== all.from && st === "none") all.at = null; // back, on another version
+      else if (clock() - all.since > ALL_WAIT_MS) { allEnd(`Stopped: ${all.at} didn't come back on the new version.`); return; }
+      else return;
+    }
+    const next = all.queue.shift();
+    if (!next) {
+      log("update all: every Mac done");
+      allEnd("");
+      if (typeof update === "function") Promise.resolve().then(update).catch(() => {}); // this Mac, last
+      return;
+    }
+    const row = rows.find((r) => L.sameName(r.name, next));
+    all.at = next; all.from = (row && row.version) || ""; all.since = clock(); all.busy = true;
+    onChange();
+    client.update(next).then((r) => {
+      if (!all || all.at !== next) return;
+      all.busy = false;
+      if (!r || r.ok !== true) { allEnd(`Stopped: ${(r && r.error) || `${next} could not answer.`}`); return; }
+      if (r.state === "current") all.at = null;
+      allStep();
+    }, () => { if (all && all.at === next) allEnd(`Stopped: ${next} could not answer.`); });
+  }
+  function updateAll() {
+    if (all && !all.stopped) return { ok: true, already: true };
+    const mine = L.versionOf(version);
+    const queue = client.view().filter((r) => { const u = D.updateOf(r, mine); return u && u.button; }).map((r) => r.name);
+    if (!queue.length) return { ok: false, error: "No linked Mac has an update waiting." };
+    all = { queue, at: null, from: "", since: clock(), busy: false, stopped: "" };
+    log(`update all: started, ${queue.length} ${queue.length === 1 ? "Mac" : "Macs"}`);
+    allTimer = setInterval(allStep, ALL_TICK_MS); if (allTimer.unref) allTimer.unref();
+    allStep();
+    return { ok: true };
+  }
+  const allView = () => (all ? { at: all.at || "", left: all.queue.length, stopped: all.stopped || "" } : null);
 
   // This Mac's rows moved (main's state push): linked Macs read it again. A push that changed only this Mac's view
   // of other Macs (or nothing a row shows) tells nobody, so two linked Macs never wake each other in a loop.
+  // Where this Mac's own update stands is part of what they read (its own part of the signature).
   let lastSig = null;
+  const updSig = () => { try { return typeof updateStatus === "function" ? JSON.stringify(L.statusOf(updateStatus())) : ""; } catch { return ""; } };
   function changed(snapshot) {
-    if (snapshot !== undefined) { const sig = L.stateSig(snapshot); if (sig === lastSig) return; lastSig = sig; }
+    if (snapshot !== undefined) { const sig = L.stateSig(snapshot) + updSig(); if (sig === lastSig) return; lastSig = sig; }
     door.changed();
   }
   // A linked agent's chat, by the key this Mac draws it under ("<key>@<Mac>"). → what the owning Mac's own read
@@ -69,6 +126,16 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
       if (!k) return { ok: false, error: "That can't be answered over the link." };
       return client.answer(k.mac, k.key, fp, answer);
     },
+    // The user's tap on Update for a linked Mac, by its name. → { ok: true, state, version } · { ok: false, error, … }
+    // Refused while Update all runs: one Mac at a time is its whole point.
+    linkUpdate: async (mac) => {
+      if (typeof mac !== "string" || !L.validName(mac)) return { ok: false, error: "That Mac isn't linked." };
+      if (all && !all.stopped) return { ok: false, error: "Update all is running. It updates one Mac at a time." };
+      if (all) { all = null; onChange(); } // a stopped run's line ends with the next tap
+      return client.update(mac);
+    },
+    // The user's tap on Update all (Settings › Updates). → { ok: true } · { ok: false, error }
+    linkUpdateAll: async () => updateAll(),
   };
   // The app window's door. `into`: the table main hands the phone (the reads join it, so both doors run one function).
   // Pairing and Unlink answer the window's top frame only (fromApp), each the user's click.
@@ -80,6 +147,8 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-page", (_e, key, before, count) => into.linkPage(key, before ?? null, count));
     ipc.handle("cr:link-send", (_e, key, text) => into.linkSend(key, text));
     ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
+    ipc.handle("cr:link-update", (e, mac) => (fromApp(e) ? into.linkUpdate(mac) : NOT_APP)); // the window's top frame only
+    ipc.handle("cr:link-update-all", (e) => (fromApp(e) ? into.linkUpdateAll() : NOT_APP));
     ipc.handle("cr:link-open-pairing", (e) => (fromApp(e) ? { ok: true, ...pairing.open(), host } : NOT_APP));
     ipc.handle("cr:link-close-pairing", (e) => { if (fromApp(e)) pairing.close(); return { ok: true }; });
     ipc.handle("cr:link-pair", (e, to, code) => (fromApp(e) ? client.pairWith(String(to ?? "").trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, ""), String(code ?? "")) : NOT_APP));
@@ -90,15 +159,15 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     door: door.door,             // the phone server's linkDoor: (req, res) → handled?
     changed,                     // main's state push, with its snapshot
     reads, sends, registerIpc,
-    snapshotView: () => ({ me: macName, peers: client.view() }), // the snapshot's `link`: names and states, never a key
+    snapshotView: () => ({ me: macName, version: L.versionOf(version), peers: client.view(), all: allView() }), // the snapshot's `link`: names and states, never a key
     start() { store.warm(); client.start(); },
-    stop() { client.stop(); door.close(); pairing.close(); },
+    stop() { clearInterval(allTimer); allTimer = null; all = null; client.stop(); door.close(); pairing.close(); },
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
     servePairing: ({ procs, agentPids, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
     // Agents' messages to other Macs: the socket hooks/cr-send.mjs talks to (agentsend.js). → { server, close() } or
     // null when they are off. procs() → ps text; owners() → Map pid → agent key.
     serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, peers: () => store.peers().map((p) => p.name), roster: agents.roster, procs, owners,
-      send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name))), log }).serve(sockPath) : null),
+      send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name), L.versionOf(version))), log }).serve(sockPath) : null),
     agentSend: client.agentSend,
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
     pairingHolds: pairing.holds,       // (code) → is that code still the open one
@@ -111,6 +180,8 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     call: client.call,
     send: client.send,
     answer: client.answer,
+    update: client.update,
+    updateAll, allStep,
     view: client.view,
     snapshotOf: client.snapshotOf,
     stored: store.state,

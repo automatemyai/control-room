@@ -17,12 +17,19 @@ back. It is off by default.
 - **Never mixed.** The two Macs' agents are never in one list; the picker shows one Mac at a time.
 - **Both Macs need Tailscale**, signed in to the same account, each serving its own Control Room (`phone.md` steps 1
   to 5: that is the same `phoneHost`). No ssh is used and none is needed; never set up ssh for this.
-- **Both need the same Control Room version**; a row reads "Update Control Room on <Mac>" when they differ.
+- **Both need the same Control Room version**; a row reads "Update Control Room on <Mac>" when the link itself
+  differs, and "Update available" when that Mac only has a newer release waiting.
+- **Updating another Mac is the user's tap, never yours.** `cr-agents list` reads "update available" beside a Mac
+  that is behind. Tell the user to tap Update on that Mac's row (Settings › Updates › Your other Macs, or Settings ›
+  Devices); never try it yourself, and there is no command for it. Update all goes one Mac at a time and stops at
+  the first that does not come back on the new version. Only a copy installed from a release takes it; a Mac on
+  0.1.27 or older gets this one update at that Mac. If the new version does not start within 90 seconds, that Mac
+  goes back to the old one and its row says so.
 - At most 8 linked Macs. Two Macs may not share a `macName`.
 - The pair key is a file only the user's account can read (`link-peers.json` in the app's data folder). Never print,
   copy or move it. A program run as the user on either Mac could read it, and with it could read the other Mac's
   chats and send a message that reads as the user's. Say so before turning the add-on on where that matters.
-- Not built: cards, Stop and mute across Macs; Start, Restart agent, Update and the account switch for another Mac.
+- Not built: Stop and mute across Macs; Start, Restart agent and the account switch for another Mac.
 
 ## Agents' messages (off unless the user asks)
 

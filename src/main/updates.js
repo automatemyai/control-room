@@ -13,7 +13,7 @@ const path = require("path");
 const St = require("../lib/stamp");
 const Carry = require("../lib/viewcarry");
 const { createSource } = require("./source");
-const { createRelease, parseRelease } = require("./release");
+const { createRelease, parseRelease, settleComeback } = require("./release");
 
 const POLL_MS = 5000;
 const SETTLE_MS = 1500;
@@ -26,6 +26,8 @@ const SHOWN_WAIT_MS = 2000;
 // his note, G on did not). The exit waits for it, never past BUSY_MAX_MS.
 const BUSY_POLL_MS = 250;
 const BUSY_MAX_MS = 120000;
+// An update asked for from a linked Mac (remote()): how long this Mac keeps going by itself (check, get, restart).
+const WISH_MS = 30 * 60 * 1000;
 
 // deps: { appDir (holds build.json and src/), onChange(), relaunch() (flushes and restarts the app), reloadWindow(),
 //         onRelaunching() (asks the window to show "Updating…", whoever asked; it answers through shown()),
@@ -34,9 +36,11 @@ const BUSY_MAX_MS = 120000;
 //         ignored past 2 minutes: lib/viewcarry.js), busy() (a broadcast still typing into lanes: the exit waits for it,
 //         checked every BUSY_POLL_MS, at most BUSY_MAX_MS), source? (the shared copy's update source, source.js: made
 //         from the running stamp when left out: release.js for a copy installed from a disk image, else source.js),
-//         feed? (config updateFeed: the release feed, over the one the build names), settleMs?, shownMinMs?, shownWaitMs?, timers?, now? }
+//         feed? (config updateFeed: the release feed, over the one the build names),
+//         comebackFile? (the note an update asked for from a linked Mac leaves for the next start, release.js
+//         settleComeback; null: no such update keeps the old app), settleMs?, shownMinMs?, shownWaitMs?, timers?, now? }
 function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy = () => false, reloadWindow = () => {}, onRelaunching = () => {}, loaded,
-  handoffFile = null, source = undefined, feed = "", settleMs = SETTLE_MS, shownMinMs = SHOWN_MIN_MS, shownWaitMs = SHOWN_WAIT_MS, timers = globalThis, now = () => Date.now() }) {
+  handoffFile = null, source = undefined, feed = "", comebackFile = null, settleMs = SETTLE_MS, shownMinMs = SHOWN_MIN_MS, shownWaitMs = SHOWN_WAIT_MS, timers = globalThis, now = () => Date.now() }) {
   const file = path.join(appDir, "build.json"), srcDir = path.join(appDir, "src") + path.sep;
   const read = () => { try { return St.parseStamp(fs.readFileSync(file, "utf8")); } catch { return null; } };
   const running = read();
@@ -47,9 +51,13 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
   let outgoing = null;  // the handoff the window sent with "shown", written just before the exit
   let incoming = loadHandoff(handoffFile, now()); // what the last app handed this one (taken once by the window)
   const bundle = path.resolve(appDir, "..", "..", "..");
+  // An update a linked Mac asked for (remote()): memory only. It ends when applied, when the source fails after our
+  // fetch, or at `until`. drive() moves it one step; moved() runs it on every stamp or source change.
+  let wish = null;
+  const moved = () => { drive(); onChange(); };
   const src = source !== undefined ? source : parseRelease(running)
-    ? createRelease({ stamp: running, bundle: bundle.endsWith(".app") ? bundle : "", feed, onChange: () => onChange() })
-    : createSource({ stamp: running, onChange: () => onChange() });
+    ? createRelease({ stamp: running, bundle: bundle.endsWith(".app") ? bundle : "", feed, onChange: moved })
+    : createSource({ stamp: running, onChange: moved });
 
   const mainFiles = () => (loaded ? loaded() : Object.keys(require.cache).filter((p) => p.startsWith(srcDir))
     .map((p) => p.slice(srcDir.length).split(path.sep).join("/")));
@@ -61,6 +69,29 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     try { const v = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8")).version; return typeof v === "string" && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v) ? v : ""; } catch { return ""; }
   })();
   let checkingNow = null;
+  const isRelease = () => !!(parseRelease(running) && src && src.on);
+  // The last such update never started and this Mac came back on the old version: said until the next remote().
+  let cameBack = null;
+  if (comebackFile && parseRelease(running)) { try { cameBack = settleComeback({ file: comebackFile, bundle, version, now: now() }); } catch { cameBack = null; } }
+
+  // One step of the wish. Answers "restarting" | "getting" | { error } | null (nothing to do).
+  function drive() {
+    if (!wish) return null;
+    if (now() > wish.until) { wish = null; return null; }
+    if (pending) { wish = null; return "restarting"; }
+    if (kind() === "relaunch") { wish = null; self.apply(); return "restarting"; }
+    const v = src && src.view(), st = v ? v.state : "none";
+    if ((st === "available" || st === "failed") && !wish.fetched) {
+      wish.fetched = true;
+      let f = null;
+      try { f = src.fetch({ keepOld: true, comebackFile }); } catch { f = null; }
+      if (!f || f.ok !== true) { wish = null; return { error: (f && typeof f.error === "string" && f.error) || "The update didn't start." }; }
+      return "getting";
+    }
+    if (st === "failed") { wish = null; return null; } // our fetch failed: its reason shows in status()
+    if (st === "working" || st === "done") return "getting"; // done: the stamp watch says relaunch within seconds
+    return null;
+  }
 
   // A changed stamp is taken only once two reads SETTLE_MS apart agree.
   function check() {
@@ -69,7 +100,7 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     if (!next || next.id === installed.id) { seen = null; return; }
     if (!seen || seen.id !== next.id) { seen = next; settle = setTimeout(check, settleMs); return; }
     installed = next; seen = null;
-    onChange();
+    moved();
   }
   const soon = () => { if (!settle) settle = setTimeout(check, settleMs); };
 
@@ -183,6 +214,43 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     },
     // The new window asks once for what the last app handed over (null when none, stale, or already taken).
     takeHandoff() { const h = incoming; incoming = null; return h; },
+    // ---------- an update asked for from a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+    // Where this Mac's own update stands, for a linked Mac's row (link/lib.js statusOf).
+    status() {
+      const v = src && src.view(), st = v ? v.state : "none";
+      const out = (state, error = "") => ({ release: isRelease(), version, state, to: (v && typeof v.id === "string" && v.id) || (cameBack && cameBack.to) || "", error });
+      if (!running) return { release: false, version, state: "none", to: "", error: "" };
+      if (pending) return out("restarting");
+      if (kind() === "relaunch") return out("ready");
+      if (st === "working") return out("working");
+      if (st === "done") return out("ready");
+      if (cameBack) return out("failed", cameBack.failed);
+      if (st === "failed") return out("failed", (v && typeof v.error === "string" && v.error) || "");
+      if (st === "available") return out("available");
+      return out("none");
+    },
+    // The user's tap on a linked Mac (link/door.js takeUpdate): this Mac checks its own feed now, then goes on by
+    // itself: gets the release (keeping the old app beside it) and restarts as it. Only a copy installed from a
+    // release. Answers at once: { ok, state: "current" | "getting" | "restarting", version }.
+    async remote() {
+      if (!isRelease()) return { ok: false, release: false };
+      cameBack = null;
+      wish = { until: now() + WISH_MS, fetched: false };
+      let r = null;
+      try { r = await self.checkNow(); } catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 160) }; }
+      const d = drive();
+      if (typeof d === "string") return { ok: true, state: d, version };
+      wish = null;
+      if (d && d.error) return { ok: false, error: d.error };
+      if (r && r.ok === false) return { ok: false, error: "Couldn't check for updates: " + (r.error || "no answer.") };
+      return { ok: true, state: "current", version };
+    },
+    drive,
+    wishing: () => !!wish,
+    // The relaunch's comeback shell (relaunch.js) runs only while the kept old app and its note are both there.
+    comeback() {
+      try { return comebackFile && bundle.endsWith(".app") && fs.existsSync(comebackFile) && fs.existsSync(bundle + ".old") ? { bundle } : null; } catch { return null; }
+    },
     // The phone's two calls (routes.js, phone only). Apply: only when the Mac's main is newer (a page-only change is
     // the phone's own reload; the Mac's window is not the phone's to reload); refused when nothing is pending.
     // Status: what the phone polls while it waits (the running main's id; a new one means the new build answers).

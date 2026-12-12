@@ -34,7 +34,10 @@ if (typeof settingsSection === "function") settingsSection({ id: "devices", labe
     if (!lkReady()) return "";
     const D = CRLinkDevices, now = Date.now();
     lkDrawn = D.sig(lkLink(), now);
-    return D.peersOf(lkLink()).map((p) => smAct(`data-lk-unlink="${esc(p.name)}"`, p.name, "Unlink…", D.peerLine(p, now))).join("") +
+    const mine = lkLink().version || "";
+    // A row with two buttons, written by hand (smAct draws one): Update shows only when that Mac has one to take.
+    return D.peersOf(lkLink()).map((p) => { const u = D.updateOf(p, mine);
+      return `<div class="sm-row sm-act">${smLabel(p.name, lkUpdSaid(p.name) || D.peerLine(p, now, mine))}${u && u.button ? lkUpdBtn(p.name, "btn") : ""}<button type="button" class="btn" data-lk-unlink="${esc(p.name)}">Unlink…</button></div>`; }).join("") +
       smRow('data-lk="show"', "Link a Mac…") + smRow('data-lk="enter"', "Enter a code…");
   },
   click(e) { // each opens a screen inside Settings
@@ -49,6 +52,7 @@ if (typeof settingsSection === "function") settingsSection({ id: "devices", labe
 // Every state push. A Mac linked while the code shows ends that screen with its name; the Devices page, when it is
 // the one showing and no screen is inside it, is drawn again only when its words moved.
 function linkTake() {
+  lkUpdsDraw();
   if (!lkReady()) return;
   const D = CRLinkDevices, link = lkLink();
   if (lkPairing) { const name = D.newPeer(lkPairing.before, link); if (name) lkPairing.done(name); return; }
@@ -357,6 +361,74 @@ if (typeof document.addEventListener === "function") {
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lksend]"); if (b) { lkSend(b.dataset.lksend); if (!window.CR_PHONE) lkBoxOf(b.dataset.lksend, "ta")?.focus({ preventScroll: true }); } });
 }
 
+// ---------- Update a linked Mac from here (both doors; SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+// The user's tap only, no confirm (as this Mac's own Update). A refusal's words show in that Mac's row for a minute.
+const LK_SAID_MS = 60 * 1000;
+const lkUpdBusy = new Set(); // Macs whose Update tap has not been answered yet
+const lkUpdMsg = {};         // Mac -> the words its last tap got
+let lkUpdAllBusy = false;
+const lkUpdSaid = (mac) => lkUpdMsg[mac] || "";
+const lkUpdRunning = () => !!(lkLink() && lkLink().all && lkLink().all.at);
+const lkUpdBtn = (mac, cls) => `<button type="button" class="${cls}" data-lk-update="${esc(mac)}"${lkUpdBusy.has(mac) || lkUpdRunning() ? " disabled" : ""}>Update</button>`;
+// Settings › Updates › Your other Macs: each linked Mac's version, its line and its Update button; Update all when two
+// or more are behind. Drawn into update.js's page, and again in place when its words move.
+function lkUpdsInner() {
+  const D = CRLinkDevices, link = lkLink(), now = Date.now(), rows = D.updRows(link, now);
+  if (!rows.length) return "";
+  const all = D.updAll(link, now);
+  return `<div class="lk-uh">Your other Macs</div>` +
+    rows.map((r) => `<div class="sm-row sm-act lk-ur">${smLabel(r.name, lkUpdSaid(r.name) || r.line)}<span class="lk-uv">${esc(r.version ? `Version ${r.version}` : "")}</span>${r.button ? lkUpdBtn(r.name, "btn") : ""}</div>`).join("") +
+    (all.line ? `<div class="up-line lk-ual" role="status">${esc(all.line)}</div>` : "") +
+    (all.button ? `<div class="lk-uaw"><button type="button" class="btn" data-lk-update-all${lkUpdAllBusy ? " disabled" : ""}>Update all</button></div>` : "");
+}
+const lkUpdPageHtml = () => (lkHas() && typeof smLabel === "function" ? `<div class="lk-upds" data-lk-upds>${lkUpdsInner()}</div>` : "");
+function lkUpdsDraw() {
+  const el = typeof document.querySelector === "function" ? document.querySelector("[data-lk-upds]") : null;
+  if (!el || !lkHas()) return;
+  const html = lkUpdsInner();
+  if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
+}
+function lkUpdRedraw() { lkDrawn = ""; linkTake(); lkRailDraw(); }
+function lkUpdSay(mac, words) {
+  lkUpdMsg[mac] = words;
+  setTimeout(() => { if (lkUpdMsg[mac] === words) { delete lkUpdMsg[mac]; lkUpdRedraw(); } }, LK_SAID_MS);
+}
+async function lkUpdate(mac) {
+  if (!mac || lkUpdBusy.has(mac) || !window.cr || typeof window.cr.linkUpdate !== "function") return;
+  lkUpdBusy.add(mac); delete lkUpdMsg[mac]; lkUpdRedraw();
+  let r = null;
+  try { r = await window.cr.linkUpdate(mac); } catch { r = null; }
+  lkUpdBusy.delete(mac);
+  if (!r || r.ok !== true) lkUpdSay(mac, (r && typeof r.error === "string" && r.error) || "No answer, so the update may not have started.");
+  else if (r.state === "current") lkUpdSay(mac, "Already up to date.");
+  lkUpdRedraw();
+}
+async function lkUpdateAll() {
+  if (lkUpdAllBusy || !window.cr || typeof window.cr.linkUpdateAll !== "function") return;
+  lkUpdAllBusy = true; lkUpdRedraw();
+  try { await window.cr.linkUpdateAll(); } catch { /* the next push says where it stands */ }
+  lkUpdAllBusy = false; lkUpdRedraw();
+}
+if (typeof document.addEventListener === "function") {
+  document.addEventListener("click", (e) => {
+    if (e.detail < 1 || !e.target.closest) return; // a pointer's click or a tap, never a key held on a focused button
+    const b = e.target.closest("[data-lk-update]"), a = e.target.closest("[data-lk-update-all]");
+    if (b && !b.disabled) lkUpdate(b.dataset.lkUpdate);
+    else if (a && !a.disabled) lkUpdateAll();
+  });
+}
+// The slim row under the picker while a linked Mac with something to say of its update is in view (the update bar's
+// own look: panels.css .ub).
+function lkUpdRowDraw(pick) {
+  let el = document.getElementById("lkupd");
+  const p = linkView && lkHas() ? lkPeerNow(linkView) : null, u = p ? CRLinkDevices.updateOf(p, lkLink().version || "") : null;
+  if (!u || !pick || pick.hidden) { if (el) el.hidden = true; return; }
+  if (!el) { el = document.createElement("div"); el.id = "lkupd"; el.className = "lkupd"; pick.parentNode.insertBefore(el, pick.nextSibling); }
+  el.hidden = false;
+  const html = `<div class="ub"><span class="ub-text" role="status">${esc(lkUpdSaid(p.name) || u.line)}</span>${u.button ? lkUpdBtn(p.name, "ub-go") : ""}</div>`;
+  if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
+}
+
 // The stage with no chat open while a linked Mac shows.
 function lkEmpty() {
   if (!lkData) return lkErr || `${linkView} hasn't answered yet.`;
@@ -371,6 +443,7 @@ const lkDot = (d) => `<span class="lk-dot${d === "on" ? " on" : ""}" aria-hidden
 function lkRailDraw() {
   const rows = lkPickRows();
   let el = document.getElementById("lkpick");
+  lkUpdsDraw();
   if (!el) {
     if (rows.length < 2) return;
     const at = document.getElementById("bcpill");
@@ -379,6 +452,7 @@ function lkRailDraw() {
     at.parentNode.insertBefore(el, at);
   }
   el.hidden = rows.length < 2;
+  lkUpdRowDraw(el);
   const rowsEl = document.getElementById("rows");
   if (el.hidden) { if (rowsEl) rowsEl.classList.remove("lk-off"); return; }
   const h = CRLinkDevices.pickerHead(rows);

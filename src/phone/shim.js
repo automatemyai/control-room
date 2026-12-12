@@ -536,6 +536,8 @@
     linkPage: (key, before, count) => call("linkPage", [key, before ?? null, count], "throw"),
     linkSend: (key, text) => call("linkSend", [key, text]),
     linkAnswer: (key, fp, answer) => call("linkAnswer", [key, fp, answer]),
+    linkUpdate: (mac) => call("linkUpdate", [mac]),
+    linkUpdateAll: () => call("linkUpdateAll", []),
     linkOpenPairing: notHere, linkClosePairing: notHere, linkPair: notHere, linkUnlink: notHere,
     robotFix: (id) => call("robotFix", [id]),
     // The feeding leaderboard: the page's own reads and counts (a fish eating is never the user's activity).

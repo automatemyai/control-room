@@ -8,16 +8,19 @@
 // "may not have been sent", never as offline, so the user looks before sending twice. Each try is logged by size and
 // hash, never its words. A Mac on an older protocol is never sent to: the user is told to update it.
 // An answer to a linked Mac's card (answer): the same one POST, never retried, with the same three doubts in its own words.
+// The user's tap on Update for a linked Mac (update): one POST with no arguments, never retried. That Mac's own update
+// status (`upd`) is read with every snapshot refresh; a Mac that has no such read answers 403 and is not asked again
+// until its stream opens anew (it may have been updated by then).
 // 🚨 The pair key goes out only in the Authorization header to that peer's own https address. Never logged, never in view().
 // A door never redirects: a redirect is an error here, so a code or a key is never sent on to another address.
 // deps: { store (store.js), me() → { name, host }, fetch?, now?, onChange?(), base?(peer) → its address (tests),
-//         retryMs?, refreshMs?, offlineMs?, callMs?, sendMs?, answerMs?, agentMs?, log? }
+//         retryMs?, refreshMs?, offlineMs?, callMs?, sendMs?, answerMs?, agentMs?, updateMs?, log? }
 
 const L = require("./lib");
 const AS = require("./lib-agentsend");
 
 function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = Date.now, onChange = () => {}, base = (p) => "https://" + p.host,
-  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, log = (m) => console.log("link: " + m) }) {
+  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, updateMs = 45 * 1000, log = (m) => console.log("link: " + m) }) {
   const watchers = new Map(); // peer key → { peer, seenAt, quiet, proto, gone, snapshot, abort, timers… }
   let stopped = true;
   const changed = () => { try { onChange(); } catch { /* the push is best effort */ } };
@@ -124,6 +127,33 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     return { ok: true };
   }
 
+  // The user's tap on Update for a linked Mac: that Mac gets its own newest release and starts again as it. The
+  // request names nothing. → { ok: true, state, version } · { ok: false, error, away?, unsure?, update?, gone? }
+  async function update(name) {
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: false, error: "That Mac isn't linked." };
+    const w = watchers.get(peer.key);
+    const done = (how, out) => { log(`update to ${peer.name}: ${how}`); return out; };
+    const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    // Heard from before and quiet now: no try. A request left waiting on a sleeping Mac could start an update when it wakes.
+    if (w && !w.gone && Number.isFinite(w.seenAt) && !wasOn) return done("offline", { ok: false, away: true, error: L.updateOffline(peer.name) });
+    let r;
+    try { r = await post(`${base(peer)}/link/call/${L.UPDATE[0]}`, peer, { args: [] }, updateMs); } catch (e) {
+      if ((e && e.name === "TimeoutError") || wasOn) return done("no answer", { ok: false, unsure: true, error: L.updateUnsure(peer.name) });
+      return done("offline", { ok: false, away: true, error: L.updateOffline(peer.name) });
+    }
+    const b = r.body;
+    if (w && b && Number.isFinite(b.proto)) w.proto = b.proto;
+    if (r.status === 401) { if (w) gone(w); return done("refused", { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }); }
+    // A Mac from before this route answers its usual 403: it takes this one update by hand.
+    if (r.status === 403) return done("refused", { ok: false, update: true, error: L.updateOld(peer.name) });
+    const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
+    if (r.status !== 200 || !b || b.ok !== true) return done("refused", { ok: false, error: said(b) });
+    if (!b.result || b.result.ok !== true || !L.UPDATE_ANSWERS.includes(b.result.state)) return done("refused", { ok: false, error: said(b.result) });
+    if (w) refreshSoon(w, 0);
+    return done("asked", { ok: true, state: b.result.state, version: L.versionOf(b.result.version) });
+  }
+
   function gone(w) {
     if (w.gone) return;
     w.gone = true;
@@ -144,6 +174,21 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     const sig = L.stateSig(r.result), same = sig === w.sig;
     w.snapshot = r.result; w.sig = sig; w.quiet = L.quietCount(r.result); w.seenAt = now();
     if (!same) changed(); // the same rows again: nothing to draw
+    if (await readStatus(w)) changed();
+  }
+  // Where that Mac's own update stands. → did `w.upd` move? A 403 (a Mac from before this read) is remembered until
+  // its stream opens again; no answer leaves what was known.
+  async function readStatus(w) {
+    if (w.noStatus) return false;
+    const was = JSON.stringify(w.upd);
+    let r;
+    try { r = await post(`${base(w.peer)}/link/call/${L.UPDATE_STATUS}`, w.peer, { args: [] }); } catch { return false; }
+    if (watchers.get(w.peer.key) !== w || w.gone) return false;
+    if (r.status === 401) { gone(w); return false; }
+    if (r.status === 403) { w.noStatus = true; w.upd = null; }
+    else if (r.status === 200 && r.body && r.body.ok === true) w.upd = L.statusOf(r.body.result);
+    else return false;
+    return JSON.stringify(w.upd) !== was;
   }
   const refreshSoon = (w, ms) => { if (!w.refresh && !w.gone) w.refresh = timer(() => { refresh(w).catch(() => {}); }, ms); };
   // No beat for offlineMs: the stream is cut and tried again; the row reads offline from its own last-seen time.
@@ -160,6 +205,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (res.status === 401) { gone(w); return; }
     if (res.status !== 200 || !res.body) throw new Error("no stream");
     const was = Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs;
+    w.noStatus = false; // it may have been updated since it last refused the status read
     heard(w);
     if (!was) changed();
     refreshSoon(w, 0);
@@ -199,7 +245,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     for (const [key, w] of watchers) if (!peers.some((p) => p.key === key)) { halt(w); watchers.delete(key); }
     for (const peer of peers) {
       if (watchers.has(peer.key)) continue;
-      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", abort: null, retry: null, refresh: null, watchdog: null };
+      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", upd: null, noStatus: false, abort: null, retry: null, refresh: null, watchdog: null };
       watchers.set(peer.key, w);
       run(w);
     }
@@ -249,7 +295,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   function start() { stopped = false; sync(); }
   function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }
-  return { start, stop, sync, call, send, answer, agentSend, pairWith, unlink, view, snapshotOf };
+  return { start, stop, sync, call, send, answer, agentSend, update, pairWith, unlink, view, snapshotOf };
 }
 
 module.exports = { createLinkClient };

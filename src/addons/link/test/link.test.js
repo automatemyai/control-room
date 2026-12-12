@@ -101,7 +101,7 @@ test("lib: a key is found only as a whole Bearer value; the row never carries th
   assert.equal(L.peerOf("Bearer " + KEY, peers).name, "Laptop");
   for (const h of [KEY, "bearer " + KEY, "Bearer " + KEY + "x", "Bearer " + L.newKey(), "", undefined]) assert.equal(L.peerOf(h, peers), null);
   const row = L.peerRow(peers[0], { seenAt: 1000, quiet: 2, proto: L.PROTO + 1 }, 2000);
-  assert.deepEqual(row, { name: "Laptop", host: "laptop.example.ts.net", online: true, lastSeen: 1000, quiet: 2, update: true, gone: false });
+  assert.deepEqual(row, { name: "Laptop", host: "laptop.example.ts.net", online: true, lastSeen: 1000, quiet: 2, update: true, gone: false, version: "", upd: null });
   assert.equal(L.peerRow(peers[0], { seenAt: 1000, quiet: 2 }, 1000 + L.OFFLINE_MS).online, false);
   assert.equal(L.peerRow(peers[0], { seenAt: 1000, quiet: 2 }, 1000 + L.OFFLINE_MS).quiet, 0);
   assert.equal(L.peerRow(peers[0], undefined, 5).online, false);
@@ -272,6 +272,7 @@ test("the door's address check: a right key from another address, or from none, 
   const { a, b } = await pair(t, { snapshot: () => snap("needs") }, {}, { fetch: served(() => ip, (s) => statuses.push(s)) },
     { addressesOf: async (h) => (down ? null : addressesOf(h)) });
   assert.ok(await until(() => b.link.view()[0].online && b.link.view()[0].quiet === 1));
+  assert.ok(await until(() => statuses.includes(403)), "the status read this Desk refuses has landed, so it cannot count below");
   ip = "100.64.0.9"; // the laptop's key, from a device that is not the laptop
   statuses.length = 0;
   for (let i = 0; i < 3; i++) assert.deepEqual(await b.link.call("Desk", "snapshot"), { ok: false, error: "Not from Laptop's address." });
@@ -466,7 +467,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
     transcriptPage: (k, before, n) => { asked.push(["page", k, before, n]); return { items: [{ seq: 4 }], more: true, before: 4 }; } });
   const R = b.link.reads;
   assert.deepEqual(Object.keys(R).sort(), ["linkItems", "linkPage", "linkSnapshot"]);
-  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer"]);
+  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkUpdate", "linkUpdateAll"]);
   assert.ok(await until(() => R.linkSnapshot("Desk").ok));
   const s = R.linkSnapshot("desk");
   assert.deepEqual(s, { ok: true, view: { mac: "Desk", roster: [{ key: "K0@Desk", name: "Agent 0" }, { key: "K1@Desk", name: "Agent 1" }],
@@ -482,7 +483,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
   assert.deepEqual(await R.linkPage("K0", null, 80), { items: [], more: false, before: null });
   assert.deepEqual(await R.linkPage("K0@Church", null, 80), { items: [], more: false, before: null, error: "That Mac isn't linked." });
   assert.equal(asked.length, 3);
-  assert.deepEqual(b.link.snapshotView(), { me: "Laptop", peers: b.link.view() });
+  assert.deepEqual(b.link.snapshotView(), { me: "Laptop", version: "", peers: b.link.view(), all: null });
   assert.ok(!JSON.stringify([s, b.link.snapshotView()]).match(/[A-Za-z0-9_-]{43}/), "no read carries a key");
 });
 
@@ -490,8 +491,8 @@ test("the app window's door: the reads join the phone's table and run from there
   const { a, b } = await pair(t);
   const handlers = {}, into = {};
   a.link.registerIpc({ handle: (ch, fn) => { handlers[ch] = fn; } }, (e) => !!(e && e.fromApp), into);
-  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-answer", "cr:link-close-pairing", "cr:link-items", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-send", "cr:link-snapshot", "cr:link-unlink"]);
-  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkItems", "linkPage", "linkSend", "linkSnapshot"]);
+  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-answer", "cr:link-close-pairing", "cr:link-items", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-send", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
+  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkItems", "linkPage", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
   const ran = [];
   for (const n of Object.keys(into)) into[n] = (...args) => { ran.push([n, ...args]); return n; };
   assert.equal(await handlers["cr:link-snapshot"]({}, "Laptop"), "linkSnapshot");
@@ -517,7 +518,7 @@ test("the app window's door: the reads join the phone's table and run from there
 });
 
 test("the phone's routes: three reads, the one send and the one card answer with checked args, the rows passive; no pairing or unlink route", () => {
-  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkItems", "linkPage", "linkSend", "linkSnapshot"]);
+  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkItems", "linkPage", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
   assert.ok(!ROUTES.linkAnswer.passive && !ROUTES.linkAnswer.oneWay && ROUTES.linkAnswer.channel === "cr:link-answer");
   assert.deepEqual(ROUTES.linkAnswer.args(["A@Desk", "fp1", { option: 1 }]), ["A@Desk", "fp1", { option: 1 }]);
   for (const bad of [[], ["A@Desk", "fp1"], ["A@Desk", "fp1", 1], ["A@Desk", "fp1", [1]], ["A@Desk", "fp1", null], [5, "fp1", {}], ["A@Desk", 5, {}], ["A@Desk", "fp1", {}, "x"], ["x".repeat(201), "fp1", {}]]) assert.equal(ROUTES.linkAnswer.args(bad), null, JSON.stringify(bad).slice(0, 60));
@@ -820,6 +821,7 @@ function devicesPage({ phone = false, link = { me: "Desk", peers: [] } } = {}) {
     settingsSection: (s) => { sections[s.id] = s; },
     smAct: (attrs, label, btn, why) => `<act ${attrs}>${esc(label)}|${esc(btn)}|${esc(why)}</act>`,
     smRow: (attrs, label) => `<row ${attrs}>${esc(label)}</row>`,
+    smLabel: (label, why) => `${esc(label)}|${esc(why)}`,
     smDrawPage: (el, id) => { drawn.push(id); sections[id].html(); },
     openOverlay: (html, onCancel, label) => {
       const kids = {};
@@ -841,7 +843,7 @@ test("Devices, the page: Mac window only, only while the add-on is on; each link
   const p = devicesPage({ link: { me: "Desk", peers: [{ name: "Lap<top", online: true, lastSeen: now }, { name: "Church", online: false, lastSeen: null }] } });
   assert.deepEqual(p.calls.filter((c) => c[0] === "load").map((c) => c[1]), ["../addons/link/link.css", "../addons/link/lib-devices.js"]);
   const html = p.sec.html();
-  assert.match(html, /^<act data-lk-unlink="Lap&lt;top">Lap&lt;top\|Unlink…\|Online<\/act><act data-lk-unlink="Church">Church\|Unlink…\|Offline<\/act><row data-lk="show">Link a Mac…<\/row><row data-lk="enter">Enter a code…<\/row>$/);
+  assert.match(html, /^<div class="sm-row sm-act">Lap&lt;top\|Online<button type="button" class="btn" data-lk-unlink="Lap&lt;top">Unlink…<\/button><\/div><div class="sm-row sm-act">Church\|Offline<button type="button" class="btn" data-lk-unlink="Church">Unlink…<\/button><\/div><row data-lk="show">Link a Mac…<\/row><row data-lk="enter">Enter a code…<\/row>$/);
   assert.equal(p.sec.value(), "2 Macs");
   p.ctx.crAddonSnap.link = null;
   assert.equal(p.sec.html(), "", "the add-on off: no page, so no row");
@@ -1354,7 +1356,7 @@ test("a linked chat in the page: the link's own text box, and no mute, mode or r
   // The page asks a linked Mac for three reads and the one send, nothing else.
   const page = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
   const piece = page.slice(page.indexOf("Stage 2 piece C"));
-  assert.deepEqual([...new Set([...piece.matchAll(/window\.cr\.(\w+)/g)].map((m) => m[1]))].sort(), ["focus", "linkPage", "linkSend", "linkSnapshot"]);
+  assert.deepEqual([...new Set([...piece.matchAll(/window\.cr\.(\w+)/g)].map((m) => m[1]))].sort(), ["focus", "linkPage", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
 });
 
 // ---------- Stage 2 piece D: the phone ----------
@@ -1448,4 +1450,229 @@ test("a linked chat on the phone: the link's own text box; a linked row and chat
   // A finger-sized picker; Broadcast is This Mac's.
   assert.match(css, /\.phone \.lk-btn \{ height: 44px;/);
   assert.match(css, /\.app\.lk-away \.pfab \{ visibility: hidden; \}/);
+});
+
+// ---------- Update a linked Mac from here (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+
+test("update, the words: versions compare as numbers; a row's line and button; Your other Macs; Update all", () => {
+  const now = new Date(2026, 11, 12, 9, 0, 0).getTime();
+  assert.deepEqual([D.olderThan("0.1.27", "0.1.28"), D.olderThan("0.1.9", "0.1.10"), D.olderThan("0.1.28", "0.1.28"), D.olderThan("0.2", "0.1.28"), D.olderThan("", "0.1.28"), D.olderThan("0.1.27-beta", "0.1.28"), D.olderThan("0.1.27", null)],
+    [true, true, false, false, false, false, false]);
+  const peer = (o) => ({ name: "Laptop", host: "laptop.example.ts.net", online: true, lastSeen: now, quiet: 0, update: false, gone: false, version: "0.1.28", upd: { state: "none", to: "", error: "" }, ...o });
+  const up = (state, o = {}) => peer({ upd: { state, to: "0.1.28", error: "", ...o } });
+  assert.equal(D.updateOf(peer(), "0.1.28"), null, "up to date: nothing to say");
+  assert.deepEqual(D.updateOf(up("available"), "0.1.28"), { line: "Update available", button: true });
+  assert.deepEqual(D.updateOf(up("ready"), "0.1.28"), { line: "Update available", button: true });
+  assert.deepEqual(D.updateOf(peer({ version: "0.1.27" }), "0.1.28"), { line: "Update available", button: true }, "older than this Mac, before its own check found it");
+  assert.deepEqual(D.updateOf(up("working"), "0.1.28"), { line: "Getting the update…", button: false });
+  assert.deepEqual(D.updateOf(up("restarting"), "0.1.28"), { line: "Restarting…", button: false });
+  assert.deepEqual(D.updateOf(up("failed", { error: "the download answered 403" }), "0.1.28"), { line: "Couldn't update: the download answered 403", button: true });
+  assert.deepEqual(D.updateOf(up("failed"), "0.1.28"), { line: "Couldn't update.", button: true });
+  for (const none of [null, up("available", {}) && { ...up("available"), online: false }, { ...up("available"), gone: true }, peer({ version: "0.1.27", upd: null })]) assert.equal(D.updateOf(none, "0.1.28"), null);
+  assert.equal(D.peerLine(up("available"), now, "0.1.28"), "Online · Update available");
+  assert.equal(D.peerLine(peer({ update: true, upd: { state: "available" } }), now, "0.1.28"), "Online · Update Control Room on Laptop", "another protocol: its own line wins");
+  assert.equal(D.pickerRows({ me: "Desk", version: "0.1.28", peers: [up("available")] }, null, now)[1].line, "Update available");
+  assert.notEqual(D.sig({ version: "0.1.28", peers: [peer()] }, now), D.sig({ version: "0.1.28", peers: [up("available")] }, now));
+  // Settings › Updates › Your other Macs: every linked Mac with its version number.
+  const link = { me: "Desk", version: "0.1.28", all: null, peers: [up("available", {}) && { ...up("available"), version: "0.1.27" }, peer({ name: "Church" }), peer({ name: "Source", version: "0.1.28", upd: null }),
+    peer({ name: "Old", version: "", upd: null }), peer({ name: "Away", online: false, lastSeen: null, version: "0.1.26" })] };
+  assert.deepEqual(D.updRows(link, now), [{ name: "Laptop", version: "0.1.27", line: "Update available", button: true }, { name: "Church", version: "0.1.28", line: "Up to date", button: false },
+    { name: "Source", version: "0.1.28", line: "Updated at that Mac", button: false }, { name: "Old", version: "", line: "Update Control Room at Old once", button: false },
+    { name: "Away", version: "0.1.26", line: "Offline", button: false }]);
+  assert.deepEqual(D.updRows(null, now), []);
+  assert.deepEqual(D.updAll(link, now), { running: false, button: false, line: "" }, "one Mac behind: its own button is enough");
+  const two = { ...link, peers: [link.peers[0], { ...link.peers[0], name: "Church" }] };
+  assert.deepEqual(D.updAll(two, now), { running: false, button: true, line: "" });
+  assert.deepEqual(D.updAll({ ...two, all: { at: "Laptop", left: 1, stopped: "" } }, now), { running: true, button: false, line: "Updating Laptop… 1 more after it." });
+  assert.deepEqual(D.updAll({ ...two, all: { at: "Church", left: 0, stopped: "" } }, now), { running: true, button: false, line: "Updating Church…" });
+  assert.deepEqual(D.updAll({ ...two, all: { at: "", left: 0, stopped: "Stopped: Laptop couldn't update." } }, now), { running: false, button: true, line: "Stopped: Laptop couldn't update." });
+  // lib: the request carries nothing; a status is made new, never passed on as it came.
+  assert.deepEqual([L.updateArgs([]), L.updateArgs(["0.1.28"]), L.updateArgs(null), L.updateArgs({})], [[], null, null, null]);
+  assert.deepEqual(L.statusOf({ release: true, version: "0.1.27", state: "available", to: "0.1.28", error: "a\nb", extra: 1 }), { release: true, version: "0.1.27", state: "available", to: "0.1.28", error: "a b" });
+  assert.deepEqual(L.statusOf({ release: "yes", version: "<b>", state: "exploded", to: 5 }), { release: false, version: "", state: "none", to: "", error: "" });
+  assert.equal(L.statusOf(null), null);
+  assert.equal(L.statusOf({ error: "x".repeat(500) }).error.length, 200);
+  const row = L.peerRow({ name: "Laptop", host: "laptop.example.ts.net" }, { seenAt: 1000, upd: L.statusOf({ release: true, version: "0.1.27", state: "available", to: "0.1.28" }) }, 2000);
+  assert.deepEqual([row.version, row.upd], ["0.1.27", { state: "available", to: "0.1.28", error: "" }]);
+  const src = L.peerRow({ name: "Laptop", host: "laptop.example.ts.net" }, { seenAt: 1000, upd: L.statusOf({ release: false, version: "0.1.27" }) }, 2000);
+  assert.deepEqual([src.version, src.upd], ["0.1.27", null], "not installed from a release: its version, no update state");
+});
+
+// A Mac's own update as its main hands it to the link: a status the test moves, and every ask counted.
+function updater(status, answer = () => ({ ok: true, state: "getting", version: status.version })) {
+  const u = { status, asked: 0, answer };
+  u.deps = { update: async () => { u.asked++; return u.answer(); }, updateStatus: () => u.status };
+  return u;
+}
+const viaLaptopKey = (keep) => (url, o = {}) => { const h = (o.headers || {}).Authorization; if (h) keep.key = h.slice(7); return served(() => IPS["laptop.example.ts.net"])(url, o); };
+
+test("update over the link: the tap reaches that Mac's own update with no arguments; its status and version ride the row; both Macs log it", async (t) => {
+  const desk = updater({ release: true, version: "0.1.27", state: "available", to: "0.1.28", error: "" }), keep = {};
+  const { a, b } = await pair(t, {}, {}, { fetch: viaLaptopKey(keep), version: "0.1.28" }, desk.deps);
+  assert.ok(await until(() => b.link.view()[0].upd), "the status is read with the snapshot");
+  assert.deepEqual([b.link.view()[0].version, b.link.view()[0].upd], ["0.1.27", { state: "available", to: "0.1.28", error: "" }]);
+  assert.equal(b.link.snapshotView().version, "0.1.28");
+  assert.deepEqual(await b.link.sends.linkUpdate("desk"), { ok: true, state: "getting", version: "0.1.27" });
+  assert.equal(desk.asked, 1);
+  assert.ok(a.logs.includes("update asked by Laptop: started") && b.logs.includes("update to Desk: asked"), JSON.stringify([a.logs, b.logs]));
+  // That Mac's status moving reaches the row with its next push, with no snapshot change at all.
+  desk.status = { ...desk.status, state: "working" };
+  a.link.changed(snap());
+  assert.ok(await until(() => b.link.view()[0].upd.state === "working"));
+  // Already current; a refusal in that Mac's words; an answer that is no answer.
+  desk.answer = () => ({ ok: true, state: "current", version: "0.1.27" });
+  assert.deepEqual(await b.link.update("Desk"), { ok: true, state: "current", version: "0.1.27" });
+  assert.ok(a.logs.includes("update asked by Laptop: already current"));
+  desk.answer = () => ({ ok: false, error: "Couldn't check for updates: offline." });
+  assert.deepEqual(await b.link.update("Desk"), { ok: false, error: "Couldn't check for updates: offline." });
+  assert.ok(a.logs.includes("update asked by Laptop: refused (Couldn't check for updates: offline.)") && b.logs.includes("update to Desk: refused"));
+  desk.answer = () => ({ ok: true, state: "exploded" });
+  assert.deepEqual(await b.link.update("Desk"), { ok: false, error: "no answer." });
+  desk.answer = () => { throw new Error("boom"); };
+  assert.deepEqual(await b.link.update("Desk"), { ok: false, error: "no answer." });
+  // A copy that is not installed from a release never updates this way.
+  desk.answer = () => ({ ok: false, release: false });
+  assert.deepEqual(await b.link.update("Desk"), { ok: false, error: "Desk isn't updated from a release. Update it there." });
+  // The request names nothing: any argument is refused before that Mac's update is asked.
+  const asked = desk.asked;
+  for (const args of [["0.1.28"], [{ url: "https://example.com/x.dmg" }], "x", null]) {
+    assert.equal((await req(a.url + "/link/call/update", { key: keep.key, body: { args } })).status, 400, JSON.stringify(args));
+    assert.equal((await req(a.url + "/link/call/updateStatus", { key: keep.key, body: { args } })).status, 400);
+  }
+  assert.equal((await req(a.url + "/link/call/update", { key: L.newKey(), body: { args: [] } })).status, 401);
+  assert.equal((await req(a.url + "/link/call/update", { key: keep.key, body: { args: [] }, from: IPS["church.example.ts.net"] })).status, 403, "a right key from another address updates nothing");
+  assert.equal(desk.asked, asked);
+  assert.deepEqual((await req(a.url + "/link/call/updateStatus", { key: keep.key, body: { args: [] } })).json.result, { release: true, version: "0.1.27", state: "working", to: "0.1.28", error: "" });
+  assert.deepEqual(await b.link.sends.linkUpdate("Church"), { ok: false, error: "That Mac isn't linked." });
+  assert.deepEqual(await b.link.sends.linkUpdate("<b>"), { ok: false, error: "That Mac isn't linked." });
+  assert.ok(!JSON.stringify([a.logs, b.logs, b.link.snapshotView()]).includes(keep.key), "no log or view carries the key");
+});
+
+test("update over the link: a Mac from before it answers 403 (updated there once, no status asked again); an offline Mac is never tried", async (t) => {
+  let hits = 0;
+  const counted = (url, o) => { if (/updateStatus$/.test(url)) hits++; return served(() => IPS["laptop.example.ts.net"])(url, o); };
+  let cur = snap();
+  const { a, b } = await pair(t, { snapshot: () => cur }, {}, { fetch: counted, version: "0.1.28" });
+  assert.ok(await until(() => hits >= 1));
+  assert.deepEqual(await b.link.update("Desk"), { ok: false, update: true, error: "Desk runs an older Control Room. Update it at that Mac once." });
+  assert.ok(b.logs.includes("update to Desk: refused"));
+  const before = hits;
+  cur = snap("needs"); a.link.changed(cur);
+  assert.ok(await until(() => b.link.view()[0].quiet === 1));
+  assert.equal(hits, before, "its 403 is remembered: the status is not asked with every refresh");
+  assert.deepEqual([b.link.view()[0].version, b.link.view()[0].upd], ["", null]);
+  assert.deepEqual(D.updRows(b.link.snapshotView(), Date.now()), [{ name: "Desk", version: "", line: "Update Control Room at Desk once", button: false }]);
+  // Heard from, then quiet: no request is left waiting on a sleeping Mac.
+  a.link.stop(); a.server.close(); a.server.closeAllConnections();
+  assert.ok(await until(() => !b.link.view()[0].online));
+  assert.deepEqual(await b.link.update("Desk"), { ok: false, away: true, error: "Not updated: Desk is offline." });
+  assert.ok(b.logs.includes("update to Desk: offline"));
+});
+
+// Three Macs: Desk linked to Laptop and Church, each with its own update.
+async function three(t, deskDeps = {}) {
+  const ports = {};
+  const lap = updater({ release: true, version: "0.1.27", state: "available", to: "0.1.28", error: "" });
+  const church = updater({ release: true, version: "0.1.27", state: "available", to: "0.1.28", error: "" });
+  const own = updater({ release: false, version: "0.1.28", state: "none", to: "", error: "" });
+  const a = await mac(t, "Desk", "desk.example.ts.net", ports, {}, { version: "0.1.28", ...own.deps, ...deskDeps });
+  const b = await mac(t, "Laptop", "laptop.example.ts.net", ports, {}, lap.deps);
+  const c = await mac(t, "Church", "church.example.ts.net", ports, {}, church.deps);
+  for (const m of [b, c]) assert.equal((await m.link.pairWith("desk.example.ts.net", a.link.openPairing().code)).ok, true);
+  assert.ok(await until(() => a.link.view().length === 2 && a.link.view().every((r) => r.upd)));
+  // That Mac restarting as the new version: its status moves, and its push tells the Macs linked to it.
+  const lands = (m, u) => { u.status = { release: true, version: "0.1.28", state: "none", to: "", error: "" }; m.link.changed(); };
+  return { a, b, c, lap, church, own, lands };
+}
+
+test("Update all: one Mac at a time, the next only once the one before is back on another version, this Mac last; a single Update is refused meanwhile", async (t) => {
+  const { a, b, c, lap, church, own, lands } = await three(t);
+  assert.deepEqual(a.link.snapshotView().all, null);
+  assert.deepEqual(await a.link.sends.linkUpdateAll(), { ok: true });
+  assert.deepEqual(a.link.updateAll(), { ok: true, already: true });
+  assert.ok(await until(() => lap.asked === 1));
+  assert.deepEqual(a.link.snapshotView().all, { at: "Laptop", left: 1, stopped: "" });
+  assert.deepEqual(await a.link.sends.linkUpdate("Church"), { ok: false, error: "Update all is running. It updates one Mac at a time." });
+  lap.status = { ...lap.status, state: "working" }; b.link.changed();
+  assert.ok(await until(() => a.link.view()[0].upd.state === "working"));
+  await wait(60);
+  assert.deepEqual([church.asked, own.asked], [0, 0], "Laptop is still getting it: nobody else is asked");
+  lands(b, lap);
+  assert.ok(await until(() => church.asked === 1), "Laptop is back on 0.1.28: Church is next");
+  assert.deepEqual(a.link.snapshotView().all, { at: "Church", left: 0, stopped: "" });
+  assert.equal(own.asked, 0);
+  lands(c, church);
+  assert.ok(await until(() => own.asked === 1), "every linked Mac done: this Mac's own update, last");
+  assert.equal(a.link.snapshotView().all, null);
+  assert.deepEqual([lap.asked, church.asked], [1, 1]);
+  assert.ok(a.logs.includes("update all: started, 2 Macs") && a.logs.includes("update all: every Mac done"), JSON.stringify(a.logs));
+  assert.deepEqual(a.link.updateAll(), { ok: false, error: "No linked Mac has an update waiting." });
+});
+
+test("Update all: a Mac already current is passed over; the first that fails stops the run, and the rest are never asked", async (t) => {
+  const { a, b, lap, church, own } = await three(t);
+  lap.answer = () => ({ ok: true, state: "current", version: "0.1.27" });
+  church.answer = () => ({ ok: false, error: "Couldn't check for updates: offline." });
+  a.link.updateAll();
+  assert.ok(await until(() => { const all = a.link.snapshotView().all; return all && all.stopped; }));
+  assert.deepEqual(a.link.snapshotView().all, { at: "", left: 0, stopped: "Stopped: Couldn't check for updates: offline." });
+  assert.deepEqual([lap.asked, church.asked, own.asked], [1, 1, 0]);
+  assert.ok(a.logs.includes("update all: stopped (Stopped: Couldn't check for updates: offline.)"));
+  // It started, then that Mac says it could not: stopped with its reason, Church never asked.
+  lap.answer = () => ({ ok: true, state: "getting", version: "0.1.27" });
+  a.link.updateAll();
+  assert.ok(await until(() => lap.asked === 2));
+  lap.status = { ...lap.status, state: "failed", error: "the checksum does not match" }; b.link.changed();
+  assert.ok(await until(() => { const all = a.link.snapshotView().all; return all && all.stopped; }));
+  assert.equal(a.link.snapshotView().all.stopped, "Stopped: Laptop couldn't update: the checksum does not match");
+  assert.deepEqual([church.asked, own.asked], [1, 0]);
+  // The stopped line ends with the next single tap.
+  lap.answer = () => ({ ok: true, state: "current", version: "0.1.27" });
+  assert.equal((await a.link.sends.linkUpdate("Laptop")).ok, true);
+  assert.equal(a.link.snapshotView().all, null);
+});
+
+test("Update all: a Mac that is not back on a new version in 15 minutes stops the run", async (t) => {
+  let skew = 0;
+  const { a, lap, church, own } = await three(t, { now: () => Date.now() + skew });
+  a.link.updateAll();
+  assert.ok(await until(() => lap.asked === 1));
+  skew = 14 * 60 * 1000; a.link.allStep();
+  assert.equal(a.link.snapshotView().all.at, "Laptop", "still waiting");
+  skew = 15 * 60 * 1000 + 1000; a.link.allStep();
+  assert.deepEqual(a.link.snapshotView().all, { at: "", left: 0, stopped: "Stopped: Laptop didn't come back on the new version." });
+  assert.deepEqual([church.asked, own.asked], [0, 0]);
+});
+
+test("update, the page: Devices shows Update beside Unlink only for a Mac with one to take; Settings › Updates lists every other Mac with its version", async () => {
+  const now = Date.now();
+  const peers = [{ name: "Laptop", online: true, lastSeen: now, version: "0.1.27", upd: { state: "available", to: "0.1.28", error: "" } }, { name: "Church", online: true, lastSeen: now, version: "0.1.28", upd: { state: "none", to: "", error: "" } }];
+  const p = devicesPage({ link: { me: "Desk", version: "0.1.28", peers, all: null } });
+  const html = p.sec.html();
+  assert.match(html, /^<div class="sm-row sm-act">Laptop\|Online · Update available<button type="button" class="btn" data-lk-update="Laptop">Update<\/button><button type="button" class="btn" data-lk-unlink="Laptop">Unlink…<\/button><\/div><div class="sm-row sm-act">Church\|Online<button type="button" class="btn" data-lk-unlink="Church">Unlink…<\/button><\/div><row/);
+  const updsHtml = () => vm.runInContext("lkUpdPageHtml()", p.ctx);
+  const upds = updsHtml();
+  assert.match(upds, /^<div class="lk-upds" data-lk-upds><div class="lk-uh">Your other Macs<\/div>/);
+  assert.match(upds, /Laptop\|Update available<span class="lk-uv">Version 0\.1\.27<\/span><button type="button" class="btn" data-lk-update="Laptop">Update<\/button><\/div>/);
+  assert.match(upds, /Church\|Up to date<span class="lk-uv">Version 0\.1\.28<\/span><\/div>/);
+  assert.doesNotMatch(upds, /data-lk-update-all/, "one Mac behind: no Update all");
+  p.ctx.crAddonSnap.link = { me: "Desk", version: "0.1.28", peers: [peers[0], { ...peers[0], name: "Chur<ch" }], all: null };
+  assert.match(updsHtml(), /data-lk-update="Chur&lt;ch">Update<\/button><\/div><div class="lk-uaw"><button type="button" class="btn" data-lk-update-all>Update all<\/button><\/div><\/div>$/);
+  // While Update all runs: its line, no Update all button, every single Update off.
+  p.ctx.crAddonSnap.link = { ...p.ctx.crAddonSnap.link, all: { at: "Laptop", left: 1, stopped: "" } };
+  const running = updsHtml();
+  assert.match(running, /<div class="up-line lk-ual" role="status">Updating Laptop… 1 more after it\.<\/div><\/div>$/);
+  assert.equal((running.match(/data-lk-update="[^"]*" disabled>/g) || []).length, 2);
+  p.ctx.crAddonSnap.link = { me: "Desk", version: "0.1.28", peers: [], all: null };
+  assert.equal(updsHtml(), '<div class="lk-upds" data-lk-upds></div>', "no linked Mac: an empty block, nothing drawn");
+  p.ctx.crAddonSnap.link = null;
+  assert.equal(updsHtml(), "", "the add-on off: nothing joins the Updates page");
+  // The tap is the user's own (a pointer's click), with no confirm; the page file asks nothing else of main.
+  const page = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
+  assert.match(page, /if \(e\.detail < 1 \|\| !e\.target\.closest\) return;[^\n]*\n\s*const b = e\.target\.closest\("\[data-lk-update\]"\), a = e\.target\.closest\("\[data-lk-update-all\]"\);/);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "..", "..", "renderer", "update.js"), "utf8"), /\(typeof lkUpdPageHtml === "function" \? lkUpdPageHtml\(\) : ""\)/);
+  assert.deepEqual(ROUTES.linkUpdate.args(["Laptop"]), ["Laptop"]);
+  for (const bad of [[], ["Laptop", "0.1.28"], [5], ["x".repeat(41)]]) assert.equal(ROUTES.linkUpdate.args(bad), null, JSON.stringify(bad));
+  assert.deepEqual([ROUTES.linkUpdateAll.args([]), ROUTES.linkUpdateAll.args(["Laptop"])], [[], null]);
+  assert.ok(!ROUTES.linkUpdate.passive && !ROUTES.linkUpdateAll.passive && ROUTES.linkUpdate.channel === "cr:link-update" && ROUTES.linkUpdateAll.channel === "cr:link-update-all");
 });

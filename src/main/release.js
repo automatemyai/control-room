@@ -127,7 +127,7 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
     } finally { checking = false; }
   }
 
-  async function run() {
+  async function run(opts = {}) {
     const want = latest;
     fs.rmSync(workDir, { recursive: true, force: true });
     fs.mkdirSync(workDir, { recursive: true, mode: 0o700 });
@@ -147,7 +147,11 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
       if (!newId || newId !== oldId) throw new Error("the new app is not this app (" + (newId || "no id") + ")");
       const got = parseRelease(JSON.parse(fs.readFileSync(path.join(app, "Contents", "Resources", "app", "build.json"), "utf8")));
       if (!got || got.version !== want.version) throw new Error("the new app's version is not " + want.version);
-      swap(app, bundle, (from, to) => require("child_process").execFileSync("ditto", [from, to], { timeout: TOOL_MS }), log);
+      const keepOld = !!(opts && opts.keepOld === true);
+      swap(app, bundle, (from, to) => require("child_process").execFileSync("ditto", [from, to], { timeout: TOOL_MS }), log, undefined, { keepOld });
+      // Asked for from a linked Mac: the old app stays beside the new one, and this note lets the next start (or the
+      // comeback shell) tell which one came up.
+      if (keepOld && opts.comebackFile) writeComeback(opts.comebackFile, { from: rel.version, to: want.version, at: Date.now() });
       log(`ok: ${want.version} installed over ${rel.version}`);
     } finally {
       if (attached) await exec("hdiutil", ["detach", "-force", mount]).catch((e) => log("detach failed: " + lastLine(e)));
@@ -165,15 +169,50 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
     check,
     view: () => (on ? { state, id: latest ? latest.version : null, error, dismissed: state === "available" && !!latest && dismissed === latest.version } : null),
     dismiss(id) { if (latest && typeof id === "string" && id === latest.version) { dismissed = id; onChange(); } },
-    fetch() {
+    // opts (only an update asked for from a linked Mac passes any): { keepOld, comebackFile }.
+    fetch(opts = {}) {
       if (!on) return { ok: false, error: "This copy has no update source." };
       if (state === "working") return { ok: true, already: true };
       if ((state !== "available" && state !== "failed") || !latest) return { ok: false, error: "Nothing new to get." };
       set("working");
-      run().then(() => set("done"), (e) => { const why = lastLine(e); log("failed: " + why); set("failed", why); });
+      run(opts || {}).then(() => set("done"), (e) => { const why = lastLine(e); log("failed: " + why); set("failed", why); });
       return { ok: true };
     },
   };
 }
 
-module.exports = { createRelease, parseRelease, pickRelease, newerVersion, parseVersion, defaultDownload };
+// ---------- coming back on the old version (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+// An update asked for from a linked Mac has nobody at that Mac to notice a new app that never starts. Its swap keeps
+// the old bundle at <bundle>.old and writes this note: { from, to, at }. The next start settles it.
+const COMEBACK_MAX_MS = 24 * 60 * 60 * 1000;
+function writeComeback(file, { from, to, at }) {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file + ".tmp", JSON.stringify({ from, to, at }), { mode: 0o600 });
+    fs.renameSync(file + ".tmp", file);
+    return true;
+  } catch { return false; }
+}
+function readComeback(file) {
+  if (!file) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!j || !parseVersion(j.from) || !parseVersion(j.to) || !Number.isFinite(j.at)) return null;
+    return { from: String(j.from).replace(/^v/, ""), to: String(j.to).replace(/^v/, ""), at: j.at };
+  } catch { return null; }
+}
+// At start: running `to` → the update took: the old copy and the note go. Running `from` → the new one never
+// started and the comeback shell put this one back: the set-aside copy and the note go, and the answer says so.
+// Neither version, or a note older than a day: only the note goes. Nothing outside a .app's own two leftovers is removed.
+function settleComeback({ file, bundle, version, now = Date.now() }) {
+  if (!file || !fs.existsSync(file)) return null;
+  const c = readComeback(file);
+  const drop = (suffix) => { if (bundle && bundle.endsWith(".app")) { try { fs.rmSync(bundle + suffix, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { /* the next install clears it */ } } };
+  try { fs.rmSync(file, { force: true }); } catch { /* read again next start */ }
+  if (!c || now - c.at > COMEBACK_MAX_MS || now < c.at - 60000) return null;
+  if (version === c.to) { drop(".old"); return null; }
+  if (version === c.from) { drop(".failed"); return { failed: `${c.to} didn't start. Back on ${c.from}.`, to: c.to }; }
+  return null;
+}
+
+module.exports = { createRelease, parseRelease, pickRelease, newerVersion, parseVersion, defaultDownload, writeComeback, readComeback, settleComeback };

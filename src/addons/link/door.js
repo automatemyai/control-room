@@ -1,7 +1,7 @@
 "use strict";
 // The link door (SPEC "Linked Control Rooms"): the routes another of the user's Macs calls on this one, served by the
 // phone server under /link/ (server.js hands every request here first; this answers only its own paths).
-// 🚨 READS AND TWO WRITES. A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
+// 🚨 READS AND THREE WRITES (the third, the user's tap on Update: see `takeUpdate`). A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
 // may send the user's message to an agent (lib.js SEND: a key and the words, nothing else; ruled 2026-12-11), and may
 // answer a permission or question card (lib.js ANSWER: a key, the card's fingerprint and one answer; ruled 2026-12-11
 // 10:42 PM CST). Each goes through this Mac's own send or answer, so every hold and refusal of one made here applies,
@@ -26,6 +26,8 @@
 // (send: { args: [key, text] } → { result: { ok } | { ok: false, error } } ·
 //  answer: { args: [key, fp, answer] } → { result: { ok, moved } | { ok: false, error } }) ·
 // POST /link/call/agentSend { args: [to, from, text] } (an agent's message, only where the user turned it on) ·
+// POST /link/call/update { args: [] } → { result: { ok, state, version } | { ok: false, error } } (this Mac gets its own
+// newest release; the request names nothing) · POST /link/call/updateStatus { args: [] } → { result: lib.js statusOf } ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
 const L = require("./lib");
@@ -65,8 +67,10 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 //         answer is taken), sessionOf?(key) → that agent's session id or null (the log's),
 //         agentInbox?(peerName, [to, from, text]) → { ok } | { ok: false, error } (agentsend.js; none: agents'
 //         messages are off on this Mac and refused by name),
+//         update?() → { ok, state, version } | { ok: false, error } | { ok: false, release: false } (this Mac's own
+//         updates.js remote(); none: no update is taken), updateStatus?() → where its update stands (updates.js status()),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, answer = null, sessionOf = () => null, agentInbox = null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, sessionOf = () => null, agentInbox = null, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -188,8 +192,31 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, s
     json(res, 200, { ok: true, result: r && r.ok === true ? { ok: true } : { ok: false, error: (r && typeof r.error === "string" && r.error) || "no answer." } });
   }
 
+  // The user's tap on a linked Mac: this Mac gets its own newest release and starts again as it (updates.js remote()).
+  // No arguments at all: a body that names anything is refused, so no version, file or address ever comes from there.
+  // Only a copy installed from a release takes it. Logged: who asked, and what this Mac did.
+  async function takeUpdate(req, res, peer) {
+    const body = await readJson(req, L.UPDATE_BODY_MAX);
+    if (!L.updateArgs(body && body.args)) { fail(res, 400, "Not allowed over the link."); return; }
+    let r = null;
+    try { r = await update(); } catch { r = null; }
+    const ok = !!(r && r.ok === true && L.UPDATE_ANSWERS.includes(r.state));
+    const error = ok ? "" : r && r.release === false ? L.notRelease(me().name) : (r && typeof r.error === "string" && r.error) || "no answer.";
+    log(`update asked by ${peer.name}: ${ok ? (r.state === "current" ? "already current" : "started") : `refused (${error})`}`);
+    json(res, 200, { ok: true, result: ok ? { ok: true, state: r.state, version: L.versionOf(r.version) } : { ok: false, error } });
+  }
+  async function takeUpdateStatus(req, res) {
+    const body = await readJson(req, L.UPDATE_BODY_MAX);
+    if (!L.updateArgs(body && body.args)) { fail(res, 400, "Not allowed over the link."); return; }
+    let s = null;
+    try { s = L.statusOf(updateStatus()); } catch { s = null; }
+    json(res, 200, { ok: true, result: s || L.statusOf({}) });
+  }
+
   async function call(req, res, name, peer) {
     if (name === AS.CALL) { await takeAgentSend(req, res, peer); return; }
+    if (L.UPDATE.includes(name) && typeof update === "function") { await takeUpdate(req, res, peer); return; }
+    if (name === L.UPDATE_STATUS && typeof updateStatus === "function") { await takeUpdateStatus(req, res); return; }
     if (L.SEND.includes(name) && typeof send === "function") { await takeSend(req, res, peer); return; }
     if (L.ANSWER.includes(name) && typeof answer === "function") { await takeAnswer(req, res, peer); return; }
     const route = L.LOOK.includes(name) && Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;

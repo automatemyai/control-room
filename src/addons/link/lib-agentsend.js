@@ -74,13 +74,15 @@ function matchTo(word, roster) {
 }
 
 // One linked Mac as the agent list shows it (SPEC "Agent lookup" › Other Macs). row: lib.js peerRow; snapshot: that
-// Mac's last one (client.js snapshotOf). → { name, online, lastSeen, update, gone, agents: [{ key, letter, name,
+// Mac's last one (client.js snapshotOf); myVersion: this Mac's. → { name, online, lastSeen, update, updateReady (it
+// has an update the user can start from this Mac's row: lib-devices.js updateOf), gone, agents: [{ key, letter, name,
 // running, status }] }, never a key or an address. status: "busy" (working, waiting on the user, or stopped at a
 // limit) or "idle", as that Mac last said; the receiving Mac decides again when a message arrives. An offline Mac's
 // agents keep their names, but running and status are null: a state last heard before it went quiet is not known now.
-function macRow(row, snapshot) {
+function macRow(row, snapshot, myVersion = "") {
+  const u = require("./lib-devices").updateOf(row, myVersion);
   const online = !!(row && row.online), { roster, agents } = L.partsOf(snapshot);
-  return { name: row.name, online, lastSeen: Number.isFinite(row.lastSeen) ? row.lastSeen : null, update: !!row.update, gone: !!row.gone,
+  return { name: row.name, online, lastSeen: Number.isFinite(row.lastSeen) ? row.lastSeen : null, update: !!row.update, updateReady: !!(u && u.button), gone: !!row.gone,
     agents: roster.map((a) => {
       const r = agents[a.key] && typeof agents[a.key] === "object" ? agents[a.key] : null, running = !!(r && r.running === true);
       return { key: a.key, letter: typeof a.letter === "string" && a.letter ? a.letter : null, name: a.name, running: online ? running : null,

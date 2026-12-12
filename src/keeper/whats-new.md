@@ -8,6 +8,13 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.28
+- [addon:link] Update a linked Mac from this Mac or its phone: an Update button on that Mac's row in Settings › Devices, and a slim row under the picker when that Mac is in view. No agent can start it; an agent's list only says "update available".
+- [addon:link] Settings › Updates lists your other Macs, each with its version number and an Update button. Update all (shown when two or more are behind) goes one Mac at a time, waits for each to come back on the new version, stops at the first that does not, and does this Mac last.
+- [addon:link] Both Macs need this version: a Mac on 0.1.27 or older takes this one update by hand at that Mac. Only a copy installed from a release can be updated this way, and it installs only what its own feed lists.
+- [addon:link] A Mac updated this way keeps the old app until the new one has started. If the new one does not start within 90 seconds, the old one comes back and the row says so.
+- [phone] Pull to refresh and the top of a chat use the system's eight-spoke loading mark.
+
 ## 0.1.27
 - [everyone] An agent that fixes a self-check card, or finds it already fixed, can ask the app to measure again (`touch ~/.control-room/selfcheck-recheck`), so the card clears by itself.
 - [addon:link] An agent's list of agents (`cr-agents list`) now shows each linked Mac: online or offline, whether it needs an update, and its agents with busy or idle.

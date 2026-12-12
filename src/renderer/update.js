@@ -298,7 +298,8 @@ function updPageHtml() {
   const btn = p.go ? `<button type="button" class="ub-go up-go" data-upd-go${p.go === "fetch" ? '="fetch"' : ""}>Update</button>`
     : p.check ? `<button type="button" class="btn up-check" data-upd-check${updChecking ? " disabled" : ""}>Check for updates</button>` : "";
   return `<div class="up-page"><div class="up-id"><b>Control Room</b>${p.version ? `<span>Version ${esc(p.version)}</span>` : ""}</div>` +
-    `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${btn}</div>`;
+    `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${btn}</div>` +
+    (typeof lkUpdPageHtml === "function" ? lkUpdPageHtml() : ""); // Your other Macs (the link add-on)
 }
 function updPageDraw(el) {
   const sec = el && el.isConnected && el.dataset.page === "updates" ? el.querySelector('[data-sec="updates"]') : null;

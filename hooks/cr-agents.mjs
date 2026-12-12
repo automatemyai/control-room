@@ -136,11 +136,11 @@ export function farRows(m) {
       status: running && (a.status === "busy" || a.status === "idle") ? a.status : null, mac: m.name, local: false };
   });
 }
-// "On Laptop · online", "· offline since 7:12 AM", "· needs update", "· no longer linked to this Mac".
+// "On Laptop · online", "· offline since 7:12 AM", "· needs update", "· update available", "· no longer linked to this Mac".
 export function macHeading(m, clock) {
   if (m.gone) return `On ${m.name} · no longer linked to this Mac`;
   const state = m.online ? "online" : Number.isFinite(m.lastSeen) ? `offline since ${clock(m.lastSeen)}` : "offline";
-  return `On ${m.name} · ${state}${m.update ? " · needs update" : ""}`;
+  return `On ${m.name} · ${state}${m.update ? " · needs update" : m.updateReady ? " · update available" : ""}`;
 }
 // One linked agent as the line an agent reads. A row of an offline Mac carries no state.
 export const farLine = (r) => `${r.key}@${r.mac} (${r.label})${r.live === null ? "" : r.live ? `: ${r.status || "running"}` : ": not running"}`;
@@ -236,7 +236,7 @@ async function main(argv, env) {
     if (!got.length) fail(EXIT.unknown, `No agent on ${m.name} is called "${word}". Its agents: ${far.map((r) => r.key).join(", ") || "none"}.`);
     if (got.length > 1) fail(EXIT.ambiguous, `"${word}" names ${got.length} agents on ${m.name}: ${got.map((r) => `${r.key} (${r.label})`).join(", ")}. Name one by its key.`);
     if (!got[0].live) fail(EXIT.notRunning, `${farLine(got[0])} on ${m.name}. A message to it would be refused.`);
-    print(got[0], `${farLine(got[0])}${m.update ? ` · update Control Room on ${m.name}` : ""}\nTo message it: node <source folder>/hooks/cr-send.mjs "${got[0].key}@${m.name}" --file <text file>.${got[0].status === "busy" ? " It is busy now: a message is refused until it is idle, never queued." : ""}\n`);
+    print(got[0], `${farLine(got[0])}${m.update ? ` · update Control Room on ${m.name}` : m.updateReady ? ` · update available for ${m.name}` : ""}\nTo message it: node <source folder>/hooks/cr-send.mjs "${got[0].key}@${m.name}" --file <text file>.${got[0].status === "busy" ? " It is busy now: a message is refused until it is idle, never queued." : ""}\n`);
     return;
   }
   const hit = preferLive(match(rows, word));

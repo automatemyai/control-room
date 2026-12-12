@@ -758,3 +758,122 @@ test("Settings › Updates: the page's line and its one button", () => {
   assert.match(read("main/preload.js"), /updateCheck: \(\) => ipcRenderer\.invoke\("cr:update-check"\)/);
   assert.match(read("phone/shim.js"), /updateCheck: \(\) => call\("phoneUpdateCheck", \[\], "result", false, true\)/);
 });
+
+// ---------- an update asked for from a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+
+const REL_FEED = "https://api.example.com/repos/someone/cr-releases/releases/latest";
+// An app folder inside a .app, installed from a release, with a source the test moves by hand.
+function releaseApp(t, { version = "0.1.27", release = true } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cr-upd-remote-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bundle = path.join(root, "Control Room.app"), dir = path.join(bundle, "Contents", "Resources", "app");
+  fs.mkdirSync(dir, { recursive: true });
+  const made = (over = {}) => ({ ...stamp(over), ...(release ? { release: { version, feed: REL_FEED } } : {}) });
+  fs.writeFileSync(path.join(dir, "build.json"), JSON.stringify(made()));
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version }));
+  const calls = [], s = { state: "none", id: null, error: null, check: { ok: true, state: "none" }, fetch: { ok: true } };
+  const source = { on: true, view: () => ({ state: s.state, id: s.id, error: s.error }), check: async (manual) => { calls.push("check " + manual); return s.check; },
+    fetch: (opts) => { calls.push(["fetch", opts]); return s.fetch; }, dismiss: () => {}, start: () => {}, stop: () => {} };
+  return { root, bundle, dir, made, calls, s, source, comebackFile: path.join(root, "update-comeback.json") };
+}
+
+test("remote update: only a copy installed from a release; nothing new answers current and wishes for nothing", async (t) => {
+  const src = releaseApp(t, { release: false });
+  const plain = createUpdates({ appDir: src.dir, loaded: () => MAIN_LOADED, source: src.source });
+  assert.deepEqual(await plain.remote(), { ok: false, release: false });
+  assert.deepEqual(plain.status(), { release: false, version: "0.1.27", state: "none", to: "", error: "" });
+  assert.deepEqual(src.calls, [], "nothing is even checked");
+  assert.deepEqual(createUpdates({ appDir: appDir(t, null), loaded: () => MAIN_LOADED }).status(), { release: false, version: "", state: "none", to: "", error: "" }, "a dev run");
+  const m = releaseApp(t);
+  const off = createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: { ...m.source, on: false } });
+  assert.deepEqual(await off.remote(), { ok: false, release: false }, "a release copy with no feed");
+  const u = createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source, comebackFile: m.comebackFile });
+  assert.deepEqual(u.status(), { release: true, version: "0.1.27", state: "none", to: "", error: "" });
+  assert.deepEqual(await u.remote(), { ok: true, state: "current", version: "0.1.27" });
+  assert.deepEqual(m.calls, ["check true"]);
+  assert.equal(u.wishing(), false);
+  // The check itself failing is said in its own words; nothing is fetched.
+  m.s.check = { ok: false, error: "the feed answered 503" };
+  assert.deepEqual(await u.remote(), { ok: false, error: "Couldn't check for updates: the feed answered 503" });
+  assert.equal(u.wishing(), false);
+});
+
+test("remote update: check, get (keeping the old app) and restart, each by itself; one fetch only; a refused fetch says why", async (t) => {
+  const m = releaseApp(t);
+  let relaunched = 0, veils = 0;
+  const u = createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source, comebackFile: m.comebackFile, settleMs: 5, shownMinMs: 1, shownWaitMs: 5,
+    relaunch: () => relaunched++, onRelaunching: () => veils++ });
+  m.s.state = "available"; m.s.id = "0.1.28";
+  assert.deepEqual(u.status(), { release: true, version: "0.1.27", state: "available", to: "0.1.28", error: "" });
+  assert.deepEqual(await u.remote(), { ok: true, state: "getting", version: "0.1.27" });
+  assert.deepEqual(m.calls, ["check true", ["fetch", { keepOld: true, comebackFile: m.comebackFile }]]);
+  assert.equal(u.wishing(), true);
+  m.s.state = "working";
+  assert.equal(u.drive(), "getting");
+  assert.equal(u.status().state, "working");
+  m.s.state = "done";
+  assert.equal(u.drive(), "getting", "installed: the stamp watch says relaunch within seconds");
+  assert.equal(u.status().state, "ready");
+  assert.equal(m.calls.length, 2, "never fetched twice");
+  assert.equal(relaunched + veils, 0);
+  // The new app is on disk: the next step restarts into it, with nobody's click.
+  fs.writeFileSync(path.join(m.dir, "build.json"), JSON.stringify(m.made({ "main/main.js": "m2" })));
+  await u.checkNow();
+  assert.equal(u.drive(), "restarting");
+  assert.equal(u.wishing(), false);
+  assert.equal(veils, 1, "a Mac with a window shows its usual veil");
+  assert.equal(u.status().state, "restarting");
+  for (let i = 0; i < 100 && !relaunched; i++) await wait(10);
+  assert.equal(relaunched, 1);
+  assert.deepEqual(await u.remote(), { ok: true, state: "restarting", version: "0.1.27" }, "asked again while it restarts: it joins");
+  // A fetch the source refuses; a fetch that then fails ends the wish, and its reason shows in the status.
+  const n = releaseApp(t);
+  const v = createUpdates({ appDir: n.dir, loaded: () => MAIN_LOADED, source: n.source, comebackFile: n.comebackFile });
+  n.s.state = "available"; n.s.id = "0.1.28"; n.s.fetch = { ok: false, error: "This copy has no update source." };
+  assert.deepEqual(await v.remote(), { ok: false, error: "This copy has no update source." });
+  assert.equal(v.wishing(), false);
+  n.s.fetch = { ok: true };
+  assert.equal((await v.remote()).state, "getting");
+  n.s.state = "failed"; n.s.error = "the checksum does not match";
+  assert.equal(v.drive(), null);
+  assert.equal(v.wishing(), false);
+  assert.deepEqual(v.status(), { release: true, version: "0.1.27", state: "failed", to: "0.1.28", error: "the checksum does not match" });
+  assert.equal((await v.remote()).state, "getting", "the next tap tries the failed one again");
+});
+
+test("remote update: the wish ends after 30 minutes, so nothing restarts this Mac hours later", async (t) => {
+  const m = releaseApp(t);
+  let at = 1765500000000, relaunched = 0, veils = 0;
+  const u = createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source, comebackFile: m.comebackFile, settleMs: 5, now: () => at, relaunch: () => relaunched++, onRelaunching: () => veils++ });
+  m.s.state = "available"; m.s.id = "0.1.28";
+  assert.equal((await u.remote()).state, "getting");
+  m.s.state = "working";
+  at += 29 * 60 * 1000;
+  assert.equal(u.drive(), "getting");
+  at += 2 * 60 * 1000;
+  fs.writeFileSync(path.join(m.dir, "build.json"), JSON.stringify(m.made({ "main/main.js": "m2" })));
+  await u.checkNow();
+  assert.equal(u.drive(), null);
+  assert.equal(u.wishing(), false);
+  assert.equal(relaunched + veils, 0, "the new app waits for the user's own Update");
+  assert.equal(u.status().state, "ready");
+});
+
+test("remote update: a new app that never started is said once this Mac is back on the old one; the comeback shell runs only with the kept app and its note", async (t) => {
+  const m = releaseApp(t);
+  const mk = () => createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source, comebackFile: m.comebackFile });
+  assert.equal(mk().comeback(), null);
+  fs.writeFileSync(m.comebackFile, JSON.stringify({ from: "0.1.27", to: "0.1.28", at: Date.now() }));
+  fs.mkdirSync(m.bundle + ".failed");
+  const u = mk();
+  assert.deepEqual(u.status(), { release: true, version: "0.1.27", state: "failed", to: "0.1.28", error: "0.1.28 didn't start. Back on 0.1.27." });
+  assert.deepEqual([fs.existsSync(m.comebackFile), fs.existsSync(m.bundle + ".failed")], [false, false], "the note and the set-aside app are gone");
+  assert.equal((await u.remote()).state, "current");
+  assert.equal(u.status().state, "none", "said until the next tap");
+  // Just swapped, not yet restarted: both are there, so the relaunch gets its comeback.
+  fs.writeFileSync(m.comebackFile, JSON.stringify({ from: "0.1.27", to: "0.1.28", at: Date.now() }));
+  assert.equal(u.comeback(), null, "no kept app: nothing to come back to");
+  fs.mkdirSync(m.bundle + ".old");
+  assert.deepEqual(u.comeback(), { bundle: m.bundle });
+  assert.equal(createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source }).comeback(), null, "no note file configured");
+});

@@ -61,14 +61,14 @@ test("lib: a linked Mac's row for the agent list: busy or idle while it is onlin
   const snap = { roster: [...ROSTER, { key: "off", name: "Off" }], muted: {}, settings: { secret: 1 },
     agents: { hymnal: { running: true, status: "working" }, web: { running: true, status: "read" }, notes: { running: true, status: "needs" }, off: { running: false, status: "read" } } };
   const on = A.macRow({ name: "Desk", host: "desk.example.ts.net", online: true, lastSeen: 5, update: false, gone: false, quiet: 1 }, snap);
-  assert.deepEqual(on, { name: "Desk", online: true, lastSeen: 5, update: false, gone: false, agents: [
+  assert.deepEqual(on, { name: "Desk", online: true, lastSeen: 5, update: false, updateReady: false, gone: false, agents: [
     { key: "hymnal", letter: "H", name: "Hymnal", running: true, status: "busy" }, { key: "web", letter: "W", name: "Church Website", running: true, status: "idle" },
     { key: "notes", letter: null, name: "Notes", running: true, status: "busy" }, { key: "off", letter: null, name: "Off", running: false, status: null }] });
   assert.equal(A.macRow({ name: "Desk", online: true }, { ...snap, agents: { web: { running: true, status: "read", limit: { model: "x" } } } }).agents[1].status, "busy", "stopped at a limit takes no message");
   const off = A.macRow({ name: "Desk", online: false, lastSeen: 5, update: true, gone: false }, snap);
   assert.deepEqual(off.agents.map((a) => [a.key, a.running, a.status]), [["hymnal", null, null], ["web", null, null], ["notes", null, null], ["off", null, null]]);
   assert.equal(off.update, true);
-  assert.deepEqual(A.macRow({ name: "Desk", online: true }, null), { name: "Desk", online: true, lastSeen: null, update: false, gone: false, agents: [] }, "no snapshot yet");
+  assert.deepEqual(A.macRow({ name: "Desk", online: true }, null), { name: "Desk", online: true, lastSeen: null, update: false, updateReady: false, gone: false, agents: [] }, "no snapshot yet");
   assert.deepEqual(A.matchTo("h", ROSTER).map((a) => a.key), ["hymnal"]);
   assert.deepEqual(A.matchTo("church", ROSTER), []);
 });

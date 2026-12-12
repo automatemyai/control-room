@@ -36,6 +36,9 @@ const ROUTES = {
   linkSnapshot: { channel: "cr:link-snapshot", passive: true, args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   // The user's answer to a linked agent's card (the user's tap, never passive); main checks the answer's shape again (link/lib.js answerArgs).
   linkAnswer: { channel: "cr:link-answer", maxBody: 64 << 10, args: (l) => (l.length === 3 && str(l[0], 200) && str(l[1], 200) && l[2] && typeof l[2] === "object" && !Array.isArray(l[2]) ? [l[0], l[1], l[2]] : null) },
+  // The user's tap on Update for a linked Mac (never passive): that Mac's name, nothing else.
+  linkUpdate: { channel: "cr:link-update", args: (l) => (l.length === 1 && str(l[0], 40) ? [l[0]] : null) },
+  linkUpdateAll: { channel: "cr:link-update-all", args: (l) => (l.length === 0 ? [] : null) },
   // The user's message to a linked agent (the user's tap, never passive): text only, through this Mac to the Mac that owns it.
   linkSend: { channel: "cr:link-send", maxBody: 256 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 100000) && l[1].trim() ? [l[0], l[1]] : null) },
   linkItems: { channel: "cr:link-items", args: (l) => (str(l[0], 200) ? [l[0]] : null) },

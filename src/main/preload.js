@@ -192,6 +192,10 @@ contextBridge.exposeInMainWorld("cr", {
   linkSend: (key, text) => ipcRenderer.invoke("cr:link-send", key, text),
   // linkAnswer(key, fp, answer): the user's click on a linked agent's card → { ok, moved } | { ok: false, error, … }.
   linkAnswer: (key, fp, answer) => ipcRenderer.invoke("cr:link-answer", key, fp, answer),
+  // linkUpdate(mac): the user's click on Update for a linked Mac → { ok, state, version } | { ok: false, error, … }.
+  linkUpdate: (mac) => ipcRenderer.invoke("cr:link-update", mac),
+  // linkUpdateAll(): Update all, one linked Mac at a time, this Mac last → { ok } | { ok: false, error }.
+  linkUpdateAll: () => ipcRenderer.invoke("cr:link-update-all"),
   linkOpenPairing: () => ipcRenderer.invoke("cr:link-open-pairing"),
   linkClosePairing: () => ipcRenderer.invoke("cr:link-close-pairing"),
   linkPair: (host, code) => ipcRenderer.invoke("cr:link-pair", host, code),

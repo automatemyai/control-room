@@ -138,3 +138,68 @@ test("release: × hides only that version; a newer one shows again", async () =>
   tag = "v1.4.0"; await r.check();
   assert.deepEqual([r.view().id, r.view().dismissed], ["1.4.0", false]);
 });
+
+// ---------- an update asked for from a linked Mac: the old app is kept, and the next start settles it ----------
+const { writeComeback, readComeback, settleComeback } = require("../src/main/release");
+const { swapInstall } = require("../src/lib/swapinstall");
+
+test("release: a remote update's swap keeps the old app and leaves its note; the user's own click does neither", async () => {
+  for (const [opts, kept] of [[undefined, false], [{ keepOld: true, comebackFile: "NOTE" }, true], [{ keepOld: "yes", comebackFile: "NOTE" }, false]]) {
+    const m = fakeMac(), swapped = [], note = path.join(m.dir, "notes", "update-comeback.json");
+    const o = opts && { ...opts, comebackFile: note };
+    const r = createRelease({ stamp: STAMP, fetchJson: async () => feedJson(), ...m.deps, swap: (src, dest, copy, log, hold, so) => swapped.push([hold, so]) });
+    await r.check(); r.fetch(o); await flush();
+    assert.equal(r.view().state, "done", JSON.stringify(r.view()));
+    assert.deepEqual(swapped, [[undefined, { keepOld: kept }]]);
+    assert.equal(fs.existsSync(note), kept);
+    if (kept) { const c = readComeback(note); assert.deepEqual([c.from, c.to], ["1.2.0", "1.3.0"]); assert.ok(Math.abs(Date.now() - c.at) < 5000); assert.equal(fs.statSync(note).mode & 0o777, 0o600); }
+  }
+});
+
+test("swap install: keepOld leaves the old app at .old; a set-aside .failed copy is cleared by the next install", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "swap-keep-"));
+  const src = path.join(dir, "new.app"), dest = path.join(dir, "Live.app"), cp = (a, b) => fs.cpSync(a, b, { recursive: true }), hold = () => null;
+  const put = (d, v) => { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, "v"), v); };
+  const v = (d) => fs.readFileSync(path.join(d, "v"), "utf8");
+  put(src, "new"); put(dest, "old"); put(dest + ".failed", "bad");
+  swapInstall(src, dest, cp, () => {}, hold, { keepOld: true });
+  assert.deepEqual([v(dest), v(dest + ".old")], ["new", "old"]);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["Live.app", "Live.app.old", "new.app"]);
+  put(src, "newer");
+  swapInstall(src, dest, cp, () => {}, hold);
+  assert.equal(v(dest), "newer");
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["Live.app", "new.app"], "the next install removes the kept copy");
+  fs.rmSync(dest, { recursive: true });
+  swapInstall(src, dest, cp, () => {}, hold, { keepOld: true });
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["Live.app", "new.app"], "a first install has nothing to keep");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("comeback: the next start on the new version drops the kept app; on the old one it says the new one never started; a stale or broken note does nothing", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-comeback-"));
+  const bundle = path.join(dir, "Control Room.app"), file = path.join(dir, "update-comeback.json"), now = 1765500000000;
+  const set = (note) => { for (const s of ["", ".old", ".failed"]) fs.mkdirSync(bundle + s, { recursive: true }); if (note !== undefined) fs.writeFileSync(file, typeof note === "string" ? note : JSON.stringify(note)); };
+  const left = () => fs.readdirSync(dir).sort();
+  assert.equal(settleComeback({ file, bundle, version: "1.3.0", now }), null, "no note: nothing touched");
+  set({ from: "1.2.0", to: "1.3.0", at: now - 60000 });
+  assert.equal(settleComeback({ file, bundle, version: "1.3.0", now }), null);
+  assert.deepEqual(left(), ["Control Room.app", "Control Room.app.failed"], "it took: the kept old app and the note go");
+  set({ from: "1.2.0", to: "v1.3.0", at: now - 60000 });
+  assert.deepEqual(settleComeback({ file, bundle, version: "1.2.0", now }), { failed: "1.3.0 didn't start. Back on 1.2.0.", to: "1.3.0" });
+  assert.deepEqual(left(), ["Control Room.app", "Control Room.app.old"], "back on the old one: the set-aside app and the note go");
+  for (const note of [{ from: "1.2.0", to: "1.3.0", at: now - 25 * 60 * 60 * 1000 }, { from: "1.2.0", to: "1.3.0", at: now + 5 * 60 * 1000 }, { from: "1.2.0", to: "1.3.0", at: now, extra: 1 } && { from: "1.0.0", to: "1.1.0", at: now },
+    { from: "x", to: "1.3.0", at: now }, { from: "1.2.0", to: "1.3.0" }, "not json", "[]"]) {
+    set(note);
+    assert.equal(settleComeback({ file, bundle, version: "1.2.0", now }), null, JSON.stringify(note));
+    assert.deepEqual(left(), ["Control Room.app", "Control Room.app.failed", "Control Room.app.old"], "only the note goes: " + JSON.stringify(note));
+  }
+  // Never anything but a .app's own two leftovers.
+  const plain = path.join(dir, "folder");
+  fs.mkdirSync(plain + ".old", { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ from: "1.2.0", to: "1.3.0", at: now }));
+  settleComeback({ file, bundle: plain, version: "1.3.0", now });
+  assert.ok(fs.existsSync(plain + ".old"));
+  assert.equal(readComeback(null), null);
+  assert.equal(writeComeback(path.join(dir, "Control Room.app", "x", "y.json"), { from: "1.2.0", to: "1.3.0", at: now }), true, "its folder is made");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

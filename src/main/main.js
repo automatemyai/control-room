@@ -1806,6 +1806,7 @@ app.whenReady().then(async () => {
 
   updates = createUpdates({ appDir: path.join(__dirname, "..", ".."), onChange: schedulePush, relaunch: relaunchApp, busy: () => !!(actionsApi && actionsApi.broadcasting()), feed: CONFIG.updateFeed(),
     handoffFile: devSnapshot.snapshotMode() ? null : path.join(app.getPath("userData"), "update-handoff.json"), // the view across a relaunch
+    comebackFile: devSnapshot.snapshotMode() ? null : path.join(os.homedir(), ".control-room", "update-comeback.json"), // an update a linked Mac asked for (release.js settleComeback)
     reloadWindow: () => { if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache(); },
     onRelaunching: () => { if (win && !win.isDestroyed()) win.webContents.send("cr:updating"); } }); // whoever asked: the window shows "Updating…"
   const updateApi = updates.phoneApi;
@@ -1848,8 +1849,10 @@ app.whenReady().then(async () => {
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
     agents: CONFIG.linkAgentSends() ? { roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
       type: (key, line) => typeAgentLine(key, line) } : null,
+    // The user's tap on Update on a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac): this Mac's own update, nothing named by the caller.
+    update: () => updates.remote(), updateStatus: () => updates.status(), version: (updates.view() || {}).version || "",
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
-  if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads, its send and its card answer join Run's table, as the desk add-on's proposals do
+  if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads, its send, its card answer and its Update join Run's table, as the desk add-on's proposals do
   // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): only with config phoneDirect, the link
   // add-on on and a Tailscale phone address (phone/direct.js mode); else null and the door is as it always was.
   const directMode = require("./phone/direct").mode({ flag: CONFIG.phoneDirect(), linkOn: !!link, host: CONFIG.phoneHost() });
@@ -2087,6 +2090,9 @@ app.whenReady().then(async () => {
 // The Update pill's relaunch (updates.js apply: the user's click, or the user's tap on the phone; relaunch.js): save what is in memory,
 // free the phone's port (its sign-ins stay: the session table is on disk), then start again with an 8 s kill backstop.
 const relaunchApp = createRelaunch({ app, spawn,
+  // Only after an update a linked Mac asked for (updates.js comeback: the kept old app and its note are both there).
+  // That request came in through the link door, which rides the phone server: its port answering is the new app's sign of life.
+  comeback: () => { const c = updates && updates.comeback(); return c ? { ...c, port: require("./phone/server").PORT, hidden: DEVICE_ONLY } : null; },
   save: () => { leaving = true; if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (link) link.stop(); if (phone) phone.close(); } });
 
 app.on("before-quit", () => { leaving = true; shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });

@@ -1,6 +1,6 @@
 "use strict";
 // Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the reads and
-// the two writes a linked Mac may make (the user's message, the user's answer to a card), and the words. No file, no network, no clock of its own.
+// the three writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update), and the words. No file, no network, no clock of its own.
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
 
 const crypto = require("crypto");
@@ -73,6 +73,29 @@ function answerMark(a) {
   if (a.dismiss === true) return "dismissed";
   return `${a.answers.length} ${a.answers.length === 1 ? "answer" : "answers"} (${a.answers.map((x) => (typeof x.other === "string" ? "typed" : x.pick.join("+") || "none")).join(", ")})`;
 }
+
+// The third write: the user's tap on a linked Mac makes this one get its newest release and start again as it (ruled
+// 2026-12-12). Exactly no arguments: nothing in the request names a version, a file or an address, so this Mac
+// installs only what ITS OWN feed lists, checked as its own Update checks it (main/release.js).
+const UPDATE = ["update"];
+const UPDATE_STATUS = "updateStatus"; // its read: where this Mac's own update stands
+const UPDATE_BODY_MAX = 1 << 10;
+const updateArgs = (list) => (Array.isArray(list) && list.length === 0 ? [] : null);
+const UPDATE_STATES = ["none", "available", "working", "ready", "restarting", "failed"];
+const VERSION_RE = /^[0-9][0-9A-Za-z.+-]{0,30}$/;
+const versionOf = (v) => (typeof v === "string" && VERSION_RE.test(v) ? v : "");
+// A Mac's update status, made new from what it (or its main) said: { release, version, state, to, error }, or null.
+function statusOf(s) {
+  if (!s || typeof s !== "object" || Array.isArray(s)) return null;
+  return { release: s.release === true, version: versionOf(s.version), state: UPDATE_STATES.includes(s.state) ? s.state : "none",
+    to: versionOf(s.to), error: typeof s.error === "string" ? s.error.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 200) : "" };
+}
+// What that Mac answers the tap with: { ok: true, state: "current" | "getting" | "restarting", version } or its refusal.
+const UPDATE_ANSWERS = ["current", "getting", "restarting"];
+const notRelease = (mac) => `${mac} isn't updated from a release. Update it there.`;
+const updateOffline = (mac) => `Not updated: ${mac} is offline.`;
+const updateUnsure = (mac) => `${mac} stopped answering, so the update may not have started.`;
+const updateOld = (mac) => `${mac} runs an older Control Room. Update it at that Mac once.`;
 
 const newKey = () => crypto.randomBytes(32).toString("base64url");
 function newCode() {
@@ -197,10 +220,14 @@ const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.crea
 function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
   const seen = c && Number.isFinite(c.seenAt) ? c.seenAt : null;
   const online = seen !== null && now - seen < offlineMs && !c.gone;
+  const st = c && c.upd && typeof c.upd === "object" ? c.upd : null;
   return { name: peer.name, host: peer.host, online, lastSeen: seen, quiet: online ? c.quiet || 0 : 0,
-    update: !!(c && Number.isFinite(c.proto) && c.proto !== PROTO), gone: !!(c && c.gone) };
+    update: !!(c && Number.isFinite(c.proto) && c.proto !== PROTO), gone: !!(c && c.gone),
+    // That Mac's Control Room version, and where its own update stands (only for a copy installed from a release).
+    version: st ? st.version : "", upd: st && st.release ? { state: st.state, to: st.to, error: st.error } : null };
 }
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
-  ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure, newKey, newCode, normCode, same,
+  ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
+  UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };
