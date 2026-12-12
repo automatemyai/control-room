@@ -58,15 +58,34 @@ function labelOf(row) {
 // Which agent a word names on this Mac's roster ([{ key, name, letter? }]): its key, else its letter, else its whole
 // name (the first rule with a hit decides; letters and names without regard to case). → { key } or { error }.
 function resolveTo(word, roster, mac) {
+  const w = String(word ?? "").trim(), hit = matchTo(w, roster);
+  if (hit.length === 1) return { key: hit[0].key };
+  if (hit.length > 1) return { error: `"${w}" names ${hit.length} agents on ${mac}. Use one's key: ${hit.map((a) => a.key).join(", ")}.` };
+  return { error: `No agent on ${mac} is called "${w}".` };
+}
+// The rows that rule picks (none, one, or the several a word names). hooks/cr-agents.mjs reads a linked Mac's list by
+// the same rule, so what it resolves is what a message would reach.
+function matchTo(word, roster) {
   const w = String(word ?? "").trim(), lc = w.toLowerCase();
   const rows = Array.isArray(roster) ? roster.filter((a) => a && typeof a.key === "string" && a.key) : [];
   const rules = [(a) => a.key === w, (a) => typeof a.letter === "string" && a.letter.toLowerCase() === lc, (a) => typeof a.name === "string" && a.name.trim().toLowerCase() === lc];
-  for (const rule of rules) {
-    const hit = rows.filter(rule);
-    if (hit.length === 1) return { key: hit[0].key };
-    if (hit.length > 1) return { error: `"${w}" names ${hit.length} agents on ${mac}. Use one's key: ${hit.map((a) => a.key).join(", ")}.` };
-  }
-  return { error: `No agent on ${mac} is called "${w}".` };
+  for (const rule of rules) { const hit = rows.filter(rule); if (hit.length) return hit; }
+  return [];
+}
+
+// One linked Mac as the agent list shows it (SPEC "Agent lookup" › Other Macs). row: lib.js peerRow; snapshot: that
+// Mac's last one (client.js snapshotOf). → { name, online, lastSeen, update, gone, agents: [{ key, letter, name,
+// running, status }] }, never a key or an address. status: "busy" (working, waiting on the user, or stopped at a
+// limit) or "idle", as that Mac last said; the receiving Mac decides again when a message arrives. An offline Mac's
+// agents keep their names, but running and status are null: a state last heard before it went quiet is not known now.
+function macRow(row, snapshot) {
+  const online = !!(row && row.online), { roster, agents } = L.partsOf(snapshot);
+  return { name: row.name, online, lastSeen: Number.isFinite(row.lastSeen) ? row.lastSeen : null, update: !!row.update, gone: !!row.gone,
+    agents: roster.map((a) => {
+      const r = agents[a.key] && typeof agents[a.key] === "object" ? agents[a.key] : null, running = !!(r && r.running === true);
+      return { key: a.key, letter: typeof a.letter === "string" && a.letter ? a.letter : null, name: a.name, running: online ? running : null,
+        status: online && running ? (r.status === "working" || r.status === "needs" || r.limit ? "busy" : "idle") : null };
+    }) };
 }
 
 // Which agent's process asked: walk up from `pid` through its parents to the first process an agent's pane or session
@@ -112,4 +131,4 @@ const WORDS = {
   unsure: (mac) => `${mac} stopped answering, so this may not have been delivered. Don't send it again unasked.`,
 };
 
-module.exports = { CALL, MAX_CHARS, BODY_MAX, RATE_MAX, RATE_MS, FROM_RE, TAG_RE, validText, validFrom, validTo, agentArgs, splitAddress, tagLine, tagOf, lineMark, labelOf, resolveTo, senderOf, createRate, WORDS };
+module.exports = { CALL, MAX_CHARS, BODY_MAX, RATE_MAX, RATE_MS, FROM_RE, TAG_RE, validText, validFrom, validTo, agentArgs, splitAddress, tagLine, tagOf, lineMark, labelOf, resolveTo, matchTo, macRow, senderOf, createRate, WORDS };

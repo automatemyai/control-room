@@ -17,6 +17,7 @@ const L = require("./lib");
 const { createPairDoor } = require("./pairdoor");
 const { createLinkLog } = require("./linklog");
 const { createAgentInbox, createAgentOutbox } = require("./agentsend");
+const A = require("./lib-agentsend");
 
 function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
@@ -97,7 +98,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     // Agents' messages to other Macs: the socket hooks/cr-send.mjs talks to (agentsend.js). → { server, close() } or
     // null when they are off. procs() → ps text; owners() → Map pid → agent key.
     serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, peers: () => store.peers().map((p) => p.name), roster: agents.roster, procs, owners,
-      send: client.agentSend, log }).serve(sockPath) : null),
+      send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name))), log }).serve(sockPath) : null),
     agentSend: client.agentSend,
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
     pairingHolds: pairing.holds,       // (code) → is that code still the open one

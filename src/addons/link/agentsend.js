@@ -52,9 +52,12 @@ function createAgentInbox({ me, roster, isRunning, statusOf, blocked = () => "",
 
 // deps: { me() → { name }, peers() → [names], roster() → [{ key, name, letter? }], procs() → Promise<ps text>,
 //         owners() → Map pid → agent key, send(mac, to, from, text) → { ok } | { ok: false, error } (client.js agentSend),
-//         rate?, log }
-function createAgentOutbox({ me, peers, roster, procs, owners, send, rate = A.createRate(), log = () => {} }) {
+//         macs?() → [lib-agentsend.js macRow] (the linked Macs and their agents, for hooks/cr-agents.mjs), rate?, log }
+function createAgentOutbox({ me, peers, roster, procs, owners, send, macs = () => [], rate = A.createRate(), log = () => {} }) {
   async function ask(req) {
+    // The agent list's read ({ list: true }; hooks/cr-agents.mjs): this Mac's name and each linked Mac with its agents,
+    // as known this moment. A read, so any command of the user's may ask; nothing is stored or logged.
+    if (req && typeof req === "object" && req.list === true) return { ok: true, me: me().name, macs: macs() };
     if (!req || typeof req !== "object" || !Number.isInteger(req.pid)) return { ok: false, error: A.WORDS.notAgent };
     let key = null;
     try { key = A.senderOf(req.pid, T.parsePs(await procs()), owners()); } catch { key = null; }
@@ -75,7 +78,7 @@ function createAgentOutbox({ me, peers, roster, procs, owners, send, rate = A.cr
     return ok ? { ok: true, out: `Delivered to ${addr.agent} on ${mac}.` } : { ok: false, error: (r && typeof r.error === "string" && r.error) || `${mac} could not answer.` };
   }
 
-  // One connection = one request line { pid, to, text }, one answer line.
+  // One connection = one request line ({ pid, to, text }, or { list: true }), one answer line.
   function onConnection(c) {
     let buf = "", done = false;
     c.setEncoding("utf8");

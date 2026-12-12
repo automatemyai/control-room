@@ -89,7 +89,11 @@ into its tmux window: typed text arrives as the user's own message, so the agent
 user's instruction or approval, the user cannot tell who said it, and it can collide with what they are typing.
 
 SendMessage reaches agents on this Mac only. An agent on a linked Mac takes `hooks/cr-send.mjs`, where the user
-turned that on for both Macs (`link.md` › Agents' messages).
+turned that on for both Macs (`link.md` › Agents' messages). There, `cr-agents.mjs list` also prints each linked Mac
+(online, offline since when, or needing an update) with its agents addressed `<agent>@<Mac>`, and
+`resolve <agent>@<Mac>` says whether that agent is idle, busy or not running. It is read when you ask and never
+announced: check before a message that matters. A message to a busy, stopped or offline agent is refused at once and
+never queued, so nothing you send arrives later than you sent it.
 
 1. **Find the address**, fresh each time (a name changes when an agent restarts or clears, so never reuse a saved one):
 

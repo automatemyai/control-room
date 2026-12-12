@@ -101,13 +101,16 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   }
 
   // One agent's message to an agent on a linked Mac (agentsend.js names the sender and logs it). One POST, never
-  // retried. → { ok: true } · { ok: false, error, unsure? }
+  // retried, and not tried at all while that Mac is known to be offline. → { ok: true } · { ok: false, error, unsure? }
   async function agentSend(name, to, from, text) {
     const peer = store.peers().find((p) => L.sameName(p.name, name));
     if (!peer) return { ok: false, error: AS.WORDS.notLinked(String(name)) };
     if (!AS.agentArgs([to, from, text])) return { ok: false, error: AS.WORDS.text };
     const w = watchers.get(peer.key);
     const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    // Heard from before and quiet now: refused here, with no try. A request left waiting on a sleeping Mac could
+    // land when it wakes, and an instruction that arrives late is worse than one not sent (ruled 2026-12-12).
+    if (w && !w.gone && Number.isFinite(w.seenAt) && !wasOn) return { ok: false, error: AS.WORDS.away(peer.name) };
     let r;
     try { r = await post(`${base(peer)}/link/call/${AS.CALL}`, peer, { args: [to, from, text] }, agentMs); } catch (e) {
       if ((e && e.name === "TimeoutError") || wasOn) return { ok: false, unsure: true, error: AS.WORDS.unsure(peer.name) };

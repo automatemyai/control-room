@@ -4,23 +4,31 @@
 // changes with a restart or a clear. The link that holds is the tmux window: a roster row's key is its window's name,
 // and each live session's own file names its pane. Read fresh on every run; nothing is stored.
 //
-//   cr-agents list                     every roster agent: its session name, tmux address and busy / idle, or "not running"
+//   cr-agents list                     every roster agent: its session name, tmux address and busy / idle, or "not running";
+//                                      then each linked Mac's agents, addressed <agent>@<Mac>, where the app shares them
 //   cr-agents resolve <agent>          one agent, by key, letter or name ("hymnal", "H", "H: Hymnal"); "<agent>@<Mac>" names
-//                                      the Mac too (only this Mac's agents are read, so another Mac's is refused, 6)
+//                                      the Mac too: a linked Mac's agent answers with its state and how to message it
 //   cr-agents resolve --session <id>   the agent whose live session has this session id (what a hook is handed)
 //   cr-agents resolve --pid <n>        the agent whose live session is this process
 //   cr-agents who                      the agent this runs in
 //   --json on any of them              the same answer for a script: one object (list: an array) with key, letter,
-//                                      name, label, running, session, sessionId, pid, tmux, pane, cwd, status, shared
+//                                      name, label, running, session, sessionId, pid, tmux, pane, cwd, status, shared,
+//                                      mac, local (a linked Mac's row: local false, and only key, letter, name, label,
+//                                      running, status and mac are known; running null = that Mac is offline)
+//
+// Other Macs are asked of the running app over ~/.control-room/link-send.sock, which it serves only where the user
+// turned agents' messages on (config linkAgentSends). Asked on every run: nothing is stored. No answer: this Mac only.
 //
 // Exit 0: found, printed. Otherwise nothing on stdout and the reason on stderr:
 // 1 usage · 2 the settings file or tmux could not be read · 3 the agent is not running · 4 no such agent (or this
-// session, id or pid is no roster agent's) · 5 two agents match · 6 the agent is on another Mac.
-// Tests: CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX.
+// session, id or pid is no roster agent's) · 5 two agents match · 6 the agent is on another Mac that is not linked, no
+// longer linked, or cannot be read from here. A linked Mac that is offline is 3: a message would reach no one.
+// Tests: CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX, CR_SEND_SOCK.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import net from "node:net";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,8 +102,50 @@ export const HINT = "If ListAgents shows that name on more than one row, the rig
 // One row as the object a script reads (--json). Every field is always present; null = not known or not running.
 export function asJson(r) {
   return { key: r.key, letter: r.letter || null, name: r.name, label: r.label, running: r.live, session: r.session, sessionId: r.sessionId,
-    pid: r.pid, tmux: r.tmux, pane: r.tmux ? r.tmux.slice(r.tmux.lastIndexOf(".") + 1) : null, cwd: r.cwd, status: r.status, shared: r.shared };
+    pid: r.pid, tmux: r.tmux, pane: r.tmux ? r.tmux.slice(r.tmux.lastIndexOf(".") + 1) : null, cwd: r.cwd, status: r.status, shared: r.shared,
+    mac: r.mac ?? null, local: r.local !== false };
 }
+
+// ---- other Macs ----
+// The linked Macs and their agents, asked of the running app. → { me, macs: [{ name, online, lastSeen, update, gone,
+// agents }] } (addons/link/lib-agentsend.js macRow), or null: no app, the switch off, or a build that cannot answer.
+export function askApp(env, ms = 1500) {
+  return new Promise((resolve) => {
+    let buf = "", done = false, t = null;
+    const c = net.createConnection(env.CR_SEND_SOCK || join(homedir(), ".control-room", "link-send.sock"));
+    const end = (v) => { if (done) return; done = true; clearTimeout(t); c.destroy(); resolve(v); };
+    t = setTimeout(() => end(null), ms);
+    c.setEncoding("utf8");
+    c.on("error", () => end(null));
+    c.on("connect", () => c.write('{"list":true}\n'));
+    c.on("data", (d) => { buf += d; if (buf.length > 4 << 20) end(null); });
+    c.on("close", () => {
+      let r = null;
+      try { r = JSON.parse(buf.split("\n")[0]); } catch { r = null; }
+      const ok = r && r.ok === true && Array.isArray(r.macs);
+      end(ok ? { me: String(r.me ?? ""), macs: r.macs.filter((m) => m && typeof m.name === "string" && m.name && Array.isArray(m.agents)) } : null);
+    });
+  });
+}
+// A linked Mac's agents as rows (asJson's shape; what only that Mac knows is null).
+export function farRows(m) {
+  return m.agents.filter((a) => a && typeof a.key === "string" && a.key).map((a) => {
+    const name = typeof a.name === "string" ? a.name : a.key, letter = typeof a.letter === "string" && a.letter ? a.letter : "";
+    const running = m.online && !m.gone ? a.running === true : null;
+    return { key: a.key, letter, name, label: letter ? `${letter}: ${name}` : name, live: running, session: null, tmux: null, sessionId: null, pid: null, cwd: null, shared: false,
+      status: running && (a.status === "busy" || a.status === "idle") ? a.status : null, mac: m.name, local: false };
+  });
+}
+// "On Laptop · online", "· offline since 7:12 AM", "· needs update", "· no longer linked to this Mac".
+export function macHeading(m, clock) {
+  if (m.gone) return `On ${m.name} · no longer linked to this Mac`;
+  const state = m.online ? "online" : Number.isFinite(m.lastSeen) ? `offline since ${clock(m.lastSeen)}` : "offline";
+  return `On ${m.name} · ${state}${m.update ? " · needs update" : ""}`;
+}
+// One linked agent as the line an agent reads. A row of an offline Mac carries no state.
+export const farLine = (r) => `${r.key}@${r.mac} (${r.label})${r.live === null ? "" : r.live ? `: ${r.status || "running"}` : ": not running"}`;
+export const SEND_HINT = 'To message an agent on another Mac: node <source folder>/hooks/cr-send.mjs "<agent>@<Mac>" --file <text file>. Only an idle agent takes it: busy, not running or offline is refused at once and nothing is queued, so nothing arrives late.';
+export const NOT_SHOWN = "Other Macs are not shown: Control Room is not running here, or agents' messages to other Macs are off (config linkAgentSends).";
 
 export const EXIT = { usage: 1, unreadable: 2, notRunning: 3, unknown: 4, ambiguous: 5, otherMac: 6 };
 
@@ -133,12 +183,14 @@ export function readRows(env) {
   try { panes = execFileSync(tmux, ["list-panes", "-a", "-F", "#{session_name}|#{window_name}|#{pane_index}|#{pane_id}"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); }
   catch (e) { if (!e || e.status !== 1) throw new LookupError(EXIT.unreadable, "tmux did not answer."); } // exit 1: no tmux server, so no agent runs
   const rows = lookup(roster, panesToKeys(panes, session, new Set(roster.map((r) => r.key))), session, env.CR_SESSIONS_DIR || join(homedir(), ".claude", "sessions"));
-  return { rows, device: deviceName(cfg, env.CR_HOSTNAME || hostname()) };
+  const device = deviceName(cfg, env.CR_HOSTNAME || hostname());
+  for (const r of rows) { r.mac = device; r.local = true; }
+  return { rows, device };
 }
 
 function fail(code, msg) { process.stderr.write(msg + "\n"); process.exit(code); }
 
-function main(argv, env) {
+async function main(argv, env) {
   const json = argv.includes("--json");
   const [verb, ...rest] = argv.filter((a) => a !== "--json");
   const USAGE = "usage: cr-agents list | resolve <agent>[@<Mac>] | resolve --session <id> | resolve --pid <n> | who   (add --json for a script)";
@@ -149,9 +201,15 @@ function main(argv, env) {
   let rows, device;
   try { ({ rows, device } = readRows(env)); } catch (e) { fail(e instanceof LookupError ? e.code : EXIT.unreadable, e.message); }
 
+  const clock = (ms) => require("../src/lib/central.js").timeOrDate(ms);
   if (verb === "list") {
-    if (!rows.length) fail(EXIT.unknown, "The roster has no agents on this Mac.");
-    print(rows, rows.map(line).join("\n") + "\n");
+    const app = await askApp(env), macs = app ? app.macs : [], far = macs.flatMap(farRows);
+    if (!rows.length && !far.length) fail(EXIT.unknown, "The roster has no agents on this Mac.");
+    const here = rows.map(line).join("\n") + (rows.length ? "\n" : "");
+    // No linked Mac to show: the list as it always was (plus why, when the app could not be asked).
+    const prose = !macs.length ? here + (app ? "" : NOT_SHOWN + "\n")
+      : `This Mac (${device})\n${here}` + macs.map((m) => `\n${macHeading(m, clock)}\n` + farRows(m).map((r) => farLine(r) + "\n").join("")).join("") + `\n${SEND_HINT}\n`;
+    print([...rows, ...far], prose);
     return;
   }
   if (verb === "who") {
@@ -167,7 +225,20 @@ function main(argv, env) {
     return;
   }
   const { word, mac } = splitAddress(rest.join(" "));
-  if (mac && norm(mac) !== norm(device)) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). To message it: hooks/cr-send.mjs "${word}@${mac}", where the user turned that on.`);
+  if (mac && norm(mac) !== norm(device)) {
+    const app = await askApp(env), m = app && app.macs.find((x) => norm(x.name) === norm(mac));
+    if (!app) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). To message it: hooks/cr-send.mjs "${word}@${mac}", where the user turned that on.`);
+    if (!m) fail(EXIT.otherMac, `No linked Mac is called ${mac}. This Mac is ${device}; linked: ${app.macs.map((x) => x.name).join(", ") || "none"}.`);
+    if (m.gone) fail(EXIT.otherMac, `${m.name} is no longer linked to this Mac.`);
+    if (!m.online) fail(EXIT.notRunning, `${m.name} is offline${Number.isFinite(m.lastSeen) ? ` since ${clock(m.lastSeen)}` : ""}. A message to ${word}@${m.name} would be refused, and nothing is queued.`);
+    // The receiving Mac's own rule (key, else letter, else whole name), so this names what a message would reach.
+    const far = farRows(m), got = require("../src/addons/link/lib-agentsend.js").matchTo(word, far);
+    if (!got.length) fail(EXIT.unknown, `No agent on ${m.name} is called "${word}". Its agents: ${far.map((r) => r.key).join(", ") || "none"}.`);
+    if (got.length > 1) fail(EXIT.ambiguous, `"${word}" names ${got.length} agents on ${m.name}: ${got.map((r) => `${r.key} (${r.label})`).join(", ")}. Name one by its key.`);
+    if (!got[0].live) fail(EXIT.notRunning, `${farLine(got[0])} on ${m.name}. A message to it would be refused.`);
+    print(got[0], `${farLine(got[0])}${m.update ? ` · update Control Room on ${m.name}` : ""}\nTo message it: node <source folder>/hooks/cr-send.mjs "${got[0].key}@${m.name}" --file <text file>.${got[0].status === "busy" ? " It is busy now: a message is refused until it is idle, never queued." : ""}\n`);
+    return;
+  }
   const hit = preferLive(match(rows, word));
   if (!hit.length) fail(EXIT.unknown, `No agent matches "${word}". The roster: ${rows.map((r) => r.key).join(", ") || "empty"}.`);
   if (hit.length > 1) fail(EXIT.ambiguous, `"${word}" matches ${hit.length} agents: ${hit.map((r) => `${r.key} (${r.label})`).join(", ")}. Name one by its key.`);
@@ -175,4 +246,4 @@ function main(argv, env) {
   print(hit[0], line(hit[0]) + "\n" + (hit[0].session && !hit[0].shared ? HINT + "\n" : ""));
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main(process.argv.slice(2), process.env);
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main(process.argv.slice(2), process.env).catch((e) => fail(EXIT.unreadable, String((e && e.message) || e)));

@@ -21,7 +21,7 @@ function mac(panes, sessions, cfg = {}) {
   const sdir = path.join(dir, "sessions");
   fs.mkdirSync(sdir);
   for (const s of sessions) fs.writeFileSync(path.join(sdir, `${s.pid}.json`), JSON.stringify({ kind: "interactive", cwd: dir, sessionId: "11111111-1111-4111-8111-111111111111", ...s }));
-  return { dir, env: { ...process.env, CR_CONFIG_FILE: path.join(dir, "config.json"), CR_TMUX: tmux, CR_SESSIONS_DIR: sdir, CLAUDE_CODE_SESSION_ID: "", TMUX_PANE: "" } };
+  return { dir, env: { ...process.env, CR_CONFIG_FILE: path.join(dir, "config.json"), CR_TMUX: tmux, CR_SESSIONS_DIR: sdir, CR_SEND_SOCK: path.join(dir, "none.sock"), CLAUDE_CODE_SESSION_ID: "", TMUX_PANE: "" } };
 }
 function run(m, args, env = {}) {
   const r = spawnSync(process.execPath, [CLI, ...args], { env: { ...m.env, ...env }, timeout: 10000 });
@@ -88,6 +88,7 @@ test("list: one line per agent on this Mac; a remote row is left out", () => {
     'hymnal: send to "H: Hymnal" · tmux cc:@1.%1 · busy',
     "web (W: Church Website): not running on this Mac. A message to it would reach no one.",
     "keeper (Keeper): not running on this Mac. A message to it would reach no one.",
+    "Other Macs are not shown: Control Room is not running here, or agents' messages to other Macs are off (config linkAgentSends).",
   ]);
 });
 
@@ -127,8 +128,8 @@ test("no tmux server: every agent reads not running; a broken settings file or a
 const SID = "33333333-3333-4333-8333-333333333333";
 
 test("--json: one object for resolve and who, an array for list, every field present", () => {
-  const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal", status: "idle", sessionId: SID }]);
-  const want = { key: "hymnal", letter: "H", name: "Hymnal", label: "H: Hymnal", running: true, session: "H: Hymnal", sessionId: SID,
+  const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal", status: "idle", sessionId: SID }], { macName: "Desk" });
+  const want = { mac: "Desk", local: true, key: "hymnal", letter: "H", name: "Hymnal", label: "H: Hymnal", running: true, session: "H: Hymnal", sessionId: SID,
     pid: me, tmux: "cc:@1.%1", pane: "%1", cwd: m.dir, status: "idle", shared: false };
   for (const args of [["resolve", "H", "--json"], ["--json", "resolve", "hymnal"], ["who", "--json"]]) {
     const r = run(m, args, { TMUX_PANE: "%1" });
@@ -139,7 +140,7 @@ test("--json: one object for resolve and who, an array for list, every field pre
   const list = JSON.parse(run(m, ["list", "--json"]).out);
   assert.deepEqual(list[0], want);
   assert.deepEqual(list[2], { key: "keeper", letter: null, name: "Keeper", label: "Keeper", running: false, session: null, sessionId: null,
-    pid: null, tmux: null, pane: null, cwd: null, status: null, shared: false });
+    pid: null, tmux: null, pane: null, cwd: null, status: null, shared: false, mac: "Desk", local: true });
   assert.deepEqual(list.map((r) => r.key), ["hymnal", "web", "keeper"]);
 });
 
@@ -173,4 +174,92 @@ test("two agents match and one runs: the live one wins", () => {
   const r = run(m, ["resolve", "e"]); // "Keeper" and "Church Website" both hold an e; only keeper runs
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /^keeper: send to "Keeper"/);
+});
+
+// ---------- other Macs (SPEC § Agent lookup › Other Macs) ----------
+
+const net = require("node:net");
+const { execFile } = require("node:child_process");
+// The app's socket, standing in: answers every request line with `answer` (a function of the request).
+async function app(t, m, answer) {
+  const sock = path.join(m.dir, "send.sock"), asked = [];
+  const server = net.createServer((c) => { let buf = ""; c.setEncoding("utf8"); c.on("error", () => {});
+    c.on("data", (d) => { buf += d; if (!buf.includes("\n")) return; const req = JSON.parse(buf); asked.push(req); c.end(JSON.stringify(answer(req)) + "\n"); }); });
+  await new Promise((r) => server.listen(sock, r));
+  t.after(() => server.close());
+  m.env.CR_SEND_SOCK = sock;
+  return asked;
+}
+const runA = (m, args) => new Promise((resolve) => execFile(process.execPath, [CLI, ...args], { env: m.env, timeout: 10000 },
+  (err, stdout, stderr) => resolve({ status: err ? (Number.isInteger(err.code) ? err.code : -1) : 0, out: stdout, err: stderr })));
+const SEEN = Date.UTC(2026, 11, 12, 13, 12);
+const MACS = [
+  { name: "Laptop", online: true, lastSeen: SEEN, update: false, gone: false, agents: [{ key: "hymnal", letter: "H", name: "Hymnal", running: true, status: "idle" },
+    { key: "web", letter: "W", name: "Church Website", running: true, status: "busy" }, { key: "notes", letter: null, name: "Notes", running: false, status: null },
+    { key: "twin1", letter: null, name: "Twin", running: true, status: "idle" }, { key: "twin2", letter: null, name: "twin", running: true, status: "idle" }] },
+  { name: "Studio", online: false, lastSeen: SEEN, update: true, gone: false, agents: [{ key: "mix", letter: "M", name: "Mixer", running: null, status: null }] },
+  { name: "Old", online: false, lastSeen: null, update: false, gone: true, agents: [] },
+];
+
+test("list with linked Macs: this Mac first, then each Mac with its state and its agents addressed <agent>@<Mac>", async (t) => {
+  const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal", status: "busy" }], { macName: "Desk" });
+  const asked = await app(t, m, () => ({ ok: true, me: "Desk", macs: MACS }));
+  const r = await runA(m, ["list"]);
+  assert.equal(r.status, 0, r.err);
+  const lines = r.out.trimEnd().split("\n");
+  assert.deepEqual(lines.slice(0, 11), [
+    "This Mac (Desk)",
+    'hymnal: send to "H: Hymnal" · tmux cc:@1.%1 · busy',
+    "web (W: Church Website): not running on this Mac. A message to it would reach no one.",
+    "keeper (Keeper): not running on this Mac. A message to it would reach no one.",
+    "",
+    "On Laptop · online",
+    "hymnal@Laptop (H: Hymnal): idle",
+    "web@Laptop (W: Church Website): busy",
+    "notes@Laptop (Notes): not running",
+    "twin1@Laptop (Twin): idle",
+    "twin2@Laptop (twin): idle",
+  ]);
+  assert.match(lines[12], /^On Studio · offline since (Dec 12, )?\d{1,2}:\d\d [AP]M · needs update$/);
+  assert.equal(lines[13], "mix@Studio (M: Mixer)", "an offline Mac's agent carries no state");
+  assert.equal(lines[15], "On Old · no longer linked to this Mac");
+  assert.match(lines[lines.length - 1], /^To message an agent on another Mac: .*refused at once and nothing is queued/);
+  assert.deepEqual(asked, [{ list: true }], "one read, and it names no sender");
+
+  const json = JSON.parse((await runA(m, ["list", "--json"])).out);
+  assert.deepEqual(json.map((x) => `${x.key}@${x.mac}:${x.local}`), ["hymnal@Desk:true", "web@Desk:true", "keeper@Desk:true", "hymnal@Laptop:false", "web@Laptop:false", "notes@Laptop:false", "twin1@Laptop:false", "twin2@Laptop:false", "mix@Studio:false"]);
+  assert.deepEqual(json[4], { key: "web", letter: "W", name: "Church Website", label: "W: Church Website", running: true, session: null, sessionId: null,
+    pid: null, tmux: null, pane: null, cwd: null, status: "busy", shared: false, mac: "Laptop", local: false });
+  assert.deepEqual([json[8].running, json[8].status], [null, null], "offline: not known");
+  assert.deepEqual(Object.keys(json[0]), Object.keys(json[4]), "every field on every row");
+});
+
+test("list: no linked Mac reads as it always did; an app that cannot answer the read says other Macs are not shown", async (t) => {
+  const m = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal" }], { macName: "Desk" });
+  await app(t, m, () => ({ ok: true, me: "Desk", macs: [] }));
+  assert.equal((await runA(m, ["list"])).out.trimEnd().split("\n").length, 3);
+  const old = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal" }]);
+  await app(t, old, () => ({ ok: false, error: "cr-send runs from an agent's own session." })); // a build before the list
+  const r = await runA(old, ["list"]);
+  assert.equal(r.status, 0);
+  assert.match(r.out.trimEnd().split("\n")[3], /^Other Macs are not shown/);
+});
+
+test("resolve <agent>@<linked Mac>: found with how to message it; busy said; not running and offline 3, unknown 4, two 5, not linked 6", async (t) => {
+  const m = mac(PANES, [], { macName: "Desk" });
+  await app(t, m, () => ({ ok: true, me: "Desk", macs: MACS }));
+  const ok = await runA(m, ["resolve", "h@laptop"]);
+  assert.deepEqual([ok.status, ok.out], [0, 'hymnal@Laptop (H: Hymnal): idle\nTo message it: node <source folder>/hooks/cr-send.mjs "hymnal@Laptop" --file <text file>.\n']);
+  const busy = await runA(m, ["resolve", "Church Website@Laptop"]);
+  assert.equal(busy.status, 0);
+  assert.match(busy.out, /^web@Laptop \(W: Church Website\): busy\n.*It is busy now: a message is refused until it is idle, never queued\.\n$/);
+  assert.deepEqual(JSON.parse((await runA(m, ["resolve", "web@Laptop", "--json"])).out).mac, "Laptop");
+  const cases = [["notes@Laptop", 3, /^notes@Laptop \(Notes\): not running on Laptop\. A message to it would be refused\.$/], ["mix@Studio", 3, /^Studio is offline since .*A message to mix@Studio would be refused, and nothing is queued\.$/],
+    ["church@Laptop", 4, /^No agent on Laptop is called "church"\. Its agents: hymnal, web, notes, twin1, twin2\.$/], ["Twin@Laptop", 5, /^"Twin" names 2 agents on Laptop: twin1 \(Twin\), twin2 \(twin\)\. Name one by its key\.$/],
+    ["h@Church", 6, /^No linked Mac is called Church\. This Mac is Desk; linked: Laptop, Studio, Old\.$/], ["h@Old", 6, /^Old is no longer linked to this Mac\.$/]];
+  for (const [to, code, words] of cases) {
+    const r = await runA(m, ["resolve", to]);
+    assert.deepEqual([r.status, r.out], [code, ""], to);
+    assert.match(r.err.trim(), words, to);
+  }
 });

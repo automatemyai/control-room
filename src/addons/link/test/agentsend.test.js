@@ -57,6 +57,22 @@ test("lib: a word names an agent by key, else letter, else whole name; two hits 
   assert.equal(A.labelOf(null), "");
 });
 
+test("lib: a linked Mac's row for the agent list: busy or idle while it is online, names only once it is offline", () => {
+  const snap = { roster: [...ROSTER, { key: "off", name: "Off" }], muted: {}, settings: { secret: 1 },
+    agents: { hymnal: { running: true, status: "working" }, web: { running: true, status: "read" }, notes: { running: true, status: "needs" }, off: { running: false, status: "read" } } };
+  const on = A.macRow({ name: "Desk", host: "desk.example.ts.net", online: true, lastSeen: 5, update: false, gone: false, quiet: 1 }, snap);
+  assert.deepEqual(on, { name: "Desk", online: true, lastSeen: 5, update: false, gone: false, agents: [
+    { key: "hymnal", letter: "H", name: "Hymnal", running: true, status: "busy" }, { key: "web", letter: "W", name: "Church Website", running: true, status: "idle" },
+    { key: "notes", letter: null, name: "Notes", running: true, status: "busy" }, { key: "off", letter: null, name: "Off", running: false, status: null }] });
+  assert.equal(A.macRow({ name: "Desk", online: true }, { ...snap, agents: { web: { running: true, status: "read", limit: { model: "x" } } } }).agents[1].status, "busy", "stopped at a limit takes no message");
+  const off = A.macRow({ name: "Desk", online: false, lastSeen: 5, update: true, gone: false }, snap);
+  assert.deepEqual(off.agents.map((a) => [a.key, a.running, a.status]), [["hymnal", null, null], ["web", null, null], ["notes", null, null], ["off", null, null]]);
+  assert.equal(off.update, true);
+  assert.deepEqual(A.macRow({ name: "Desk", online: true }, null), { name: "Desk", online: true, lastSeen: null, update: false, gone: false, agents: [] }, "no snapshot yet");
+  assert.deepEqual(A.matchTo("h", ROSTER).map((a) => a.key), ["hymnal"]);
+  assert.deepEqual(A.matchTo("church", ROSTER), []);
+});
+
 test("lib: the sender is the first agent's process at or above the caller; none is nobody", () => {
   const procs = new Map([[900, { ppid: 800 }], [800, { ppid: 700 }], [700, { ppid: 1 }], [50, { ppid: 1 }], [60, { ppid: 61 }], [61, { ppid: 60 }]]);
   const owners = new Map([[700, "hymnal"], [800, "web"]]);
@@ -165,6 +181,15 @@ test("outbox: a bad address, this Mac, a Mac not linked, bad text and the rate a
   assert.match(lost.logs[0], /: no answer, /);
 });
 
+test("outbox: the list request answers this Mac's name and the linked Macs, for any caller, and sends nothing", async () => {
+  const logs = [], sent = [], rows = [{ name: "Desk", online: true, lastSeen: 1, update: false, gone: false, agents: [] }];
+  const box = createAgentOutbox({ me: () => ({ name: "Laptop" }), peers: () => ["Desk"], roster: () => ROSTER, procs: async () => "", owners: () => new Map(),
+    send: async (...a) => { sent.push(a); return { ok: true }; }, macs: () => rows, log: (m) => logs.push(m) });
+  assert.deepEqual(await box.ask({ list: true }), { ok: true, me: "Laptop", macs: rows });
+  assert.deepEqual(await box.ask({ list: "yes", pid: 900, to: "h@Desk", text: "x" }), { ok: false, error: A.WORDS.notAgent }, "only list: true is the read");
+  assert.deepEqual([sent, logs], [[], []]);
+});
+
 // ---------- two Control Rooms ----------
 
 const IPS = { "desk.example.ts.net": "100.64.0.1", "laptop.example.ts.net": "100.64.0.2" };
@@ -232,6 +257,48 @@ test("on both Macs: the command's message is typed on the other Mac, tagged with
   assert.equal((await run(sock, "h@Desk")).code, 1, "usage");
   assert.equal(typed.length, 2);
 
+});
+
+const until = async (fn, ms = 3000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 20)); } return false; };
+const askSock = (sock, req) => new Promise((resolve, reject) => { let buf = ""; const c = require("net").createConnection(sock); c.setEncoding("utf8"); c.on("error", reject);
+  c.on("connect", () => c.write(JSON.stringify(req) + "\n")); c.on("data", (d) => { buf += d; }); c.on("close", () => resolve(JSON.parse(buf))); });
+
+test("the list over the socket: the linked Mac's agents while it is online; once it is offline a send is refused with no try, and nothing is typed when it comes back", async (t) => {
+  const typed = [], snap = { roster: ROSTER, muted: {}, agents: { hymnal: { running: true, status: "read" }, web: { running: true, status: "working" } } };
+  const ports = {};
+  const deskDeps = { agents: agentsOf(typed), sessionOf: () => "S1", api: { snapshot: () => snap } };
+  const desk = await mac(t, "Desk", "desk.example.ts.net", ports, deskDeps);
+  const laptop = await mac(t, "Laptop", "laptop.example.ts.net", ports, { agents: agentsOf([]) });
+  assert.deepEqual(await laptop.link.pairWith("desk.example.ts.net", desk.link.openPairing().code), { ok: true, name: "Desk" });
+  const sock = path.join(tmp(t), "s.sock");
+  const served = laptop.link.serveAgentSends({ sockPath: sock, owners: () => new Map([[process.pid, "web"]]),
+    procs: () => new Promise((res, rej) => execFile("/bin/ps", ["-A", "-o", "pid=,ppid=,tty=,comm="], { maxBuffer: 16 << 20 }, (e, out) => (e ? rej(e) : res(out)))) });
+  t.after(() => served.close());
+  await new Promise((r) => served.server.once("listening", r));
+
+  assert.ok(await until(async () => { const r = await askSock(sock, { list: true }); return r.macs[0] && r.macs[0].online && r.macs[0].agents.length === 3; }), "the linked Mac's agents are read");
+  const live = await askSock(sock, { list: true });
+  assert.equal(live.me, "Laptop");
+  assert.deepEqual(live.macs.map((m) => [m.name, m.online, m.gone]), [["Desk", true, false]]);
+  assert.deepEqual(live.macs[0].agents, [{ key: "hymnal", letter: "H", name: "Hymnal", running: true, status: "idle" }, { key: "web", letter: "W", name: "Church Website", running: true, status: "busy" },
+    { key: "notes", letter: null, name: "Notes", running: false, status: null }]);
+  assert.ok(!JSON.stringify(live).includes("example.ts.net") && !/[A-Za-z0-9_-]{43}/.test(JSON.stringify(live)), "never an address or a key");
+
+  // The desk goes quiet: at its address now is a door that takes a request and never answers (a Mac asleep).
+  desk.link.stop();
+  const held = [];
+  const stall = http.createServer((req) => { held.push(req.url); });
+  await new Promise((r) => stall.listen(0, "127.0.0.1", r));
+  t.after(() => { stall.close(); stall.closeAllConnections(); });
+  ports["desk.example.ts.net"] = stall.address().port;
+  assert.ok(await until(async () => (await askSock(sock, { list: true })).macs[0].online === false), "no beat: offline");
+  const off = await askSock(sock, { list: true });
+  assert.deepEqual(off.macs[0].agents.map((a) => [a.key, a.running, a.status]), [["hymnal", null, null], ["web", null, null], ["notes", null, null]], "an offline Mac's states are not claimed");
+  assert.ok(Number.isFinite(off.macs[0].lastSeen));
+  const r = await run(sock, "h@Desk", "Do it now.");
+  assert.deepEqual(r, { code: 1, out: "", err: "Refused: Not sent: Desk is offline." });
+  assert.ok(!held.some((u) => u.includes("agentSend")), "known offline: the message never left this Mac");
+  assert.deepEqual(typed, [], "nothing typed");
 });
 
 test("the command says so when Control Room serves no socket", async (t) => {

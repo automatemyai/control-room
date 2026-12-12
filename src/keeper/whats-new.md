@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.27
+- [everyone] An agent that fixes a self-check card, or finds it already fixed, can ask the app to measure again (`touch ~/.control-room/selfcheck-recheck`), so the card clears by itself.
+- [addon:link] An agent's list of agents (`cr-agents list`) now shows each linked Mac: online or offline, whether it needs an update, and its agents with busy or idle.
+- [addon:link] An agent's message to a linked Mac that has gone quiet for 30 seconds is refused at once, so it can never sit and land later when that Mac wakes.
+
 ## 0.1.26
 - [everyone] The Mac shows up to eight chats in two rows of four. The split menu adds Open below and Open above; drag a chat by its title to another row, and drag the line between the rows to size them.
 - [everyone] An agent can ask for a fresh chat when its turn ends: Control Room restarts it with the same name and settings and wakes it when its handoff note asks.
