@@ -1124,3 +1124,20 @@ test("already ready: the last switch note answered Ready with nothing since; a n
   assert.equal(L.alreadyReady([{ ...note, ts: t - L.READY_KEEP_MS - 60000 }, ready, end], { now: t }), false, "too old");
   assert.equal(L.alreadyReady([], { now: t }), false);
 });
+
+test("switchNote names the lane's running background tasks; laneAnswer finds either form", () => {
+  assert.equal(L.switchNote([]), L.SWITCH_NOTE);
+  assert.equal(L.switchNote(null), L.SWITCH_NOTE);
+  assert.equal(L.switchNote(["", "  "]), L.SWITCH_NOTE);
+  const n = L.switchNote(["Dev server", 'Watch "CI"\nrun 12']);
+  assert.match(n, /stop any background tasks \(running now: "Dev server", "Watch 'CI' run 12"; write in your notes which ones/);
+  assert.match(n, /reply only 'Ready to switch\.' \(or 'Not ready:' and why\)\.$/);
+  assert.ok(!/[\n\r]/.test(n), "one line");
+  assert.equal(n.slice(0, 60), L.SWITCH_NOTE.slice(0, 60), "the part laneAnswer matches by is unchanged");
+  const many = L.switchNote(["a", "b", "c", "d", "e", "f", "g"]);
+  assert.match(many, /running now: "a", "b", "c", "d", "e" and 2 more; /);
+  assert.ok(L.switchNote(["x".repeat(300)]).length < L.SWITCH_NOTE.length + 120, "a long name is cut");
+  const at = 1000, end = { kind: "stophook", blocked: false };
+  assert.deepEqual(L.laneAnswer([{ kind: "user", text: n, ts: at }, { kind: "assistant", text: "Ready to switch." }, end], { after: at }), { state: "ready" });
+  assert.equal(L.alreadyReady([{ kind: "user", text: n, ts: at }, { kind: "assistant", text: "Ready to switch." }, end], { now: at + 60000 }), true);
+});

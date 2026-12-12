@@ -57,7 +57,8 @@ const fail = (error) => ({ ok: false, error });
 //   lanes() → [{ key, name, short (letter or name), wdName, running, pid, sessionId, startedAt, transcriptPath }],
 //   idleOf(key) → Promise<{ status, box, needs, sig }> (the armed switch's idle minute; lib/armwait.js),
 //   scheduleLines(transcriptPath, sinceMs) → Promise<[raw row]> (lib/schedules.js),
-//   broadcast(keys, text, onEach(key, result)?) → Promise<{ [key]: "sent" | error }>, itemsOf(key), quietMsOf(key),
+//   broadcast(keys, text, onEach(key, result)?, notes?: { key: its own text }) → Promise<{ [key]: "sent" | error }>, itemsOf(key), quietMsOf(key),
+//   bgNamesOf(key) → [its running background tasks' descriptions],
 //   sessions() → [{ pid, sessionId, startedAt, bridgeSessionId, status, entrypoint }], alive(pid),
 //   kickWatchdog()? (start the lanes watchdog's pass now), watchdog() → { at } | null, watchdogLine(name, sinceMs) → "", usage() → snapshot usage, phoneAuth() → auth | null,
 //   bgOf(key) → background shells running, hookOf(key) → the lane's record ({ lastStop, lastStart }, lib/state.js), flushView() → lib/flush.js view | null,
@@ -88,6 +89,16 @@ function createAccountSwitch(d) {
   let endsAt = {};     // email -> ms its sign-in ends (refresh token expiry; L.blobSignInEnds), the number only
   let lastEnds = 0;
   const bgOf = (key) => { try { return Number(d.bgOf ? d.bgOf(key) : 0) || 0; } catch { return 0; } };
+  // Each lane's own note when it runs background tasks: the note names them (lib/account.js switchNote). Others get SWITCH_NOTE.
+  const notesFor = (keys) => {
+    const out = {};
+    for (const key of keys) {
+      let note = L.SWITCH_NOTE;
+      try { note = L.switchNote(d.bgNamesOf ? d.bgNamesOf(key) : []); } catch { note = L.SWITCH_NOTE; }
+      if (note !== L.SWITCH_NOTE) out[key] = note;
+    }
+    return out;
+  };
   const flushView = () => { try { return d.flushView ? d.flushView() : null; } catch { return null; } };
   const armed = () => d.store.get("accountArmed") || null;
   const atLimit = () => { try { return d.limit ? d.limit() : null; } catch { return null; } };
@@ -280,7 +291,7 @@ function createAccountSwitch(d) {
       readAnswers();
     };
     if (ask.length) {
-      try { results = (await d.broadcast(ask.map((l) => l.key), L.SWITCH_NOTE, onEach)) || {}; }
+      try { results = (await d.broadcast(ask.map((l) => l.key), L.SWITCH_NOTE, onEach, notesFor(ask.map((l) => l.key)))) || {}; }
       catch (e) { results = Object.fromEntries(ask.map((l) => [l.key, String(e && e.message || e)])); }
     }
     if (sw !== mine) return fail("The switch was cancelled.");
@@ -360,7 +371,7 @@ function createAccountSwitch(d) {
     l.state = "sending"; l.reason = ""; l.skipped = false;
     changed();
     let res;
-    try { res = ((await d.broadcast([key], L.SWITCH_NOTE)) || {})[key]; } catch (e) { res = String(e && e.message || e); }
+    try { res = ((await d.broadcast([key], L.SWITCH_NOTE, null, notesFor([key]))) || {})[key]; } catch (e) { res = String(e && e.message || e); }
     if (sw !== mine) return fail("The switch was cancelled.");
     if (res === "sent") { l.state = "waiting"; l.asks = (l.asks || 0) + 1; inner.get(key).sentAt = l.askedAt = now(); }
     else { l.state = "notsent"; l.reason = String(res || "Not sent."); }

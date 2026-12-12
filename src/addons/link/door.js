@@ -1,8 +1,12 @@
 "use strict";
 // The link door (SPEC "Linked Control Rooms"): the routes another of the user's Macs calls on this one, served by the
 // phone server under /link/ (server.js hands every request here first; this answers only its own paths).
-// 🚨 LOOK-ONLY. A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK) and nothing
-// else: every other call is refused 403 "<this Mac> is linked look-only." No send, no card answer, no Run.
+// 🚨 READS AND ONE SEND. A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK) and
+// may send the user's message to an agent (lib.js SEND: a key and the words, nothing else; ruled 2026-12-11). It goes
+// through this Mac's own send, so every hold and refusal of a message typed here applies. Every other call is refused
+// 403 "<this Mac> takes only messages over the link." No card answer, no Stop, no mute, no Run.
+// 🚨 A message that arrives here is typed into the agent's pane and lands in its transcript as a USER message. Each
+// one is logged: the Mac it came from, the agent, its session, its size and its hash, never its words.
 // Who may call: POST /link/pair needs the 6-digit code the user's click opened (2 minutes, 5 wrong tries); every
 // other route needs that pair's key (Authorization: Bearer, compared in constant time against every saved peer).
 // Every request also needs `X-CR-Link: 1`, which a web page cannot add without a preflight this door never answers.
@@ -13,8 +17,9 @@
 // reads 401 as "unlinked" and stops trying); addresses that can't be looked up are 503, try again.
 // 🚨 This stops another tailnet device holding a leaked key. It does not stop a program on THIS Mac: a request made
 // straight to 127.0.0.1 carries whatever headers its sender wrote. The key file's lock is what stands there.
-// Never logs a code, a key or a body. Every answer carries the protocol number.
-// Routes: POST /link/pair { code, name, host } → { key, name, host } · POST /link/call/<name> { args } → { result } ·
+// Never logs a code, a key or a body (a message's size and hash only). Every answer carries the protocol number.
+// Routes: POST /link/pair { code, name, host } → { key, name, host } · POST /link/call/<name> { args } → { result }
+// (send: { args: [key, text] } → { result: { ok } | { ok: false, error } }) ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
 const L = require("./lib");
@@ -48,8 +53,10 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 }
 
 // deps: { api (the window.cr functions), store (store.js), pairing (createPairing), me() → { name, host },
+//         send?(key, text) → { ok } | { ok: false, error } (this Mac's own send; none: no message is taken),
+//         sessionOf?(key) → that agent's session id or null (the log's),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, sessionOf = () => null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -73,10 +80,10 @@ function createLinkDoor({ api, store, pairing, me, addressesOf = createAddresses
   const fail = (res, status, error) => json(res, status, { ok: false, error });
 
   // The rest of an oversize body is read and dropped, never destroyed (the answer goes out on that socket).
-  function readJson(req) {
+  function readJson(req, max = MAX_BODY) {
     return new Promise((resolve, reject) => {
       const chunks = []; let n = 0, over = false;
-      req.on("data", (c) => { if (over) return; n += c.length; if (n > MAX_BODY) { over = true; chunks.length = 0; } else chunks.push(c); });
+      req.on("data", (c) => { if (over) return; n += c.length; if (n > max) { over = true; chunks.length = 0; } else chunks.push(c); });
       req.on("end", () => {
         if (over) { reject(Object.assign(new Error("too large"), { status: 413 })); return; }
         try { resolve(n ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}); } catch { reject(Object.assign(new Error("bad json"), { status: 400 })); }
@@ -128,9 +135,25 @@ function createLinkDoor({ api, store, pairing, me, addressesOf = createAddresses
     json(res, 200, { ok: true, key, name: mine.name, host: mine.host });
   }
 
-  async function call(req, res, name) {
+  // The user's message from a linked Mac. The session is read before the send (the words may be /clear).
+  // The answer carries sent or this Mac's own refusal, nothing else of what its send returned.
+  async function takeSend(req, res, peer) {
+    const body = await readJson(req, L.SEND_BODY_MAX);
+    const args = L.sendArgs(body && body.args);
+    if (!args) { fail(res, 400, "Not allowed over the link."); return; }
+    const [key, text] = args;
+    let sid = null, r = null;
+    try { sid = sessionOf(key); } catch { sid = null; }
+    try { r = await send(key, text); } catch { r = null; }
+    const ok = !!(r && r.ok === true);
+    log(`message from ${peer.name}: ${ok ? "sent" : "refused"}, ${L.sendMark(text)}, session ${typeof sid === "string" && sid ? sid : "unknown"}, to ${key}`);
+    json(res, 200, { ok: true, result: ok ? { ok: true } : { ok: false, error: (r && typeof r.error === "string" && r.error) || "no answer." } });
+  }
+
+  async function call(req, res, name, peer) {
+    if (L.SEND.includes(name) && typeof send === "function") { await takeSend(req, res, peer); return; }
     const route = L.LOOK.includes(name) && Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;
-    if (!route || typeof api[name] !== "function") { fail(res, 403, L.lookOnly(me().name)); return; }
+    if (!route || typeof api[name] !== "function") { fail(res, 403, L.notOverLink(me().name)); return; }
     const body = await readJson(req);
     const args = route.args(Array.isArray(body && body.args) ? body.args : []);
     if (!args) { fail(res, 400, "Not allowed over the link."); return; }
@@ -157,8 +180,8 @@ function createLinkDoor({ api, store, pairing, me, addressesOf = createAddresses
       json(res, 200, { ok: true }); return;
     }
     const m = /^\/link\/call\/([A-Za-z]{1,40})$/.exec(p);
-    if (m) { if (!post) { fail(res, 405, "Method not allowed."); return; } await call(req, res, m[1]); return; }
-    fail(res, post ? 403 : 404, post ? L.lookOnly(me().name) : "Not found.");
+    if (m) { if (!post) { fail(res, 405, "Method not allowed."); return; } await call(req, res, m[1], peer); return; }
+    fail(res, post ? 403 : 404, post ? L.notOverLink(me().name) : "Not found.");
   }
 
   // (req, res) → handled?: true for every /link/ path, answered here; anything else is the phone server's.

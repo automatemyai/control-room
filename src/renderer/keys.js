@@ -3,7 +3,7 @@
 // move focus between splits, ⌘J opens and closes Notes, ⌃⌘S hides and shows the left sidebar, ⌘W closes the focused split (main catches it first); with one pane it closes the window, only where closing keeps Control Room running in the menu bar.
 // Only ⌘ combos, so typing in a composer is never interrupted.
 
-function focusComposer(k) { document.querySelector(`[data-ta="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); }
+function focusComposer(k) { document.querySelector(`[data-ta="${CSS.escape(k)}"], [data-lkta="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); }
 
 function openByKey(k, split) {
   closeFind(false);

@@ -180,7 +180,7 @@ contextBridge.exposeInMainWorld("cr", {
   shots: () => ipcRenderer.invoke("cr:shots"),
   shotAct: (action, name, kept) => ipcRenderer.invoke("cr:shot", action, name, kept === true),
   shotDrag: (name, kept) => ipcRenderer.send("cr:shot-drag", name, kept === true),
-  // Linked Control Rooms (the link add-on; SPEC "Linked Control Rooms"), look-only. linkSnapshot(mac) → { ok, view:
+  // Linked Control Rooms (the link add-on; SPEC "Linked Control Rooms"): reads and the user's message. linkSnapshot(mac) → { ok, view:
   // { mac, roster, agents, muted, groups } } with every key "<key>@<Mac>"; linkItems / linkPage are that Mac's
   // transcriptItems / transcriptPage for such a key. The user's clicks in Settings › Devices, the app window only:
   // linkOpenPairing → { ok, code, expiresAt, host }; linkPair(the other Mac's address, its code) → { ok, name };
@@ -188,6 +188,8 @@ contextBridge.exposeInMainWorld("cr", {
   linkSnapshot: (mac) => ipcRenderer.invoke("cr:link-snapshot", mac),
   linkItems: (key) => ipcRenderer.invoke("cr:link-items", key),
   linkPage: (key, before, count) => ipcRenderer.invoke("cr:link-page", key, before, count),
+  // linkSend(key, text): the user's message to a linked agent → { ok } | { ok: false, error, away?, unsure?, update?, gone? }.
+  linkSend: (key, text) => ipcRenderer.invoke("cr:link-send", key, text),
   linkOpenPairing: () => ipcRenderer.invoke("cr:link-open-pairing"),
   linkClosePairing: () => ipcRenderer.invoke("cr:link-close-pairing"),
   linkPair: (host, code) => ipcRenderer.invoke("cr:link-pair", host, code),

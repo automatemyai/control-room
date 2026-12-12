@@ -215,19 +215,23 @@ function registerActions(deps) {
     // onEach(key, result) (the account switch only, account.js): told as each lane's send finishes, so a lane that
     // already got the note stops showing "Sending…" while the rest are still being typed.
     // Every broadcast is a button's send: opts.button names it (the card, or "Broadcast"); the stored text stays untagged.
-    // The doors pass (kind, text, keys, opts); the account switch passes onEach fourth.
+    // The doors pass (kind, text, keys, opts); the account switch passes onEach fourth and opts fifth.
     broadcast: wrap(async (kind, text, keys, a, b2) => {
       const onEach = typeof a === "function" ? a : null, opts = a && typeof a === "object" ? a : b2;
       const button = Button.clean(opts && opts.button) || Button.of("broadcast");
       const body = String(text ?? "").trim();
       if (!body) throw new Error("Nothing to send.");
+      // The account switch only: one agent's own text (its note naming its background tasks). A function, so no door's
+      // arguments can carry it; the stored text stays the shared one.
+      const textOf = opts && typeof opts.textOf === "function" ? opts.textOf : null;
+      const bodyFor = (key) => { let t = ""; try { t = String((textOf && textOf(key)) ?? "").trim(); } catch { t = ""; } return t || body; };
       const list = [...new Set(Array.isArray(keys) ? keys : [])].filter(validKey);
       if (!list.length) throw new Error("Tick at least one agent.");
       const b = { id: Date.now().toString(36), kind: BROADCAST_KINDS.has(kind) ? kind : "free", text: body, at: Date.now(), keys: list, results: {} };
       // One at a time: each send reads that pane's screen first, then types. An Update relaunch waits while any runs.
       broadcasting++;
       try { for (const key of list) {
-        try { check(key); await composer.sendText(key, body, { interrupt: b.kind === "hold", button }); b.results[key] = "sent"; sentByHim(key); } catch (e) { b.results[key] = String(e && e.message || e); }
+        try { check(key); await composer.sendText(key, bodyFor(key), { interrupt: b.kind === "hold", button }); b.results[key] = "sent"; sentByHim(key); } catch (e) { b.results[key] = String(e && e.message || e); }
         if (typeof onEach === "function") { try { onEach(key, b.results[key]); } catch { /* the card's own bookkeeping */ } }
       } } finally { broadcasting--; }
       store.set("broadcasts", [b, ...(store.get("broadcasts") || [])].slice(0, MAX_BROADCASTS));

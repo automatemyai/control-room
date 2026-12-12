@@ -31,9 +31,11 @@ const ROUTES = {
   snapshot: { channel: "cr:snapshot", passive: true, args: () => [] },
   transcriptItems: { channel: "cr:transcript-items", args: any },
   transcriptPage: { channel: "cr:transcript-page", args: any },
-  // The link add-on's look-only reads of the user's other Macs (addons/link/main.js `reads`; absent when it is off, so
+  // The link add-on's reads of the user's other Macs (addons/link/main.js `reads`; absent when it is off, so
   // the server answers 404). The rows are the screen's own read (passive); a chat is opened by a tap.
   linkSnapshot: { channel: "cr:link-snapshot", passive: true, args: (l) => (str(l[0], 40) ? [l[0]] : null) },
+  // The user's message to a linked agent (the user's tap, never passive): text only, through this Mac to the Mac that owns it.
+  linkSend: { channel: "cr:link-send", maxBody: 256 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 100000) && l[1].trim() ? [l[0], l[1]] : null) },
   linkItems: { channel: "cr:link-items", args: (l) => (str(l[0], 200) ? [l[0]] : null) },
   linkPage: { channel: "cr:link-page", args: (l) => (str(l[0], 200) && (l[1] === null || l[1] === undefined || Number.isFinite(l[1])) && (l[2] === undefined || (Number.isInteger(l[2]) && l[2] > 0 && l[2] <= 500)) ? [l[0], l[1] ?? null, l[2]] : null) },
   searchChats: { channel: "cr:search-chats", args: any },

@@ -263,3 +263,38 @@ test("the switch's own sentences use the team's word for an agent; unset, they s
   const said = src.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n").match(/["`][^"`\n]*\blanes?\b[^"`\n]*["`]/g) || [];
   assert.deepEqual(said, [], "no sentence in the switch still says lane");
 });
+
+test("the note and Ask again name the background tasks that lane runs; a lane with none gets the plain note", async () => {
+  const w = world();
+  w.transcripts.A.bg.set("toolu_1", { toolId: "toolu_1", taskId: "b1", description: "Dev server on 3000", since: w.now - 5000 });
+  w.records.A = { ...w.records.A, lastStop: { at: w.now, sessionId: "s-A", bgTasks: 2, bgIds: ["b1", "b2"], bgNames: { b2: "Watch the deploy" } } };
+  assert.deepEqual(w.glue.bgNamesOf("A"), ["Dev server on 3000", "Watch the deploy"]);
+  assert.deepEqual(w.glue.bgNamesOf("Integrator"), []);
+  const r = await w.sw.prepare(JG, "mac");
+  assert.equal(r.ok, true, r.error);
+  const named = L.switchNote(["Dev server on 3000", "Watch the deploy"]);
+  assert.match(named, /running now: "Dev server on 3000", "Watch the deploy"; /);
+  assert.deepEqual(w.tmux.panes.A.submitted, ["[button: Account switch]\n" + named]);
+  assert.deepEqual(w.tmux.panes.Integrator.submitted, ["[button: Account switch]\n" + L.SWITCH_NOTE]);
+  assert.equal(w.store.get("broadcasts")[0].text, L.SWITCH_NOTE, "the stored text stays the shared one");
+  assert.deepEqual(w.actions.broadcasts(), [], "still out of the replies pill");
+  // One task ended since: Ask again names only what still runs.
+  w.transcripts.A.bg.delete("toolu_1");
+  w.transcripts.A.bg.ended = new Map([["b1", w.now + 1]]);
+  w.now += 1000;
+  const again = await w.sw.askAgain("A");
+  assert.equal(again.ok, true, again.error);
+  assert.equal(w.tmux.panes.A.submitted[1], "[button: Account switch]\n" + L.switchNote(["Watch the deploy"]));
+  // Its answer to the named note is read like any other.
+  w.transcripts.A.items.push({ kind: "user", text: L.switchNote(["Watch the deploy"]), ts: w.now }, { kind: "assistant", text: "Ready to switch.", ts: w.now + 1 }, { kind: "stophook", blocked: false, ts: w.now + 2 });
+  w.records.A = { ...w.records.A, lastStop: { at: w.now + 2, sessionId: "s-A", signoff: "switch", bgTasks: 0 } };
+  await w.tick(1000);
+  assert.equal(w.sw.view().switch.lanes.find((l) => l.key === "A").state, "ready");
+});
+
+test("a door cannot hand the broadcast one agent's own text", async () => {
+  const w = world();
+  const r = await w.actions.broadcast("free", "hello", ["A"], { textOf: "other words", button: "Broadcast" });
+  assert.equal(r.ok, true, r.error);
+  assert.match(w.tmux.panes.A.submitted[0], /hello$/);
+});

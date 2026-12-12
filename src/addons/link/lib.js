@@ -1,13 +1,13 @@
 "use strict";
-// Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the look-only
-// list and the words. No file, no network, no clock of its own.
+// Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the reads and
+// the one send a linked Mac may make, and the words. No file, no network, no clock of its own.
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
 
 const crypto = require("crypto");
 const net = require("net");
 const State = require("../../lib/state.js");
 
-const PROTO = 1;                     // the link's protocol number, in every answer
+const PROTO = 2;                     // the link's protocol number, in every answer (2: a linked Mac's message is taken)
 const CODE_LEN = 6;                  // digits
 const PAIR_MS = 2 * 60 * 1000;       // the pairing window
 const MAX_BAD_CODES = 5;             // the 5th wrong code closes the window
@@ -19,6 +19,20 @@ const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$/u;      // config macName'
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/; // a bare host name
 // Look-only: the three reads a linked Mac may make (phone/routes.js names; the same functions the phone reaches).
 const LOOK = ["snapshot", "transcriptItems", "transcriptPage"];
+// The one write: the user's message to an agent, typed on a linked Mac (ruled 2026-12-11). Text only: an agent's key and
+// the words, never a third value (no button tag, no attachment, no option).
+const SEND = ["send"];
+const SEND_MAX_BYTES = 100 * 1000;   // one message, as UTF-8
+const SEND_BODY_MAX = 256 << 10;     // its request, as JSON
+// [key, text] exactly, or null: a key of 1-80 characters, words that are not blank and fit.
+function sendArgs(list) {
+  if (!Array.isArray(list) || list.length !== 2) return null;
+  const [key, text] = list;
+  if (typeof key !== "string" || !key || key.length > 80 || typeof text !== "string" || !text.trim()) return null;
+  return text.length <= SEND_MAX_BYTES && Buffer.byteLength(text, "utf8") <= SEND_MAX_BYTES ? [key, text] : null;
+}
+// What a log may say of a message: its size and its hash, never a word of it.
+const sendMark = (text) => `${Buffer.byteLength(String(text), "utf8")} bytes, sha256 ${crypto.createHash("sha256").update(String(text), "utf8").digest("hex")}`;
 
 const newKey = () => crypto.randomBytes(32).toString("base64url");
 function newCode() {
@@ -81,7 +95,11 @@ function callerOf(headers) {
   return typeof v === "string" && net.isIP(v) !== 0 ? v : "";
 }
 
-const lookOnly = (mac) => `${mac} is linked look-only.`;
+const notOverLink = (mac) => `${mac} takes only messages over the link.`;
+const sendOffline = (mac) => `Not sent: ${mac} is offline. Your message is still here.`;
+const sendUpdate = (mac) => `Not sent: update Control Room on ${mac} first.`;
+// The request went out and no answer came back: it may have been typed there.
+const sendUnsure = (mac) => `${mac} stopped answering, so this may not have been sent. Check its chat before sending again.`;
 const updateLine = (mac) => `Update Control Room on ${mac}`;
 
 // A snapshot's three parts a row is drawn from, each checked: roster [{ key, name, letter? }], agents { key: record },
@@ -140,5 +158,5 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
     update: !!(c && Number.isFinite(c.proto) && c.proto !== PROTO), gone: !!(c && c.gone) };
 }
 
-module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, newKey, newCode, normCode, same,
-  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, lookOnly, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };
+module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure, newKey, newCode, normCode, same,
+  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };

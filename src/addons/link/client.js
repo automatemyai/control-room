@@ -4,15 +4,18 @@
 // last seen, how many agents wait on the user) comes from here; a linked Mac's agents never enter this Mac's own list.
 // Offline is each Mac's own call: no beat for 30 s. Back online: the snapshot is read again, whole, never replayed.
 // A 401 means the other Mac unlinked: that peer stops being tried and reads `gone` until it is removed or paired again.
+// A message to a linked Mac's agent (send): one POST, never retried here. No answer after it went out is said as
+// "may not have been sent", never as offline, so the user looks before sending twice. Each try is logged by size and
+// hash, never its words. A Mac on an older protocol is never sent to: the user is told to update it.
 // 🚨 The pair key goes out only in the Authorization header to that peer's own https address. Never logged, never in view().
 // A door never redirects: a redirect is an error here, so a code or a key is never sent on to another address.
 // deps: { store (store.js), me() → { name, host }, fetch?, now?, onChange?(), base?(peer) → its address (tests),
-//         retryMs?, refreshMs?, offlineMs?, callMs?, log? }
+//         retryMs?, refreshMs?, offlineMs?, callMs?, sendMs?, log? }
 
 const L = require("./lib");
 
 function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = Date.now, onChange = () => {}, base = (p) => "https://" + p.host,
-  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, log = (m) => console.log("link: " + m) }) {
+  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, log = (m) => console.log("link: " + m) }) {
   const watchers = new Map(); // peer key → { peer, seenAt, quiet, proto, gone, snapshot, abort, timers… }
   let stopped = true;
   const changed = () => { try { onChange(); } catch { /* the push is best effort */ } };
@@ -20,8 +23,8 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   const timer = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; };
 
   // One POST to a Mac's link door. → { status, body } (body: the JSON answer, or null) ; throws when unreachable.
-  async function post(url, peer, body) {
-    const res = await fetchFn(url, { method: "POST", headers: headers(peer, true), body: JSON.stringify(body || {}), redirect: "error", signal: AbortSignal.timeout(callMs) });
+  async function post(url, peer, body, ms = callMs) {
+    const res = await fetchFn(url, { method: "POST", headers: headers(peer, true), body: JSON.stringify(body || {}), redirect: "error", signal: AbortSignal.timeout(ms) });
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     return { status: res.status, body: data };
@@ -38,6 +41,34 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (r.status === 401) { if (w) gone(w); return { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }; }
     if (r.status !== 200 || !r.body || r.body.ok !== true) return { ok: false, error: (r.body && typeof r.body.error === "string" && r.body.error) || `${peer.name} could not answer.` };
     return { ok: true, result: r.body.result };
+  }
+
+  // The user's message to an agent on a linked Mac. → { ok: true } · { ok: false, error, away?, unsure?, update?, gone? }
+  // (error: the words as the text box shows them). `key`: the agent's own key on that Mac. `away`, never `offline`:
+  // on the phone `offline` means the phone lost its own Mac, and that send is held to go by itself later.
+  async function send(name, key, text) {
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: false, error: "That Mac isn't linked." };
+    if (!L.sendArgs([key, text])) return { ok: false, error: "That can't be sent over the link." };
+    const w = watchers.get(peer.key);
+    const old = (p) => Number.isFinite(p) && p < L.PROTO;
+    const done = (how, out) => { log(`message to ${peer.name}: ${how}, ${L.sendMark(text)}, to ${key}`); return out; };
+    if (w && old(w.proto)) return done("not tried (that Mac needs an update)", { ok: false, update: true, error: L.sendUpdate(peer.name) });
+    const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    let r;
+    try { r = await post(`${base(peer)}/link/call/send`, peer, { args: [key, text] }, sendMs); } catch (e) {
+      // Timed out, or cut while that Mac was answering beats: the request may have arrived.
+      if ((e && e.name === "TimeoutError") || wasOn) return done("no answer", { ok: false, unsure: true, error: L.sendUnsure(peer.name) });
+      return done("offline", { ok: false, away: true, error: L.sendOffline(peer.name) });
+    }
+    const b = r.body;
+    if (w && b && Number.isFinite(b.proto)) w.proto = b.proto;
+    if (r.status === 401) { if (w) gone(w); return done("refused (unlinked)", { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }); }
+    if (b && old(b.proto)) return done("refused (that Mac needs an update)", { ok: false, update: true, error: L.sendUpdate(peer.name) });
+    const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
+    if (r.status !== 200 || !b || b.ok !== true) return done(`refused (${r.status})`, { ok: false, error: said(b) });
+    if (!b.result || b.result.ok !== true) return done("refused", { ok: false, error: said(b.result) });
+    return done("sent", { ok: true });
   }
 
   function gone(w) {
@@ -165,7 +196,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   function start() { stopped = false; sync(); }
   function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }
-  return { start, stop, sync, call, pairWith, unlink, view, snapshotOf };
+  return { start, stop, sync, call, send, pairWith, unlink, view, snapshotOf };
 }
 
 module.exports = { createLinkClient };

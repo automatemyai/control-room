@@ -438,10 +438,11 @@
     searchChats: (query) => call("searchChats", [query], "throw"),
     dailyRecap: () => call("dailyRecap", [], "throw"),
     robots: () => call("robots", [], "throw"),
-    // Linked Control Rooms, look-only, through the Mac this phone is paired with. Linking and unlinking are the Mac's.
+    // Linked Control Rooms (reads and the user's message), through the Mac this phone is paired with. Linking and unlinking are the Mac's.
     linkSnapshot: (mac) => call("linkSnapshot", [mac], "result", true),
     linkItems: (key) => call("linkItems", [key], "throw"),
     linkPage: (key, before, count) => call("linkPage", [key, before ?? null, count], "throw"),
+    linkSend: (key, text) => call("linkSend", [key, text]),
     linkOpenPairing: notHere, linkClosePairing: notHere, linkPair: notHere, linkUnlink: notHere,
     robotFix: (id) => call("robotFix", [id]),
     // The feeding leaderboard: the page's own reads and counts (a fish eating is never the user's activity).

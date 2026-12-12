@@ -5,7 +5,7 @@
 // (Terminal and iTerm start a shell through /usr/bin/login; ssh, an editor's terminal and tmux do not), and nothing
 // above it that is an agent, tmux, screen or ssh.
 // 🚨 Same-user trust, as handrun.js: this refuses an agent's ordinary command. A program written to lie about its
-// process id can open the pairing window (the code still shows only on the terminal named); the link stays look-only.
+// process id can open the pairing window (the code still shows only on the terminal named); the link takes reads and the user's message, nothing else.
 
 const { looksLikeClaude } = require("../../lib/agents");
 

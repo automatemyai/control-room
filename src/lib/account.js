@@ -12,6 +12,22 @@ const { latestUsage } = require("./status");
 const SWITCH_NOTE = "Account switch coming: stop at a safe point, stop any background tasks (write in your notes which ones " +
   "to start again after the switch, only if they are still needed), save your notes, and reply only " +
   "'Ready to switch.' (or 'Not ready:' and why).";
+// One lane's note: SWITCH_NOTE naming the background tasks that lane runs now (ruled 2026-12-11 1:23 PM CST: the ask and
+// Ask again name them, so the agent knows which ones hold the switch). names: each task's own description (the row's
+// list, lib/bgtasks.js withCount). One line, at most NOTE_NAMES of them, then "and N more". The first 60 characters stay
+// SWITCH_NOTE's: laneAnswer finds either form by them (lib/turns.js compactVerdict).
+const NOTE_NAMES = 5, NAME_MAX = 80;
+const noteName = (s) => {
+  const t = String(s ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/"/g, "'").replace(/\s+/g, " ").trim();
+  return t.length > NAME_MAX ? t.slice(0, NAME_MAX - 1) + "…" : t;
+};
+function switchNote(names) {
+  const list = (Array.isArray(names) ? names : []).map(noteName).filter(Boolean);
+  if (!list.length) return SWITCH_NOTE;
+  const shown = list.slice(0, NOTE_NAMES).map((n) => `"${n}"`).join(", ");
+  const more = list.length > NOTE_NAMES ? ` and ${list.length - NOTE_NAMES} more` : "";
+  return SWITCH_NOTE.replace("stop any background tasks (", `stop any background tasks (running now: ${shown}${more}; `);
+}
 const isReadyToSwitch = (text) => signedOff(text, /^Ready to switch\.*$/); // the reply's last line, as the compact sign-off
 
 // Claude Code's keychain service names: the default config dir uses the bare name; a CLAUDE_CONFIG_DIR adds the first
@@ -297,6 +313,6 @@ function summaryText({ ok, to, lanes, restores = 0, warnings = [], sched = "", c
   return head + (cut ? " " + cut : "") + (sched ? " " + sched : "") + fix + (warnings.length ? " " + warnings.join(" ") : "");
 }
 
-module.exports = { alreadyReady, READY_KEEP_MS, wordsOf, replyHead, autoSwapDue, liveUsage, keptUsage, readingOf, leftLiveAt, backfillReading, addSwitch, MAX_SWITCHES, armDue, SWITCH_NOTE, isReadyToSwitch, LIVE_SERVICE, serviceFor, copyService, shortEmail, emailOf, oauthOf, withOauth,
+module.exports = { alreadyReady, READY_KEEP_MS, wordsOf, replyHead, autoSwapDue, liveUsage, keptUsage, readingOf, leftLiveAt, backfillReading, addSwitch, MAX_SWITCHES, armDue, SWITCH_NOTE, switchNote, isReadyToSwitch, LIVE_SERVICE, serviceFor, copyService, shortEmail, emailOf, oauthOf, withOauth,
   swapOauth, blobOk, blobExpires, blobSignInEnds, fingerprint, guardCall, laneAnswer,
   suggestion, recordFor, laneProgress, notBackWhy, summaryText, central, limitLane, limitSwapDue };

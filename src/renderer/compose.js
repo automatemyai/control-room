@@ -527,11 +527,11 @@ document.addEventListener("paste", (e) => {
 // Files dropped anywhere on a pane attach to its composer (pane-header drags reorder splits instead).
 document.addEventListener("dragover", (e) => {
   const pane = e.target.closest?.(".pane");
-  if (pane && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); pane.classList.add("drop-file"); }
+  if (pane && e.dataTransfer?.types?.includes("Files") && !isLinked(pane.dataset.pane)) { e.preventDefault(); pane.classList.add("drop-file"); } // a linked chat takes text only
 });
 document.addEventListener("dragleave", (e) => { const p = e.target.closest?.(".pane"); if (p && !p.contains(e.relatedTarget)) p.classList.remove("drop-file", "drop-note"); });
 document.addEventListener("drop", (e) => {
   document.querySelectorAll(".drop-file").forEach((p) => p.classList.remove("drop-file", "drop-note"));
   const pane = e.target.closest?.(".pane");
-  if (pane && e.dataTransfer?.files?.length) { e.preventDefault(); attachFiles(pane.dataset.pane, e.dataTransfer.files); if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(pane.dataset.pane); }
+  if (pane && e.dataTransfer?.files?.length && !isLinked(pane.dataset.pane)) { e.preventDefault(); attachFiles(pane.dataset.pane, e.dataTransfer.files); if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(pane.dataset.pane); }
 });

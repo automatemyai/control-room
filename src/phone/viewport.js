@@ -98,7 +98,7 @@
   // keyboard starts closing on pointerdown, the shell refits (body.kb off, full height) and the button moves before
   // the click lands, so the click sometimes misses it. Cancelling pointerdown/mousedown keeps focus and the
   // keyboard; the click still fires and is the only thing that acts (compose.js, card.js). Enter is untouched.
-  const KEEP = "[data-send], [data-sp], [data-plus], .lock-slot .lockbar, [data-unattach], [data-ans-opt], [data-ans-q], [data-ans-send], [data-ans-dismiss]";
+  const KEEP = "[data-send], [data-lksend], [data-sp], [data-plus], .lock-slot .lockbar, [data-unattach], [data-ans-opt], [data-ans-q], [data-ans-send], [data-ans-dismiss]";
   const keepFocus = (e) => { if (typing() && e.target.closest?.(KEEP)) e.preventDefault(); };
   document.addEventListener("pointerdown", keepFocus, true);
   document.addEventListener("mousedown", keepFocus, true);

@@ -299,7 +299,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     // The user's own mail sidebar (the mail add-on): its key opens the mail sidebar's page only; nothing below ever reads it.
     // Its probe page (no data, no powers, no session) is the only framable route.
     if (mailDoor && mailDoor(req, res)) return;
-    // Another of the user's Macs (the link add-on): its pair key opens /link/ only, look-only; nothing below ever reads it.
+    // Another of the user's Macs (the link add-on): its pair key opens /link/ only (reads and the user's message); nothing below ever reads it.
     if (linkDoor && linkDoor(req, res)) return;
     const get = req.method === "GET", post = req.method === "POST";
     if (!get && !post) { fail(res, 405, "Method not allowed."); return; }

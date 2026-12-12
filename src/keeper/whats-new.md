@@ -8,6 +8,12 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.25
+- [accounts] The account switch's note to an agent now names the background tasks it is running, and so does Ask again, so the agent knows which ones are holding the switch.
+- [addon:link] You can now message an agent on a linked Mac: its chat has a text box marked "On <Mac>", in the window and on the phone. Text only (no files, mode or model). Cards, Stop and mute stay on that Mac or its phone. Both Macs need this version; until the other Mac is updated its chats stay "View only".
+- [addon:link] A message over the link is never sent twice by itself. If the other Mac is offline or refuses it, your words stay in the box with the reason. Both Macs note each message in `link.log` by size and hash, never its words.
+- [addon:link] Know before turning it on: the pair key is a file on each Mac, so a program run as you on a linked Mac could send a message that reads as yours.
+
 ## 0.1.24
 - [everyone] Control Room now runs on macOS 26 (it needed macOS 27). The install line and the no-window setup refuse only a Mac older than that.
 

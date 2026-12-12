@@ -24,7 +24,7 @@ let lastWorking = {};      // key -> working flag last drawn in its pane
 let lastSubs = {};         // key -> running sub-agent ids (and peers waited on) last drawn in its pane
 
 // A linked Mac's view (the link add-on, SPEC "Linked Control Rooms" › Stage 2 piece C): null = This Mac. While set, the
-// sidebar and panes show that Mac's agents, look-only, under keys "<key>@<Mac>" (addons/link/renderer.js lkApply).
+// sidebar and panes show that Mac's agents (reads and the user's message, nothing else), under keys "<key>@<Mac>" (addons/link/renderer.js lkApply).
 let linkView = null;
 const isLinked = (k) => !!linkView && typeof k === "string" && k.length > linkView.length + 1 && k.endsWith("@" + linkView);
 
@@ -243,7 +243,7 @@ function paneHtml(k) {
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
       ${youJumpHtml(k)}
       <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
-    ${isLinked(k) ? `<div class="lk-foot">View only · ${esc(linkView)}</div>` : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
+    ${isLinked(k) ? (typeof lkFoot === "function" ? lkFoot(k) : "") : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
     <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
     <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
     <div class="start-slot" data-start="${esc(k)}">${startCardHtml(k)}</div>
@@ -268,7 +268,7 @@ function renderStage() {
   });
   watchLogs();
   panes.forEach(restorePlace); // scrolled up when the user left: the user's place, and the jump button counts what is new
-  chats.filter((k) => !isLinked(k)).forEach(loadRuns); // a linked Mac's chat is look-only: no run panel
+  chats.filter((k) => !isLinked(k)).forEach(loadRuns); // a linked Mac's chat takes a message and nothing else: no run panel
   panes.forEach(deskMount); // the native Inbox view in the Inbox pane (desk.js)
   sizePanes(); // chat widths and the drag lines between them
 }
@@ -282,7 +282,8 @@ function refreshPanes() {
     p.className = `pane ${lookOf(k)}${focusedId === k ? " focused" : ""}`;
     const st = p.querySelector("[data-pstatus]"), head = headHtml(k); if (st && st.dataset.key !== head) { st.dataset.key = head; st.innerHTML = head; }
     const pa = p.querySelector("[data-pact]"), act = headActHtml(k); if (pa && pa.dataset.key !== actKey(act)) { pa.dataset.key = actKey(act); pa.innerHTML = act; }
-    if (!isLinked(k)) { // a linked Mac's chat has no composer and no cards (look-only)
+    if (isLinked(k)) { if (typeof lkDrawFoot === "function") lkDrawFoot(k); } // a linked Mac's chat: its own text box (the link add-on), no cards
+    else {
       refreshComposerLabels(k);
       drawAsk(k);
       drawConn(k); // Connectors card (connectors.js)

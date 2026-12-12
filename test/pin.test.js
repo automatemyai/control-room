@@ -70,7 +70,7 @@ test("Send's popover: Send when free is the default (Enter, highlighted, nearest
   assert.doesNotMatch(pop, /\.focus\(/, "never takes focus: the keyboard stays up");
   assert.match(read("renderer/styles.css"), /\.send-pop \.sp-free, \.send-pop \.sp-free:hover \{ background: var\(--primary\);/);
   for (const f of ["renderer/index.html", "phone/index.html"]) assert.match(read(f), /compose\.js"><\/script>\n<script src="\/?sendpop\.js"><\/script>/, f);
-  assert.match(read("phone/viewport.js"), /const KEEP = "\[data-send\], \[data-sp\],/, "a tap on its choices keeps the keyboard up");
+  assert.match(read("phone/viewport.js"), /const KEEP = "\[data-send\], \[data-lksend\], \[data-sp\],/, "a tap on its choices keeps the keyboard up");
 });
 
 test("chat.js: no write to the log's scrollTop under his finger, none at all for a reader above unless his block moved", () => {

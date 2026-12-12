@@ -1,7 +1,7 @@
 "use strict";
 // Setting up a Mac nobody sits at (SPEC "Device-only mode" › The setup command): the fixed list of named steps
 // setup-cli.js walks in that Mac's own Terminal, and what each one decides. Pure; setup-cli.js reads the Mac.
-// Nothing here runs over the link (it is look-only): every step happens on the Mac being set up, on the user's own
+// Nothing here runs over the link (it takes reads and the user's message, nothing else): every step happens on the Mac being set up, on the user's own
 // y at its terminal.
 
 const { hostName, macNameFrom, tmuxName } = require("../../main/config");

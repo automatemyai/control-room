@@ -237,7 +237,7 @@ let connectorsWatch = null;         // each lane's MCP servers from Claude Code'
 let weatherWatch = null;            // the user's weather for the aquarium (weatherwatch.js)
 let mailWatch = null;               // unread bot-board counts for the mail chips (mailwatch.js)
 let phone = null;                   // the phone door (phone/door.js): its server, passkeys and pairing
-let link = null;                    // the link add-on (src/addons/link/main.js): the user's other Macs, look-only; null when off
+let link = null;                    // the link add-on (src/addons/link/main.js): the user's other Macs (reads and the user's message); null when off
 let alertWatch = null;              // lock-screen alerts while the user is away (alertwatch.js)
 let mailSidebar = null;             // the mail add-on's sidebar door (MailMain.createSidebar): looking() after a tap there
 // Nobody is looking (the Mac locked or idle 5 min, the phone not in use, no tap in the mail sidebar for 5 min): lane C's
@@ -1746,8 +1746,9 @@ app.whenReady().then(async () => {
   mailSidebar = sidebar || null;
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
+    send: (key, text) => actionsApi.send(key, text), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
-  if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads join Run's table, as the desk add-on's proposals do
+  if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads and its send join Run's table, as the desk add-on's proposals do
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
     off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.

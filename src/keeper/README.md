@@ -107,7 +107,7 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
 - `remote-agents.md`: the remote add-on: an agent running on another Mac, its chat and status read over ssh (off by
   default; read-only for now, read its limits first).
 - `link.md`: the link add-on: another Mac's agents in this Control Room, one Mac at a time from a picker (off by
-  default; look-only, both Macs need Tailscale). Also a Mac nobody sits at: Control Room with no window, set up by
+  default; read and message, both Macs need Tailscale). Also a Mac nobody sits at: Control Room with no window, set up by
   one pasted line at that Mac.
 - `workflows.md`: the workflows add-on: a strip per open run of a named process that one agent leads and others
   help with (off by default; read-only, the lead writes the run file; it ships one template).

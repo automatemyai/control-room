@@ -134,8 +134,8 @@ function lkShowUnlink(name) {
 // ---------- The picker and a linked Mac's view (SPEC "Linked Control Rooms" › Stage 2 piece C; the phone: piece D) ----------
 // app.js holds `linkView` (null = This Mac) and asks here by name: lkApply (takeState's last step), lkAfterState (after
 // each push is drawn), lkRailDraw (after the sidebar), lkEmpty, lkNewest (a chat opening), lkHasOlder / lkOlder (a
-// scroll to its top), lkPick. LOOK-ONLY: nothing here sends, answers, mutes or marks read; main would refuse a linked
-// key anyway (it is none of this Mac's agents) and the other Mac's door answers three reads only.
+// scroll to its top), lkPick. Nothing here answers, mutes or marks read; main would refuse a linked
+// key anyway (it is none of this Mac's agents). The one write is the user's message ("A message to a linked agent" above).
 
 const LK_PAGE = 80;          // a chat comes by pages over the link, as the phone's does
 const LK_RETRY_MS = 3000;    // a chat that would not load is asked again at most this often
@@ -279,6 +279,76 @@ async function lkOlder(k, draw = true) {
   return { more: lkHasOlder(k) };
 }
 
+// ---------- A message to a linked agent (both doors) ----------
+// Text only: no + menu, file, mode, model or slash menu. It goes through this Mac's main (linkSend) to the other Mac's
+// own send, so that Mac's holds and refusals apply. A refusal shows as the box's own line and the text stays; nothing
+// is ever sent again by itself. A Mac on the older link takes no message: its chat keeps the "View only" line.
+const lkDrafts = {};         // linked key -> { text, sending, msg }
+const lkDraft = (k) => (lkDrafts[k] ||= { text: "", sending: false, msg: "" });
+const lkTakes = () => { const p = lkPeerNow(linkView); return !!p && !p.update; };
+const lkBoxOf = (k, part) => document.querySelector(`[data-lk${part}="${CSS.escape(k)}"]`);
+function lkSendBtn(k) {
+  const d = lkDraft(k);
+  return d.sending ? `<button class="send is-wait" data-lksend="${esc(k)}" data-act="wait" aria-label="Sending" aria-busy="true" title="Sending to ${esc(linkView)}" disabled><span class="spin" aria-hidden="true"></span></button>`
+    : `<button class="send" data-lksend="${esc(k)}" data-act="send" aria-label="Send" title="Send ⏎"${d.text.trim() ? "" : " disabled"}>${ICON.up}</button>`;
+}
+function lkFootInner(k) {
+  if (!lkTakes()) return `<div class="lk-foot">View only · ${esc(linkView)}</div>`;
+  const d = lkDraft(k), a = byKey[k];
+  return `<div class="composer lk-comp">
+    <div class="comp-msg" data-lkmsg="${esc(k)}" role="status">${esc(d.msg)}</div>
+    <textarea data-lkta="${esc(k)}" placeholder="Message ${esc((a && a.name) || "")}" rows="${window.CR_PHONE ? 1 : 2}"${d.sending ? " readonly" : ""}>${esc(d.text)}</textarea>
+    <div class="comp-row"><span class="lk-on">On ${esc(linkView)}</span>${lkSendBtn(k)}</div>
+  </div>`;
+}
+// app.js and phone.js paneHtml: where This Mac's chat has its cards and composer.
+const lkFoot = (k) => `<div class="lk-slot" data-lkfoot="${esc(k)}" data-lkmode="${lkTakes() ? "box" : "foot"}">${lkFootInner(k)}</div>`;
+// After a state push: the box and the line change places when that Mac is updated (or was, and is no longer).
+function lkDrawFoot(k) {
+  const el = lkBoxOf(k, "foot"), mode = lkTakes() ? "box" : "foot";
+  if (el && el.dataset.lkmode !== mode) { el.dataset.lkmode = mode; el.innerHTML = lkFootInner(k); lkFit(k); }
+}
+function lkFit(k) { const ta = lkBoxOf(k, "ta"); if (ta && window.CR_PHONE && typeof fitInboxDraft === "function") fitInboxDraft(ta); }
+function lkDrawBox(k) {
+  const d = lkDraft(k), m = lkBoxOf(k, "msg"), b = lkBoxOf(k, "send"), ta = lkBoxOf(k, "ta");
+  if (m && m.textContent !== d.msg) m.textContent = d.msg;
+  if (ta) { ta.readOnly = d.sending; if (ta.value !== d.text) ta.value = d.text; }
+  if (b && (b.dataset.act === "wait") !== d.sending) b.outerHTML = lkSendBtn(k);
+  else if (b) b.disabled = d.sending || !d.text.trim();
+  lkFit(k);
+}
+// Why it did not go, as the box says it. No answer at all (the phone lost its own Mac as it went out): it may have
+// gone, so never "Not sent". `unsure`: main's own words for the same doubt on the other Mac's side.
+function lkSendError(r) {
+  if (!r || r.offline) return "No answer, so this may not have been sent. Check the chat before sending again.";
+  return r.unsure ? r.error : CRUi.sendRefusal(r.error, "");
+}
+async function lkSend(k) {
+  const d = lkDraft(k), text = d.text.trim();
+  if (d.sending || !text || !isLinked(k) || !lkTakes()) return;
+  d.sending = true; d.msg = ""; lkDrawBox(k);
+  let r = null;
+  try { r = await window.cr.linkSend(k, text); } catch { /* no answer: said below */ }
+  d.sending = false;
+  if (r && r.ok) { d.text = ""; lkAsked[k] = 0; if (isLinked(k) && panes.includes(k)) lkNewest(k); }
+  else d.msg = lkSendError(r);
+  lkDrawBox(k);
+}
+if (typeof document.addEventListener === "function") {
+  document.addEventListener("input", (e) => {
+    const ta = e.target.closest && e.target.closest("textarea[data-lkta]"); if (!ta) return;
+    const k = ta.dataset.lkta, d = lkDraft(k);
+    if (d.sending) return;
+    d.text = ta.value; d.msg = ""; lkDrawBox(k);
+  });
+  // Return sends on the Mac (Shift+Return: a new line); on the phone Return types a new line and the button sends.
+  document.addEventListener("keydown", (e) => {
+    const ta = e.target.closest && e.target.closest("textarea[data-lkta]");
+    if (ta && !window.CR_PHONE && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); lkSend(ta.dataset.lkta); }
+  });
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lksend]"); if (b) { lkSend(b.dataset.lksend); if (!window.CR_PHONE) lkBoxOf(b.dataset.lksend, "ta")?.focus({ preventScroll: true }); } });
+}
+
 // The stage with no chat open while a linked Mac shows.
 function lkEmpty() {
   if (!lkData) return lkErr || `${linkView} hasn't answered yet.`;
@@ -304,7 +374,7 @@ function lkRailDraw() {
   const rowsEl = document.getElementById("rows");
   if (el.hidden) { if (rowsEl) rowsEl.classList.remove("lk-off"); return; }
   const h = CRLinkDevices.pickerHead(rows);
-  const html = `<button type="button" class="lk-btn${h.off ? " off" : ""}" data-lk-pick aria-haspopup="menu" aria-label="Showing ${esc(h.name)}${h.tag ? `, ${h.dot === "on" ? "online" : "offline"}, ${esc(h.tag.toLowerCase())}` : ""}. Choose a Mac"${h.line && linkView ? ` title="${esc(h.line)}"` : ""}>` +
+  const html = `<button type="button" class="lk-btn${h.off ? " off" : ""}" data-lk-pick aria-haspopup="menu" aria-label="Showing ${esc(h.name)}${h.dot ? `, ${h.dot === "on" ? "online" : "offline"}${h.tag ? `, ${esc(h.tag.toLowerCase())}` : ""}` : ""}. Choose a Mac"${h.line && linkView ? ` title="${esc(h.line)}"` : ""}>` +
     `${h.dot ? lkDot(h.dot) : ""}<span class="lk-name">${esc(h.name)}</span>${h.tag ? `<span class="lk-tag">${esc(h.tag)}</span>` : ""}${h.quiet ? `<span class="lk-n" title="Waiting on you on another Mac">${h.quiet}</span>` : ""}${LK_CHEV}</button>`;
   if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
   if (rowsEl) rowsEl.classList.toggle("lk-off", !!linkView && h.off);

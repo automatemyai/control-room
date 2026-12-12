@@ -6,16 +6,23 @@ back. It is off by default.
 
 **Read the limits before you offer it.**
 
-- **Look-only.** A linked Mac's agents and chats can be read here. Sending, answering a card, Stop, mute and Start do
-  nothing for them: the chat reads "View only · <Mac>". The user answers on that Mac or on a phone paired with it.
+- **Read, and message.** A linked Mac's agents and chats can be read here, and the user can type a message to one of
+  its agents: text only (no file, no + menu, no mode or model). Answering a card, Stop, mute and Start do nothing for
+  them; the user does those on that Mac or on a phone paired with it.
+- **A message goes through the other Mac's own send**, so that Mac's holds and refusals apply and come back in its
+  words. It is never sent twice by itself: "Not sent" keeps the words in the box; "may not have been sent" means look
+  at that chat before sending again. Both Macs write each message to `link.log` by size and hash, never its words.
+- **A Mac on an older Control Room takes no message**: its chats read "View only · <Mac>" and the picker shows a
+  "View only" tag until it is updated.
 - **Never mixed.** The two Macs' agents are never in one list; the picker shows one Mac at a time.
 - **Both Macs need Tailscale**, signed in to the same account, each serving its own Control Room (`phone.md` steps 1
   to 5: that is the same `phoneHost`). No ssh is used and none is needed; never set up ssh for this.
 - **Both need the same Control Room version**; a row reads "Update Control Room on <Mac>" when they differ.
 - At most 8 linked Macs. Two Macs may not share a `macName`.
 - The pair key is a file only the user's account can read (`link-peers.json` in the app's data folder). Never print,
-  copy or move it. A program run as the user could read it; that is why the link is look-only.
-- Not built: sends and cards across Macs; Start, Restart agent, Update and the account switch for another Mac.
+  copy or move it. A program run as the user on either Mac could read it, and with it could read the other Mac's
+  chats and send a message that reads as the user's. Say so before turning the add-on on where that matters.
+- Not built: cards, Stop and mute across Macs; Start, Restart agent, Update and the account switch for another Mac.
 
 ## A Mac with a window (both Macs, the usual case)
 
@@ -101,8 +108,8 @@ depends on it.
 ## Check
 
 - Settings › Devices on each Mac lists the other as "Online".
-- The picker atop the sidebar lists the other Mac; picking it shows that Mac's agents, a chat opens "View only", and the
-  picker's button shows that Mac's dot and a "View only" tag until This Mac is picked again.
+- The picker atop the sidebar lists the other Mac; picking it shows that Mac's agents, a chat opens with a text box
+  marked "On <Mac>", and the picker's button shows that Mac's dot until This Mac is picked again.
 - A no-window Mac: `launchctl print gui/$(id -u)/<appIdPrefix>.device` prints the job; `curl -s -m 3 -o /dev/null -w
   "%{http_code}" http://127.0.0.1:4180/` prints `200`; no Control Room icon in its Dock, and its icon in the menu bar.
 - Say plainly that start at login was not seen unless that Mac was restarted and came back by itself.
@@ -111,13 +118,16 @@ depends on it.
 
 **Read `~/.control-room/link.log` on each Mac first** (the old one is `link.log.1`). One dated line per event: a Mac
 linked or unlinked, a request refused and the address it came from, linking closed after 5 wrong codes, a pairing
-command refused. It never holds a key or a code. No line for the time in question means the request never reached
+command refused, a message sent or refused (its size and hash). It never holds a key or a code. No line for the time in question means the request never reached
 that Mac: check Tailscale and `tailscale serve` there.
 
 - **"Not from <Mac>'s address."** The other Mac reached this one from an address that is not its Tailscale one.
   Nothing opened and the pair is not ended: do not unlink. Tell the user, and check both Macs' Tailscale is on.
 - **Offline, grey.** That Mac is asleep, off, or its Tailscale is off. Its last rows stay, greyed. In the picker's
   menu a green dot beside a Mac means it is online now, a grey one that it is not.
+- **"Not sent: update Control Room on <Mac> first."** That Mac runs an older version: update it there.
+- **"<Mac> stopped answering, so this may not have been sent."** Nothing is sent again by itself. Have them read that
+  chat; `link.log` on that Mac has a "message from" line if it arrived.
 - **"No longer linked from that Mac."** It was unlinked there. Unlink here too, then pair again if they want it.
 - **The pairing command says Control Room isn't running with no window.** `deviceOnly` or `link` is missing from that
   Mac's config, or it was not started again after the change.

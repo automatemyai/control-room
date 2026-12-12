@@ -222,8 +222,9 @@ const UNTAGGED = [
   { file: "main/main.js", has: "sendText(key, CHROME_REFUSED,", why: "no click: Control Room refuses the Chrome offer itself" },
   { file: "main/composer.js", has: "sendText(key, text, opts = {}) {", why: "the door's definition" },
   { file: "main/state-api.js", has: "//         notes (notes.js", why: "a comment naming the dep" },
+  { file: "main/main.js", has: "send: (key, text) => actionsApi.send(key, text), sessionOf:", why: "the user's own typed words from a linked Mac (the link door takes a key and text, never a button)" },
   { file: "main/account.js", has: "d.broadcast(ask.map(", why: "passes through account-lanes.js, which names the switch button" },
-  { file: "main/account.js", has: "d.broadcast([key], L.SWITCH_NOTE)", why: "passes through account-lanes.js, which names the switch button" },
+  { file: "main/account.js", has: "d.broadcast([key], L.SWITCH_NOTE, null, notesFor([key]))", why: "passes through account-lanes.js, which names the switch button" },
 ];
 
 function sourceFiles(dir, out = []) {

@@ -158,7 +158,7 @@ function showNotes(fromHistory) {
 
 paneHtml = function (k) {
   if (isInbox(k)) return inboxPhonePane();
-  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat is look-only: no compact ring, mute, cards or composer
+  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat takes a message and nothing else: no compact ring, mute or cards, the link add-on's text box
   return `<section class="pane ${lookOf(k)} focused" data-pane="${esc(k)}">
     <header class="phead">
       <button type="button" class="pback" data-pv-back aria-label="Back to agents">${P_ICON.back}</button>
@@ -171,7 +171,7 @@ paneHtml = function (k) {
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
       ${youJumpHtml(k)}
       <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
-    ${linked ? `<div class="lk-foot">View only · ${esc(linkView)}</div>` : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
+    ${linked ? (typeof lkFoot === "function" ? lkFoot(k) : "") : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
     <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
     <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
     <div class="bgt-slot" data-bgt="${esc(k)}">${bgtHtml(k)}</div>

@@ -62,15 +62,16 @@ function pickerRows(link, view, now, hereQuiet = 0) {
   const me = (link && typeof link.me === "string" && link.me) || "This Mac";
   return [{ mac: null, name: me, line: "This Mac", on: !view, off: false, dot: "on", quiet: view ? hereQuiet || 0 : 0 },
     ...peersOf(link).map((p) => ({ mac: p.name, name: p.name, on: view === p.name, off: !p.online || !!p.gone, dot: p.online && !p.gone ? "on" : "off",
-      line: p.gone || !p.online ? peerLine(p, now) : p.update ? `Update Control Room on ${p.name}` : "",
+      line: p.gone || !p.online ? peerLine(p, now) : p.update ? `Update Control Room on ${p.name}` : "", look: !!p.update,
       quiet: view === p.name || !p.online || p.gone ? 0 : Number(p.quiet) || 0 }))];
 }
 // The picker's button: the Mac in view, and how many agents wait on the other Macs. While another Mac is in view it
-// carries that Mac's dot and the "View only" tag (dot "" and tag "" for This Mac: the button reads as it always did).
+// carries that Mac's dot, and the "View only" tag when that Mac takes no message yet (row.look: it runs the older
+// link). Dot "" and tag "" for This Mac: the button reads as it always did.
 const VIEW_ONLY = "View only";
 function pickerHead(rows) {
   const cur = rows.find((r) => r.on) || rows[0], away = cur.mac !== null && cur.mac !== undefined;
-  return { name: cur.name, off: cur.off, line: cur.line, dot: away ? cur.dot || "off" : "", tag: away ? VIEW_ONLY : "",
+  return { name: cur.name, off: cur.off, line: cur.line, dot: away ? cur.dot || "off" : "", tag: away && cur.look ? VIEW_ONLY : "",
     quiet: rows.reduce((n, r) => n + (r.on ? 0 : r.quiet), 0) };
 }
 
