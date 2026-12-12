@@ -217,6 +217,14 @@ openHere = function (k, fromHistory = false) {
 };
 openSplit = (k) => openHere(k);
 
+// Coming back to the app with a chat open reads it: the chat fills the screen, so a reply that ended while the phone
+// was locked or away is on screen the moment the page shows (his report 2026-12-12: swiping back showed it unread).
+// A linked Mac's chat is not this Mac's to read (openHere).
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || PV.view !== "chat" || !focusedId || isLinked(focusedId)) return;
+  window.cr.markRead(focusedId);
+});
+
 closeSplit = () => back();
 
 // The Agents screen shows at once; the chat behind it is torn down on the next frame, after the list has painted.
@@ -274,6 +282,10 @@ closeBc = function (toPill) { deskCloseBc(toPill); document.activeElement?.blur?
 const deskPaneFocus = paneFocus, deskRunCompact = runCompact, deskSay = say;
 paneFocus = function (k) { if (panes.includes(k)) deskPaneFocus(k); };
 runCompact = async function (k) { await loadItems(k); return deskRunCompact(k); };
+const deskRunClear = runClear, deskRingSay = ringSay;
+runClear = async function (k) { await loadItems(k); return deskRunClear(k); };
+// The ring's notes ("Didn't clear: …", "Not cleared: …") live in the chat; from the list, a toast says them too.
+ringSay = function (k, msg) { deskRingSay(k, msg); if (msg && !panes.includes(k)) showToast(namesLane(k, msg) ? msg : `${shortName(k)}: ${msg}`, null, 5000); };
 // The toast names the lane only when the note doesn't already ("E: E Accounting cleared." read twice; ruled 2026-11-10).
 const namesLane = (k, msg) => { const n = byKey[k] && byKey[k].name; return !!(n && msg.includes(n)) || msg.split(/\W+/).includes(shortName(k)); };
 say = function (k, msg) { deskSay(k, msg); if (msg && !panes.includes(k)) showToast(namesLane(k, msg) ? msg : `${shortName(k)}: ${msg}`, null, 5000); };
@@ -458,7 +470,7 @@ showPlusMenu = function (btn, k) {
   function pullOn(sc, ind, refresh) {
     if (!sc || !ind) return;
     let y0 = null, dy = 0, busy = false;
-    const show = (h) => { ind.style.height = h ? h + "px" : ""; ind.classList.toggle("ready", dy >= PULL); };
+    const show = (h) => { ind.style.height = h ? h + "px" : ""; ind.style.setProperty?.("--pull", String(Math.min(1, dy / PULL).toFixed(2))); ind.classList.toggle("ready", dy >= PULL); };
     sc.addEventListener("touchstart", (e) => { dy = 0; y0 = !busy && !ind.classList.contains("busy") && sc.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
     sc.addEventListener("touchmove", (e) => {
       if (y0 === null) return;

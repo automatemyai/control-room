@@ -153,6 +153,8 @@ test("B: the phone reports its open chat on open, null on leaving or hiding, aga
   const phone = fs.readFileSync(path.join(SRC, "phone", "phone.js"), "utf8");
   assert.match(phone, /panes = \[k\]; focusedId = k;\s*if \(isLinked\(k\)\) window\.cr\.focus\(null\);[^\n]*\n\s*else \{\n\s*window\.cr\.focus\(k\);[^\n]*\n\s*window\.cr\.markRead\(k\);\n\s*\}/, "opening a chat reports and reads it");
   assert.match(phone, /function leaveChat\(\) \{ panes = \[\]; focusedId = null; window\.cr\.focus\(null\);/, "Back / swipe back clears it");
+  // Coming back to the app inside a chat reads it (his report 2026-12-12): a reply that ended while hidden is on screen.
+  assert.match(phone, /addEventListener\("visibilitychange", \(\) => \{\n\s*if \(document\.visibilityState !== "visible" \|\| PV\.view !== "chat" \|\| !focusedId \|\| isLinked\(focusedId\)\) return;\n\s*window\.cr\.markRead\(focusedId\);/, "coming back to an open chat reads it");
 });
 
 test("B: the Mac restoring its saved layout at launch focuses the pane but never marks it read", () => {

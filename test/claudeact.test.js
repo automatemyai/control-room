@@ -138,3 +138,16 @@ test("boxClear (fix 2, the model switch's gate): only an on-screen, empty box is
   assert.equal(await CA.boxClear(at(" Do you want to proceed?\n ❯ 1. Yes\n   2. No\n"), "%1"), false);
   assert.equal(await CA.boxClear({ tmux: async () => { throw new Error("no pane"); } }, "%1"), false);
 });
+
+// Start yourself over (SPEC "Restart agent" › Start yourself over): the same line without --resume, both pane shapes.
+test("restart fresh: no --resume, same --name, profile and extra flags; needs no session id", async () => {
+  const lane = { key: "keeper", pane: "%7", sessionId: "", cwd: "/k", name: "Keeper", fresh: true, settings: "/h/k.json" };
+  const want = "/c --name Keeper --settings /h/k.json --remote-control Keeper";
+  const g = fakeTmux({ start: "claude" });
+  await CA.restartOne(lane, "/c", g.deps, ["--remote-control", "Keeper"]);
+  assert.deepEqual(g.calls.find((c) => c[0] === "respawn-pane"), ["respawn-pane", "-t", "%7", "-c", "/k", want]);
+  const f = fakeTmux();
+  await CA.restartOne({ ...lane, sessionId: SID }, "/c", f.deps, ["--remote-control", "Keeper"]);
+  assert.equal(f.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1])[1], want);
+  await assert.rejects(CA.restartOne({ ...lane, pane: "7" }, "/c", fakeTmux().deps), /no pane or session/);
+});

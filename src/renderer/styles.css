@@ -86,7 +86,6 @@ body:not(.phone) .sw-tray button:focus-visible { outline: 2px solid var(--fg); o
 .rmode { padding: 2px 3px; border-radius: 4px; color: var(--faint-text); display: grid; place-items: center; cursor: pointer; }
 .rmode.asks { color: var(--blue-ink); }
 .rmode:hover { color: var(--fg); background: var(--hover); }
-.rmode .spin { width: 9px; height: 9px; }
 .row.muted .name, .row.muted .pv, .row.muted .lbl, .row.muted .rt { color: var(--faint-text); }
 .row .name, .row .task, .row .activity, .row .board { grid-column: 2; }
 /* One row (S.rowModel, ruled 2026-11-05 8:01 AM CST): line 1 the name and ONE time (the time never gives way); line 2
@@ -171,10 +170,26 @@ body:not(.phone) .sw-tray button:focus-visible { outline: 2px solid var(--fg); o
 .pane.needs::before { background: var(--orange); }
 .pane.working::before { background: var(--mint); animation: soft 4s ease-in-out infinite; }
 @keyframes soft { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+/* A grid of splits (app.js sizePanes): two rows wrap at the .rgrip, a zero-height full-width break that is also the row
+   line. Every pane gets a 1px basis so no row can share a line with the break; the top row is --row-top high. */
+.stage[data-rows="2"] { flex-wrap: wrap; align-content: flex-start; }
+.stage[data-rows="2"] > .pane { flex-basis: 1px; height: var(--row-top, 50%); }
+.stage[data-rows="2"] > .pane[data-row="1"] { height: calc(100% - var(--row-top, 50%)); border-top: .5px solid var(--line); }
+.rgrip + .pane { border-left: 0; }
+.rgrip { flex: 0 0 100%; height: 0; position: relative; z-index: 6; outline: none; -webkit-app-region: no-drag; }
+.rgrip::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: row-resize; touch-action: none; }
+.rgrip::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--blue); opacity: 0; pointer-events: none; transition: opacity .12s ease 0s; }
+.rgrip:hover::after { opacity: 1; transition-delay: .25s; }
+.rgrip.drag::after, .rgrip:focus-visible::after { opacity: 1; transition-delay: 0s; }
+body.sizing:has(.rgrip.drag), body.sizing:has(.rgrip.drag) * { cursor: row-resize !important; }
 /* Moving a split (panedrag.js): the grabbed pane rides the pointer above the rest, the others glide aside. */
 .stage.pd-moving > .pane { transition: transform .2s cubic-bezier(.2,.8,.3,1); }
 .stage.pd-moving > .pane[data-pd-grab] { transition: none; z-index: 20; box-shadow: 0 10px 34px rgba(0,0,0,.22), 0 0 0 .5px var(--line-strong); }
 .stage.pd-moving > .pane[data-pd-drop] { z-index: 20; }
+/* Where a chat carried to the other row lands (panedrag.js): a thin bar; a band for a new row below. */
+.pd-mark { position: fixed; z-index: 30; pointer-events: none; border-radius: 2px; background: var(--blue); }
+.pd-mark.band { border-radius: 10px; background: color-mix(in srgb, var(--blue) 10%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 55%, transparent); }
+.pd-mark[hidden] { display: none; }
 body.pd-on, body.pd-on * { cursor: grabbing !important; user-select: none !important; }
 body.pd-on iframe, body.pd-on webview { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .stage.pd-moving > .pane { transition: none; } }
@@ -245,10 +260,11 @@ body:not(.phone) .composer textarea { field-sizing: content; max-height: min(35v
 .send[hidden] { display: none; }
 /* Busy states (his 12-09): the button that started it shows the app's one ring spinner; no text, no motion beyond it. */
 .send.is-wait:disabled { background: var(--primary); color: var(--on-primary); opacity: .6; }
-.send.is-wait .spin, .ctx-btn.is-busy .spin { width: 12px; height: 12px; border-width: 1.5px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
+.send.is-wait .spin { width: 14px; height: 14px; border-width: 2px; }
+.send.is-wait .spin, .ctx-btn.is-busy .spin { border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
 .ctx-btn.is-busy { color: var(--muted); padding: 2px 4px; cursor: default; }
 .ctx-btn.is-busy:hover { background: none; }
-.held-now .spin { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.held-now .spin { display: inline-block; margin-right: 5px; vertical-align: -1px; }
 .held-now:disabled { opacity: .5; cursor: default; }
 .held-acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .held-acts .held-now { margin: 0; }
@@ -394,7 +410,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .att.uploading img { opacity: .55; }
 .att-up { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .att-up .spin { width: 18px; height: 18px; border-width: 2px; border-color: rgba(255,255,255,.45); border-top-color: #fff; }
-.att.file.uploading .spin { width: 12px; height: 12px; }
+.att.file.uploading .spin { width: 10px; height: 10px; border-width: 1.5px; }
 /* The composer's note: its own line above the draft, wrapping, never cut short; gone while empty. */
 .comp-msg { font-size: 12px; line-height: 16px; color: var(--muted); padding: 8px 12px 0; min-width: 0; overflow-wrap: anywhere; }
 .comp-msg:empty { display: none; }
@@ -607,6 +623,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
   background: var(--menu); color: var(--fg); box-shadow: 0 2px 8px rgba(0,0,0,.14), 0 0 0 .5px var(--line-strong);
   opacity: 0; transform: translateY(6px) scale(.92); pointer-events: none; transition: opacity .16s ease-out, transform .16s ease-out; }
 .you-jump.show { opacity: 1; transform: none; pointer-events: auto; }
+.you-jump.swap { transition: none; } /* trading places with its copy in the log (chat.js syncYou) */
 .you-jump.beside { translate: calc(-100% - 16px) 0; border-radius: 14px 0 0 14px; padding-right: 8px; }
 .jump.joined { border-radius: 0 14px 14px 0; border-left: .5px solid var(--line-strong); }
 .log.you-room { padding-bottom: 52px; } /* room under the last lines for the pill (chat.js syncYou) */
@@ -649,8 +666,20 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .u-tank:hover, .u-tank:focus-visible { opacity: 1; }
 .u-tank:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 @media (pointer: coarse) { .u-tank { width: 44px; height: 32px; margin: -8px -14px -8px 0; } }
-.spin { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--line-strong); border-top-color: var(--muted); animation: spin .9s linear infinite; }
+/* The ring spinner comes in three sizes and no others (spinners audit, ruled 2026-12-10 12:02 PM CST): 10 px with a
+   1.5 px stroke in a line of text or a chip (this rule); 14 px with 2 px in a button, a card or a row; 18 px with 2 px
+   over a picture. A place sets a size only to pick one of the three. */
+.spin { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line-strong); border-top-color: var(--muted); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg) } }
+/* The system's own loading mark (eight spokes, 20 px, stepping round) where a list or chat loads more: pull to refresh
+   and the top of a chat (ruled 2026-12-10 12:02 PM CST). Same class and period as the ring, so util.js pins its phase. */
+.spin.spokes { width: 20px; height: 20px; border: 0; border-radius: 0; background: var(--muted); animation-timing-function: steps(8);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 2.5v4'/%3E%3Cpath d='M10 2.5v4' opacity='.86' transform='rotate(-45 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.72' transform='rotate(-90 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.58' transform='rotate(-135 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.46' transform='rotate(-180 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.36' transform='rotate(-225 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.28' transform='rotate(-270 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.22' transform='rotate(-315 10 10)'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 2.5v4'/%3E%3Cpath d='M10 2.5v4' opacity='.86' transform='rotate(-45 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.72' transform='rotate(-90 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.58' transform='rotate(-135 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.46' transform='rotate(-180 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.36' transform='rotate(-225 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.28' transform='rotate(-270 10 10)'/%3E%3Cpath d='M10 2.5v4' opacity='.22' transform='rotate(-315 10 10)'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* The top row of a chat with older messages above it: its room is always held, so the spinner shows and hides without
+   moving a line (chat.js logHtml, olderMark). */
+.log > .older { flex: none; height: 20px; display: grid; place-items: center; }
+.log > .older .spin { opacity: 0; animation-play-state: paused; transition: opacity .15s ease; }
+.log > .older.busy .spin { opacity: 1; animation-play-state: running; }
 .subchip { grid-column: 2; justify-self: start; margin-top: 4px; display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; line-height: 15px; letter-spacing: .01em; color: var(--muted); border: .5px solid var(--line-strong); border-radius: 5px; padding: 0 6px 0 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row.working .subchip .spin { border-top-color: var(--mint-ink); }
 /* A running command's row: the label on one line (cut with an ellipsis), the time never wrapping (his 4:45 PM CST 12-04). */
@@ -934,12 +963,12 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .bgt-row { display: flex; align-items: center; gap: 8px; width: min(784px, calc(100% - 24px)); min-width: 0; height: 36px; box-sizing: border-box; margin: 4px auto 0; padding: 0 12px;
   border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .bgt-row:hover { box-shadow: 0 0 0 .5px var(--line-strong); }
-.bgt-row .spin { flex: none; width: 12px; height: 12px; border-width: 2px; border-top-color: var(--mint-ink); }
+.bgt-row .spin { flex: none; width: 14px; height: 14px; border-width: 2px; border-top-color: var(--mint-ink); }
 .bgt-row .bgt-n { flex: none; font-weight: 600; }
 .bgt-row .bgt-d { flex: 1 1 auto; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bgt-row .bgt-go { flex: none; color: var(--muted); }
 .bgt-row .tick { font-family: inherit; font-size: inherit; color: inherit; }
-#bgt-sheet .cs-mark .spin { display: inline-block; width: 10px; height: 10px; }
+#bgt-sheet .cs-mark .spin { display: inline-block; }
 
 /* Hide the left sidebar (his Go 12-08; SPEC "Layout › Hide the sidebar"; app.js railSetShut). The toggle sits right of
    the window buttons, as Mail and Notes place it; shut, the same icon floats there over the first chat's head. A narrow

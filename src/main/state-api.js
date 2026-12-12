@@ -190,7 +190,8 @@ function createStateApi(d) {
     // "Send to <keeper>" (the Mac's panel only): the check's ask into the keeper's lane as a button send (actions.js send:
     // a busy lane takes it after its turn; an open prompt refuses it and the card says so).
     async selfCheckKeeper(id) {
-      const a = d.selfCheck && d.selfCheck.keeperAsk ? d.selfCheck.keeperAsk(String(id ?? "").slice(0, 40)) : { error: "The self-check is off." };
+      const a = d.selfCheck && d.selfCheck.keeperAsk ? await d.selfCheck.keeperAsk(String(id ?? "").slice(0, 40)) : { error: "The self-check is off." };
+      if (a.cleared) return { ok: true, cleared: true }; // measured again first: already fixed, nothing sent
       if (a.error) return { ok: false, error: a.error };
       if (!d.sendToLane) return { ok: false, error: "Sending is off." };
       try { return await d.sendToLane(a.key, a.text, Button.of("keeper")); } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
@@ -472,12 +473,10 @@ function createStateApi(d) {
         if (!value || typeof value !== "object" || Array.isArray(value) || !Object.keys(value).every((k) => d.validKey(k) && (value[k] === "on" || value[k] === "off"))) return;
         value = { ...value };
       }
-      if (name === "layout") {
-        const ok = value && typeof value === "object" && Array.isArray(value.panes) && value.panes.length <= 4 &&
-          value.panes.every(d.validKey) && new Set(value.panes).size === value.panes.length &&
-          (value.focused === null || d.validKey(value.focused));
-        if (!ok) return;
-        value = { panes: value.panes.slice(), focused: value.focused };
+      if (name === "rowShare" && !Sizes.validRowShare(value)) return; // the grid's top row (CRSizes.ROW)
+      if (name === "layout") { // up to eight chats, `top` of them in the top row (CRSizes.validLayout)
+        if (!Sizes.validLayout(value, d.validKey)) return;
+        value = { panes: value.panes.slice(), focused: value.focused, ...(Number.isInteger(value.top) ? { top: value.top } : {}) };
       }
       d.store.set("settings", { ...d.store.get("settings"), [name]: value });
       d.afterSetting(name, value);

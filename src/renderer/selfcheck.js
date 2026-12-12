@@ -92,8 +92,9 @@ async function scFix(id) {
   scDraw();
 }
 
-// "Send to <keeper>" (no robot fix here): main sends that check's ask into the keeper's lane; the chat stays closed.
-async function scKeeper(id) {
+// "Send to <keeper>" (no robot fix here): main measures the check again, then sends its ask into the keeper's lane only
+// if it still fails (a fixed one clears: "Already fixed."); the chat stays closed.
+async function scKeeper(id, follow) {
   if (scUi.keeperBusy || typeof window.cr.selfCheckKeeper !== "function") return;
   scUi.keeperBusy = id; delete scUi.note[id]; scDraw();
   let r = null;
@@ -101,8 +102,10 @@ async function scKeeper(id) {
   scUi.keeperBusy = null;
   // A phone page newer than the Mac's running app (the server's 404 "No such call."): the Mac needs its Update first.
   const err = r && /no such call/i.test(String(r.error || "")) ? "update the Mac first (tap Update)." : (r && r.error) || "the Mac did not answer.";
+  if (r && r.cleared) { scUi.note[id] = "Already fixed."; if (follow) await follow(); return; }
   scUi.note[id] = r && r.ok !== false ? `Sent to ${scUi.keeper}.` : `Not sent: ${err}`;
   scDraw();
+  if (follow) await follow();
 }
 
 // The "Claude Code up to date" card's own button (main/claudeact.js): switch to the self-updating copy, or restart the
@@ -138,7 +141,7 @@ async function scReviewed(id, follow) {
 // Draws the details into el (anything holding [data-sc-body]) and follows a run; `fake` (the dev snapshot only) draws
 // those details and never asks main. Settings › Self-check is this, as a page, on both doors (ruled 2026-12-09 5:02 PM
 // CST; the phone 2026-12-10). The phone's is read only: what each check found, from selfCheckView (main's details(),
-// which starts nothing), with no Run, fix or switch button.
+// which starts nothing), with Check now and Send to <keeper> but no fix or switch button.
 let scCtx = null; // { el, fake, follow }: the details now shown
 async function scMount(el, fake) {
   scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.acting = null; scUi.keeper = null; scUi.keeperBusy = null; scData = fake || null;
@@ -172,7 +175,7 @@ function scClick(e) {
   const fix = e.target.closest("[data-sk-fix]");
   if (fix) { if (!fix.disabled && e.detail >= 1) scFix(fix.dataset.skFix); return true; }
   const kp = e.target.closest("[data-sk-keeper]");
-  if (kp) { if (!kp.disabled && e.detail >= 1 && !fake) scKeeper(kp.dataset.skKeeper); return true; }
+  if (kp) { if (!kp.disabled && e.detail >= 1 && !fake) scKeeper(kp.dataset.skKeeper, follow); return true; }
   const rv = e.target.closest("[data-sk-reviewed]");
   if (rv) { if (!rv.disabled && e.detail >= 1 && !fake) scReviewed(rv.dataset.skReviewed, follow); return true; }
   const act = e.target.closest("[data-sk-act]");

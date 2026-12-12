@@ -91,6 +91,7 @@ test("every registered Settings section has a group and a line icon, and every g
   const files = [...fs.readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => path.join(dir, f)),
     ...fs.readdirSync(addonDir).flatMap((n) => fs.existsSync(path.join(addonDir, n, "renderer.js"))   // an add-on's renderer.js and the page-*.js it loads
       ? fs.readdirSync(path.join(addonDir, n)).filter((f) => f === "renderer.js" || /^page-.*\.js$/.test(f)).map((f) => path.join(addonDir, n, f)) : [])];
+  files.push(path.join(dir, "..", "phone", "macs.js")); // the phone's own section (Settings › Macs)
   for (const f of files) {
     for (const m of fs.readFileSync(f, "utf8").matchAll(/settingsSection\(\{\s*id: "(\w+)"/g)) ids.add(m[1]);
   }

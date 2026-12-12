@@ -152,7 +152,7 @@
 .bcpop-row b { font-weight: 600; }
 .bcpop-row .faint, .bcpop-row.wait { color: var(--faint-text); }
 .bcpop-row.ok > svg { flex: none; color: var(--mint-ink); }
-.bcpop-row .spin { width: 12px; height: 12px; }
+.bcpop-row .spin { width: 14px; height: 14px; border-width: 2px; }
 .bcpop-row.fail { color: var(--orange-ink); }
 .bcpop-earlier { border-top: .5px solid var(--line); padding-bottom: 8px; }
 .bcpop-fold { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 6px 16px; min-width: 0; }

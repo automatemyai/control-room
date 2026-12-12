@@ -56,7 +56,7 @@ test("an agent that is not running is refused: the message would reach no one", 
 
 test("another Mac's agent is refused; a name the roster does not hold passes; part of a name is no match", () => {
   const m = mac();
-  assert.match(send(m, "hymnal@Laptop").permissionDecisionReason, /hymnal is on Laptop, not this Mac \(Desk\)\. Agents on another Mac can't be messaged yet\./);
+  assert.match(send(m, "hymnal@Laptop").permissionDecisionReason, /hymnal is on Laptop, not this Mac \(Desk\)\. SendMessage reaches this Mac only: another Mac's agent takes hooks\/cr-send\.mjs "hymnal@Laptop", where the user turned that on\./);
   for (const to of ["some-peer", "hym", "e", "*"]) assert.equal(send(m, to), null, to);
   assert.equal(send(m, "hymnal", "Bash"), null, "another tool is not checked");
 });

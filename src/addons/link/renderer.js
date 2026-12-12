@@ -134,8 +134,9 @@ function lkShowUnlink(name) {
 // ---------- The picker and a linked Mac's view (SPEC "Linked Control Rooms" › Stage 2 piece C; the phone: piece D) ----------
 // app.js holds `linkView` (null = This Mac) and asks here by name: lkApply (takeState's last step), lkAfterState (after
 // each push is drawn), lkRailDraw (after the sidebar), lkEmpty, lkNewest (a chat opening), lkHasOlder / lkOlder (a
-// scroll to its top), lkPick. Nothing here answers, mutes or marks read; main would refuse a linked
-// key anyway (it is none of this Mac's agents). The one write is the user's message ("A message to a linked agent" above).
+// scroll to its top), lkPick. Nothing here mutes or marks read; main would refuse a linked key anyway (it is none of
+// this Mac's agents). The two writes are the user's message ("A message to a linked agent" below) and the user's
+// click on a linked agent's card (card.js draws it in lkFoot's slot and sends it through linkAnswer).
 
 const LK_PAGE = 80;          // a chat comes by pages over the link, as the phone's does
 const LK_RETRY_MS = 3000;    // a chat that would not load is asked again at most this often
@@ -178,7 +179,8 @@ function lkHereQuiet() {
   const s = crAddonSnap || {}, a = s.agents || {}, m = s.muted || {};
   return (Array.isArray(s.roster) ? s.roster : []).filter((x) => a[x.key] && CRState.look(a[x.key], !!m[x.key]) === "needs").length;
 }
-const lkPickRows = () => (lkHas() ? CRLinkDevices.pickerRows(lkLink(), linkView, Date.now(), lkHereQuiet()) : []);
+// One phone, every Mac directly (phone/macs.js): once the phone holds Macs of its own, the rows are its own list.
+const lkPickRows = () => (typeof pmOn === "function" && pmOn() ? pmPickRows() : lkHas() ? CRLinkDevices.pickerRows(lkLink(), linkView, Date.now(), lkHereQuiet()) : []);
 
 // Show a Mac's agents (null = This Mac), then open one of them (`open`: a key of that view). Each view keeps its own
 // open chats; only This Mac's are saved (app.js saveLayout). The Mac's rows are read before anything changes on screen.
@@ -190,7 +192,7 @@ async function lkPick(mac, open) {
     const r = mac ? await window.cr.linkSnapshot(mac).catch(() => null) : null;
     if (turn !== lkTurn) return;
     if (typeof closeMenu === "function") closeMenu();
-    lkLay[linkView || ""] = { panes: panes.slice(), focused: focusedId };
+    lkLay[linkView || ""] = { panes: panes.slice(), focused: focusedId, top: paneTop };
     if (!linkView) lkHereGroups = groupNames;
     for (const k of Object.keys(items)) if (isLinked(k)) { delete items[k]; delete lkOlderAt[k]; delete lkAsked[k]; } // read again on return
     linkView = mac; lkData = null; lkSig = ""; lkErr = "";
@@ -198,6 +200,7 @@ async function lkPick(mac, open) {
     takeState(crAddonSnap);
     const L = (!window.CR_PHONE && lkLay[mac || ""]) || { panes: [], focused: null }; // the phone shows one screen: no chats to put back
     panes = L.panes.filter((k) => byKey[k] || (!mac && typeof isInbox === "function" && isInbox(k))).slice(0, MAX_SPLITS);
+    paneTop = typeof layoutTop === "function" ? layoutTop(L, panes) : null; // the grid's rows (app.js)
     focusedId = panes.includes(L.focused) ? L.focused : panes[0] || null;
     document.getElementById("app").classList.toggle("lk-away", !!mac); // Broadcast is This Mac's (link.css)
     window.cr.focus(mac ? null : focusedId);
@@ -219,7 +222,9 @@ async function lkAfterState() {
   if (lkTakeRead(r)) {
     lkApply();
     if (panes.some((k) => !byKey[k])) { // an agent left that Mac's list: its chat closes
-      panes = panes.filter((k) => byKey[k]);
+      const kept = panes.filter((k) => byKey[k]);
+      if (typeof layoutTop === "function") paneTop = layoutTop({ panes, top: paneTop }, kept);
+      panes = kept;
       if (!panes.includes(focusedId)) focusedId = panes[0] || null;
       render();
       lkPhoneHome();
@@ -282,7 +287,9 @@ async function lkOlder(k, draw = true) {
 // ---------- A message to a linked agent (both doors) ----------
 // Text only: no + menu, file, mode, model or slash menu. It goes through this Mac's main (linkSend) to the other Mac's
 // own send, so that Mac's holds and refusals apply. A refusal shows as the box's own line and the text stays; nothing
-// is ever sent again by itself. A Mac on the older link takes no message: its chat keeps the "View only" line.
+// is ever sent again by itself. A Mac on another version of the link takes no message: its chat keeps the "View only" line.
+// Above the box, the agent's permission or question card (ruled 2026-12-11): the core's own card (card.js), drawn from
+// the linked record's `dialog`; its click is linkAnswer. No card beside the "View only" line.
 const lkDrafts = {};         // linked key -> { text, sending, msg }
 const lkDraft = (k) => (lkDrafts[k] ||= { text: "", sending: false, msg: "" });
 const lkTakes = () => { const p = lkPeerNow(linkView); return !!p && !p.update; };
@@ -295,7 +302,7 @@ function lkSendBtn(k) {
 function lkFootInner(k) {
   if (!lkTakes()) return `<div class="lk-foot">View only · ${esc(linkView)}</div>`;
   const d = lkDraft(k), a = byKey[k];
-  return `<div class="composer lk-comp">
+  return `<div class="ask-slot" data-ask="${esc(k)}">${typeof askHtml === "function" ? askHtml(k) : ""}</div><div class="composer lk-comp">
     <div class="comp-msg" data-lkmsg="${esc(k)}" role="status">${esc(d.msg)}</div>
     <textarea data-lkta="${esc(k)}" placeholder="Message ${esc((a && a.name) || "")}" rows="${window.CR_PHONE ? 1 : 2}"${d.sending ? " readonly" : ""}>${esc(d.text)}</textarea>
     <div class="comp-row"><span class="lk-on">On ${esc(linkView)}</span>${lkSendBtn(k)}</div>
@@ -306,7 +313,8 @@ const lkFoot = (k) => `<div class="lk-slot" data-lkfoot="${esc(k)}" data-lkmode=
 // After a state push: the box and the line change places when that Mac is updated (or was, and is no longer).
 function lkDrawFoot(k) {
   const el = lkBoxOf(k, "foot"), mode = lkTakes() ? "box" : "foot";
-  if (el && el.dataset.lkmode !== mode) { el.dataset.lkmode = mode; el.innerHTML = lkFootInner(k); lkFit(k); }
+  if (el && el.dataset.lkmode !== mode) { el.dataset.lkmode = mode; el.innerHTML = lkFootInner(k); lkFit(k); if (typeof askDrawn !== "undefined") askDrawn[k] = undefined; }
+  if (typeof drawAsk === "function") drawAsk(k); // the card follows that Mac's record, as this Mac's own does
 }
 function lkFit(k) { const ta = lkBoxOf(k, "ta"); if (ta && window.CR_PHONE && typeof fitInboxDraft === "function") fitInboxDraft(ta); }
 function lkDrawBox(k) {
@@ -383,13 +391,19 @@ function lkRailDraw() {
 function lkShowMenu(btn) {
   closeMenu();
   menuEl = document.createElement("div"); menuEl.className = "menu lk-menu"; menuEl.setAttribute("role", "menu");
-  menuEl.innerHTML = lkPickRows().map((r) => `<button type="button" role="menuitemradio" aria-checked="${r.on}" class="lk-opt${r.off ? " off" : ""}" data-lk-go="${esc(r.mac || "")}">` +
+  menuEl.innerHTML = lkPickRows().map((r) => `<button type="button" role="menuitemradio" aria-checked="${r.on}" class="lk-opt${r.off ? " off" : ""}" data-lk-go="${esc(r.go ?? r.mac ?? "")}">` +
     `${lkDot(r.dot)}<span class="lk-o"><span class="lk-oname">${esc(r.name)}</span>${r.line ? `<span class="lk-oline">${esc(r.line)}</span>` : ""}</span>` +
     `${r.quiet ? `<span class="lk-n">${r.quiet}</span>` : ""}${r.on ? LK_CHECK : '<span class="lk-check"></span>'}</button>`).join("");
   const b = btn.getBoundingClientRect();
   placeMenu(b.left, b.bottom + 4);
   menuEl.style.minWidth = Math.round(b.width) + "px";
-  menuEl.onclick = (e) => { const g = e.target.closest("[data-lk-go]"); if (!g) return; closeMenu(); lkPick(g.dataset.lkGo || null); };
+  menuEl.onclick = (e) => {
+    const g = e.target.closest("[data-lk-go]"); if (!g) return;
+    const go = g.dataset.lkGo || "";
+    closeMenu();
+    if (typeof pmGo === "function" && pmGo(go)) return; // a Mac the phone shows directly, or its way home
+    lkPick(go || null);
+  };
 }
 
 if (typeof document.addEventListener === "function") {

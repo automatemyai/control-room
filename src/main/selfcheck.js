@@ -203,8 +203,19 @@ function createSelfCheck(d) {
     if (!last || last.version !== v || last.codeId !== codeId) await run("launch");
   }
 
+  // A lane's recheck (SPEC "Self-check" § Recheck from a lane): touching ~/.control-room/selfcheck-recheck after a fix
+  // runs the check at the next tick, so a fixed card clears without his click. Only the file's time is read.
+  const recheckFile = path.join(home, ".control-room", SC.RECHECK_FILE);
+  function recheckAsked() {
+    let t = 0;
+    try { t = fs.statSync(recheckFile).mtimeMs; } catch { return false; }
+    const last = d.store.get("selfcheck");
+    return !inflight && t > ((last && last.at) || 0);
+  }
+
   // The weekly run, due-based (a timer of a week would drift over sleep).
   function tick() {
+    if (recheckAsked()) { run("recheck"); return true; }
     if (now() < due) return false;
     due = SC.nextRun(now());
     run("weekly");
@@ -252,10 +263,18 @@ function createSelfCheck(d) {
       run("manual");
       return { ok: true };
     },
-    // "Send to <keeper>" on a failing card: the stored failing check (or the signals check) by id → { key, text } | { error }.
-    keeperAsk(id) {
+    // "Send to <keeper>" on a failing card: the stored failing check (or the signals check) by id → { key, text } |
+    // { cleared: true } | { error }. A self-check card is measured again first (field report 2026-12-12: a card read
+    // the day before sent a fix already made), so a fixed problem clears instead of going out; the signals check keeps
+    // its own run (3 minutes; Settings freshens it).
+    async keeperAsk(id) {
       const key = d.keeper ? d.keeper() : null;
       if (!key) return { error: "No keeper is set." };
+      if (id !== "signals") {
+        await run("recheck");
+        const now = d.store.get("selfcheck");
+        if (!((now && now.checks) || []).some((x) => x && x.id === id && x.result === "fail")) return { cleared: true };
+      }
       const r = d.store.get("selfcheck"), sig = d.signals ? d.signals.check() : null;
       const c = [...((r && r.checks) || []), ...(sig ? [sig] : [])].find((x) => x && x.id === id && x.result === "fail");
       if (!c) return { error: "That problem is no longer failing." };

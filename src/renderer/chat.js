@@ -177,10 +177,12 @@ function logHtml(k, keepTop = false) {
   youAt[k] = you < 0 ? null : { bid: keys[you], ts: blocks[you].ts || 0, drawn: you >= from };
   youWaiting[k] = blocks.some((b) => b.type === "user" && (b.queued || b.held));
   // The top of everything remembered (no older session left on the Mac): said once, quietly, above a chat with earlier sessions.
-  const start = !more && !rec(k).olderMore && !(window.crHasOlder && window.crHasOlder(k)) && list.some((it) => it.divider)
-    ? `<div class="note">Start of saved history</div>` : "";
+  const above = more || olderLeft(k);
+  const start = !above && !rec(k).olderMore && list.some((it) => it.divider) ? `<div class="note">Start of saved history</div>` : "";
+  // Older messages above: a top row whose room is always held, so its spinner comes and goes without moving a line.
+  const older = above ? `<div class="older${olderWait.has(k) ? " busy" : ""}" aria-hidden="true"><span class="spin spokes"></span></div>` : "";
   const fail = ringFail[k] ? `<div class="note ringfail" role="alert" data-bid="ringfail">${esc(ringFail[k])}</div>` : "";
-  return start + blocks.slice(from).map((b, i) => blockHtml(b).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("") + fail;
+  return older + start + blocks.slice(from).map((b, i) => blockHtml(b).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("") + fail;
 }
 
 // How many of the newest blocks each log draws (CRUi.LOG_PAGE when it opens), and whether older ones are left out.
@@ -197,12 +199,27 @@ function resetLogWindow(k) { delete shownBlocks[k]; }
 function loadOlder(k) {
   const el = logEl(k); if (!el) return;
   if (!moreBlocks[k]) { if (olderHere(k)) fetchOlder(k); return; }
+  if (!olderAsking.has(k)) olderWait.delete(k);
   shownBlocks[k] = (shownBlocks[k] || CRUi.LOG_PAGE) + CRUi.LOG_PAGE;
   const h = el.scrollHeight, top = el.scrollTop;
   renderLog(k, { quiet: true });
   writeTop(el, k, CRUi.anchorTop(h, top, el.scrollHeight), "older");
   lastTop[k] = el.scrollTop;
 }
+
+// Older messages load by themselves as the top comes near (ruled 2026-12-10 12:02 PM CST): two screens before it, so
+// a page is usually in place before the user reaches the top. While the user's finger or a fling moves the log nothing
+// is drawn (SETTLE_MS below); aheadOlder then only gets the page ready (the phone fetches it: paging.js) and turns the
+// top row's spinner, and the page is drawn the moment the scroll is still.
+const nearTop = (el) => el.scrollTop < Math.max(400, el.clientHeight * 2);
+const olderWait = new Set(); // logs with an older page asked for or waiting to be drawn: the top row's spinner turns
+function olderMark(k, on) {
+  if (on) olderWait.add(k); else olderWait.delete(k);
+  logEl(k)?.querySelector(":scope > .older")?.classList.toggle("busy", !!on);
+}
+function aheadOlder(k) { olderMark(k, true); }
+// Older messages not drawn or not read yet, on either door (the Mac's own reads, the phone's pages, a linked Mac's).
+const olderLeft = (k) => olderHere(k) || (!!window.crOlder && (isLinked(k) ? typeof lkHasOlder === "function" && lkHasOlder(k) : !!window.crHasOlder && window.crHasOlder(k)));
 
 // A log too short to scroll cannot be scrolled up, so nothing would ever ask for what is above it (a lane just cleared;
 // ruled 2026-12-10 11:24 AM CST): it draws or fetches a page more by itself until it fills the view or nothing is left.
@@ -225,12 +242,13 @@ const olderHere = (k) => (isLinked(k) ? !window.crOlder && typeof lkHasOlder ===
   : !window.crOlder && typeof window.cr.olderHistory === "function" && (!!rec(k).olderMore || !!olderTrimmed[k]));
 async function fetchOlder(k) {
   if (olderAsking.has(k)) return false;
-  olderAsking.add(k);
+  olderAsking.add(k); olderMark(k, true);
   let r = null;
   try { r = await (isLinked(k) ? lkOlder(k) : window.cr.olderHistory(k)); } catch { /* the next scroll asks again */ } finally { olderAsking.delete(k); }
   olderTrimmed[k] = false;
   const el = logEl(k);
-  if (el && moreBlocks[k] && el.scrollTop < 400 && !pinned[k] && !scrollBusy(k)) loadOlder(k);
+  if (el && moreBlocks[k] && nearTop(el) && !pinned[k] && !scrollBusy(k)) loadOlder(k);
+  else if (!scrollBusy(k)) olderMark(k, false);
   return !!(r && r.more);
 }
 
@@ -347,7 +365,8 @@ function settle(k) {
   // A log too short to scroll (a lane just cleared) never leaves the bottom, so it never unpins: a drag on it still
   // asks for the older pages (his 12:21 PM CST 12-07: "Lane B won't load any prior chats").
   const short = el.scrollHeight - el.clientHeight <= 4;
-  if (el.scrollTop < 400 && (moreBlocks[k] || olderHere(k)) && (!pinned[k] || short)) loadOlder(k);
+  if (nearTop(el) && (moreBlocks[k] || olderHere(k)) && (!pinned[k] || short)) loadOlder(k);
+  else if (!olderAsking.has(k)) olderMark(k, false);
 }
 document.addEventListener("touchstart", (e) => {
   const k = e.target.closest?.("[data-log]")?.dataset.log; if (!k) return;
@@ -500,7 +519,17 @@ function syncYou(k) {
   const bottom = blk ? blk.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
   const show = CRLastAsk.showYou({ ask, drawn: !!blk, bottom, view: el.clientHeight, queued: !!youWaiting[k] });
   const jb = document.querySelector(`[data-jump="${CSS.escape(k)}"]`), beside = !!jb && jb.classList.contains("show");
-  b.classList.toggle("beside", beside);
+  const card = el.lastElementChild?.classList.contains("live-card") ? el.lastElementChild : null;
+  const { room: plain, lift, raise } = CRLastAsk.youRoom({ show, card: !!card, beside });
+  let inLog = el.querySelector(":scope > .you-in");
+  // The floating pill and its copy in the log trade places as the ↓ button comes and goes. The one leaving used to fade
+  // out while it slid to its other place, a few px from where the one arriving faded in: two pills for a few frames
+  // (ruled 2026-12-11 11:04 PM CST recording: "up arrow pill skips around"). Now the one leaving goes at once and the
+  // one arriving starts where it was and eases to its own place: one pill, moving.
+  const toLog = raise && !inLog && b.classList.contains("show"), toFloat = !raise && !!inLog && show;
+  const from = toLog ? b.getBoundingClientRect() : toFloat ? inLog.getBoundingClientRect() : null;
+  if (from) b.classList.add("swap"); // no fade, no slide for this change (styles.css)
+  b.classList.toggle("beside", raise ? b.classList.contains("beside") : beside); // hidden behind its copy: it stays put
   if (jb) jb.classList.toggle("joined", show && beside); // one capsule with the pill (styles.css .jump.joined)
   // At the bottom the pill would sit on the last lines (his 10:54 AM CST 12-03): the log makes room under them, and a
   // pinned log stays at its end.
@@ -509,9 +538,6 @@ function syncYou(k) {
   // card goes below. It used to float over the log with its bottom re-set on each scroll event, which trailed the card
   // by a frame (his 12:14 PM CST 12-07: "everything was smooth except for the up arrow"). A redraw drops the copy; the
   // syncJump after every renderLog puts it back.
-  const card = el.lastElementChild?.classList.contains("live-card") ? el.lastElementChild : null;
-  const { room: plain, lift, raise } = CRLastAsk.youRoom({ show, card: !!card, beside });
-  let inLog = el.querySelector(":scope > .you-in");
   if (!raise && inLog) { inLog.remove(); inLog = null; }
   if (raise && !inLog) {
     inLog = b.cloneNode(true);
@@ -528,6 +554,11 @@ function syncYou(k) {
     if (pinned[k] !== false && !scrollBusy(k) && !youGoing[k]) writeTop(el, k, el.scrollHeight, "you-room");
   }
   b.tabIndex = show && !raise ? 0 : -1;
+  if (from) {
+    const to = toLog ? inLog : b, dy = Math.round(from.top - to.getBoundingClientRect().top); // also commits the unfaded change
+    b.classList.remove("swap");
+    if (dy && !Motion.reduced() && typeof to.animate === "function") to.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+  }
   const label = CRLastAsk.youLabel((y && y.ts) || (ask && ask.ts) || 0);
   for (const p of [b, inLog]) { const l = p?.querySelector(".you-l"); if (l && l.textContent !== label) l.textContent = label; }
 }
@@ -601,7 +632,7 @@ document.addEventListener("scroll", (e) => {
   lastTop[k] = top;
   if (touching[k] || settling[k]) settleSoon(k); // a fling: still moving, so still the user's
   syncJump(k);
-  if (!scrollBusy(k) && !youGoing[k] && top < 400 && (moreBlocks[k] || olderHere(k)) && !pinned[k]) loadOlder(k);
+  if (!youGoing[k] && nearTop(el) && (moreBlocks[k] || olderHere(k)) && !pinned[k]) { if (scrollBusy(k)) aheadOlder(k); else loadOlder(k); }
 }, true);
 
 document.addEventListener("click", (e) => {

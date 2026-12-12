@@ -140,3 +140,13 @@ test("the bubble draws Send now beside its x, and the click never touches the dr
   assert.match(fn, /flushHeld\(k\)/);
   assert.match(read("styles.css"), /:not\(\.held-x\):not\(\.held-now\)/);
 });
+
+test("turnBegan: a held clear sees its turn begin by the Mac's own clock, even with the phone's clock ahead", () => {
+  const h = { text: "/clear", note: "n", clear: true, after: 10_000, sinceAt: 4_000 };
+  assert.equal(H.turnBegan(h, 9_500), true, "the Mac's since moved past the one held: a new turn, whatever the phone's clock says");
+  assert.equal(H.turnBegan(h, 4_000), false, "the same since as when held: not begun");
+  assert.equal(H.turnBegan({ ...h, sinceAt: undefined }, 9_500), false, "no sinceAt: the page's clock alone, as before");
+  assert.equal(H.turnBegan({ text: "hi", after: 10_000, sinceAt: 4_000 }, 9_500), false, "a plain held message keeps the old rule");
+  assert.equal(H.turnBegan({ text: "hi" }, 0), true, "nothing to wait for");
+  assert.equal(H.turnBegan(h, 10_001), true, "past after: begun");
+});

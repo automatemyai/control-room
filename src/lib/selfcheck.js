@@ -147,6 +147,7 @@ const CANT_READ_MAX = 5; // a few a day are dialogs this app does not read yet; 
 // The logs and saved screens stay on disk as evidence.
 const REVIEWABLE = { "held-sends": "phantom-holds.log", "cant-read": "cant-read.log" };
 const REVIEWED_FILE = "reviewed-through.json";
+const RECHECK_FILE = "selfcheck-recheck"; // a lane touches it after a fix: main runs the check at its next minute tick
 // The file's parsed object (or anything) → { id: ms } for the reviewable ids with a readable time only.
 function reviewedTimes(o) {
   const out = {};
@@ -490,6 +491,6 @@ function noticeText(view) {
 
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
-  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
+  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
   newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
 };

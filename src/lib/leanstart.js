@@ -60,37 +60,70 @@ function mockupsText(text) {
   return JSON.stringify(o, null, 2) + "\n";
 }
 
-// Writes ~/.control-room/lean-settings.json (and its mockups copy, lean-mockups.json) when either differs. deps: { dir (~/.control-room),
-// baseText (the shipped file), read(path) → text (throws when missing), write(path, text), rename(from, to) }.
+// One agent's own file (SPEC "Lean start" › Per-agent blocks): base ⊕ extra ⊕ its config leanStart.agents block, so an
+// agent drops a plugin, connector or tool only it never uses without taking it from the agents that do. Roster keys are
+// [A-Za-z0-9_-] (lib/agents.js), so the key is safe in the name.
+const AGENT_PREFIX = "lean-agent-";
+const agentName = (key) => `${AGENT_PREFIX}${key}.json`;
+const AGENT_KEY_RE = /^[A-Za-z0-9_-]{1,32}$/;
+
+// Writes ~/.control-room/lean-settings.json, its mockups copy (lean-mockups.json) and one lean-agent-<key>.json per
+// config block, each only when it differs. deps: { dir (~/.control-room), baseText (the shipped file), read(path) → text
+// (throws when missing), write(path, text), rename(from, to), agents ({ key: block }, settingsOf's), mockups ([keys]: an
+// agent's own file keeps artifacts on too), list() → names in dir, remove(path) (both optional: a block taken out of
+// config leaves its file behind without them) }.
 // → { path, wrote, error }. A shipped base that isn't JSON is a build bug: thrown, never installed.
 function install(d) {
   const base = JSON.parse(d.baseText);
   const tryRead = (p) => { try { return d.read(p); } catch { return null; } };
   const outPath = `${d.dir}/${OUT_NAME}`;
   const { text, error } = leanText(base, tryRead(`${d.dir}/${EXTRA_NAME}`));
+  const shared = JSON.parse(text), mockups = Array.isArray(d.mockups) ? d.mockups : [];
+  const files = [[outPath, text], [`${d.dir}/${MOCKUPS_NAME}`, mockupsText(text)]];
+  const agents = isObj(d.agents) ? d.agents : {};
+  for (const [key, block] of Object.entries(agents)) {
+    if (!AGENT_KEY_RE.test(key) || !isObj(block)) continue;
+    const t = JSON.stringify(merge(shared, block), null, 2) + "\n";
+    files.push([`${d.dir}/${agentName(key)}`, mockups.includes(key) ? mockupsText(t) : t]);
+  }
   let wrote = false;
-  for (const [p, t] of [[outPath, text], [`${d.dir}/${MOCKUPS_NAME}`, mockupsText(text)]]) {
+  for (const [p, t] of files) {
     if (tryRead(p) === t) continue;
     d.write(`${p}.tmp`, t);
     d.rename(`${p}.tmp`, p); // a launch reading it mid-write sees the old file or the new, never half
     wrote = true;
   }
+  if (typeof d.list === "function" && typeof d.remove === "function") {
+    let names = [];
+    try { names = d.list(); } catch { /* no folder yet */ }
+    const keep = new Set(files.map(([p]) => p.slice(d.dir.length + 1)));
+    for (const n of names) {
+      if (!n.startsWith(AGENT_PREFIX) || !n.endsWith(".json") || keep.has(n)) continue;
+      try { d.remove(`${d.dir}/${n}`); wrote = true; } catch { /* gone already */ }
+    }
+  }
   return { path: outPath, wrote, error };
 }
 
-// config.json's leanStart → { on, enforce, mockups }. Unset or malformed = off (a user before the keeper's step sees no
-// change). enforce (the restarter puts a drifted agent back on the profile) follows on unless set to false. mockups: the
-// agent keys that launch with artifacts on (lean-mockups.json); anything not a list of strings = none.
+// config.json's leanStart → { on, enforce, mockups, agents }. Unset or malformed = off (a user before the keeper's step
+// sees no change). enforce (the restarter puts a drifted agent back on the profile) follows on unless set to false.
+// mockups: the agent keys that launch with artifacts on (lean-mockups.json); anything not a list of strings = none.
+// agents: { key: settings block } layered on base + extra for that agent alone (lean-agent-<key>.json); a key that is
+// not a roster-shaped word or a block that is not an object is left out.
 function settingsOf(cfg) {
   const s = cfg && typeof cfg === "object" ? cfg.leanStart : null;
-  if (!isObj(s) || s.on !== true) return { on: false, enforce: false, mockups: [] };
+  if (!isObj(s) || s.on !== true) return { on: false, enforce: false, mockups: [], agents: {} };
   const mockups = Array.isArray(s.mockups) ? s.mockups.filter((k) => typeof k === "string" && k) : [];
-  return { on: true, enforce: s.enforce !== false, mockups };
+  const agents = {};
+  if (isObj(s.agents)) for (const [k, v] of Object.entries(s.agents)) if (AGENT_KEY_RE.test(k) && isObj(v)) agents[k] = v;
+  return { on: true, enforce: s.enforce !== false, mockups, agents };
 }
 
-// (settingsOf's answer, ~/.control-room path, agent key) → the installed file that agent launches with, or null (off).
+// (settingsOf's answer, ~/.control-room path, agent key) → the installed file that agent launches with, or null (off):
+// its own file when it has a block, else the mockups copy when mockups names it, else the shared one.
 function fileFor(lean, dir, key) {
   if (!lean || !lean.on) return null;
+  if (lean.agents && isObj(lean.agents[key])) return `${dir}/${agentName(key)}`;
   return `${dir}/${lean.mockups.includes(key) ? MOCKUPS_NAME : OUT_NAME}`;
 }
 
@@ -188,5 +221,47 @@ function denyExtra(u) {
     ...(u.deny.length ? { permissions: { deny: u.deny } } : {}) };
 }
 
-module.exports = { OUT_NAME, EXTRA_NAME, MOCKUPS_NAME, UNUSED_DAYS, merge, parseExtra, leanText, mockupsText, install,
-  settingsOf, fileFor, serverOf, unusedTools, applyPicks, groupsOf, denyExtra };
+// Per-agent mode (SPEC "Lean start" › Per-agent blocks; src/bin/lean-unused.js --agent): which enabled plugins one
+// agent's folder never used in the window. Use = a Skill call or slash command "<plugin>:<skill>", a helper agent
+// "<plugin>:<agent>", or one of the plugin's own connector tools (mcp__plugin_<plugin>_…). A plugin's hooks are never
+// seen in a transcript, so the answer is a suggestion like the rest. sessions: [{ at, called: [tool names], named:
+// ["x:y" skill, agent and command names] }]; enabled: ["name@marketplace", …] turned on → [ids never used], sorted.
+function unusedPlugins(sessions, enabled, now, days = UNUSED_DAYS) {
+  const recent = (sessions || []).filter((s) => s && Number.isFinite(s.at) && s.at >= now - days * DAY_MS);
+  const named = new Set(), tools = [];
+  for (const s of recent) {
+    for (const n of s.named || []) if (typeof n === "string" && n.includes(":")) named.add(n.split(":")[0].replace(/^\//, ""));
+    for (const n of s.called || []) if (typeof n === "string" && n.startsWith("mcp__plugin_")) tools.push(n);
+  }
+  return (enabled || []).filter((id) => typeof id === "string" && id).filter((id) => {
+    const name = id.split("@")[0];
+    return !named.has(name) && !tools.some((t) => t.startsWith(`mcp__plugin_${name}_`));
+  }).sort();
+}
+
+// The enabled plugins as Claude Code would load them in a folder: user settings, then the project's own (project wins).
+// → ids whose final value is true.
+function enabledPluginsOf(...layers) {
+  const out = {};
+  for (const l of layers) if (isObj(l) && isObj(l.enabledPlugins)) Object.assign(out, l.enabledPlugins);
+  return Object.keys(out).filter((k) => out[k] === true).sort();
+}
+
+// One agent's block from its folder's answer, leaving out what the shared extra already turns off (that file covers
+// every agent). (u: unusedTools after applyPicks, plugins: unusedPlugins' ids, extra: the parsed lean-extra.json | null)
+// → { permissions?: { deny }, deniedMcpServers?, enabledPlugins? }; {} = nothing this agent alone can drop.
+function agentBlock(u, plugins, extra) {
+  const e = isObj(extra) ? extra : {};
+  const sharedDeny = new Set(isObj(e.permissions) && Array.isArray(e.permissions.deny) ? e.permissions.deny : []);
+  const sharedServers = new Set((Array.isArray(e.deniedMcpServers) ? e.deniedMcpServers : []).map((x) => x && x.serverName));
+  const sharedPlugins = isObj(e.enabledPlugins) ? e.enabledPlugins : {};
+  const deny = u.deny.filter((n) => !sharedDeny.has(n));
+  const servers = u.servers.filter((srv) => !sharedServers.has(srv));
+  const off = (plugins || []).filter((id) => sharedPlugins[id] !== false);
+  return { ...(servers.length ? { deniedMcpServers: servers.map((serverName) => ({ serverName })) } : {}),
+    ...(deny.length ? { permissions: { deny } } : {}),
+    ...(off.length ? { enabledPlugins: Object.fromEntries(off.map((id) => [id, false])) } : {}) };
+}
+
+module.exports = { OUT_NAME, EXTRA_NAME, MOCKUPS_NAME, AGENT_PREFIX, agentName, UNUSED_DAYS, merge, parseExtra, leanText, mockupsText, install,
+  settingsOf, fileFor, serverOf, unusedTools, applyPicks, groupsOf, denyExtra, unusedPlugins, enabledPluginsOf, agentBlock };

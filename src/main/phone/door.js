@@ -15,12 +15,14 @@
 //         files (main/chatfiles.js: files in chat, served by id to a signed-in phone, or null),
 //         shots (main/shots.js: the Screenshots folder's thumbnails and files, by bare name, to a signed-in phone, or null),
 //         host (config phoneHost: the door's https name; "" → no door, no alerts), user (config userName: the passkey's name),
-//         macName (config macName: the sign-in page's line under the title; "" → none) }
-function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, linkDoor = null, files = null, shots = null, host = "", user = "", macName = "" }) {
+//         macName (config macName: the sign-in page's line under the title; "" → none),
+//         direct (direct mode, SPEC "One phone, every Mac directly": { tailnet, others() → the linked Macs' origins read
+//           live, addonPages() }, or null when it is off: main.js decides with phone/direct.js mode) }
+function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, linkDoor = null, files = null, shots = null, host = "", user = "", macName = "", direct = null }) {
   let server = null, auth = null, alerts = null;
   try {
     if (!host) throw new Error("no phone host (config phoneHost)");
-    auth = require("./auth").createAuth({ store, rpID: host, userName: user, sessionsFile: dir && !off ? require("path").join(dir, "phone-sessions.json") : null });
+    auth = require("./auth").createAuth({ store, rpID: host, userName: user, direct, sessionsFile: dir && !off ? require("path").join(dir, "phone-sessions.json") : null });
   } catch (e) { console.error("phone: off:", e.message); }
   try { if (auth && dir && !off) alerts = require("./push").createPush({ dir, subject: auth.origin }); } catch (e) { console.error("alerts: off:", e.message); }
   if (auth && alerts) auth.onSignOut(() => alerts.clear());
@@ -29,7 +31,7 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
     if (server || !auth || off) return;
     try {
       const { createPhoneServer } = require("./server");
-      const s = createPhoneServer({ api, auth, build, mailDoor, linkDoor, files, shots, macName, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
+      const s = createPhoneServer({ api, auth, build, mailDoor, linkDoor, files, shots, macName, direct, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
         signinLog: require("path").join(require("os").homedir(), ".control-room", "phone-signin.log"),
         chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log") });
       server = s;

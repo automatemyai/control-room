@@ -37,8 +37,8 @@
   transition: box-shadow .15s ease; }
 .bv-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
 .bv-shot img[hidden] { display: none; }
-.bv-ph:empty::after { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line-strong); border-top-color: var(--muted);
-  animation: bv-spin 1s linear infinite; }
+.bv-ph:empty::after { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--muted);
+  animation: bv-spin .9s linear infinite; }
 .bv-card.bv-live .bv-ph, .bv-card.bv-live .bv-ph:empty::after { display: none; }
 @keyframes bv-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .bv-ph:empty::after { animation: none; } .bv-card, .bv-shot { transition: none; } .bv-card:hover { transform: none; } }

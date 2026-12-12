@@ -433,7 +433,7 @@ const SAMPLE = {
   deskStatus: [], deskSetLink: ["https://app.example.test/triage-sidebar?token=x"], deskClear: [],
   sidebarChat: ["5f0c2a9e-1b3d-4c5e-8f70-9a1b2c3d4e5f"],
   fileInfo: ["0123456789abcdef0123456789abcdef"], fileText: ["0123456789abcdef0123456789abcdef"],
-  selfCheckDismiss: [1762353000000], selfCheckView: [], selfCheckKeeper: ["setup-steps"],
+  selfCheckDismiss: [1762353000000], selfCheckView: [], selfCheckRun: [], selfCheckKeeper: ["setup-steps"],
   aquariumFed: [], aquariumEat: [{ A: 2 }],
   notes: [], noteAdd: ["Call Dana"], noteEdit: ["n1", "Call Dana back"], noteTick: ["n1"], noteDelete: ["n1"], notePutBack: ["n1"], noteRemove: ["n1"], noteWhen: ["n1", "2026-11-23"], noteFor: ["n1", "A"], noteSend: ["n1", "A"], noteDone: ["n1", "Mailed it"],
   inboxDesk: [], inboxNext: [], inboxDrafts: [], inboxList: [], inboxBatch: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxPeek: ["0a1b2c3d-1111-4222-8333-444455556666"],
@@ -449,7 +449,7 @@ const SAMPLE = {
   phoneProposalConfirm: ["0123abcd", { id: "cred-1", challenge: "x" }], phoneProposalDecline: ["0a1b2c3d-1111-4222-8333-444455556666", "a".repeat(64)],
   phoneUpdateApply: [], phoneUpdateStatus: [], phoneUpdateFetch: [], phoneUpdateCheck: [], laptopOpen: ["https://acme.ledgerly.example/x"],
   phoneShots: [], phoneShotAct: ["keep", "Screenshot 1.png", false],
-  linkSnapshot: ["Laptop"], linkItems: ["A@Laptop"], linkPage: ["A@Laptop", 5, 80], linkSend: ["A@Laptop", "hello"],
+  linkSnapshot: ["Laptop"], linkItems: ["A@Laptop"], linkPage: ["A@Laptop", 5, 80], linkSend: ["A@Laptop", "hello"], linkAnswer: ["A@Laptop", "fp1", { option: 2 }],
   pushKey: [], pushSubscribe: [{ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "a", auth: "b" } }], pushUnsubscribe: ["https://web.push.apple.com/x"],
 };
 
@@ -523,7 +523,7 @@ test("the phone's email Send and Discard need the signed-in session and checked 
 });
 
 test("the phone cannot reach the Mac's Run door, Open in Terminal, the Mac's file picker, paths, the clipboard, pairing, or the Mac's settings", async (t) => {
-  for (const name of ["runPrepare", "runStart", "runOpen", "laneOpen", "copy", "pickFiles", "attachPath", "pairPhone", "forgetPhones", "focus", "selfCheckRun", "selfCheckReviewed", "selfCheckDetails", "robotLogs", "accountPrepare", "accountSwitch", "accountArmFlush"]) {
+  for (const name of ["runPrepare", "runStart", "runOpen", "laneOpen", "copy", "pickFiles", "attachPath", "pairPhone", "forgetPhones", "focus", "selfCheckReviewed", "selfCheckDetails", "robotLogs", "accountPrepare", "accountSwitch", "accountArmFlush"]) {
     assert.ok(!(name in ROUTES), name);
   }
   const d = bothDoors();
@@ -650,7 +650,7 @@ test("the phone page frames only itself, and is framed by nothing", async (t) =>
   assert.match(csp, /frame-ancestors 'none'/);
 });
 
-test("GET /api/file/<id>?page=1: an HTML file as the page, scripts off, framable by this page only; nothing else is ever framed", async (t) => {
+test("GET /api/file/<id>?page=1: an HTML file as the page, its scripts on, framable by this page only; nothing else is ever framed", async (t) => {
   const { createChatFiles } = require("../src/main/chatfiles");
   const CF = require("../src/lib/chatfiles");
   const home = fs.realpathSync.native(fs.mkdtempSync(path.join(require("os").tmpdir(), "cr-files-page-")));
@@ -668,8 +668,8 @@ test("GET /api/file/<id>?page=1: an HTML file as the page, scripts off, framable
   const r = await get(`/api/file/${html}?page=1`, "iframe");
   assert.equal(r.status, 200);
   assert.equal(r.headers["content-type"], "text/html; charset=utf-8");
-  assert.equal(r.headers["content-security-policy"], `${CF.PAGE_CSP_STILL}; frame-ancestors 'self'`);
-  assert.match(r.headers["content-security-policy"], /^sandbox; default-src 'none'; script-src 'none';/, "scripts stay off on the phone");
+  assert.equal(r.headers["content-security-policy"], `${CF.PAGE_CSP}; frame-ancestors 'self'`);
+  assert.match(r.headers["content-security-policy"], /^sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline';/, "its own scripts run on the phone (ruled 2026-12-11)");
   assert.equal(r.headers["x-content-type-options"], "nosniff");
   assert.match(r.headers["content-disposition"], /^inline;/);
   // Not an HTML file: the plain answer, never framed.

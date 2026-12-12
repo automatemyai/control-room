@@ -65,11 +65,12 @@ async function boxClear(d, pane) {
 }
 
 // extra: more flags for the resume line (the model switch's ["--model", alias] when nothing else on this Mac restarts lanes).
+// l.fresh: start it over in a NEW chat (SPEC "Restart agent" › Start yourself over): the same line without --resume.
 async function restartOne(l, claude, d, extra = []) {
-  if (!/^%\d+$/.test(String(l.pane || "")) || !/^[0-9a-f-]{36}$/i.test(String(l.sessionId || ""))) throw new Error("no pane or session");
+  if (!/^%\d+$/.test(String(l.pane || "")) || (!l.fresh && !/^[0-9a-f-]{36}$/i.test(String(l.sessionId || "")))) throw new Error("no pane or session");
   // l.env / l.settings: its roster row's launch profile (main/launchprofile.js), so a restart keeps its guards' markers
   // and its --settings file (field report 2026-12-08: a restart without them brought back every tool and no guards).
-  const line = [launchLine({ claude, name: l.name, env: l.env, settings: l.settings }), "--resume", l.sessionId, ...extra.map(shq)].join(" ");
+  const line = [launchLine({ claude, name: l.name, env: l.env, settings: l.settings }), ...(l.fresh ? [] : ["--resume", l.sessionId]), ...extra.map(shq)].join(" ");
   const start = await show(d, l.pane, "#{pane_start_command}");
   const direct = start.trim() !== "";
   if (direct) await d.tmux(["set-option", "-p", "-t", l.pane, "remain-on-exit", "on"]);

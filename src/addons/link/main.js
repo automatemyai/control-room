@@ -1,10 +1,13 @@
 "use strict";
 // Linked Control Rooms, main's side (SPEC "Linked Control Rooms"): the saved peers (store.js), the door another Mac
-// calls (door.js: reads and the user's message) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
+// calls (door.js: reads, the user's message and the user's card answer) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
-// the window both reach the three reads (`reads`) and the one send (`sends`), nothing else.
+// the window both reach the three reads (`reads`) and the two writes (`sends`: a message, a card answer), nothing else.
 // deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
-//         send?(key, text) (this Mac's own send, for a linked Mac's message), sessionOf?(key) (the log's session id),
+//         send?(key, text) (this Mac's own send, for a linked Mac's message), answer?(key, fp, answer) (this Mac's
+//         own card answer, for a linked Mac's click), sessionOf?(key) (the log's session id),
+//         agents? (agents' messages across Macs, only when the user turned them on: { roster(), isRunning(key),
+//         statusOf(key), blocked?(key), type(key, line), paneOf?(key) }; none: off both ways),
 //         onChange?(), fetch?, now?, base?, addressesOf? (tests), logFile? (link.log: linklog.js), log? (tests) }
 
 const { createPeerStore } = require("./store");
@@ -13,13 +16,15 @@ const { createLinkClient } = require("./client");
 const L = require("./lib");
 const { createPairDoor } = require("./pairdoor");
 const { createLinkLog } = require("./linklog");
+const { createAgentInbox, createAgentOutbox } = require("./agentsend");
 
-function createLink({ dir, api, macName, host, send, sessionOf, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
   const pairing = createPairing({ now, log });
-  const door = createLinkDoor({ api, store, pairing, me, send, sessionOf, addressesOf, now, log, beatMs: timing.beatMs });
+  const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...agents }) : null;
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, addressesOf, now, log, beatMs: timing.beatMs });
   client = createLinkClient({ store, me, fetch, now, onChange, base, log, ...timing });
 
   // This Mac's rows moved (main's state push): linked Macs read it again. A push that changed only this Mac's view
@@ -57,6 +62,12 @@ function createLink({ dir, api, macName, host, send, sessionOf, onChange = () =>
       if (!k || typeof text !== "string") return { ok: false, error: "That can't be sent over the link." };
       return client.send(k.mac, k.key, text);
     },
+    // The user's click on a linked agent's card. → { ok: true, moved } · { ok: false, error, away?, unsure?, update?, gone? }
+    linkAnswer: async (linked, fp, answer) => {
+      const k = L.splitKey(linked);
+      if (!k) return { ok: false, error: "That can't be answered over the link." };
+      return client.answer(k.mac, k.key, fp, answer);
+    },
   };
   // The app window's door. `into`: the table main hands the phone (the reads join it, so both doors run one function).
   // Pairing and Unlink answer the window's top frame only (fromApp), each the user's click.
@@ -67,6 +78,7 @@ function createLink({ dir, api, macName, host, send, sessionOf, onChange = () =>
     ipc.handle("cr:link-items", (_e, key) => into.linkItems(key));
     ipc.handle("cr:link-page", (_e, key, before, count) => into.linkPage(key, before ?? null, count));
     ipc.handle("cr:link-send", (_e, key, text) => into.linkSend(key, text));
+    ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
     ipc.handle("cr:link-open-pairing", (e) => (fromApp(e) ? { ok: true, ...pairing.open(), host } : NOT_APP));
     ipc.handle("cr:link-close-pairing", (e) => { if (fromApp(e)) pairing.close(); return { ok: true }; });
     ipc.handle("cr:link-pair", (e, to, code) => (fromApp(e) ? client.pairWith(String(to ?? "").trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, ""), String(code ?? "")) : NOT_APP));
@@ -82,15 +94,22 @@ function createLink({ dir, api, macName, host, send, sessionOf, onChange = () =>
     stop() { client.stop(); door.close(); pairing.close(); },
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
     servePairing: ({ procs, agentPids, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
+    // Agents' messages to other Macs: the socket hooks/cr-send.mjs talks to (agentsend.js). → { server, close() } or
+    // null when they are off. procs() → ps text; owners() → Map pid → agent key.
+    serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, peers: () => store.peers().map((p) => p.name), roster: agents.roster, procs, owners,
+      send: client.agentSend, log }).serve(sockPath) : null),
+    agentSend: client.agentSend,
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
     pairingHolds: pairing.holds,       // (code) → is that code still the open one
     peerNames: () => store.peers().map((p) => p.name),
+    peerHosts: () => store.peers().map((p) => p.host), // read live: the phone door's direct mode trusts exactly these (phone/direct.js)
     pairingOpen: pairing.isOpen,
     closePairing: pairing.close,
     pairWith: client.pairWith,
     unlink: client.unlink,
     call: client.call,
     send: client.send,
+    answer: client.answer,
     view: client.view,
     snapshotOf: client.snapshotOf,
     stored: store.state,

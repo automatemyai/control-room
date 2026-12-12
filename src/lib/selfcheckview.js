@@ -64,7 +64,8 @@ const plainOf = (c, w) => {
 function scvKeeperAsk(c, version, w) {
   const p = plainOf(c, w);
   return `Control Room's self-check found a problem: ${p.name}${version ? ` (Claude Code ${version})` : ""}. ${p.bad}\n` +
-    `Details: ${String((c && c.reason) || "none")}\nPlease find the cause, fix it, and tell me what happened.`;
+    `Details: ${String((c && c.reason) || "none")}\nPlease find the cause, fix it, and tell me what happened. ` +
+    `Fixed, or already fine? Run \`touch ~/.control-room/selfcheck-recheck\`: the self-check measures again within a minute and the card clears if it passes.`;
 }
 
 // Problems first (in their own order), then the rest in theirs.
@@ -159,11 +160,11 @@ function scvBodyHtml(m, ui = {}) {
     if (fix && fix.busy) acts.push(`<button type="button" class="rb-act" disabled>${esc(fix.text)}</button>`);
     else if (fix) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-fix="${esc(c.fixRobot)}">${esc(fix.text)}</button>`);
     // No robot covers it here (the Robots add-on off): the core's own "Send to <keeper>". Not where only the user can act.
-    else if (ui.keeper && c.fixRobot && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Sending…" : `Send to ${ui.keeper}`)}</button>`);
-    acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Run again"}</button>`);
-    // The phone: only "Send to <keeper>" (his 2026-12-09 7:40 PM CST: a card that asks him to act needs a button there);
-    // running, fixing and switching stay the Mac's.
-    if (ui.readOnly) acts.splice(0, acts.length, ...acts.filter((a) => a.includes("data-sk-keeper=")));
+    else if (ui.keeper && c.fixRobot && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Checking…" : `Send to ${ui.keeper}`)}</button>`);
+    acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check again"}</button>`);
+    // The phone: "Send to <keeper>" (his 2026-12-09 7:40 PM CST) and "Check again" (his 2026-12-12 7:16 AM: a stale
+    // card needs a way to recheck there); fixing and switching stay the Mac's.
+    if (ui.readOnly) acts.splice(0, acts.length, ...acts.filter((a) => a.includes("data-sk-keeper=") || a.includes("data-sc-run")));
     // While a run goes, last run's problem reads "Checking…", not a fail the user must act on (it may already be fixed).
     const chip = m.running ? `<span class="sk-chip sk-running">${WORD.running}</span>` : `<span class="sk-chip sk-fail">${c.setup ? WORD.setup : WORD.fail}</span>`;
     html += `<div class="sk-card${m.running ? " sk-card-running" : ""}"><div class="sk-card-h">${chip}<b class="sk-name">${esc(c.name)}</b></div>` +
@@ -186,8 +187,8 @@ function scvBodyHtml(m, ui = {}) {
     }
     html += `</div>`;
   }
-  html += `</div><div class="confirm-actions"><button class="btn${ui.readOnly ? " primary" : ""}" data-run-cancel>Close</button>` +
-    (ui.readOnly ? "" : `<button class="btn primary" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check now"}</button>`) + `</div>`;
+  html += `</div><div class="confirm-actions"><button class="btn" data-run-cancel>Close</button>` +
+    `<button class="btn primary" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check now"}</button></div>`;
   return html;
 }
 

@@ -8,6 +8,10 @@
 // X-Forwarded-* headers are never read: the proxy's word decides nothing here.
 // The user's idle clock (auth.touch, 2 hours) moves only on a request the user made: never on the event stream, a passive route
 // (routes.js: the snapshot, the polled broadcasts) or a call the page marks automatic (`X-CR-Auto: 1`).
+// Direct mode (deps.direct; SPEC "One phone, every Mac directly", off unless config phoneDirect; rules in direct.js):
+// the page a LINKED Mac of the same tailnet served may call /api and the two ceremonies here itself (CORS with
+// credentials for those origins only, read live from the peer store). Never a page, a script or a style to another
+// origin. With it off none of that exists and every answer is as before.
 // Never logs a request body, a cookie, a code or transcript text.
 
 const http = require("http");
@@ -18,6 +22,7 @@ const { ROUTES, MAX_JSON } = require("./routes");
 const { SHELL } = require("../../phone/sw.js");
 const CENTRAL = require("../../lib/central.js");
 const AppIcons = require("../../lib/appicons.js");
+const Direct = require("./direct");
 
 const PORT = 4180;
 const HOST = "127.0.0.1";
@@ -45,6 +50,8 @@ const MAX_SSE_BACKLOG = 8 << 20;
 // deps: { api (the window.cr functions), auth (auth.js), build?() (the installed page code's id, or null),
 //         mailDoor? ((req, res) → handled?: the mail add-on's own door, its sidebar page and probe; null = off),
 //         linkDoor? ((req, res) → handled?: the link add-on's door for the user's other Macs, /link/ only; null = off),
+//         direct? ({ tailnet, others() → the linked Macs' origins, read live, addonPages?() → the add-ons with a page half };
+//           null = direct mode off),
 //         files? (main/chatfiles.js: files in chat, GET /api/file/<id> for a signed-in session), port?, host?, log? }
 // The sign-in log (SPEC "Phone" > Sign-in log): why a Face ID try failed is known only to the phone, so its next
 // options request carries what the last try met, and each verify adds its outcome. Fixed-shape fields only (an
@@ -81,15 +88,18 @@ function noteSignin(file, line) {
   } catch { /* best effort: the log never breaks a sign-in */ }
 }
 
-function createPhoneServer({ api, auth, build = () => null, mailDoor = null, linkDoor = null, files = null, shots = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null }) {
+function createPhoneServer({ api, auth, build = () => null, mailDoor = null, linkDoor = null, files = null, shots = null, direct = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null }) {
   const note = (line) => noteSignin(signinLog, line);
   const noteChat = (line) => noteSignin(chatLog, line);
   const clients = new Set(); // { res, sid, ping }
   let server = null;
+  // Direct mode: the linked Macs' origins (live: Unlink ends it at once), and this Mac's phone API id.
+  const others = () => { try { return direct ? direct.others() : []; } catch { return []; } };
+  const PHONE_API = direct ? Direct.phoneApi(ROUTES) : "";
 
   function base(res, status, type, extra = {}) {
     res.writeHead(status, { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": CSP, "Cache-Control": "no-store", ...extra });
+      "Content-Security-Policy": direct ? Direct.csp(CSP, others()) : CSP, "Cache-Control": "no-store", ...extra });
   }
   function json(res, status, body, extra) { base(res, status, "application/json", extra); res.end(JSON.stringify(body ?? null)); }
   const fail = (res, status, error) => json(res, status, { ok: false, error });
@@ -103,7 +113,9 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   }
   const cookie = (s) => `${COOKIE}=${s.id}; Path=/; Max-Age=${s.maxAge}; HttpOnly; Secure; SameSite=Strict`;
   // Writes come from the phone page only: the browser sets Origin, and only a script of ours adds X-CR.
-  const fromPage = (req) => req.headers.origin === auth.origin && req.headers["x-cr"] === "1";
+  // In direct mode a linked Mac's page counts too (crossOf).
+  const crossOf = (req) => { const o = req.headers.origin; return !!direct && typeof o === "string" && o !== auth.origin && others().includes(o); };
+  const fromPage = (req) => (req.headers.origin === auth.origin || crossOf(req)) && req.headers["x-cr"] === "1";
 
   // Over the limit → 413 with its reason. The rest of the body is read and dropped, never req.destroy(): that kills
   // the socket the 413 goes out on, Tailscale answers 502 or a reset, and the phone takes it for "Mac unreachable".
@@ -165,9 +177,21 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
       if (err) { fail(res, 404, "Not found."); return; }
       let id = "";
       try { id = String(build() || ""); } catch { id = ""; }
-      base(res, 200, TYPES[".html"], { "Cache-Control": "no-store" });
-      res.end(zoned(html).replace('<meta name="cr-build" content="">', `<meta name="cr-build" content="${/^[0-9a-f]{1,64}$/.test(id) ? id : ""}">`));
+      // Direct mode: the worker tells the app page from the sign-in page by this header, and the page carries its Mac's phone API id.
+      base(res, 200, TYPES[".html"], { "Cache-Control": "no-store", ...(direct ? { "X-CR-Page": "app" } : {}) });
+      res.end(zoned(html).replace('<meta name="cr-build" content="">', `<meta name="cr-build" content="${/^[0-9a-f]{1,64}$/.test(id) ? id : ""}">`
+        + (direct ? `\n<meta name="cr-phone-api" content="${PHONE_API}">` : "")));
     });
+  }
+
+  // Direct mode: the files the app page loads by itself (its own tags, and each turned-on add-on's page half), for the
+  // worker to keep; whatever else the page loads later is kept as it is fetched. Only files this door would serve.
+  function pageFiles() {
+    const out = [];
+    const add = (p) => { const f = typeof p === "string" && !out.includes(p) && !p.includes("?") ? fileFor(p) : null; if (f && fs.existsSync(f)) out.push(p); };
+    try { for (const m of fs.readFileSync(path.join(DIRS.phone, "index.html"), "utf8").matchAll(/\s(?:href|src)="(\/[^"]+)"/g)) add(m[1]); } catch { /* none */ }
+    try { for (const n of (direct.addonPages ? direct.addonPages() : [])) if (/^[a-z][a-z0-9-]{0,39}$/.test(String(n))) add(`/addons/${n}/renderer.js`); } catch { /* none */ }
+    return out;
   }
 
   // The service worker, stamped with its shell's version: the build id plus a hash of the worker and every shell file,
@@ -182,19 +206,25 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
       h.update(CENTRAL.TZ); // the offline screen carries the Mac's zone
       for (const p of SHELL) { const f = fileFor(p); h.update(p); if (f) h.update(fs.readFileSync(f)); }
     } catch { fail(res, 404, "Not found."); return; }
+    // Direct mode: the switch and the app page's file list ride the worker, and the version takes them and the linked
+    // origins (the page's CSP names those), so a link or unlink installs a fresh cache.
+    let appFiles = [];
+    if (direct) { appFiles = pageFiles(); h.update("direct\n" + others().join("\n") + "\n" + appFiles.join("\n")); }
     base(res, 200, TYPES[".js"], { "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" });
-    res.end(src.replace('"__CR_SHELL_VERSION__"', JSON.stringify(h.digest("hex").slice(0, 16))));
+    res.end(src.replace('"__CR_SHELL_VERSION__"', JSON.stringify(h.digest("hex").slice(0, 16)))
+      .replace('"__CR_DIRECT__"', direct ? "true" : "false").replace('"__CR_APP_FILES__"', JSON.stringify(appFiles)));
   }
 
   // ---------- files in chat (SPEC "Files in chat") ----------
   // GET /api/file/<id>[?dl=1 | ?page=1]: a signed-in session only (never the mail key: that opens the mail sidebar's page alone). main/chatfiles.js
   // re-checks the file now and opens it O_NOFOLLOW; its headers: the type (HTML/SVG as text/plain), inline or attachment,
   // nosniff, a sandbox CSP (all but an inline PDF), never framed. Thumbnails load by themselves, so no auth.touch here.
-  // `?page=1`: an HTML file as the page, for the viewer's own frame alone: the seal with scripts OFF (Safari cannot keep
-  // a scripted frame's WebRTC off the network), framable by this page only. Any other file asked that way: the plain answer.
+  // `?page=1`: an HTML file as the page, for the viewer's own frame alone: the seal with its scripts on (ruled 2026-12-11;
+  // Safari cannot keep a scripted frame's WebRTC off the network, accepted), framable by this page only. Any other file
+  // asked that way: the plain answer.
   function serveChatFile(req, res, id) {
     const q = String(req.url || "").split("?")[1] || "";
-    const s = files ? files.serve(id, { download: q === "dl=1", page: q === "page=1", scripts: false, frameAncestors: "'none'", pageAncestors: "'self'" }) : null;
+    const s = files ? files.serve(id, { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: "'self'" }) : null;
     if (!s || !s.ok) { fail(res, 404, "Not found."); return; }
     res.writeHead(200, s.headers);
     const stream = fs.createReadStream(null, { fd: s.fd, autoClose: true });
@@ -269,11 +299,11 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     if (kind === "login" && step === "options") {
       const last = lastTry(body && body.last);
       if (last) note("phone-reported " + last);
-      json(res, 200, await auth.loginOptions()); return;
+      json(res, 200, await auth.loginOptions(direct ? { scope: body && body.scope, cross: crossOf(req) } : undefined)); return;
     }
     if (step !== "verify") { fail(res, 400, "Unknown step."); return; }
     let s;
-    try { s = kind === "register" ? await auth.registerVerify(body) : await auth.loginVerify(body); }
+    try { s = kind === "register" ? await auth.registerVerify(body) : await auth.loginVerify(body, direct ? { cross: crossOf(req) } : undefined); }
     catch (e) { note(`${kind} verify refused ${e && e.status || "error"}`); throw e; }
     note(`${kind} verify ok`);
     json(res, 200, { ok: true, exp: s.exp }, { "Set-Cookie": cookie(s) });
@@ -286,7 +316,8 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     const body = await readJson(req, route.maxBody || MAX_JSON);
     const args = route.args(Array.isArray(body && body.args) ? body.args : []);
     if (!args) { fail(res, 400, "Not allowed from the phone."); return; }
-    const result = await api[name](...args);
+    let result = await (direct ? auth.during(id, () => api[name](...args)) : api[name](...args));
+    if (direct && name === "snapshot" && result && typeof result === "object") result = { ...result, phoneApi: PHONE_API };
     if (name === "transcriptItems") noteChat(`answer transcriptItems key=${keyWord(args[0])} ${chatSummary(result)}`);
     if (name === "transcriptPage") noteChat(`answer transcriptPage key=${keyWord(args[0])} before=${Number.isFinite(args[1]) ? args[1] : "newest"} ${chatSummary(result && result.items)} more=${result && result.more ? "yes" : "no"}`);
     if (name === "phoneScrollNote") for (const line of args[0]) noteChat(line.startsWith("conn ") ? line : "scroll " + line);
@@ -302,6 +333,13 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     // Another of the user's Macs (the link add-on): its pair key opens /link/ only (reads and the user's message); nothing below ever reads it.
     if (linkDoor && linkDoor(req, res)) return;
     const get = req.method === "GET", post = req.method === "POST";
+    // Direct mode: a linked Mac's page. Its answers carry the CORS headers on the callable paths; anything else it
+    // asks for (a page, a script, a style) does not exist to it.
+    if (crossOf(req)) {
+      if (!Direct.callable(p)) { fail(res, 404, "Not found."); return; }
+      if (req.method === "OPTIONS") { res.writeHead(204, Direct.preflight(req.headers.origin)); res.end(); return; }
+      for (const [k, v] of Object.entries(Direct.cors(req.headers.origin))) res.setHeader(k, v);
+    }
     if (!get && !post) { fail(res, 405, "Method not allowed."); return; }
     if (FRAMED.has(String(req.headers["sec-fetch-dest"] || "")) && !(/^\/api\/file\/[0-9a-f]{32}$/.test(p) && String(req.url).split("?")[1] === "page=1")) { fail(res, 404, "Not found."); return; }
     if (post && p === "/auth/register") return ceremony(req, res, "register");

@@ -32,6 +32,7 @@
     const take = () => {
       const h = location.hash;
       if (!/^#open=/.test(h)) return;
+      if (window.crAwayHome && window.crAwayHome(h)) return; // another Mac in view: the home Mac's page opens it
       history.replaceState(history.state, "", "/");
       whenReady(() => CRDeepLink.apply(CRDeepLink.fromHash(h, keys()), nav));
     };

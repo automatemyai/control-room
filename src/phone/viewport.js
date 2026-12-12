@@ -56,8 +56,11 @@
     if (fitLine !== lastFit && typeof window.crScrollNote === "function") { lastFit = fitLine; try { window.crScrollNote(fitLine); } catch { /* best effort */ } }
     document.documentElement.style?.setProperty?.("--vvh", box.height + "px");
     document.documentElement.style?.setProperty?.("--vvt", box.top + "px"); // sheets on <body> (Broadcast) follow the shell
-    // Keyboard open: the composer loses its home-indicator padding (the keyboard is there instead).
-    const kb = box.height < fullHeight() - 120 || (touch && t);
+    // Keyboard open: the composer loses its home-indicator padding (the keyboard is there instead). Decided by the
+    // shell's box alone, never by focus: iOS can take the keyboard away and leave the box focused (phone-chat.log
+    // 9:46:42 PM CST 12-11: t=1, box=894), and "focused" then kept the padding off, so the text box sat at the
+    // screen's edge until the focus left. A keyboard on its way up is already in the box (shellFit's kbGuess).
+    const kb = box.height < fullHeight() - 120;
     document.body.classList.toggle("kb", kb);
     if (kb !== wasKb && typeof onKeyboard === "function") onKeyboard(kb); // the run panel folds / unfolds
     wasKb = kb;

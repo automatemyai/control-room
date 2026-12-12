@@ -1,10 +1,10 @@
 "use strict";
-// Control Room renderer: the sidebar of agents and 1–4 chat panes. The chat log is chat.js, the composer
+// Control Room renderer: the sidebar of agents and 1–8 chat panes (two rows at most, CRSizes grid). The chat log is chat.js, the composer
 // compose.js, the permission/question card card.js, the broadcast sheet bcast.js and its replies bcast-replies.js; shared helpers are util.js. Markup and interactions follow the
 // approved mockup (lane-deck.html). Everything shown from a transcript is untrusted text and goes through esc().
 
 const S = globalThis.CRState;
-const MAX_SPLITS = 4;
+const MAX_SPLITS = 8; // CRSizes.GRID.max: four a row, two rows
 
 let roster = [];
 let byKey = {};
@@ -18,7 +18,8 @@ let tmuxOk = true;
 let usage = null;          // plan usage (5-hour, 7-day), null when the plan reports none
 let settings = { theme: "studio", railWidth: 272 };
 const items = {};         // key -> chat items
-let panes = [];           // keys shown, left to right
+let panes = [];           // keys shown, the top row left to right, then the bottom row
+let paneTop = null;       // how many of them stand in the top row (CRSizes.gridFit; null or panes.length: one row)
 let focusedId = null;
 let lastWorking = {};      // key -> working flag last drawn in its pane
 let lastSubs = {};         // key -> running sub-agent ids (and peers waited on) last drawn in its pane
@@ -261,7 +262,8 @@ function renderStage() {
   if (!panes.length) { deskSetStage(stage, `<div class="empty">${esc(CRUi.emptyStage(roster.length, groupNames))}</div>`); return; }
   const chats = panes.filter((k) => !isInbox(k)); // the Inbox pane is the native Inbox view, no chat
   chats.forEach(resetLogWindow); // a chat opens on its newest page (chat.js)
-  deskSetStage(stage, panes.map(paneHtml).join(""));
+  const top = CRSizes.gridFit(panes.length, paneTop); // two rows: a row line between them (sizePanes wires it)
+  deskSetStage(stage, panes.map((k, i) => (i === top && i > 0 ? `<div class="rgrip" data-rgrip></div>` : "") + paneHtml(k)).join(""));
   chats.forEach((k) => {
     askDrawn[k] = JSON.stringify(rec(k).dialog || null); lastWorking[k] = rec(k).status === "working"; lastSubs[k] = subIds(k);
     const el = logEl(k); if (el) { writeTop(el, k, el.scrollHeight, "open-end"); Motion.baseline(k, el); }
@@ -300,14 +302,23 @@ const subIds = (k) => (rec(k).subagents || []).map((a) => a.id).join(",") + "|" 
   "|" + ((acctView && acctView.switches) || []).length + // a new account switch adds its note line to every chat
   "|" + (rec(k).modelSwitches || []).length; // a model switch adds one to its lane's
 
+// A saved layout's top-row count for the chats kept from it (some may be gone): each kept chat stays in its row.
+function layoutTop(L, kept) {
+  if (!L || !Array.isArray(L.panes)) return null;
+  const top = CRSizes.gridRows(L.panes, L.top)[0];
+  const t = kept.filter((k) => top.includes(k)).length;
+  return t > 0 && t < kept.length && kept.slice(0, t).every((k) => top.includes(k)) ? t : null;
+}
+
 // Which chats were open, in what order, and which had focus: restored on the next launch.
 let savedLayout = "";
 function saveLayout() {
   if (linkView) return; // only This Mac's open chats are remembered
-  const v = JSON.stringify({ panes, focused: focusedId });
+  const top = CRSizes.gridFit(panes.length, paneTop);
+  const v = JSON.stringify({ panes, focused: focusedId, top });
   if (v === savedLayout) return;
   savedLayout = v;
-  window.cr.setSetting("layout", { panes: panes.slice(), focused: focusedId });
+  window.cr.setSetting("layout", { panes: panes.slice(), focused: focusedId, top });
 }
 
 // ---------- Focus, open, split ----------
@@ -338,12 +349,15 @@ function openHere(k) {               // click: show it in the focused pane
   focus(k); render(); loadItems(k);
 }
 
-function openSplit(k) {              // right-click menu or ⌘-click: add beside the focused pane
+// right-click menu or ⌘-click: add beside the focused pane (its row full: in the other row, CRSizes.gridBeside);
+// other = true: in the other row ("Open below" / "Open above", CRSizes.gridOther).
+function openSplit(k, other = false) {
   if (notInView(k)) { lkPick(null, k); return; }
   let added = false;
   if (!panes.includes(k)) {
-    if (panes.length >= MAX_SPLITS) { openHere(k); return; }
-    const i = panes.indexOf(focusedId); panes.splice(i >= 0 ? i + 1 : panes.length, 0, k); added = panes.length > 1;
+    const g = other ? CRSizes.gridOther(panes, paneTop, k, focusedId) : CRSizes.gridBeside(panes, paneTop, k, focusedId);
+    if (!g) { openHere(k); return; }
+    panes = g.panes; paneTop = g.top; added = panes.length > 1;
   }
   focus(k); render(); loadItems(k);
   if (added) Motion.paneIn(document.querySelector(`[data-pane="${CSS.escape(k)}"]`));
@@ -360,7 +374,7 @@ function closeSplit(k, then) {
     closing.delete(k);
     if (!panes.includes(k)) return;
     const i = panes.indexOf(k);
-    panes = panes.filter((p) => p !== k);
+    const g = CRSizes.gridRemove(panes, paneTop, k); panes = g.panes; paneTop = g.top;
     if (focusedId === k) { focusedId = panes[Math.min(i, panes.length - 1)] || null; window.cr.focus(focusedId); }
     render();
     if (then) then();
@@ -391,9 +405,11 @@ function placeMenu(x, y) {
 
 function showRowMenu(x, y, k) {
   closeMenu();
+  const otherWord = !SIZE_MAC || panes.includes(k) ? "" : CRSizes.gridOtherWord(panes, paneTop, focusedId); // a second row (Mac only)
   menuEl = document.createElement("div"); menuEl.className = "menu"; menuEl.setAttribute("role", "menu");
   menuEl.innerHTML = `<button data-m="open">Open<kbd>Click</kbd></button>
     <button data-m="split">Open in split<kbd>⌘ Click</kbd></button>
+    ${otherWord ? `<button data-m="other">Open ${otherWord}</button>` : ""}
     ${panes.includes(k) && panes.length > 1 ? `<button data-m="close">Close split</button>` : ""}${isLinked(k) ? "" : `<hr>
     ${S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : ""}
     ${S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : ""}
@@ -402,7 +418,7 @@ function showRowMenu(x, y, k) {
   placeMenu(x, y);
   menuEl.onclick = (e) => {
     const m = e.target.closest("[data-m]")?.dataset.m; closeMenu();
-    if (m === "open") openHere(k); if (m === "split") openSplit(k);
+    if (m === "open") openHere(k); if (m === "split") openSplit(k); if (m === "other") openSplit(k, true);
     if (m === "close") closeSplit(k); if (m === "mute") toggleMute(k);
     if (m === "unread") window.cr.markUnread(k); // stays until the user next opens it (lib/state.js markUnread)
     if (m === "snooze") window.cr.snooze(k); // read now, unread again in an hour (lib/state.js snooze)
@@ -472,21 +488,22 @@ document.addEventListener("drop", (e) => { e.preventDefault(); });
 // move it 16px, every size remembered. The left sidebar's edge (#grip), the right sidebar's edge (#nt-grip, notes.css)
 // and the line between two chats side by side (.pgrip, drawn by sizePanes after every stage rebuild). Mac only.
 const SIZE_MAC = !document.getElementById("grip")?.hidden;
-function sizeLine(el, { now, set, save, reset, dir = 1 }) {
-  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.tabIndex = 0;
+function sizeLine(el, { now, set, save, reset, dir = 1, axis = "x" }) { // axis "y": the line between two rows, ↑/↓
+  const Y = axis === "y", at = (e) => (Y ? e.clientY : e.clientX), [less, more] = Y ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", Y ? "horizontal" : "vertical"); el.tabIndex = 0;
   let x0 = 0, v0 = 0, last = null;
   el.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add("drag"); document.body.classList.add("sizing");
-    x0 = e.clientX; v0 = now(); last = null;
+    x0 = at(e); v0 = now(); last = null;
   });
-  el.addEventListener("pointermove", (e) => { if (el.classList.contains("drag")) last = set(v0 + dir * (e.clientX - x0)); });
+  el.addEventListener("pointermove", (e) => { if (el.classList.contains("drag")) last = set(v0 + dir * (at(e) - x0)); });
   const end = () => { if (!el.classList.contains("drag")) return; el.classList.remove("drag"); document.body.classList.remove("sizing"); if (last !== null) save(last); };
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); el.addEventListener("lostpointercapture", end);
   el.addEventListener("dblclick", () => save(reset()));
   el.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault(); save(set(now() + dir * (e.key === "ArrowRight" ? 1 : -1) * CRSizes.STEP));
+    if (e.key !== less && e.key !== more) return;
+    e.preventDefault(); save(set(now() + dir * (e.key === more ? 1 : -1) * CRSizes.STEP));
   });
 }
 const sideOpenW = () => (document.getElementById("app").classList.contains("nt-open") ? settings.notesWidth || CRSizes.SIDE.def : 0);
@@ -531,19 +548,26 @@ document.addEventListener("click", (e) => { if (e.target.closest?.("[data-rail-t
 })();
 
 // A smaller window keeps the chats their room: both sidebars give way (not saved; the saved width comes back).
-window.addEventListener("resize", () => { if (!SIZE_MAC) return; window.__setRail(railNowW()); window.__setSide(settings.notesWidth || CRSizes.SIDE.def); });
+window.addEventListener("resize", () => { if (!SIZE_MAC) return; window.__setRail(railNowW()); window.__setSide(settings.notesWidth || CRSizes.SIDE.def); if (document.getElementById("stage")) sizePanes(); }); // the rows' fit too
 
 // Chats side by side: each pane's share (flex-grow) by its key, and a drag line on every pane's left edge but the
-// first. A drag moves the line between two neighbours only; the others keep their widths.
+// first of its row. A drag moves the line between two neighbours only; the others keep their widths. Two rows
+// (SPEC "Layout › A grid of splits"): each pane is marked data-row 0 / 1, the top row's height is --row-top
+// (rowShare), and the .rgrip between them drags it.
 const paneW = (k) => { const w = (settings.paneWeights || {})[k]; return Number.isFinite(w) ? w : 1; };
 function sizePanes() {
   const stage = document.getElementById("stage");
   const els = [...stage.querySelectorAll(":scope > .pane")];
-  els.forEach((p) => { p.style.flexGrow = els.length > 1 ? String(paneW(p.dataset.pane)) : ""; });
+  const rgrip = stage.querySelector(":scope > .rgrip");
+  const top = rgrip ? els.filter((p) => p.compareDocumentPosition(rgrip) & Node.DOCUMENT_POSITION_FOLLOWING).length : els.length;
+  els.forEach((p, i) => { p.style.flexGrow = els.length > 1 ? String(paneW(p.dataset.pane)) : ""; p.dataset.row = i < top ? "0" : "1"; });
+  stage.dataset.rows = rgrip ? "2" : "1";
+  stage.style.setProperty("--row-top", CRSizes.rowShareFit(settings.rowShare, stage.clientHeight) * 100 + "%");
   if (!SIZE_MAC || els.length < 2) return;
+  if (rgrip) sizeRows(stage, rgrip);
   els.slice(1).forEach((right, i) => {
     const left = els[i];
-    if (right.querySelector(":scope > .pgrip")) return;
+    if (i + 1 === top || right.querySelector(":scope > .pgrip")) return; // the first of the bottom row: the row line is above it
     const g = document.createElement("div");
     g.className = "pgrip"; g.title = "Drag to resize · double-click to make equal"; g.setAttribute("aria-label", "Resize chats");
     right.appendChild(g);
@@ -562,6 +586,15 @@ function sizePanes() {
       reset: () => { const w = {}; els.forEach((p) => { w[p.dataset.pane] = 1; p.style.flexGrow = "1"; }); return w; },
     });
   });
+}
+// The line between the two rows: the top row's share of the stage's height (rowShare), double-click back to halves.
+function sizeRows(stage, g) {
+  g.title = "Drag to resize · double-click to make equal"; g.setAttribute("aria-label", "Resize rows");
+  const set = (px) => { const v = CRSizes.rowShareFit(px / Math.max(1, stage.clientHeight), stage.clientHeight); stage.style.setProperty("--row-top", v * 100 + "%"); return v; };
+  const save = (v) => { settings.rowShare = v; window.cr.setSetting("rowShare", v); };
+  sizeLine(g, { axis: "y", set, save,
+    now: () => CRSizes.rowShareFit(settings.rowShare, stage.clientHeight) * stage.clientHeight,
+    reset: () => set(CRSizes.ROW.def * stage.clientHeight) });
 }
 
 // ---------- Data from main ----------
@@ -617,6 +650,7 @@ let crStartLayout = null; // start()'s saved layout and the panes it opened, for
   if (L && Array.isArray(L.panes)) {
     // A saved Inbox pane: the desk add-on loads after this, so it puts the pane back itself (crStartLayout).
     panes = L.panes.filter((k) => byKey[k] || (isInbox(k) && inboxRestorable())).slice(0, MAX_SPLITS);
+    paneTop = layoutTop(L, panes);
     crStartLayout = { saved: L, panes: panes.slice() };
     focusedId = panes.includes(L.focused) ? L.focused : panes[0] || null;
     if (focusedId) window.cr.focus(focusedId);

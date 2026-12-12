@@ -9,7 +9,12 @@
   const { startAuthentication, startRegistration } = window.SimpleWebAuthnBrowser;
   const $ = (id) => document.getElementById(id);
   const say = (t) => { $("msg").textContent = t || ""; };
-  let loginOpts = null, loginAt = 0, regOpts = null;
+  let loginOpts = null, loginScope = "", loginAt = 0, regOpts = null;
+  // Which passkey kind signed this phone in here ("tailnet" | "host"; lib/phonemacs.js K.scope). The Mac names it in
+  // its options answer only when "one phone, every Mac" is on; sent back so the next prompt asks for the same kind.
+  const SCOPE = "cr.phone.scope";
+  const scopeNow = () => { try { const s = localStorage.getItem(SCOPE); return s === "tailnet" || s === "host" ? s : ""; } catch { return ""; } };
+  const keepScope = (s) => { try { if (s === "tailnet" || s === "host") localStorage.setItem(SCOPE, s); } catch { /* not kept */ } };
   // A deep link that met the sign-in (SPEC "Deep links": /phone/#open=<target>) is carried to the page, checked there.
   // A lock-screen alert opens /?open=<target> (sw.js); carry that too, or a tap while signed out lands on the list.
   const keepOpen = () => {
@@ -32,7 +37,7 @@
 
   // No phone paired (this one was forgotten on the Mac): the offline screen's shell and what it kept go too.
   function forgotten() {
-    try { localStorage.removeItem("cr.phone.lastSeen"); localStorage.removeItem("cr.phone.look"); } catch { /* none kept */ }
+    try { localStorage.removeItem("cr.phone.lastSeen"); localStorage.removeItem("cr.phone.look"); localStorage.removeItem("cr.phone.kept"); localStorage.removeItem(SCOPE); } catch { /* none kept */ }
     try { navigator.serviceWorker?.controller?.postMessage({ type: "cr-clear-shell" }); } catch { /* no worker */ }
   }
   // The worker (alerts, and the offline screen's shell) is registered here too, so the screen exists before a first sign-in.
@@ -55,25 +60,28 @@
   // A failed pairing is told to the Mac's sign-in log at once (no options request follows it reliably).
   const reportPair = () => { if (!lastTry) return; lastTry.door = "pair"; const last = lastTry; lastTry = null;
     post("/auth/register", { step: "report", last }).catch(() => {}); };
-  const optionsBody = () => { const b = { step: "options" }; if (lastTry) { b.last = lastTry; lastTry = null; } return b; };
+  const optionsBody = () => { const b = { step: "options" }; const s = scopeNow(); if (s) b.scope = s; if (lastTry) { b.last = lastTry; lastTry = null; } return b; };
 
   // Sign-in options are fetched ahead of the tap and kept fresh (the Mac's challenge lives 2 minutes).
   async function prefetch() {
     try {
       const o = await post("/auth/login", optionsBody());
       if (o && o.none) { loginOpts = null; forgotten(); show("pair"); say("No phone is paired yet. On the Mac, click Settings → Pair phone, then enter its code here."); return; }
-      loginOpts = o; loginAt = Date.now();
+      // The answer's `scope` is the Mac's word, not part of the passkey request: kept aside, saved once Face ID passes.
+      const { scope, ...rest } = o || {};
+      loginOpts = rest; loginScope = scope || ""; loginAt = Date.now();
     } catch (e) { loginOpts = null; say(why(e)); }
   }
 
   async function signIn() {
     if (!loginOpts || Date.now() - loginAt > 90000) { await prefetch(); if (loginOpts) say("Ready. Tap Sign in again."); return; }
-    const o = loginOpts, age = Date.now() - loginAt, t0 = Date.now(); loginOpts = null;
+    const o = loginOpts, scope = loginScope, age = Date.now() - loginAt, t0 = Date.now(); loginOpts = null;
     $("go").disabled = true; say("");
     try {
       let response;
       try { response = await startAuthentication({ optionsJSON: o }); } catch (e) { tried(e, t0, age); throw e; }
       await post("/auth/login", { step: "verify", response });
+      keepScope(scope);
       location.replace("/" + keepOpen());
     } catch (e) { say(why(e)); prefetch(); } finally { $("go").disabled = false; }
   }
@@ -92,6 +100,8 @@
       let response;
       try { response = await startRegistration({ optionsJSON: o }); } catch (e) { tried(e, t0, 0); reportPair(); throw e; }
       await post("/auth/register", { step: "verify", response });
+      // A passkey made for the whole tailnet (its rp is not this Mac's own name) signs in to every linked Mac.
+      if (o.rp && o.rp.id && o.rp.id !== location.hostname) keepScope("tailnet");
       location.replace("/" + keepOpen());
     } catch (e) { regOpts = null; btn.textContent = "Check code"; say(why(e)); } finally { btn.disabled = false; }
   }

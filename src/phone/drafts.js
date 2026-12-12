@@ -5,7 +5,11 @@
 // Storage can be missing (private mode): then nothing is kept and nothing breaks.
 
 (() => {
-  const PREFIX = "cr.phone.draft.", BC = PREFIX + "@broadcast";
+  // Kept per Mac (lib/phonemacs.js keyFor): with another Mac in view the keys carry its host, so no draft or held
+  // message of one Mac is ever put back under another. The home Mac's keys are as they always were.
+  const PM = window.CRPhoneMacs, VIEW = (window.crMac && window.crMac.view) || "";
+  const keyFor = (prefix) => (PM && VIEW ? PM.keyFor(prefix, VIEW) : prefix);
+  const PREFIX = keyFor("cr.phone.draft."), BC = PREFIX + "@broadcast";
   const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const put = (k, v) => { try { if (v && v.trim()) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* not kept */ } };
 
@@ -23,7 +27,7 @@
 
   // Held messages (lib/held.js toStore): put back into chat.js's held lists, then saved again on every chat redraw
   // (every change to a held list ends in renderLog). They go out by flushHeld's usual rules once state arrives.
-  const HELD = "cr.held.";
+  const HELD = keyFor("cr.held.");
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const name = localStorage.key(i);

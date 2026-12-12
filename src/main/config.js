@@ -38,7 +38,8 @@
 //                    ({NAME: plain word}): markers every launch from here sets (SPEC "Start button" › Launch profile).
 //   leanStart        { on, enforce, mockups }: lean start (SPEC "Lean start"). on → an agent with no row `settings` and
 //                    no launchSettings launches with ~/.control-room/lean-settings.json (lean-mockups.json for a key
-//                    in mockups); enforce (default on) → the restarter puts a drifted agent back on it. Unset → off.
+//                    in mockups); enforce (default on) → the restarter puts a drifted agent back on it. agents: { key:
+//                    settings block } → that agent launches with lean-agent-<key>.json (base + extra + block). Unset → off.
 //   selfTests        project scripts the Self-check runs with --self-test (SPEC "Self-check", Claude Code signals): paths
 //                    relative to `project`, e.g. ["scripts/watchdog.mjs"]; a red exit code fails the check. Unset → none.
 //   integrator       the integrator add-on's lead agent: a roster key (addons/integrator/main.js). Unset → no lead.
@@ -100,6 +101,11 @@
 
 //   deviceOnly       true: this Mac runs Control Room with no window and no Dock icon (SPEC "Device-only mode"), for a
 //                    Mac the user does not sit at. Read only with the link add-on on; anything else → a window as usual.
+//   linkAgentSends   true: with the link add-on, this Mac's agents may message agents on a linked Mac and take theirs
+//                    (hooks/cr-send.mjs; SPEC "Agents' messages across Macs"). Needed on both Macs. Read at start.
+//   phoneDirect      true: with the link add-on and a Tailscale phone address, the phone app a LINKED Mac served may
+//                    call this Mac itself (SPEC "One phone, every Mac directly"). Set on each Mac that takes part.
+//                    Read at start. Off unless the user asks for it.
 //   deviceRestarter  true: on a deviceOnly Mac, the background restarter is on (it has no Settings to turn it on in;
 //                    addons/link/setup-cli.js asks and writes it). Read only in device-only mode.
 
@@ -239,6 +245,10 @@ const watchdogDir = () => absPath(config(), "watchdogDir");
 const restarterShadow = () => config().restarterShadow === true;
 const deviceOnly = () => config().deviceOnly === true;
 const deviceRestarter = () => config().deviceRestarter === true;
+// Agents' messages across linked Macs (SPEC "Agents' messages across Macs"): off unless the user set this on a Mac.
+const linkAgentSends = () => config().linkAgentSends === true;
+// One phone app, every Mac directly (SPEC "One phone, every Mac directly"): off unless the user set this on a Mac.
+const phoneDirect = () => config().phoneDirect === true;
 const browsersDir = () => absPath(config(), "browsersDir");
 const watchdogLogs = () => absPath(config(), "watchdogLogs");
 const watchdogJob = () => launchdLabel(config(), "watchdogJob");
@@ -274,7 +284,7 @@ const groupNames = () => ({ ...groupNamesFrom(config()), ...agentWordsFrom(confi
 const compactPrep = () => plainLine(config(), "compactPrep");
 // selfClear: { on, clearAt } (lib/selfclear.js settings; SPEC "Self-clear"). Unset = off.
 const selfClear = () => require("../lib/selfclear").settings(config());
-// leanStart: { on, enforce } (lib/leanstart.js settingsOf; SPEC "Lean start"). Unset = off.
+// leanStart: { on, enforce, mockups, agents } (lib/leanstart.js settingsOf; SPEC "Lean start"). Unset = off. Live.
 const leanStart = () => require("../lib/leanstart").settingsOf(config());
 // What the user calls this Mac (letters, digits, spaces, . ' -; at most 40), trimmed, else "".
 const macNameFrom = (c) => { const v = c && c.macName, t = typeof v === "string" ? v.trim() : ""; return /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$/u.test(t) ? t : ""; };
@@ -342,4 +352,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, TMUX_NAME_RE, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };
+module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, linkAgentSends, phoneDirect, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, TMUX_NAME_RE, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };

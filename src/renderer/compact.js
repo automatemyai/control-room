@@ -114,7 +114,7 @@ async function runCompact(k) {
   const r = await window.cr.send(k, COMPACT_NOTE, { button });
   if (!r.ok) { ringSay(k, "Not compacted: " + r.error); return; }
   addPending(k, COMPACT_NOTE, Date.now(), button);
-  (held[k] ||= []).push({ text: "/compact", after, note: COMPACT_NOTE });
+  (held[k] ||= []).push({ text: "/compact", after, note: COMPACT_NOTE, sinceAt: rec(k).since || 0 });
   ringSay(k, "");
   renderLog(k, { forceBottom: true });
 }
@@ -136,7 +136,7 @@ async function runClear(k) {
   const r = await window.cr.send(k, note, { button });
   if (!r.ok) { ringSay(k, "Not cleared: " + r.error); return; }
   addPending(k, note, Date.now(), button);
-  (held[k] ||= []).push({ text: "/clear", after, note, clear: true });
+  (held[k] ||= []).push({ text: "/clear", after, note, clear: true, sinceAt: rec(k).since || 0 });
   ringSay(k, "");
   renderLog(k, { forceBottom: true });
 }
@@ -174,7 +174,10 @@ function compactGate(k, h) {
   const r = rec(k), quietMs = r.since ? Date.now() - r.since : 0;
   // The lane's own Stop after the note decides at once (lib/turns.js stopSignoff); the transcript and quiet timer otherwise.
   const word = h.clear ? "clear" : "compact";
-  const v = CRTurns.compactVerdict(items[k], { note: h.note, after: h.after, quietMs, stop: r.lastStop || null,
+  // The rows and the Stop carry the Mac's clock; h.after is this screen's (a phone ahead of the Mac never matched). sinceAt
+  // is the Mac's own since when it was held, no later than the ask by the Mac's clock.
+  const after = h.sinceAt > 0 ? Math.min(h.after || h.sinceAt, h.sinceAt) : h.after;
+  const v = CRTurns.compactVerdict(items[k], { note: h.note, after, quietMs, stop: r.lastStop || null,
     ...(h.clear ? { isReady: CRTurns.isReadyToClear, word } : {}) });
   if (v.state === "wait") {
     clearTimeout(compactGate.t?.[k]);

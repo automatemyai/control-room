@@ -16,6 +16,9 @@
 const sh = { on: false, ready: false, side: "notes", split: CRShots.SPLIT, fold: "", order: "notes", rev: 0, items: null, failed: "", loading: false, again: false, showKept: false, pick: null, busy: null, err: {}, gone: {},
   save: {}, files: new Map(), view: null, sheet: null, pop: null };
 const shPhone = () => !!window.CR_PHONE;
+// On the phone with another Mac in view (shim.js crMac.base) the list is that Mac's, so its files are fetched from it.
+const shBase = () => (window.CR_PHONE && window.crMac && window.crMac.base) || "";
+const shUrl = (i, which) => shBase() + CRShots.shotUrl(i, which);
 const SH_UNDO_MS = 6000;
 
 const shEl = (id) => document.getElementById(id);
@@ -227,7 +230,7 @@ function shTileHtml(i) {
 // The Mac's list carries data URLs; the phone's says only whether a thumbnail exists, and fetches it by address.
 function shThumbSrc(i) {
   if (!i.thumb) return "";
-  return shPhone() ? CRShots.shotUrl(i, "thumb") : i.thumb;
+  return shPhone() ? shUrl(i, "thumb") : i.thumb;
 }
 
 // Two columns of tiles of unlike heights: each tile goes to the shorter column (CRShots.columns), newest first.
@@ -373,7 +376,7 @@ async function shPhotos(id) {
   if (!f) {
     sh.save[id] = "get"; shDraw(); shViewDraw();
     try {
-      const r = await fetch(CRShots.shotUrl(i, "full"), { credentials: "same-origin", cache: "no-store" });
+      const r = await fetch(shUrl(i, "full"), { credentials: shBase() ? "include" : "same-origin", cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
       const blob = await r.blob();
       f = new File([blob], i.name, { type: blob.type || CRShots.typeOf(i.name) });
@@ -424,7 +427,7 @@ function shViewDraw() {
   if (!i) { shViewClose(); return; }
   const key = shId(i), id = esc(key), name = esc(i.name), off = sh.busy === key ? " disabled" : "";
   const body = i.kind === "image"
-    ? `<img src="${esc(CRShots.shotUrl(i, "full"))}" alt="${name}">`
+    ? `<img src="${esc(shUrl(i, "full"))}" alt="${name}">`
     : `<div class="sh-view-vid">${shThumbSrc(i) ? `<img src="${esc(shThumbSrc(i))}" alt="${name}">` : ""}<span>Videos play in Photos: tap Save to Photos.</span></div>`;
   const html = `<header class="sh-view-top"><button type="button" class="pback" data-sh="close" aria-label="Close">${typeof P_ICON !== "undefined" ? P_ICON.back : ""}<span>Screenshots</span></button>` +
     `<span class="sh-view-t">${esc(CRShots.whenLabel(i.at, Date.now()))}</span></header>` +

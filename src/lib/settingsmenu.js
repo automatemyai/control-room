@@ -7,7 +7,7 @@
 const GROUPS = [
   { label: "Claude", ids: ["account", "usage"] },
   { label: "This app", ids: ["alerts", "appearance", "appicon", "updates"] },
-  { label: "Your Mac", ids: ["mac", "lanepower", "folders", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "devices", "laptop"] },
+  { label: "Your Mac", ids: ["mac", "lanepower", "folders", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "devices", "macs", "laptop"] },
   { label: "Troubleshooting", ids: ["selfcheck"] },
 ];
 

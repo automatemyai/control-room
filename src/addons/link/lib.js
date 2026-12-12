@@ -1,13 +1,13 @@
 "use strict";
 // Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the reads and
-// the one send a linked Mac may make, and the words. No file, no network, no clock of its own.
+// the two writes a linked Mac may make (the user's message, the user's answer to a card), and the words. No file, no network, no clock of its own.
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
 
 const crypto = require("crypto");
 const net = require("net");
 const State = require("../../lib/state.js");
 
-const PROTO = 2;                     // the link's protocol number, in every answer (2: a linked Mac's message is taken)
+const PROTO = 3;                     // the link's protocol number, in every answer (2: a linked Mac's message is taken; 3: its card answer too)
 const CODE_LEN = 6;                  // digits
 const PAIR_MS = 2 * 60 * 1000;       // the pairing window
 const MAX_BAD_CODES = 5;             // the 5th wrong code closes the window
@@ -33,6 +33,46 @@ function sendArgs(list) {
 }
 // What a log may say of a message: its size and its hash, never a word of it.
 const sendMark = (text) => `${Buffer.byteLength(String(text), "utf8")} bytes, sha256 ${crypto.createHash("sha256").update(String(text), "utf8").digest("hex")}`;
+
+// The second write: the user's answer to a permission or question card, clicked on a linked Mac (ruled 2026-12-11).
+// Exactly [key, fp, answer]: the agent's key, the card's fingerprint as that Mac's snapshot gave it (so that Mac's
+// own screen check still refuses a card that changed), and ONE of the four things a card's click sends.
+const ANSWER = ["answer"];
+const ANSWER_BODY_MAX = 64 << 10;
+const ANSWER_OTHER_MAX = 500;        // a typed answer (lib/askfreeze.js OTHER_MAX)
+const small = (n) => Number.isInteger(n) && n >= 0 && n < 100;
+// → { option: n } | { menu: i } | { dismiss: true } | { answers: [{ pick: [j…] } | { other: "words" }] }, made new
+// (nothing else of what was sent goes on), or null.
+function answerOf(a) {
+  if (!a || typeof a !== "object" || Array.isArray(a)) return null;
+  const keys = Object.keys(a);
+  if (keys.length !== 1) return null;
+  if (keys[0] === "option") return small(a.option) ? { option: a.option } : null;
+  if (keys[0] === "menu") return small(a.menu) ? { menu: a.menu } : null;
+  if (keys[0] === "dismiss") return a.dismiss === true ? { dismiss: true } : null;
+  if (keys[0] !== "answers" || !Array.isArray(a.answers) || !a.answers.length || a.answers.length > 8) return null;
+  const out = [];
+  for (const x of a.answers) {
+    if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).length !== 1) return null;
+    if (typeof x.other === "string" && x.other.trim() && x.other.length <= ANSWER_OTHER_MAX && !/[\x00-\x08\x0e-\x1f\x7f-\x9f]/.test(x.other)) out.push({ other: x.other });
+    else if (Array.isArray(x.pick) && x.pick.length <= 20 && x.pick.every(small)) out.push({ pick: [...x.pick] });
+    else return null;
+  }
+  return { answers: out };
+}
+function answerArgs(list) {
+  if (!Array.isArray(list) || list.length !== 3) return null;
+  const [key, fp] = list, answer = answerOf(list[2]);
+  if (typeof key !== "string" || !key || key.length > 80 || typeof fp !== "string" || !fp || fp.length > 200 || !answer) return null;
+  return [key, fp, answer];
+}
+// What a log may say of an answer: which button, never a word (a typed answer is counted, not quoted).
+function answerMark(a) {
+  if (Number.isInteger(a.option)) return `option ${a.option}`;
+  if (Number.isInteger(a.menu)) return `choice ${a.menu}`;
+  if (a.dismiss === true) return "dismissed";
+  return `${a.answers.length} ${a.answers.length === 1 ? "answer" : "answers"} (${a.answers.map((x) => (typeof x.other === "string" ? "typed" : x.pick.join("+") || "none")).join(", ")})`;
+}
 
 const newKey = () => crypto.randomBytes(32).toString("base64url");
 function newCode() {
@@ -95,7 +135,10 @@ function callerOf(headers) {
   return typeof v === "string" && net.isIP(v) !== 0 ? v : "";
 }
 
-const notOverLink = (mac) => `${mac} takes only messages over the link.`;
+const notOverLink = (mac) => `${mac} takes only messages and card answers over the link.`;
+const answerOffline = (mac) => `Not answered: ${mac} is offline.`;
+const answerUpdate = (mac) => `Not answered: update Control Room on ${mac} first.`;
+const answerUnsure = (mac) => `${mac} stopped answering, so this may not have gone through. Check its chat before answering again.`;
 const sendOffline = (mac) => `Not sent: ${mac} is offline. Your message is still here.`;
 const sendUpdate = (mac) => `Not sent: update Control Room on ${mac} first.`;
 // The request went out and no answer came back: it may have been typed there.
@@ -158,5 +201,6 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
     update: !!(c && Number.isFinite(c.proto) && c.proto !== PROTO), gone: !!(c && c.gone) };
 }
 
-module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure, newKey, newCode, normCode, same,
+module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
+  ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };

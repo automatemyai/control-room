@@ -1,0 +1,196 @@
+"use strict";
+// One phone app, every Mac directly (SPEC "One phone, every Mac directly"): the phone's screens for it. All of it is
+// off unless the page is in direct mode (shim.js crMac.direct). Rules and words: lib/phonemacs.js.
+//   - The picker's rows and taps (the link add-on's picker draws them: addons/link/renderer.js lkPickRows, lkShowMenu).
+//   - The block that shows when the Mac in view never answered since the page opened: a way to every other Mac.
+//   - Settings › Macs: each Mac this phone paired with itself (Remove…), and Add a Mac… while the home Mac is in view.
+// Names here start with `pm` (the page's scripts share one scope).
+
+const pmMac = () => (window.CR_PHONE && window.crMac && window.crMac.direct ? window.crMac : null);
+// The picker is the phone's own list once it holds a Mac.
+const pmOn = () => { const m = pmMac(); return !!m && m.macs().length > 0 && typeof CRLinkDevices !== "undefined"; };
+const pmNameOf = (host) => { const m = pmMac(), hit = m ? m.macs().find((x) => x.host === host) : null; return hit ? hit.name : "that Mac"; };
+// The home Mac's `link`, only while the home Mac is the one in view (the snapshot is then its own).
+const pmHomeLink = () => { const m = pmMac(); return m && !m.view && typeof crAddonSnap !== "undefined" && crAddonSnap ? crAddonSnap.link || null : null; };
+
+function pmPickRows() {
+  const m = pmMac(), link = pmHomeLink(), quiet = link ? lkHereQuiet() : 0;
+  return CRPhoneMacs.pickerRows({ homeName: m.homeName() || (link && link.me) || "", macs: m.macs(), view: m.view, linkView: link ? linkView : null, link,
+    linkRows: link ? CRLinkDevices.pickerRows(link, linkView, Date.now(), quiet) : [], old: m.old(),
+    online: !(window.crConn && window.crConn.offline()), hereQuiet: quiet });
+}
+
+function pmToast(text) {
+  let t = document.getElementById("poff-toast"); // reconnect.js's toast: one at a time
+  if (!t) { t = document.createElement("div"); t.id = "poff-toast"; t.className = "poff-toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.textContent = text; t.classList.add("on");
+  clearTimeout(pmToast.timer); pmToast.timer = setTimeout(() => t.classList.remove("on"), 2600);
+}
+
+// Show a direct Mac. It must answer first (crMac.show reloads the page onto it); else say why and stay.
+async function pmShow(host) {
+  const m = pmMac();
+  if (!m || host === m.view) return "";
+  const name = pmNameOf(host), a = await m.show(host);
+  if (a === "off") pmToast(`Can't reach ${name}.`);
+  else if (a === "old") {
+    pmToast(`Update Control Room on ${name}`);
+    // Still linked to the home Mac in view: its view through the home Mac, as before.
+    const link = pmHomeLink(), p = link ? CRLinkDevices.peersOf(link).find((x) => String(x.host || "").toLowerCase() === host) : null;
+    if (p && typeof lkPick === "function") lkPick(p.name);
+  }
+  return a;
+}
+
+// A tap on a picker row (its `go`). → true when it was handled here; false: the link add-on's own pick.
+function pmGo(go) {
+  const m = pmMac();
+  if (!m || !pmOn()) return false;
+  if (!go) { if (!m.view) return false; m.showHome(); return true; }
+  if (!go.startsWith("direct:")) return false;
+  pmShow(go.slice(7));
+  return true;
+}
+
+// ---------- the Mac in view never answered ----------
+
+const pmOffHtml = (off) => `<p>${esc(off.line)}</p>` +
+  off.buttons.map((b, i) => `<button type="button" class="btn${i ? "" : " primary"}" data-pm-off="${esc(b.host)}">${esc(b.label)}</button>`).join("");
+
+function pmOffDraw(st) {
+  const m = pmMac();
+  let el = document.getElementById("pmoff");
+  const off = m ? CRPhoneMacs.homeOff({ direct: true, view: m.view, macs: m.macs(), everState: m.everState(), offline: !!st && st.mode === "offline", homeName: m.homeName() }) : null;
+  if (!off) { if (el) el.remove(); return; }
+  if (!el) {
+    const rows = document.getElementById("rows");
+    if (!rows) return;
+    el = document.createElement("div"); el.id = "pmoff"; el.className = "pmoff";
+    rows.parentNode.insertBefore(el, rows);
+  }
+  const html = pmOffHtml(off);
+  if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
+}
+
+if (typeof window.addEventListener === "function") window.addEventListener("cr-conn", (e) => pmOffDraw(e.detail));
+if (typeof document.addEventListener === "function") document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-pm-off]");
+  if (!b) return;
+  const m = pmMac(), host = b.dataset.pmOff;
+  if (!m) return;
+  if (host) pmShow(host); else m.showHome();
+});
+
+// ---------- Settings › Macs ----------
+
+// The home Mac's linked Macs this phone has not paired with yet (only while the home Mac is in view).
+const pmChoices = () => { const m = pmMac(), link = pmHomeLink(); return m && link ? CRPhoneMacs.addChoices(link, m.macs(), m.home) : []; };
+const pmRedraw = () => { if (typeof renderRail === "function") renderRail(); };
+
+if (typeof settingsSection === "function") settingsSection({ id: "macs", label: "Macs",
+  value: () => { const m = pmMac(), n = m ? m.macs().length : 0; return n ? String(n) : ""; },
+  html() {
+    const m = pmMac();
+    if (!m) return "";
+    return m.macs().map((x) => smAct(`data-pm-remove="${esc(x.host)}"`, x.name, "Remove…")).join("") +
+      (pmChoices().length ? smRow('data-pm="add"', "Add a Mac…") : "");
+  },
+  click(e) { // each opens a screen inside Settings
+    const rm = e.target.closest("[data-pm-remove]");
+    if (rm) pmShowRemove(rm.dataset.pmRemove);
+    else if (e.target.closest('[data-pm="add"]')) pmShowAdd();
+    return "keep";
+  },
+});
+
+// One POST to another Mac's pairing door, with this page's own session there (a cookie that Mac set).
+async function pmPost(host, name, body) {
+  if (!CRPhoneMacs.allowed(host, pmMac().home)) throw new Error(`Can't reach ${name}.`);
+  let r;
+  try {
+    r = await fetch("https://" + host + "/auth/register", { method: "POST", credentials: "include", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-CR": "1" }, body: JSON.stringify(body) });
+  } catch { throw new Error(`Can't reach ${name}.`); }
+  let j = null;
+  try { j = await r.json(); } catch { /* not JSON */ }
+  if (!r.ok) throw new Error((j && j.error) || `${name} answered ${r.status}.`);
+  return j;
+}
+const pmWhy = (e) => (e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out. Try again." : String((e && e.message) || e));
+
+// "Add a Mac…": pick one (when there are several), its pairing code, then Face ID. Two taps as on the sign-in page:
+// Check code fetches the passkey options, so the Face ID prompt opens straight from the second tap.
+function pmShowAdd() {
+  const choices = pmChoices();
+  if (!choices.length) return;
+  const el = openOverlay(`<div class="run-title">Add a Mac</div><div data-pm-body></div>`, null, "Add a Mac");
+  const body = el.querySelector("[data-pm-body]");
+  let mac = null, reg = null, busy = false;
+  const say = (t) => { const x = body.querySelector("[data-pm-msg]"); if (x) x.textContent = t || ""; };
+  const drawPick = () => { body.innerHTML = `<div class="sm-grp">${choices.map((c, i) => smRow(`data-pm-pick="${i}"`, c.name, c.online ? "" : "Offline")).join("")}</div>
+    <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button></div>`; };
+  const drawCode = () => {
+    body.innerHTML = `<div class="run-quiet">On ${esc(mac.name)}: Settings › Phone › Pair phone…</div>
+      <label class="lk-field">Its code<input class="lk-in lk-code" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" data-pm-code></label>
+      <div class="run-msg" data-pm-msg role="status"></div>
+      <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn primary" data-pm-go>Check code</button></div>`;
+    body.querySelector("[data-pm-code]").focus();
+  };
+  const drawDone = () => { body.innerHTML = `<div class="run-quiet">Paired with ${esc(mac.name)}.</div><div class="run-msg" data-pm-msg role="status"></div>
+    <div class="confirm-actions"><button class="btn" data-run-cancel>Done</button><button class="btn primary" data-pm-show>Show ${esc(mac.name)}</button></div>`; };
+  el.oninput = (e) => { if (e.target.matches("[data-pm-code]")) { reg = null; const go = body.querySelector("[data-pm-go]"); if (go) go.textContent = "Check code"; } };
+  el.onclick = async (e) => {
+    if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; }
+    const pick = e.target.closest("[data-pm-pick]");
+    if (pick) { mac = choices[Number(pick.dataset.pmPick)] || null; if (mac) drawCode(); return; }
+    if (e.target.closest("[data-pm-show]")) {
+      if (busy) return;
+      busy = true;
+      const a = await pmMac().show(mac.host); // ok: the page reloads onto it
+      busy = false;
+      if (body.isConnected && a !== "ok" && a !== "signedout") say(a === "old" ? `Update Control Room on ${mac.name}` : `Can't reach ${mac.name}.`);
+      return;
+    }
+    const go = e.target.closest("[data-pm-go]");
+    if (!go || busy || !mac) return;
+    busy = true; go.disabled = true; say("");
+    try {
+      if (!reg) {
+        reg = await pmPost(mac.host, mac.name, { step: "options", code: body.querySelector("[data-pm-code]").value });
+        // A passkey for that Mac's own name alone cannot be made from this page: that Mac has this switched off.
+        if (!reg || !reg.rp || !reg.rp.id || reg.rp.id === mac.host) { reg = null; throw new Error(`${mac.name} can't be added from here yet.`); }
+        go.textContent = "Pair with Face ID";
+        return;
+      }
+      const o = reg; reg = null;
+      const response = await window.SimpleWebAuthnBrowser.startRegistration({ optionsJSON: o });
+      await pmPost(mac.host, mac.name, { step: "verify", response });
+      pmMac().add({ name: mac.name, host: mac.host });
+      try { localStorage.setItem(CRPhoneMacs.scopeKey(mac.host), "tailnet"); } catch { /* asked again at its sign-in */ }
+      pmRedraw();
+      if (body.isConnected) drawDone();
+    } catch (err) {
+      reg = null;
+      if (go.isConnected) go.textContent = "Check code";
+      say(pmWhy(err));
+    } finally { busy = false; if (go.isConnected) go.disabled = false; }
+  };
+  if (choices.length === 1) { mac = choices[0]; drawCode(); } else drawPick();
+}
+
+// "Remove…": one confirm. The row, its marks and what was kept for that Mac go from this phone (crMac.remove); with
+// that Mac in view the page returns to the home Mac.
+function pmShowRemove(host) {
+  const name = pmNameOf(host);
+  const el = openOverlay(`<div class="run-title">Remove ${esc(name)}?</div>
+    <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn danger" data-pm-go>Remove</button></div>`, null, `Remove ${name}?`);
+  el.onclick = (e) => {
+    if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; }
+    if (!e.target.closest("[data-pm-go]")) return;
+    pmMac().remove(host);
+    closeOverlay();
+    pmRedraw();
+  };
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { pmOn, pmPickRows, pmGo, pmShow, pmOffHtml, pmOffDraw, pmChoices };

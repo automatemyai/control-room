@@ -20,7 +20,7 @@
     const L = crStartLayout;
     if (L && L.saved && Array.isArray(L.saved.panes) && L.saved.panes.includes(INBOX) && inboxRestorable() &&
         !panes.includes(INBOX) && panes.join("\n") === L.panes.join("\n")) { // only while nothing was opened since
-      panes = L.saved.panes.filter((k) => byKey[k] || k === INBOX).slice(0, MAX_SPLITS);
+      panes = L.saved.panes.filter((k) => byKey[k] || k === INBOX).slice(0, MAX_SPLITS); paneTop = layoutTop(L.saved, panes);
       focusedId = panes.includes(L.saved.focused) ? L.saved.focused : panes[0] || null;
     }
     crStartLayout = null;

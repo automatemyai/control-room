@@ -7,15 +7,17 @@
 // A message to a linked Mac's agent (send): one POST, never retried here. No answer after it went out is said as
 // "may not have been sent", never as offline, so the user looks before sending twice. Each try is logged by size and
 // hash, never its words. A Mac on an older protocol is never sent to: the user is told to update it.
+// An answer to a linked Mac's card (answer): the same one POST, never retried, with the same three doubts in its own words.
 // 🚨 The pair key goes out only in the Authorization header to that peer's own https address. Never logged, never in view().
 // A door never redirects: a redirect is an error here, so a code or a key is never sent on to another address.
 // deps: { store (store.js), me() → { name, host }, fetch?, now?, onChange?(), base?(peer) → its address (tests),
-//         retryMs?, refreshMs?, offlineMs?, callMs?, sendMs?, log? }
+//         retryMs?, refreshMs?, offlineMs?, callMs?, sendMs?, answerMs?, agentMs?, log? }
 
 const L = require("./lib");
+const AS = require("./lib-agentsend");
 
 function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = Date.now, onChange = () => {}, base = (p) => "https://" + p.host,
-  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, log = (m) => console.log("link: " + m) }) {
+  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, log = (m) => console.log("link: " + m) }) {
   const watchers = new Map(); // peer key → { peer, seenAt, quiet, proto, gone, snapshot, abort, timers… }
   let stopped = true;
   const changed = () => { try { onChange(); } catch { /* the push is best effort */ } };
@@ -69,6 +71,54 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (r.status !== 200 || !b || b.ok !== true) return done(`refused (${r.status})`, { ok: false, error: said(b) });
     if (!b.result || b.result.ok !== true) return done("refused", { ok: false, error: said(b.result) });
     return done("sent", { ok: true });
+  }
+
+  // The user's answer to a card of an agent on a linked Mac. → { ok: true, moved } · { ok: false, error, away?,
+  // unsure?, update?, gone? }. `fp`: the card's fingerprint from that Mac's snapshot; that Mac checks it against its screen.
+  async function answer(name, key, fp, ans) {
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: false, error: "That Mac isn't linked." };
+    const args = L.answerArgs([key, fp, ans]);
+    if (!args) return { ok: false, error: "That can't be answered over the link." };
+    const w = watchers.get(peer.key);
+    const old = (p) => Number.isFinite(p) && p < L.PROTO;
+    const done = (how, out) => { log(`card answer to ${peer.name}: ${how}, ${L.answerMark(args[2])}, to ${key}`); return out; };
+    if (w && old(w.proto)) return done("not tried (that Mac needs an update)", { ok: false, update: true, error: L.answerUpdate(peer.name) });
+    const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    let r;
+    try { r = await post(`${base(peer)}/link/call/answer`, peer, { args }, answerMs); } catch (e) {
+      if ((e && e.name === "TimeoutError") || wasOn) return done("no answer", { ok: false, unsure: true, error: L.answerUnsure(peer.name) });
+      return done("offline", { ok: false, away: true, error: L.answerOffline(peer.name) });
+    }
+    const b = r.body;
+    if (w && b && Number.isFinite(b.proto)) w.proto = b.proto;
+    if (r.status === 401) { if (w) gone(w); return done("refused (unlinked)", { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }); }
+    if (b && old(b.proto)) return done("refused (that Mac needs an update)", { ok: false, update: true, error: L.answerUpdate(peer.name) });
+    const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
+    if (r.status !== 200 || !b || b.ok !== true) return done(`refused (${r.status})`, { ok: false, error: said(b) });
+    if (!b.result || b.result.ok !== true) return done("refused", { ok: false, error: said(b.result) });
+    return done(b.result.moved === false ? "not taken" : "answered", { ok: true, moved: b.result.moved !== false });
+  }
+
+  // One agent's message to an agent on a linked Mac (agentsend.js names the sender and logs it). One POST, never
+  // retried. → { ok: true } · { ok: false, error, unsure? }
+  async function agentSend(name, to, from, text) {
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: false, error: AS.WORDS.notLinked(String(name)) };
+    if (!AS.agentArgs([to, from, text])) return { ok: false, error: AS.WORDS.text };
+    const w = watchers.get(peer.key);
+    const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    let r;
+    try { r = await post(`${base(peer)}/link/call/${AS.CALL}`, peer, { args: [to, from, text] }, agentMs); } catch (e) {
+      if ((e && e.name === "TimeoutError") || wasOn) return { ok: false, unsure: true, error: AS.WORDS.unsure(peer.name) };
+      return { ok: false, error: AS.WORDS.away(peer.name) };
+    }
+    const b = r.body;
+    if (r.status === 401) { if (w) gone(w); return { ok: false, error: `${peer.name} is no longer linked to this Mac.` }; }
+    const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
+    if (r.status !== 200 || !b || b.ok !== true) return { ok: false, error: said(b) };
+    if (!b.result || b.result.ok !== true) return { ok: false, error: said(b.result) };
+    return { ok: true };
   }
 
   function gone(w) {
@@ -196,7 +246,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   function start() { stopped = false; sync(); }
   function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }
-  return { start, stop, sync, call, send, pairWith, unlink, view, snapshotOf };
+  return { start, stop, sync, call, send, answer, agentSend, pairWith, unlink, view, snapshotOf };
 }
 
 module.exports = { createLinkClient };

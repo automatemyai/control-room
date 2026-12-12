@@ -17,7 +17,7 @@ const TOKENS = ["bg", "side", "side-glass", "panel", "menu", "line", "line-stron
   "orange", "orange-ink", "orange-soft", "red", "red-ink", "red-soft", "on-red", "amber", "amber-ink", "amber-soft",
   "hover", "sel", "bubble", "shadow", "focus", "bc-veil", "bc-shadow"].map((t) => "--" + t);
 // Not colors: set once in styles.css or inline by the code.
-const LAYOUT = ["--sans", "--mono", "--p", "--n", "--rail-w", "--nt-w", "--vvh", "--vvt", "--log-min", "--kb-bar", "--cb-fade", "--cr-asof", "--cr-bar-h", "--top-safe", "--bv-f", "--sh-notes", "--sh-shots", "--ptabs-h", "--pbot", "--pside", "--pop-radius", "--pop-row-radius", "--sheet-radius", "--zoom"];
+const LAYOUT = ["--pull", "--sans", "--mono", "--p", "--n", "--rail-w", "--nt-w", "--vvh", "--vvt", "--log-min", "--kb-bar", "--cb-fade", "--cr-asof", "--cr-bar-h", "--top-safe", "--bv-f", "--sh-notes", "--sh-shots", "--ptabs-h", "--pbot", "--pside", "--pop-radius", "--pop-row-radius", "--sheet-radius", "--zoom", "--row-top"];
 // The Notes slip's paper (notes.css): the same in every theme, so no theme defines it; its contrast is checked below.
 const NOTE = ["--nt-note", "--nt-note-line", "--nt-note-ink"];
 // The primary-button fill (themes.css): brand teal unless a theme sets its own; contrast checked below.

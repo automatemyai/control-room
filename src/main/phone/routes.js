@@ -34,6 +34,8 @@ const ROUTES = {
   // The link add-on's reads of the user's other Macs (addons/link/main.js `reads`; absent when it is off, so
   // the server answers 404). The rows are the screen's own read (passive); a chat is opened by a tap.
   linkSnapshot: { channel: "cr:link-snapshot", passive: true, args: (l) => (str(l[0], 40) ? [l[0]] : null) },
+  // The user's answer to a linked agent's card (the user's tap, never passive); main checks the answer's shape again (link/lib.js answerArgs).
+  linkAnswer: { channel: "cr:link-answer", maxBody: 64 << 10, args: (l) => (l.length === 3 && str(l[0], 200) && str(l[1], 200) && l[2] && typeof l[2] === "object" && !Array.isArray(l[2]) ? [l[0], l[1], l[2]] : null) },
   // The user's message to a linked agent (the user's tap, never passive): text only, through this Mac to the Mac that owns it.
   linkSend: { channel: "cr:link-send", maxBody: 256 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 100000) && l[1].trim() ? [l[0], l[1]] : null) },
   linkItems: { channel: "cr:link-items", args: (l) => (str(l[0], 200) ? [l[0]] : null) },
@@ -164,6 +166,7 @@ const ROUTES = {
   // The self-check banner: its tap reads the stored result (read only, starts nothing), its × dismisses that run. A run,
   // a fix and the switch/restart buttons are the Mac's Settings only.
   selfCheckView: { channel: "cr:selfcheck-view", args: () => [] },
+  selfCheckRun: { channel: "cr:selfcheck-run", args: () => [] }, // Check now: read-only measuring, nothing changed (his 2026-12-12)
   selfCheckKeeper: { channel: "cr:selfcheck-keeper", args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   selfCheckDismiss: { channel: "cr:selfcheck-dismiss", oneWay: true, args: (l) => (Number.isFinite(l[0]) ? [l[0]] : null) },
   pushKey: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : typeof l[0] === "string" ? [l[0]] : null) },

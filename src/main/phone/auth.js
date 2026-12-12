@@ -13,11 +13,18 @@
 // - A run from the phone (SPEC "Run and Copy"): a fresh Face ID assertion bound to that run's one-time token
 //   (runOptions / runVerify): user verification required, single use, 2 minutes. A sign-in challenge never
 //   confirms a run, a run challenge never signs in, and one token's challenge never confirms another's.
+// - Direct mode (deps.direct; SPEC "One phone, every Mac directly", off unless config phoneDirect): a NEW pairing makes
+//   its passkey under the tailnet's name (saved with rp: "tailnet"), so the page another linked Mac served can ask for
+//   it; one saved before keeps this Mac's host name and works on this Mac's own page only. Every check uses the
+//   credential's own rpID; a tailnet passkey's origin may be any trusted one, a host passkey's only this Mac's.
+//   Without deps.direct a tailnet passkey is never offered or accepted.
 // Nothing here logs a code, a cookie, a session id or a request body.
 
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const { AsyncLocalStorage } = require("async_hooks");
+const Direct = require("./direct");
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
 const TOUCH_SAVE_MS = 60 * 1000; // last activity is written at most once a minute per session
@@ -83,7 +90,8 @@ function writeSessions(file, map) {
 }
 
 // deps: { store, rpID (the phone door's host, config phoneHost; required), origin? (default https://<rpID>), now?, webauthn? (the @simplewebauthn/server module; tests pass a stub), log?,
-//         sessionsFile? (where the hashed session table lives; none = memory only) }
+//         sessionsFile? (where the hashed session table lives; none = memory only),
+//         direct? ({ tailnet, others() → the linked Macs' origins, read live }; none = direct mode off) }
 function createAuth(deps) {
   const rpID = deps.rpID;
   const who = deps.userName || "Control Room"; // the passkey's account name (config userName)
@@ -99,6 +107,15 @@ function createAuth(deps) {
   const signOutListeners = new Set();
   const MAX_CHALLENGES = 64;
   let pairing = null;           // { code, until, bad }
+  const direct = deps.direct && deps.direct.tailnet && typeof deps.direct.others === "function" ? deps.direct : null;
+  const asking = new AsyncLocalStorage(); // the session a phone call runs under (during): its passkey picks a Face ID check's rpID
+
+  // A credential's own rpID and the origins its assertion may come from.
+  const isTail = (c) => !!c && c.rp === "tailnet";
+  const usable = (c) => !isTail(c) || !!direct;
+  const rpOf = (c) => (isTail(c) && direct ? direct.tailnet : rpID);
+  const trusted = () => (direct ? [origin, ...direct.others()] : [origin]);
+  const originsOf = (c) => (isTail(c) && direct ? trusted() : origin);
 
   const creds = () => (Array.isArray(deps.store.get(STORE_KEY)) ? deps.store.get(STORE_KEY) : []);
   const saveCreds = (list) => deps.store.set(STORE_KEY, list);
@@ -142,6 +159,8 @@ function createAuth(deps) {
 
   // ---------- registration (pairing only) ----------
 
+  // A new pairing's rpID: the tailnet's name in direct mode, else this Mac's host.
+  const newRp = () => (direct ? direct.tailnet : rpID);
   async function registerOptions(body) {
     if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
     if (!codeMatches(body && body.code)) throw new AuthError(403, pairing ? "That code is wrong." : "Pairing is closed. Click Pair phone on the Mac first.");
@@ -149,7 +168,7 @@ function createAuth(deps) {
     let user = deps.store.get("phoneUserId");
     if (typeof user !== "string" || !user) { user = b64u(crypto.randomBytes(16)); deps.store.set("phoneUserId", user); }
     const opts = await wa.generateRegistrationOptions({
-      rpName: "Control Room", rpID, userName: who, userDisplayName: who,
+      rpName: "Control Room", rpID: newRp(), userName: who, userDisplayName: who,
       userID: Buffer.from(user, "base64url"), attestationType: "none",
       excludeCredentials: creds().map((c) => ({ id: c.id, transports: c.transports })),
       authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
@@ -164,12 +183,12 @@ function createAuth(deps) {
     let v;
     try {
       v = await wa.verifyRegistrationResponse({ response: body && body.response, expectedChallenge: spend("register"),
-        expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
+        expectedOrigin: direct ? trusted() : origin, expectedRPID: newRp(), requireUserVerification: true });
     } catch { v = null; }
     if (!v || !v.verified || !v.registrationInfo) throw new AuthError(403, "The passkey could not be checked. Try again.");
     const c = v.registrationInfo.credential;
     saveCreds([...creds().filter((x) => x.id !== c.id),
-      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now() }]);
+      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now(), ...(direct ? { rp: "tailnet" } : {}) }]);
     pairing = null; // one phone per click
     log("a phone was paired");
     return newSession(c.id);
@@ -177,23 +196,29 @@ function createAuth(deps) {
 
   // ---------- sign-in ----------
 
-  async function loginOptions() {
-    const list = creds();
+  // The passkeys of one kind ("tailnet" | "host"); without direct mode only host ones exist to this door.
+  const ofScope = (scope) => creds().filter((c) => usable(c) && isTail(c) === (scope === "tailnet"));
+  // asked: the page's `scope` ("tailnet" | "host" | none); cross: the request came from another Mac's page (server.js).
+  // The answer names the scope used (direct mode only), so the phone can keep it per Mac.
+  async function loginOptions({ scope: asked = null, cross = false } = {}) {
+    const all = creds().filter(usable);
+    const scope = direct ? Direct.scopeOf({ asked, cross, hasHost: all.some((c) => !isTail(c)), hasTailnet: all.some(isTail) }) : "host";
+    const list = ofScope(scope);
     if (!list.length) return { none: true };
-    const opts = await wa.generateAuthenticationOptions({ rpID, userVerification: "required",
+    const opts = await wa.generateAuthenticationOptions({ rpID: scope === "tailnet" ? direct.tailnet : rpID, userVerification: "required",
       allowCredentials: list.map((c) => ({ id: c.id, transports: c.transports })) });
     remember(opts.challenge, "login", now() + CHALLENGE_MS);
-    return opts;
+    return direct ? { ...opts, scope } : opts;
   }
 
-  async function loginVerify(body) {
+  async function loginVerify(body, { cross = false } = {}) {
     const response = body && body.response;
-    const cred = creds().find((c) => response && c.id === response.id);
+    const cred = creds().find((c) => response && c.id === response.id && usable(c) && (!cross || isTail(c)));
     if (!cred) throw new AuthError(403, "This phone's passkey is not known here. Pair it from the Mac.");
     let v;
     try {
-      v = await wa.verifyAuthenticationResponse({ response, expectedChallenge: spend("login"), expectedOrigin: origin,
-        expectedRPID: rpID, requireUserVerification: true,
+      v = await wa.verifyAuthenticationResponse({ response, expectedChallenge: spend("login"), expectedOrigin: originsOf(cred),
+        expectedRPID: rpOf(cred), requireUserVerification: true,
         credential: { id: cred.id, publicKey: Buffer.from(cred.publicKey, "base64url"), counter: cred.counter, transports: cred.transports } });
     } catch { v = null; }
     if (!v || !v.verified) throw new AuthError(403, "Sign-in failed. Try again.");
@@ -206,9 +231,13 @@ function createAuth(deps) {
   // The options for one run's Face ID check, its challenge bound to that run's token.
   async function runOptions(token) {
     if (typeof token !== "string" || !token) throw new AuthError(400, "No run to confirm.");
-    const list = creds();
+    // The passkeys of the kind the calling session signed in with (its page can use no other); no session known → as a sign-in.
+    const mine = creds().find((c) => c.id === (asking.getStore() || {}).cred && usable(c));
+    const all = creds().filter(usable);
+    const scope = mine ? (isTail(mine) ? "tailnet" : "host") : direct ? Direct.scopeOf({ hasHost: all.some((c) => !isTail(c)), hasTailnet: all.some(isTail) }) : "host";
+    const list = ofScope(scope);
     if (!list.length) throw new AuthError(403, "This phone is no longer paired. Pair it again from the Mac's Settings.");
-    const opts = await wa.generateAuthenticationOptions({ rpID, userVerification: "required",
+    const opts = await wa.generateAuthenticationOptions({ rpID: scope === "tailnet" ? direct.tailnet : rpID, userVerification: "required",
       allowCredentials: list.map((c) => ({ id: c.id, transports: c.transports })) });
     remember(opts.challenge, "run", now() + CHALLENGE_MS, token);
     return opts;
@@ -217,11 +246,11 @@ function createAuth(deps) {
   // True only for a known passkey's assertion, user verified (Face ID), over an unexpired challenge made for this
   // very token. Every challenge of the token is spent whatever the answer: one try per Run.
   async function runVerify(token, response) {
-    const cred = creds().find((c) => response && typeof response === "object" && c.id === response.id);
+    const cred = creds().find((c) => response && typeof response === "object" && c.id === response.id && usable(c));
     let v = null;
     try {
       if (cred && typeof token === "string" && token) {
-        v = await wa.verifyAuthenticationResponse({ response, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+        v = await wa.verifyAuthenticationResponse({ response, expectedOrigin: originsOf(cred), expectedRPID: rpOf(cred), requireUserVerification: true,
           expectedChallenge: (challenge) => {
             const c = challenges.get(challenge);
             challenges.delete(challenge);
@@ -272,6 +301,13 @@ function createAuth(deps) {
     return { exp: s.exp, idleExp: Math.min(s.exp, s.seenAt + IDLE_MS) };
   }
 
+  // Runs a phone call under its session (server.js call), so a Face ID check it asks for (runOptions) offers the
+  // passkeys of the kind that session signed in with.
+  function during(id, fn) {
+    const s = live(id);
+    return asking.run({ cred: s ? s.cred : null }, fn);
+  }
+
   function signOutAll() {
     sessions.clear();
     save();
@@ -289,7 +325,7 @@ function createAuth(deps) {
   }
 
   return {
-    rpID, origin, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
+    rpID, origin, trusted, during, direct: !!direct, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
     signOutAll, forgetAll, onSignOut: (fn) => { signOutListeners.add(fn); return () => signOutListeners.delete(fn); }, count: () => creds().length,
   };
 }

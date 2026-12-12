@@ -90,10 +90,23 @@
   // The shell for the offline screen. A phone forgotten on the Mac drops it, and the two things kept for it.
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-    navigator.serviceWorker.ready.then((r) => r.active && r.active.postMessage({ type: "cr-ensure-shell" })).catch(() => {});
+    navigator.serviceWorker.ready.then((r) => {
+      if (!r.active) return;
+      r.active.postMessage({ type: "cr-ensure-shell" });
+      // Direct mode (the cr-phone-api meta): the worker keeps this signed-in page itself, so the app opens while the
+      // home Mac is off. Asked once per build of the page (cr.phone.kept); a page with no build stamp asks each load.
+      const meta = (n) => { try { const m = document.querySelector(`meta[name="${n}"]`); return String((m && m.content) || ""); } catch { return ""; } };
+      if (!meta("cr-phone-api")) return;
+      const build = meta("cr-build");
+      let kept = null;
+      try { kept = localStorage.getItem("cr.phone.kept"); } catch { /* private mode */ }
+      if (build && kept === build) return;
+      r.active.postMessage({ type: "cr-ensure-app" });
+      try { if (build) localStorage.setItem("cr.phone.kept", build); } catch { /* asked again next load */ }
+    }).catch(() => {});
   }
   window.crForgotten = () => {
-    try { localStorage.removeItem("cr.phone.lastSeen"); localStorage.removeItem("cr.phone.look"); } catch { /* none kept */ }
+    try { localStorage.removeItem("cr.phone.lastSeen"); localStorage.removeItem("cr.phone.look"); localStorage.removeItem("cr.phone.kept"); } catch { /* none kept */ }
     try { navigator.serviceWorker?.controller?.postMessage({ type: "cr-clear-shell" }); } catch { /* no worker */ }
   };
   draw();

@@ -36,6 +36,9 @@ const Button = require("./buttontag");
 const MAX_TEXT = 20000;
 const MAX_THINKING = 4000;
 const IDLE_NOTICE = "[Cross-session idle notice]";
+// The opening of a line Control Room typed for an agent on a linked Mac: addons/link/lib-agentsend.js TAG_RE, kept
+// equal by test (this file loads with the link add-on off too).
+const FAR_TAG = /^\[From ([^\]\n]{1,40}) on ([^\]\n]{1,40})\] /;
 // User-role strings that Claude Code injects, not things the user typed.
 const INJECTED = /^<(local-command-stdout|local-command-stderr|local-command-caveat|task-notification|system-reminder|command-message|command-args|bash-input|bash-stdout|bash-stderr|user-memory-input)\b/;
 
@@ -218,6 +221,14 @@ function userText(text, images) {
   const args = (t.match(/<command-args>([^<]*)<\/command-args>/) || [])[1];
   if (cmd) return [{ kind: "note", text: oneLine(cmd[1] + (args && args.trim() ? " " + args.trim() : ""), 100) }];
   if (/^\[Request interrupted by user/.test(t)) return [{ kind: "note", text: "Interrupted" }];
+  // An agent's message from a linked Mac (addons/link/lib-agentsend.js tagLine; SPEC "Agents' messages across Macs"):
+  // Control Room typed it into the box, so the row is a user row. It is drawn as a quiet "Message from W on Laptop"
+  // line that opens to its words, and counts as a peer's message everywhere: never the user's bubble or the user's word.
+  const far = FAR_TAG.exec(t);
+  if (far) {
+    const body = t.slice(far[0].length).trim(), who = `${far[1]} on ${far[2]}`;
+    return [{ kind: "note", peer: true, text: "Message from " + who, from: who, head: oneLine(body.split("\n").find((l) => l.trim()) || "", 120), body: body.slice(0, PEER_BODY_MAX) }];
+  }
   // A button's send (lib/buttontag.js): the tag is taken off here, once, so everything that finds a message by its
   // opening words (the compact gate, broadcast replies, the robots' fix, the pending echo) reads the text alone.
   const bt = Button.parse(t);
@@ -477,4 +488,4 @@ function parseChunk(text) {
   return items;
 }
 
-module.exports = { parseLine, parseLines, parseChunk, toolSummary, toolName };
+module.exports = { FAR_TAG, parseLine, parseLines, parseChunk, toolSummary, toolName };

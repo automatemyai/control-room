@@ -167,7 +167,7 @@ function main(argv, env) {
     return;
   }
   const { word, mac } = splitAddress(rest.join(" "));
-  if (mac && norm(mac) !== norm(device)) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). Agents on another Mac can't be messaged yet.`);
+  if (mac && norm(mac) !== norm(device)) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). To message it: hooks/cr-send.mjs "${word}@${mac}", where the user turned that on.`);
   const hit = preferLive(match(rows, word));
   if (!hit.length) fail(EXIT.unknown, `No agent matches "${word}". The roster: ${rows.map((r) => r.key).join(", ") || "empty"}.`);
   if (hit.length > 1) fail(EXIT.ambiguous, `"${word}" matches ${hit.length} agents: ${hit.map((r) => `${r.key} (${r.label})`).join(", ")}. Name one by its key.`);

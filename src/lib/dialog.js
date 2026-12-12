@@ -484,7 +484,8 @@ function planAnswers(ask, answers) {
     const n = q.options.length;
     if (typeof a.other === "string") {
       const text = a.other.replace(/\s+/g, " ").trim();
-      if (!text || q.multiSelect || text.length > OTHER_MAX) return null;
+      // A control character left after the spaces are squashed (Escape, Ctrl-C, a C1 CSI) would be typed as a key, not a word.
+      if (!text || q.multiSelect || text.length > OTHER_MAX || /[\x00-\x1f\x7f-\x9f]/.test(text)) return null;
       steps.push({ q, other: text, keys: [{ literal: String(n + 1) }, { literal: text }], confirm: { n: n + 1, text }, then: "Enter", answer: text });
       continue;
     }

@@ -159,7 +159,7 @@ function askFootHtml(d, s, send, lead) {
 }
 
 // "Open in Terminal": the lane's own window in Terminal (run-actions.js laneOpen). The Mac window only.
-const termButton = (k) => (!window.CR_PHONE && window.cr && window.cr.laneOpen ? `<button class="comp-clear" data-lane-open="${esc(k)}">Open in Terminal</button>` : "");
+const termButton = (k) => (!window.CR_PHONE && window.cr && window.cr.laneOpen && !(typeof isLinked === "function" && isLinked(k)) ? `<button class="comp-clear" data-lane-open="${esc(k)}">Open in Terminal</button>` : "");
 
 // While frozen: the card as the user clicked it, never the screen's in-between states.
 function askHtml(k) {
@@ -273,7 +273,8 @@ async function sendAnswer(k, answer, choice) {
   armAskTimer(k);
   if (fromCard && !window.CR_PHONE && typeof focusComposer === "function") focusComposer(k);
   let r;
-  try { r = await window.cr.answer(k, d.fp, answer); } catch { r = null; }
+  // A linked Mac's card (the link add-on): the click goes through this Mac's main to the Mac that owns the agent.
+  try { r = await (typeof isLinked === "function" && isLinked(k) ? window.cr.linkAnswer(k, d.fp, answer) : window.cr.answer(k, d.fp, answer)); } catch { r = null; }
   if (askFrozen[k] !== f) return; // the in-flight limit already let it go
   if (!r || !r.ok) { unfreezeAsk(k, (r && r.error) || CRAskFreeze.FAILED); drawAsk(k, true); return; }
   // The prompt still on screen after the keys: never a card that looks answered while the agent waits (ruled 12-08).

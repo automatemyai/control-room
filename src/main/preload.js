@@ -190,6 +190,8 @@ contextBridge.exposeInMainWorld("cr", {
   linkPage: (key, before, count) => ipcRenderer.invoke("cr:link-page", key, before, count),
   // linkSend(key, text): the user's message to a linked agent → { ok } | { ok: false, error, away?, unsure?, update?, gone? }.
   linkSend: (key, text) => ipcRenderer.invoke("cr:link-send", key, text),
+  // linkAnswer(key, fp, answer): the user's click on a linked agent's card → { ok, moved } | { ok: false, error, … }.
+  linkAnswer: (key, fp, answer) => ipcRenderer.invoke("cr:link-answer", key, fp, answer),
   linkOpenPairing: () => ipcRenderer.invoke("cr:link-open-pairing"),
   linkClosePairing: () => ipcRenderer.invoke("cr:link-close-pairing"),
   linkPair: (host, code) => ipcRenderer.invoke("cr:link-pair", host, code),

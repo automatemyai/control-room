@@ -35,8 +35,13 @@ test("keyboard open: the shell follows visualViewport (top = offsetTop), body.kb
   assert.equal(app.style.height, "470px"); assert.equal(app.style.top, "120px");
   assert.equal(body.classList.contains("kb"), true, "kb is measured against the large viewport, not innerHeight");
   assert.deepEqual(scrolled[0], [0, 0], "iOS's scroll to the box is undone");
-  focused = null; vv.height = 844; vv.offsetTop = 0; vvL.fire("resize");
+  // The keyboard leaves and iOS keeps the box focused: kb goes off with the keyboard, so the text box keeps its bottom gap.
+  vv.height = 844; vv.offsetTop = 0; vvL.fire("resize");
+  assert.equal(app.style.height, "844px");
+  assert.equal(body.classList.contains("kb"), false, "a focused box with no keyboard is not a keyboard");
+  focused = null; vvL.fire("resize");
   assert.equal(body.classList.contains("kb"), false); assert.equal(app.style.top, "0px");
+  assert.doesNotMatch(read("phone/viewport.js"), /const kb = [^;]*typing|const kb = [^;]*&& t\b/, "kb is never read from focus");
 });
 
 test("back from the background: a stale keyboard-sized visualViewport no longer leaves the shell short (the usage meters stay at the rail's bottom)", () => {

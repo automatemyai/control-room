@@ -310,15 +310,15 @@ test("the Mac's byte address and the frame lock: a page frame never navigates, n
 
 test("the viewer draws an HTML file as a sealed frame with Page | Code; the mail sidebar's door shows the source only", () => {
   const page = read("renderer/files.js");
-  // Every frame the viewer makes for a page: scripts on the Mac only, never allow-same-origin or any other power.
+  // Every frame the viewer makes for a page: its own scripts (both doors, ruled 2026-12-11), never allow-same-origin or any other power.
   const frames = page.match(/<iframe class="fv-page"[^>]*>/g);
-  assert.deepEqual(frames, ['<iframe class="fv-page" sandbox="${window.CR_PHONE ? "" : "allow-scripts"}" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}">']);
+  assert.deepEqual(frames, ['<iframe class="fv-page" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}">']);
   assert.doesNotMatch(page, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms|srcdoc/);
   assert.match(page, /const fvPages = \(i\) => !!i && i\.preview === "html" && !window\.CR_MAIL_DOOR;/);
   assert.match(page, /data-fv-view="page" aria-pressed="\$\{!v\.code\}">Page<\/button>/);
   assert.match(page, /data-fv-view="code" aria-pressed="\$\{v\.code\}">Code<\/button>/);
   assert.match(page, /\(dl \? "\?dl=1" : page \? "\?page=1" : ""\)/);
-  assert.match(page, /Scripts are off on the phone\./);
+  assert.doesNotMatch(page, /Scripts are off on the phone/);
   // The mail door's own byte address never asks for a page.
   // (An add-on file the shared copy does not carry: found by its ending, checked where it exists.)
   const deskDir = path.join(__dirname, "..", "src", "addons", "desk");

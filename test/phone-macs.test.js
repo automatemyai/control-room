@@ -1,0 +1,251 @@
+"use strict";
+// One phone app, every Mac directly, the phone's half (SPEC "One phone, every Mac directly: the design", step 3): the
+// pure rules of the phone's own list of Macs (lib/phonemacs.js). Which host the page may call, the Mac in view, the
+// per-Mac storage keys, the picker's rows and the home-off screen.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const M = require("../src/lib/phonemacs");
+const D = require("../src/main/phone/direct");
+
+const HOME = "desk.example.ts.net", LAP = "laptop.example.ts.net", MINI = "mini.example.ts.net";
+const macs = [{ name: "Laptop", host: LAP }];
+
+test("the tailnet's name follows the server's rule exactly", () => {
+  for (const h of [HOME, "CR.Example.ts.net", "other-example.ts.net", "ts.net", "cr.example.com", "cr.example.ts.net.evil.com", "", null, "cr..ts.net", "a b.example.ts.net"]) {
+    assert.equal(M.tailnetOf(h), D.tailnetOf(h), String(h));
+  }
+  assert.equal(M.tailnetOf(HOME), "example.ts.net");
+});
+
+test("a host is callable only as another Mac of the home Mac's tailnet", () => {
+  assert.equal(M.allowed(LAP, HOME), true);
+  assert.equal(M.allowed(HOME, HOME), false, "never the home Mac itself");
+  assert.equal(M.allowed("laptop.other-example.ts.net", HOME), false);
+  assert.equal(M.allowed("laptop.example.com", HOME), false);
+  assert.equal(M.allowed(LAP, "localhost"), false, "a home page with no tailnet name calls nobody");
+  assert.equal(M.allowed(null, HOME), false);
+});
+
+test("the stored list is cleaned: each Mac once, allowed and named; junk reads as empty", () => {
+  const text = JSON.stringify([{ name: " Laptop ", host: "LAPTOP.example.ts.net" }, { name: "Again", host: LAP }, { name: "Evil", host: "x.other-example.ts.net" },
+    { name: "", host: MINI }, { name: "<b>", host: MINI }, { name: "Home", host: HOME }, null, 4]);
+  assert.deepEqual(M.parseMacs(text, HOME), [{ name: "Laptop", host: LAP }]);
+  for (const junk of ["", null, "{", "{}", "\"x\""]) assert.deepEqual(M.parseMacs(junk, HOME), [], String(junk));
+  assert.deepEqual(M.parseMacs(text, "localhost"), []);
+});
+
+test("adding replaces the same host; removing drops it", () => {
+  assert.deepEqual(M.withMac(macs, { name: "Mini", host: MINI, extra: 1 }), [{ name: "Laptop", host: LAP }, { name: "Mini", host: MINI }]);
+  assert.deepEqual(M.withMac(macs, { name: "Renamed", host: LAP }), [{ name: "Renamed", host: LAP }]);
+  assert.deepEqual(M.withoutMac(macs, LAP), []);
+  assert.deepEqual(M.withoutMac(macs, MINI), macs);
+});
+
+test("the Mac in view is the stored one only in direct mode, only when paired, and never on an opened link", () => {
+  assert.equal(M.viewOf({ direct: true, stored: LAP, macs, open: false }), LAP);
+  assert.equal(M.viewOf({ direct: false, stored: LAP, macs, open: false }), "");
+  assert.equal(M.viewOf({ direct: true, stored: MINI, macs, open: false }), "", "not paired");
+  assert.equal(M.viewOf({ direct: true, stored: LAP, macs, open: true }), "", "an alert or a deep link is the home Mac's");
+  for (const stored of ["", null, undefined, 3]) assert.equal(M.viewOf({ direct: true, stored, macs, open: false }), "");
+  assert.equal(M.baseOf(LAP), "https://" + LAP);
+  assert.equal(M.baseOf(""), "");
+});
+
+test("storage keys carry the Mac's host, except the home Mac's, which stay as they were", () => {
+  assert.equal(M.keyFor("cr.phone.draft.", ""), "cr.phone.draft.");
+  assert.equal(M.keyFor("cr.phone.draft.", LAP), "cr.phone.draft@" + LAP + ".");
+  assert.equal(M.keyFor("cr.held.", LAP), "cr.held@" + LAP + ".");
+  assert.notEqual(M.keyFor("cr.held.", LAP), M.keyFor("cr.held.", MINI));
+  assert.equal(M.scopeKey(""), "cr.phone.scope");
+  assert.equal(M.scopeKey(LAP), "cr.phone.scope." + LAP);
+});
+
+test("the old marks keep only a host and a hex id; both ids are needed to call two Macs the same", () => {
+  assert.deepEqual(M.parseOld(JSON.stringify({ [LAP]: "ab12", "bad host": "ab", [MINI]: "not hex", x: null })), { [LAP]: "ab12" });
+  for (const junk of ["", null, "[", "[1]", "3"]) assert.deepEqual(M.parseOld(junk), {}, String(junk));
+  assert.equal(M.sameApi("ab", "ab"), true);
+  assert.equal(M.sameApi("ab", "cd"), false);
+  assert.equal(M.sameApi("", ""), false);
+  assert.equal(M.sameApi("ab", undefined), false);
+  assert.equal(M.sameApi(undefined, undefined), false);
+});
+
+test("Add a Mac offers the home Mac's linked Macs of its tailnet that the phone has not paired", () => {
+  const link = { peers: [{ name: "Laptop", host: LAP, online: true }, { name: "Mini", host: "MINI.example.ts.net", online: false },
+    { name: "Gone", host: "gone.example.ts.net", gone: true }, { name: "Far", host: "far.other-example.ts.net" }, { name: "NoHost" }, null] };
+  assert.deepEqual(M.addChoices(link, macs, HOME), [{ name: "Mini", host: MINI, online: false }]);
+  assert.deepEqual(M.addChoices(link, [], HOME).map((c) => c.name), ["Laptop", "Mini"]);
+  assert.deepEqual(M.addChoices(null, [], HOME), []);
+  assert.deepEqual(M.addChoices({}, [], HOME), []);
+});
+
+test("the picker, home in view: the home Mac, each direct Mac, then the linked Macs not yet paired", () => {
+  const link = { peers: [{ name: "Laptop", host: LAP, online: true, quiet: 2 }, { name: "Mini", host: MINI, online: true }] };
+  const linkRows = [{ mac: null, name: "Desk" }, { mac: "Laptop", name: "Laptop" }, { mac: "Mini", name: "Mini", line: "", dot: "on", on: false }];
+  const rows = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: null, link, linkRows, old: {}, online: true });
+  assert.deepEqual(rows.map((r) => [r.name, r.go, r.on]), [["Desk", "", true], ["Laptop", "direct:" + LAP, false], ["Mini", "Mini", false]]);
+  assert.equal(rows[1].quiet, 2, "a paired Mac's waiting count comes from the home Mac's link while it is in view");
+  assert.equal(rows[1].off, false);
+  assert.equal(rows[2].mac, "Mini", "a linked Mac's row is the link's own");
+
+  // A linked Mac shown through the home Mac: its row is on, the home row carries what waits here.
+  const thru = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: "Mini", link, linkRows: [linkRows[0], linkRows[1], { ...linkRows[2], on: true }], old: {}, online: true, hereQuiet: 3 });
+  assert.equal(thru[0].on, false);
+  assert.equal(thru[0].quiet, 3);
+  assert.equal(thru[2].on, true);
+
+  // The link says a paired Mac is offline.
+  const down = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: null, link: { peers: [{ name: "Laptop", host: LAP, online: false, quiet: 4 }] }, linkRows: [linkRows[0], linkRows[1]], old: {}, online: true });
+  assert.deepEqual([down[1].off, down[1].line, down[1].quiet, down[1].dot], [true, "Offline", 0, "off"]);
+  assert.equal(down.length, 2);
+});
+
+test("the picker, a direct Mac in view: only the phone's own list, never that Mac's linked Macs", () => {
+  const rows = M.pickerRows({ homeName: "Desk", macs: [...macs, { name: "Mini", host: MINI }], view: LAP, linkView: null, link: null, linkRows: null, old: {}, online: true });
+  assert.deepEqual(rows.map((r) => [r.name, r.go, r.on, r.off]), [["Desk", "", false, false], ["Laptop", "direct:" + LAP, true, false], ["Mini", "direct:" + MINI, false, false]]);
+  const off = M.pickerRows({ homeName: "", macs, view: LAP, linkView: null, link: null, linkRows: null, old: {}, online: false });
+  assert.equal(off[0].name, "This Mac");
+  assert.deepEqual([off[1].off, off[1].line], [true, "Offline"]);
+});
+
+test("a direct Mac on another phone API says so, and its tap goes through the home Mac when it is linked", () => {
+  const link = { peers: [{ name: "Laptop", host: LAP, online: true }] };
+  const linkRows = [{ mac: null, name: "Desk" }, { mac: "Laptop", name: "Laptop" }];
+  const rows = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: null, link, linkRows, old: { [LAP]: "ab" }, online: true });
+  assert.equal(rows.length, 2);
+  assert.deepEqual([rows[1].go, rows[1].line, rows[1].on], ["Laptop", "Update Control Room on Laptop", false]);
+  const shown = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: "Laptop", link, linkRows, old: { [LAP]: "ab" }, online: true });
+  assert.equal(shown[1].on, true);
+  const unlinked = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: null, link: { peers: [] }, linkRows: [linkRows[0]], old: { [LAP]: "ab" }, online: true });
+  assert.equal(unlinked[1].go, "direct:" + LAP, "not linked: the tap asks it again");
+});
+
+test("can't reach the Mac in view, nothing read yet: one line and a button for every other Mac", () => {
+  const base = { direct: true, view: "", macs, everState: false, offline: true, homeName: "Desk" };
+  assert.deepEqual(M.homeOff(base), { line: "Can't reach Desk.", buttons: [{ host: LAP, label: "Show Laptop" }] });
+  assert.equal(M.homeOff({ ...base, homeName: "" }).line, "Can't reach your Mac.");
+  for (const over of [{ direct: false }, { everState: true }, { offline: false }, { macs: [] }]) assert.equal(M.homeOff({ ...base, ...over }), null, JSON.stringify(over));
+  // A direct Mac in view (a closed laptop): the home Mac first (host ""), then every OTHER direct Mac, never itself.
+  const two = [...macs, { name: "Mini", host: MINI }];
+  assert.deepEqual(M.homeOff({ ...base, view: LAP, macs: two }), { line: "Can't reach Laptop.",
+    buttons: [{ host: "", label: "Show Desk" }, { host: MINI, label: "Show Mini" }] });
+  assert.deepEqual(M.homeOff({ ...base, view: LAP, homeName: "" }).buttons, [{ host: "", label: "Show your Mac" }]);
+});
+
+// The page files that use the Mac in view (their own behaviour is the shim's and the sheet's tests).
+const fs = require("fs"), path = require("path");
+const src = (f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
+
+test("drafts and held messages are kept under the Mac in view's own keys", () => {
+  const s = src("phone/drafts.js");
+  assert.match(s, /const PREFIX = keyFor\("cr\.phone\.draft\."\), BC = PREFIX \+ "@broadcast";/);
+  assert.match(s, /const HELD = keyFor\("cr\.held\."\);/);
+  assert.equal(M.keyFor("cr.phone.draft.", "air.other-example.ts.net") + "x", "cr.phone.draft@air.other-example.ts.net.x");
+  assert.equal(M.keyFor("cr.phone.draft.", "air.other-example.ts.net").startsWith("cr.phone.draft."), false, "the home Mac's restore loop never reads it");
+});
+
+test("files and screenshots come from the Mac in view, with its session", () => {
+  const f = src("renderer/files.js"), sh = src("renderer/shots.js");
+  assert.match(f, /`\$\{fcBase\(\)\}\/api\/file\/\$\{id\}`/);
+  assert.match(f, /fetch\(fcUrl\(id\), \{ credentials: fcCred\(\)/);
+  assert.equal((sh.match(/CRShots\.shotUrl\(/g) || []).length, 1, "every use goes through shUrl");
+  assert.match(sh, /fetch\(shUrl\(i, "full"\), \{ credentials: shBase\(\) \? "include" : "same-origin"/);
+});
+
+test("the signed-in page asks the worker to keep it once per build, only in direct mode; a forgotten phone asks again", () => {
+  const r = src("phone/reconnect.js"), si = src("phone/signin.js");
+  assert.match(r, /if \(!meta\("cr-phone-api"\)\) return;/);
+  assert.match(r, /if \(build && kept === build\) return;\s+r\.active\.postMessage\(\{ type: "cr-ensure-app" \}\);/);
+  assert.match(r, /removeItem\("cr\.phone\.kept"\)/);
+  assert.match(si, /removeItem\("cr\.phone\.kept"\)/);
+  assert.match(si, /if \(s\) b\.scope = s;/);
+});
+
+// ---------- the phone's screens (phone/macs.js), run with a stand-in page ----------
+const vm = require("node:vm");
+function loadScreens({ view = "", list = macs, answer = "ok", direct = true, link = null, offline = false } = {}) {
+  const calls = [], sections = {}, listeners = {}, els = {};
+  const el = (id) => ({ id, dataset: {}, classList: { add() {}, remove() {} }, setAttribute() {}, remove() { delete els[this.id]; }, innerHTML: "", textContent: "",
+    parentNode: { insertBefore(n) { els[n.id] = n; } } });
+  els.rows = el("rows");
+  const crMac = { direct, view, home: HOME, macs: () => list, old: () => ({}), homeName: () => "Desk", everState: () => false,
+    show: async (h) => { calls.push("show " + h); return answer; }, showHome: () => calls.push("home"), add: (m) => calls.push("add " + m.host), remove: (h) => calls.push("remove " + h) };
+  const win = { CR_PHONE: true, crMac, crConn: { offline: () => offline }, addEventListener: (n, f) => { listeners[n] = f; } };
+  const ctx = vm.createContext({ window: win, CRPhoneMacs: M, CRLinkDevices: require("../src/addons/link/lib-devices"), crAddonSnap: link ? { link } : null, linkView: null,
+    lkHereQuiet: () => 0, lkPick: (n) => calls.push("link " + n), esc: (t) => String(t), setTimeout: () => 0, clearTimeout() {}, module: { exports: {} },
+    document: { getElementById: (id) => els[id] || null, createElement: () => el(""), addEventListener() {}, body: { appendChild(n) { els[n.id] = n; } } },
+    settingsSection: (s) => { sections[s.id] = s; }, smAct: (attrs, label, btn) => `[${label}|${btn}|${attrs}]`, smRow: (attrs, label) => `[${label}|${attrs}]` });
+  vm.runInContext(src("phone/macs.js"), ctx);
+  return { pm: ctx.module.exports, calls, sections, listeners, els };
+}
+const LINK = { me: "Desk", peers: [{ name: "Laptop", host: LAP, online: true }, { name: "Mini", host: MINI, online: true }] };
+
+test("the picker is the phone's own list only in direct mode and once it holds a Mac", () => {
+  assert.equal(loadScreens().pm.pmOn(), true);
+  assert.equal(loadScreens({ list: [] }).pm.pmOn(), false);
+  assert.equal(loadScreens({ direct: false }).pm.pmOn(), false);
+  const rows = loadScreens({ link: LINK }).pm.pmPickRows();
+  assert.deepEqual(rows.map((r) => [r.name, r.go, r.on]), [["Desk", "", true], ["Laptop", "direct:" + LAP, false], ["Mini", "Mini", false]]);
+  assert.deepEqual(loadScreens({ view: LAP, link: LINK }).pm.pmPickRows().map((r) => [r.name, r.go, r.on]), [["Desk", "", false], ["Laptop", "direct:" + LAP, true]],
+    "with a direct Mac in view the snapshot is that Mac's: none of its linked Macs is offered");
+});
+
+test("a picker tap: a direct Mac is shown directly, the way home leaves a direct Mac, the rest is the link's own pick", async () => {
+  let s = loadScreens({ link: LINK });
+  assert.equal(s.pm.pmGo("direct:" + LAP), true);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(s.calls, ["show " + LAP]);
+  assert.equal(s.pm.pmGo(""), false, "the home Mac is in view: back from a linked Mac's view is lkPick's");
+  assert.equal(s.pm.pmGo("Mini"), false);
+  s = loadScreens({ view: LAP });
+  assert.equal(s.pm.pmGo(""), true);
+  assert.equal(s.pm.pmGo("direct:" + LAP), true, "the Mac already in view: nothing to do");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(s.calls, ["home"]);
+  assert.equal(loadScreens({ list: [] }).pm.pmGo("direct:" + LAP), false);
+});
+
+test("a Mac that does not answer says so and the page stays; one on another version opens through the home Mac", async () => {
+  let s = loadScreens({ answer: "off", link: LINK });
+  assert.equal(await s.pm.pmShow(LAP), "off");
+  assert.equal(s.els["poff-toast"].textContent, "Can't reach Laptop.");
+  assert.deepEqual(s.calls, ["show " + LAP]);
+  s = loadScreens({ answer: "old", link: LINK });
+  await s.pm.pmShow(LAP);
+  assert.equal(s.els["poff-toast"].textContent, "Update Control Room on Laptop");
+  assert.deepEqual(s.calls, ["show " + LAP, "link Laptop"]);
+});
+
+test("the Mac in view never answered: the block is drawn where the rows would be, and goes when it answers", () => {
+  const s = loadScreens({ view: LAP });
+  s.listeners["cr-conn"]({ detail: { mode: "offline" } });
+  assert.equal(s.els.pmoff.innerHTML, `<p>Can't reach Laptop.</p><button type="button" class="btn primary" data-pm-off="">Show Desk</button>`);
+  s.listeners["cr-conn"]({ detail: { mode: "online" } });
+  assert.equal(s.els.pmoff, undefined);
+  const off = loadScreens({ direct: false });
+  off.listeners["cr-conn"]({ detail: { mode: "offline" } });
+  assert.equal(off.els.pmoff, undefined);
+});
+
+test("Settings › Macs: a row per Mac with Remove, Add a Mac only for a linked Mac not yet paired and the home Mac in view", () => {
+  const home = loadScreens({ link: LINK }).sections.macs;
+  assert.equal(home.html(), `[Laptop|Remove…|data-pm-remove="${LAP}"][Add a Mac…|data-pm="add"]`);
+  assert.equal(home.value(), "1");
+  assert.equal(loadScreens({ view: LAP, link: LINK }).sections.macs.html(), `[Laptop|Remove…|data-pm-remove="${LAP}"]`);
+  assert.equal(loadScreens({ list: [], link: LINK }).sections.macs.html(), `[Add a Mac…|data-pm="add"]`);
+  assert.equal(loadScreens({ list: [] }).sections.macs.html(), "", "nothing to remove or add: the row is left out");
+  assert.equal(loadScreens({ direct: false, link: LINK }).sections.macs.html(), "");
+});
+
+test("the screens are wired: the script tag, the Settings group and icon, the picker's rows and taps, pairing with the Mac's own session", () => {
+  const html = src("phone/index.html"), lk = src("addons/link/renderer.js"), pm = src("phone/macs.js");
+  assert.match(html, /<script src="\/phone\/reconnect\.js"><\/script>\n<script src="\/phone\/macs\.js"><\/script>\n<script src="\/phone\/phone\.js">/);
+  assert.ok(require("../src/lib/settingsmenu").layout(["macs"]).length === 1, "a section outside the groups never lists");
+  assert.match(src("renderer/settings-menu.js"), /\n  macs: '</);
+  assert.match(lk, /typeof pmOn === "function" && pmOn\(\) \? pmPickRows\(\) :/);
+  assert.match(lk, /data-lk-go="\$\{esc\(r\.go \?\? r\.mac \?\? ""\)\}"/);
+  assert.match(lk, /if \(typeof pmGo === "function" && pmGo\(go\)\) return;/);
+  assert.match(pm, /fetch\("https:\/\/" \+ host \+ "\/auth\/register", \{ method: "POST", credentials: "include"/);
+  assert.match(pm, /if \(!CRPhoneMacs\.allowed\(host, pmMac\(\)\.home\)\) throw/);
+  assert.match(pm, /localStorage\.setItem\(CRPhoneMacs\.scopeKey\(mac\.host\), "tailnet"\)/);
+});

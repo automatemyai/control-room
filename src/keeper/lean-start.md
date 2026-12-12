@@ -16,6 +16,7 @@ on; turn it off only if they say no.
 | `~/.control-room/lean-extra.json` (the user's) | Their own keys, merged on top: objects key by key (theirs win), lists joined. Optional. |
 | `~/.control-room/lean-settings.json` (generated) | Base + extra, rewritten by the app on every start and within seconds of an extra edit, when it differs. Never edit it. A broken extra installs the base alone and logs to `~/.control-room/launch-profile.log`. |
 | `~/.control-room/lean-mockups.json` (generated) | The same file with artifacts left on, for the agents named in `leanStart.mockups`. |
+| `~/.control-room/lean-agent-<key>.json` (generated) | One agent's own file: base + extra + its `leanStart.agents.<key>` block (artifacts on if it is in `mockups`). Removed when the block is. |
 | config `leanStart: { on, enforce, mockups }` | `on`: an agent whose roster row has no `settings` launches with the generated file (Start, the keeper's own launch, every restart). `mockups`: the agent keys that launch with the mockups copy. `enforce` (default on): the background restarter (Settings › Quit and restart) puts an agent running on the wrong file back on its own, only while that agent is idle, once per 30 minutes. Restarter off = launches only. |
 
 A project that already gives its agents a settings file (a roster row's `settings`, or config `launchSettings`) keeps
@@ -58,6 +59,15 @@ it: lean start never replaces a project's own profile.
      each costs one name, and the rare one (plan mode, a review's report tool) breaks a command when missing.
    - Never build it from fewer than 60 days: 14 days missed a third of the tools in real use. An agent can still get
      a tool back by asking you (below).
+5b. **Per-agent lists** (after the shared one, and only when lean start is on). Some agents never use a plugin,
+   connector or tool the others need; the shared list can't take it from one agent alone. For each roster row with a
+   folder, run `node <source folder>/src/bin/lean-unused.js --agent <key>`. Its `block` is what that agent alone could
+   drop beyond the shared list (`plugins`: plugins its folder never used; hooks don't show in transcripts, so ask);
+   `sameFolder` names agents that share its folder and so its answer. Empty `block` → nothing to offer for it. Show
+   the user one line per agent (its `groups` and `plugins`); same picks as above (`--keep`/`--deny` take plugin names
+   too); on their yes add `--write`: it puts the block in config `leanStart.agents.<key>` (backup, read back), the app
+   writes `~/.control-room/lean-agent-<key>.json` within seconds, and the agent moves onto it when idle. Never offer
+   this when a project has its own profile.
 6. **Measure after.** Once that agent has started or cleared on the new file, read its hover again and tell the user
    the two numbers.
 
@@ -69,7 +79,8 @@ The user asks you, or an agent says it needs mockups and the user agrees. Add it
 read back). The restarter moves it onto the mockups copy within a minute or two of it going idle; with `enforce` off,
 at its next restart. Tell the user it restarts once and keeps its conversation. Taking mockups away again is the same
 edit the other way, on the user's word. A denied tool: remove its name from the extra's `permissions.deny` (or its
-server from `deniedMcpServers`), on the user's yes; every agent picks it up at its next restart.
+server from `deniedMcpServers`), on the user's yes; every agent picks it up at its next restart. One agent's own: the
+same removal in its `leanStart.agents.<key>` block in config (a plugin: delete its `false`), then it restarts once.
 
 ## Check
 

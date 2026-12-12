@@ -9,6 +9,12 @@
 // its launch profile, keeping Remote Control when it was linked (claudeact.js restartOne). No prompt is sent. One
 // line printed; exit 0 restarted, 1 not. The caller's own agent is mid-turn, so it is refused as busy: an agent never
 // restarts itself with this.
+//
+//   node src/bin/restart-agent.js --fresh
+//
+// Start yourself over (SPEC "Restart agent" › Start yourself over): asks the app, over ~/.control-room/restart.sock
+// (CR_RESTART_SOCK in tests), to start the CALLER over in a new chat once its turn ends. The caller is found from its own
+// session (CLAUDE_CODE_SESSION_ID), never an argument. Exit 0 queued, 1 refused, 2 Control Room did not answer.
 
 const fs = require("fs");
 const os = require("os");
@@ -46,9 +52,38 @@ async function restartAgent(d) {
   return { ok: true, line: `Restarted ${name}, resuming its own chat (${a.sessionId})${rc ? (a.rc ? ", Remote Control kept" : ", Remote Control on") : a.rc ? ", Remote Control off (Settings › Quit and restart)" : ""}. Send it nothing: it is waiting where it stopped.` };
 }
 
+const DOWN = "Control Room did not answer, so nothing is queued. Tell the user in your reply instead.";
+
+// → { code, line }. sock: the door's path; session: the caller's own session id.
+function askFresh({ sock, session, timeoutMs = 5000 }) {
+  const net = require("net");
+  if (!session) return Promise.resolve({ code: 1, line: "Run this from an agent's own session (no CLAUDE_CODE_SESSION_ID here)." });
+  return new Promise((resolve) => {
+    let buf = "", done = false;
+    const end = (r) => { if (!done) { done = true; clearTimeout(bail); try { c.destroy(); } catch {} resolve(r); } };
+    const bail = setTimeout(() => end({ code: 2, line: DOWN }), timeoutMs);
+    const c = net.createConnection(sock);
+    c.setEncoding("utf8");
+    c.on("error", () => end({ code: 2, line: DOWN }));
+    c.on("connect", () => c.write(JSON.stringify({ session_id: session, verb: "fresh" }) + "\n"));
+    c.on("data", (d) => { buf += d; });
+    c.on("close", () => {
+      let r = null;
+      try { r = JSON.parse(buf.split("\n")[0]); } catch { r = null; }
+      if (!r) return end({ code: 2, line: DOWN });
+      end(r.ok ? { code: 0, line: r.out } : { code: 1, line: r.error || "Refused." });
+    });
+  });
+}
+
 async function main(argv) {
+  if (argv.length === 1 && argv[0] === "--fresh") {
+    const r = await askFresh({ sock: process.env.CR_RESTART_SOCK || path.join(HOME, ".control-room", "restart.sock"), session: process.env.CLAUDE_CODE_SESSION_ID });
+    (r.code === 0 ? process.stdout : process.stderr).write(r.line + "\n");
+    return r.code;
+  }
   const key = argv[0];
-  if (!key || argv.length !== 1 || key.startsWith("-")) { process.stdout.write("Usage: node src/bin/restart-agent.js <key>\n"); return 1; }
+  if (!key || argv.length !== 1 || key.startsWith("-")) { process.stdout.write("Usage: node src/bin/restart-agent.js <key> | --fresh\n"); return 1; }
   const B = require("./restarter");
   const CONFIG = require("../main/config");
   const { TMUX_SESSION, createRoster } = require("../lib/agents");
@@ -75,4 +110,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { process.stderr.write(`restart-agent: ${String((e && e.stack) || e).slice(0, 400)}\n`); process.exit(1); });
 
-module.exports = { restartAgent };
+module.exports = { restartAgent, askFresh };

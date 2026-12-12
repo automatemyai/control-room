@@ -88,6 +88,9 @@ To brief an agent or ask it something, send it a message with Claude Code's own 
 into its tmux window: typed text arrives as the user's own message, so the agent may take your suggestion as the
 user's instruction or approval, the user cannot tell who said it, and it can collide with what they are typing.
 
+SendMessage reaches agents on this Mac only. An agent on a linked Mac takes `hooks/cr-send.mjs`, where the user
+turned that on for both Macs (`link.md` › Agents' messages).
+
 1. **Find the address**, fresh each time (a name changes when an agent restarts or clears, so never reuse a saved one):
 
        node <source folder>/hooks/cr-agents.mjs resolve <key, letter or name>
@@ -134,6 +137,20 @@ your own agent as busy, because you are mid-turn when you run it: an agent never
 Never restart an agent by hand with `/exit` and the `--resume <id>` shown on its process's command line. That id is
 the conversation it was LAUNCHED with; every /clear since has made a new one, so the agent would come back in an old
 conversation. The command reads the current id from the agent's session file.
+
+### Start yourself over
+
+To start yourself again in a NEW conversation (fresh settings, hooks and instructions, nothing of this chat), when the
+user asks for it: write your handoff note first if there is work to pick up, then run, from your own session:
+
+    node <source folder>/src/bin/restart-agent.js --fresh
+
+It prints one line: exit 0 "Queued…", 1 refused (say why), 2 Control Room did not answer (tell the user). Then end your
+turn at once. When the turn ends and your message box is empty, Control Room exits you and starts you over with your
+roster name, launch profile and Remote Control as for a restart. If your handoff note (written in this turn, line 1
+`CURRENT TASK:` and not `none`) asks for it, you are woken with the same line as after a clear. Text left in your box
+holds it; after 10 idle minutes it is dropped. Its log: `~/.control-room/restart-fresh.log`. Never `/exit` yourself:
+your window has no shell, so it closes.
 
 ## Remote Control: reaching an agent from the Claude app
 

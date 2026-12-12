@@ -1,0 +1,116 @@
+"use strict";
+// One phone app, every Mac directly (SPEC "One phone, every Mac directly: the design", build-order step 3): the pure
+// rules of the phone's own list of Macs. A plain script in the phone page (globalThis.CRPhoneMacs), required by the
+// tests. Words: the HOME Mac served this page; a DIRECT Mac is another Mac this phone paired with itself. The phone
+// keeps only names and addresses, never a secret:
+//   cr.phone.macs   [{ name, host }]: the direct Macs
+//   cr.phone.mac    the host in view ("" or missing = the home Mac)
+//   cr.phone.home   the home Mac's name, as its own snapshot last said it
+//   cr.phone.old    { host: its phone API id }: a direct Mac that answered with another id than this page's
+//   cr.phone.scope  / cr.phone.scope.<host>: which passkey kind signed in there ("tailnet" | "host")
+// 🚨 A host from storage is only ever used when it is a Mac of the home Mac's own tailnet (the server trusts no other,
+// and the page's CSP lets no other through).
+
+{
+const HOST_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$/u;
+const K = { macs: "cr.phone.macs", mac: "cr.phone.mac", home: "cr.phone.home", old: "cr.phone.old", scope: "cr.phone.scope" };
+
+// As main/phone/direct.js: the host minus its first label, for a host of four or more labels ending ".ts.net".
+function tailnetOf(host) {
+  const h = typeof host === "string" ? host.toLowerCase() : "";
+  if (!HOST_RE.test(h) || !h.endsWith(".ts.net")) return "";
+  const labels = h.split(".");
+  return labels.length >= 4 ? labels.slice(1).join(".") : "";
+}
+// May this page call `host` directly? Another Mac of the home Mac's tailnet, never the home Mac itself.
+function allowed(host, homeHost) {
+  const t = tailnetOf(homeHost);
+  return !!t && typeof host === "string" && host !== homeHost && tailnetOf(host) === t;
+}
+
+// The stored list, cleaned: each Mac once, each allowed, each with a name.
+function parseMacs(text, homeHost) {
+  let list;
+  try { list = JSON.parse(text || "[]"); } catch { list = []; }
+  const out = [];
+  for (const m of Array.isArray(list) ? list : []) {
+    const host = m && typeof m.host === "string" ? m.host.toLowerCase() : "", name = m && typeof m.name === "string" ? m.name.trim() : "";
+    if (!allowed(host, homeHost) || !NAME_RE.test(name) || out.some((x) => x.host === host)) continue;
+    out.push({ name, host });
+  }
+  return out;
+}
+const withMac = (macs, mac) => [...macs.filter((m) => m.host !== mac.host), { name: mac.name, host: mac.host }];
+const withoutMac = (macs, host) => macs.filter((m) => m.host !== host);
+
+// The Mac in view: the stored host when direct mode is on and the phone paired with it, else "" (the home Mac).
+// open: the page was opened by an alert or a deep link, which is always about the home Mac.
+function viewOf({ direct, stored, macs, open }) {
+  if (!direct || open || typeof stored !== "string" || !stored) return "";
+  return macs.some((m) => m.host === stored) ? stored : "";
+}
+const baseOf = (view) => (view ? "https://" + view : "");
+
+// A storage key kept per agent: it carries the Mac's host unless that is the home Mac ("cr.phone.draft." →
+// "cr.phone.draft@<host>."), so no draft or held message of one Mac is ever put back under another.
+const keyFor = (prefix, host) => (host ? prefix.replace(/\.$/, "") + "@" + host + "." : prefix);
+const scopeKey = (host) => (host ? K.scope + "." + host : K.scope);
+
+function parseOld(text) {
+  let o;
+  try { o = JSON.parse(text || "{}"); } catch { o = {}; }
+  const out = {};
+  for (const [h, id] of Object.entries(o && typeof o === "object" && !Array.isArray(o) ? o : {})) if (HOST_RE.test(h) && /^[0-9a-f]{1,64}$/.test(String(id))) out[h] = String(id);
+  return out;
+}
+// Same phone API on both Macs? Both ids must be there: a Mac that sends none is not opened directly.
+const sameApi = (mine, theirs) => typeof mine === "string" && !!mine && mine === theirs;
+
+// The linked Macs "Add a Mac…" offers: the home Mac's linked Macs of its own tailnet, not yet paired by this phone.
+function addChoices(link, macs, homeHost) {
+  const peers = link && Array.isArray(link.peers) ? link.peers : [];
+  return peers.filter((p) => p && typeof p.name === "string" && NAME_RE.test(p.name) && !p.gone && allowed(String(p.host || "").toLowerCase(), homeHost)
+    && !macs.some((m) => m.host === String(p.host).toLowerCase())).map((p) => ({ name: p.name, host: String(p.host).toLowerCase(), online: !!p.online }));
+}
+
+// The picker's rows in direct mode, drawn from the phone's own list (never from the Mac in view's linked Macs): the
+// home Mac, each direct Mac, then, only while the home Mac is in view, each linked Mac not yet paired (its view
+// through the home Mac, as before). go: what a tap does ("" = the home Mac, "direct:<host>", or a linked Mac's name).
+// view: the host in view ("" = home). linkView: the linked Mac shown through the home Mac (null = none).
+// link: the HOME Mac's snapshot `link`, only while it is in view (else null: no waiting count, no linked rows).
+// linkRows: lib-devices.js pickerRows for that link (its rows after the first are the linked Macs).
+function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, online, hereQuiet = 0 }) {
+  const peers = link && Array.isArray(link.peers) ? link.peers : [];
+  const peerOf = (m) => peers.find((p) => p && String(p.host || "").toLowerCase() === m.host) || null;
+  const home = !view;
+  const rows = [{ mac: null, go: "", name: homeName || "This Mac", line: "", on: home && !linkView, off: home ? false : false, dot: "on", quiet: home && linkView ? hereQuiet || 0 : 0 }];
+  for (const m of macs) {
+    const p = home ? peerOf(m) : null, on = view === m.host, stale = !!old[m.host];
+    const up = on ? online !== false : p ? !!p.online && !p.gone : true;
+    rows.push({ mac: m.host, go: stale && home && p ? p.name : "direct:" + m.host, name: m.name, on: on || (stale && !!p && linkView === p.name), off: !up, dot: up ? "on" : "off",
+      line: stale ? `Update Control Room on ${m.name}` : up ? "" : "Offline", look: false, quiet: on || !p || !p.online || p.gone ? 0 : Number(p.quiet) || 0 });
+  }
+  if (home) for (const r of (linkRows || []).slice(1)) {
+    const p = peers.find((x) => x && x.name === r.mac);
+    if (p && macs.some((m) => m.host === String(p.host || "").toLowerCase())) continue; // paired: its row is above
+    rows.push({ ...r, go: r.mac });
+  }
+  return rows;
+}
+
+// The Mac in view can't be reached and nothing was ever read from it since the page opened (the home Mac is off, or
+// a direct Mac is a closed laptop): one line, and a button for every other Mac this phone can show. With a direct
+// Mac in view the first button is the home Mac (host ""). Nowhere else to go: null (the banner alone says it).
+function homeOff({ direct, view, macs, everState, offline, homeName }) {
+  if (!direct || everState || !offline) return null;
+  const home = homeName || "your Mac", cur = view ? macs.find((m) => m.host === view) : null;
+  const buttons = [...(view ? [{ host: "", label: `Show ${home}` }] : []), ...macs.filter((m) => m.host !== view).map((m) => ({ host: m.host, label: `Show ${m.name}` }))];
+  if (!buttons.length) return null;
+  return { line: `Can't reach ${view ? (cur ? cur.name : "that Mac") : home}.`, buttons };
+}
+
+const api = { K, tailnetOf, allowed, parseMacs, withMac, withoutMac, viewOf, baseOf, keyFor, scopeKey, parseOld, sameApi, addChoices, pickerRows, homeOff, NAME_RE };
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+else globalThis.CRPhoneMacs = api;
+}

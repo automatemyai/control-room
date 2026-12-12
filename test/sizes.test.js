@@ -108,7 +108,7 @@ test("text size: the window's buttons stay centred in the title row, and the row
 
 test("text size: main keeps the step, applies it at load and on change, and catches the keys before the menu", () => {
   const main = read("main/main.js"), api = read("main/state-api.js");
-  assert.match(main, /paneWeights: null, zoom: null/);
+  assert.match(main, /paneWeights: null, rowShare: null, zoom: null/);
   assert.match(api, /name === "zoom" && !Sizes\.validZoom\(value\)/);
   assert.match(main, /if \(name === "zoom"\) applyZoom\(\);/);
   assert.match(main, /zoomFactor: savedZoom\(\)/);
@@ -135,4 +135,66 @@ test("text size: the page steps the window, but an image open in the viewer take
   onShortcut("zoom-in"); onShortcut("zoom-out"); onShortcut("zoom-reset");
   assert.deepEqual(acts, ["in", "out", "fit"]);
   assert.equal(sent.length, 4);
+});
+
+// A grid of splits (SPEC "Layout › A grid of splits"): one flat list, top row first, `top` of them in the top row.
+test("grid: the top row's count fits the chats, four a row, eight in all", () => {
+  assert.equal(Z.gridFit(0, null), 0);
+  assert.equal(Z.gridFit(1, 0), 1);
+  assert.equal(Z.gridFit(3, null), 3, "up to four: one row");
+  assert.equal(Z.gridFit(5, null), 3, "more: the two halves, the top one larger");
+  assert.equal(Z.gridFit(8, null), 4);
+  assert.equal(Z.gridFit(3, 1), 1, "a saved split still fitting is kept");
+  assert.equal(Z.gridFit(6, 1), 2, "never more than four in the bottom row");
+  assert.equal(Z.gridFit(6, 5), 4, "never more than four in the top row");
+  assert.equal(Z.gridFit(3, 3), 3, "top === n: one row");
+  assert.deepEqual(Z.gridRows(["a", "b", "c"], 1), [["a"], ["b", "c"]]);
+  assert.equal(Z.gridRowOf(["a", "b", "c"], 1, "c"), 1);
+});
+
+test("grid: opening beside, below or above, and closing", () => {
+  assert.deepEqual(Z.gridBeside(["a", "b"], null, "x", "a"), { panes: ["a", "x", "b"], top: 3 });
+  assert.deepEqual(Z.gridBeside(["a", "b", "c", "d"], null, "x", "b"), { panes: ["a", "b", "c", "d", "x"], top: 4 }, "a full row: the new one goes below");
+  assert.deepEqual(Z.gridBeside(["a", "b", "c", "d", "e"], 4, "x", "e"), { panes: ["a", "b", "c", "d", "e", "x"], top: 4 });
+  assert.equal(Z.gridBeside(["a", "b", "c", "d", "e", "f", "g", "h"], 4, "x", "a"), null, "eight is the most");
+  assert.deepEqual(Z.gridBeside(["a", "b"], 1, "a", "b"), { panes: ["a", "b"], top: 1 }, "already open: unchanged");
+  assert.deepEqual(Z.gridOther(["a", "b"], null, "x", "a"), { panes: ["a", "b", "x"], top: 2 });
+  assert.deepEqual(Z.gridOther(["a", "b", "c"], 2, "x", "c"), { panes: ["a", "b", "x", "c"], top: 3 }, "from the bottom row: the top row's end");
+  assert.equal(Z.gridOther(["a", "b", "c", "d", "e"], 4, "x", "e"), null, "the top row is full");
+  assert.equal(Z.gridOtherWord(["a", "b"], null, "a"), "below");
+  assert.equal(Z.gridOtherWord(["a", "b", "c"], 2, "c"), "above");
+  assert.equal(Z.gridOtherWord(["a", "b", "c", "d", "e"], 4, "e"), "");
+  assert.deepEqual(Z.gridRemove(["a", "b", "c"], 2, "c"), { panes: ["a", "b"], top: 2 }, "the last of a row: one row again");
+  assert.deepEqual(Z.gridRemove(["a", "b", "c"], 1, "a"), { panes: ["b", "c"], top: 2 });
+});
+
+test("grid: moving a chat within a row, across rows, and into a new row", () => {
+  assert.deepEqual(Z.gridMove(["a", "b", "c", "d"], 2, "c", 1, 1), { panes: ["a", "b", "d", "c"], top: 2 });
+  assert.deepEqual(Z.gridMove(["a", "b", "c", "d"], 2, "a", 1, 1), { panes: ["b", "c", "a", "d"], top: 1 });
+  assert.deepEqual(Z.gridMove(["a", "b", "c"], 2, "c", 0, 0), { panes: ["c", "a", "b"], top: 3 }, "its row emptied: one row");
+  assert.equal(Z.gridMove(["a", "b", "c", "d", "e"], 4, "e", 0, 0), null, "a full row takes no more");
+  assert.deepEqual(Z.gridMove(["a", "b", "c"], null, "b", 2, 0), { panes: ["a", "c", "b"], top: 2 }, "a new row below");
+  assert.equal(Z.gridMove(["a", "b", "c"], 1, "b", 2, 0), null, "a new row only under the only one");
+  assert.equal(Z.gridMove(["a"], null, "a", 2, 0), null);
+  assert.equal(Z.gridMove(["a", "b"], null, "x", 0, 0), null);
+});
+
+test("grid: the row line keeps each row its room; main keeps only a sound layout and share", () => {
+  assert.equal(Z.rowShareFit(undefined, 900), Z.ROW.def);
+  assert.equal(Z.rowShareFit(0.1, 2000), Z.ROW.lo);
+  assert.equal(Z.rowShareFit(0.75, 600), 0.667, "each row at least 200px");
+  assert.equal(Z.rowShareFit(0.9, 300), Z.ROW.hi, "too short for both minimums: the plain bounds");
+  assert.equal(Z.validRowShare(0.5), true);
+  assert.equal(Z.validRowShare(0.9), false);
+  assert.equal(Z.validRowShare("0.5"), false);
+  const eight = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  assert.equal(Z.validLayout({ panes: eight, focused: "a", top: 4 }), true);
+  assert.equal(Z.validLayout({ panes: [...eight, "i"], focused: "a" }), false, "nine is too many");
+  assert.equal(Z.validLayout({ panes: ["a", "b"], focused: null }), true, "a layout saved before the grid");
+  assert.equal(Z.validLayout({ panes: ["a", "a"], focused: null }), false);
+  assert.equal(Z.validLayout({ panes: ["a"], focused: null, top: 1.5 }), false);
+  assert.equal(Z.validLayout({ panes: ["a"], focused: "z" }, (k) => k === "a"), false);
+  const api = read("main/state-api.js");
+  assert.match(api, /Sizes\.validLayout\(value, d\.validKey\)/);
+  assert.match(api, /name === "rowShare" && !Sizes\.validRowShare\(value\)/);
 });

@@ -68,10 +68,10 @@ test("install: a broken extra installs the base alone and says why; a broken bas
 });
 
 test("settingsOf: unset or malformed = off; on → enforce unless false", () => {
-  for (const c of [null, {}, { leanStart: true }, { leanStart: { on: "yes" } }, { leanStart: [] }]) assert.deepEqual(L.settingsOf(c), { on: false, enforce: false, mockups: [] });
-  assert.deepEqual(L.settingsOf({ leanStart: { on: true } }), { on: true, enforce: true, mockups: [] });
-  assert.deepEqual(L.settingsOf({ leanStart: { on: true, enforce: false } }), { on: true, enforce: false, mockups: [] });
-  assert.deepEqual(L.settingsOf({ leanStart: { on: false, enforce: true, mockups: ["W"] } }), { on: false, enforce: false, mockups: [] });
+  for (const c of [null, {}, { leanStart: true }, { leanStart: { on: "yes" } }, { leanStart: [] }]) assert.deepEqual(L.settingsOf(c), { on: false, enforce: false, mockups: [], agents: {} });
+  assert.deepEqual(L.settingsOf({ leanStart: { on: true } }), { on: true, enforce: true, mockups: [], agents: {} });
+  assert.deepEqual(L.settingsOf({ leanStart: { on: true, enforce: false } }), { on: true, enforce: false, mockups: [], agents: {} });
+  assert.deepEqual(L.settingsOf({ leanStart: { on: false, enforce: true, mockups: ["W"], agents: { W: {} } } }), { on: false, enforce: false, mockups: [], agents: {} });
   assert.deepEqual(L.settingsOf({ leanStart: { on: true, mockups: ["W", 3, "", "X"] } }).mockups, ["W", "X"]);
   assert.deepEqual(L.settingsOf({ leanStart: { on: true, mockups: "W" } }).mockups, []);
 });
@@ -95,6 +95,58 @@ test("fileFor: off → null; a named agent → the mockups copy; the rest → th
   const on = L.settingsOf({ leanStart: { on: true, mockups: ["W"] } });
   assert.equal(L.fileFor(on, "/c", "W"), "/c/lean-mockups.json");
   assert.equal(L.fileFor(on, "/c", "X"), "/c/lean-settings.json");
+});
+
+test("per-agent blocks: settingsOf keeps roster-shaped keys with object blocks; fileFor prefers an agent's own file", () => {
+  const on = L.settingsOf({ leanStart: { on: true, mockups: ["W", "A"], agents: { A: { enabledPlugins: { "p@m": false } }, "b/../x": {}, B: [], C: "x" } } });
+  assert.deepEqual(on.agents, { A: { enabledPlugins: { "p@m": false } } });
+  assert.equal(L.fileFor(on, "/c", "A"), "/c/lean-agent-A.json", "its own file wins over the mockups copy");
+  assert.equal(L.fileFor(on, "/c", "W"), "/c/lean-mockups.json");
+  assert.equal(L.fileFor(on, "/c", "B"), "/c/lean-settings.json");
+  assert.deepEqual(L.settingsOf({ leanStart: { on: true, agents: [] } }).agents, {});
+});
+
+test("install: one file per agent block = base + extra + block; mockups kept on; a dropped block's file removed", () => {
+  const d = disk({ "/c/lean-extra.json": '{"enableArtifact":false,"permissions":{"deny":["mcp__s__a"]}}' });
+  const names = () => Object.keys(d.files).filter((p) => p.startsWith("/c/")).map((p) => p.slice(3));
+  const io = { list: names, remove: (p) => { delete d.files[p]; } };
+  const agents = { A: { permissions: { deny: ["mcp__s__b"] }, enabledPlugins: { "p@m": false } }, M: { deniedMcpServers: [{ serverName: "claude.ai X" }] } };
+  L.install({ dir: "/c", baseText: SHIPPED, ...d, ...io, agents, mockups: ["M"] });
+  const a = JSON.parse(d.files["/c/lean-agent-A.json"]), m = JSON.parse(d.files["/c/lean-agent-M.json"]);
+  const shared = JSON.parse(d.files["/c/lean-settings.json"]);
+  assert.deepEqual(a.permissions.deny, ["mcp__s__a", "mcp__s__b"], "the shared list plus its own");
+  assert.deepEqual(a.enabledPlugins, { "p@m": false });
+  assert.equal(a.enableArtifact, false);
+  assert.ok(!("enableArtifact" in m), "a mockups agent keeps artifacts in its own file");
+  assert.deepEqual(m.deniedMcpServers, [{ serverName: "claude.ai X" }]);
+  assert.ok(!("enabledPlugins" in shared) && !("deniedMcpServers" in shared), "the shared file never carries a block");
+  assert.equal(L.install({ dir: "/c", baseText: SHIPPED, ...d, ...io, agents, mockups: ["M"] }).wrote, false, "unchanged: nothing written");
+  d.files["/c/lean-agent-Z.json.tmp"] = "x"; d.files["/c/other.json"] = "{}";
+  assert.equal(L.install({ dir: "/c", baseText: SHIPPED, ...d, ...io, agents: { A: agents.A } }).wrote, true);
+  assert.ok(!("/c/lean-agent-M.json" in d.files), "a block taken out of config leaves no file");
+  assert.ok("/c/lean-agent-A.json" in d.files && "/c/other.json" in d.files && "/c/lean-agent-Z.json.tmp" in d.files, "only lean-agent-*.json files are removed");
+  L.install({ dir: "/c", baseText: SHIPPED, ...d }); // an installer without list/remove (older callers) keeps working
+});
+
+test("unusedPlugins: skills, helper agents, slash commands and plugin tools count as use", () => {
+  const now = Date.UTC(2026, 11, 11), day = 864e5;
+  const enabled = ["alpha@m", "beta@m", "gamma@m", "delta@m", "eps@m"];
+  const sessions = [
+    { at: now - day, named: ["alpha:pdf"], called: [] },
+    { at: now - 2 * day, named: ["/beta:run"], called: [] },
+    { at: now - 3 * day, named: [], called: ["mcp__plugin_gamma_srv__go"] },
+    { at: now - 90 * day, named: ["delta:x"], called: [] }, // outside the window
+  ];
+  assert.deepEqual(L.unusedPlugins(sessions, enabled, now), ["delta@m", "eps@m"]);
+  assert.deepEqual(L.enabledPluginsOf({ enabledPlugins: { "a@m": true, "b@m": true, "c@m": false } }, null, { enabledPlugins: { "b@m": false } }), ["a@m"]);
+});
+
+test("agentBlock: only what the shared extra does not already turn off; nothing left = {}", () => {
+  const u = { deny: ["mcp__a", "mcp__b"], servers: ["claude.ai X", "claude.ai Y"] };
+  const extra = { permissions: { deny: ["mcp__a"] }, deniedMcpServers: [{ serverName: "claude.ai X" }], enabledPlugins: { "p@m": false } };
+  assert.deepEqual(L.agentBlock(u, ["p@m", "q@m"], extra), { deniedMcpServers: [{ serverName: "claude.ai Y" }], permissions: { deny: ["mcp__b"] }, enabledPlugins: { "q@m": false } });
+  assert.deepEqual(L.agentBlock({ deny: ["mcp__a"], servers: [] }, [], extra), {});
+  assert.deepEqual(L.agentBlock({ deny: [], servers: [] }, ["p@m"], null), { enabledPlugins: { "p@m": false } });
 });
 
 test("serverOf: claude.ai connectors map back; anything else null", () => {

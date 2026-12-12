@@ -756,5 +756,5 @@ test("Settings › Updates: the page's line and its one button", () => {
   assert.match(page, /settingsSection\(\{ id: "updates", label: "Updates"/);
   assert.match(page, /if \(e\.target\.closest\("\[data-upd-check\]"\) && e\.detail >= 1\) updCheckNow\(el\);/, "a pointer click only");
   assert.match(read("main/preload.js"), /updateCheck: \(\) => ipcRenderer\.invoke\("cr:update-check"\)/);
-  assert.match(read("phone/shim.js"), /updateCheck: \(\) => call\("phoneUpdateCheck", \[\]\)/);
+  assert.match(read("phone/shim.js"), /updateCheck: \(\) => call\("phoneUpdateCheck", \[\], "result", false, true\)/);
 });

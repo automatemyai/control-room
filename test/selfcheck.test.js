@@ -276,20 +276,44 @@ test("a fail shows the banner until he dismisses that run; the next run's fail s
   assert.equal(sc.details().result.checks.length, r2.checks.length);
 });
 
-test("keeperAsk: a stored failing check (or the signals check) by id, for the configured keeper only", () => {
+test("keeperAsk: measures again first; a still-failing check (or the signals check) goes to the configured keeper, a fixed one clears", async (t) => {
+  const { home, lanes } = fakeHome(t);
   const store = memStore();
-  store.set("selfcheck", { version: "2.1.322", checks: [{ id: "events", name: "events", result: "fail", reason: "r1" }, { id: "mode", name: "mode", result: "pass", reason: "ok" }] });
-  const signals = { check: () => ({ id: "signals", name: "signals", result: "fail", reason: "r2" }) };
-  const mk = (keeper) => createSelfCheck({ store, lanes: () => [], tracked: () => [], onChange: () => {}, version: async () => "2.1.322", signals, keeper: () => keeper });
-  assert.deepEqual(mk(null).keeperAsk("events"), { error: "No keeper is set." });
+  let chars = 1533; // the start-caps file (field report 2026-12-12: a day-old fail sent after the fix)
+  const signals = { check: () => ({ id: "signals", name: "signals", result: "fail", reason: "r2" }), run: () => {} };
+  const mk = (keeper) => createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => {}, signals, keeper: () => keeper,
+    setupConfig: () => ({ startCaps: { files: [{ path: "~/M.md", cap: 1500 }] } }), fileChars: () => chars });
+  assert.deepEqual(await mk(null).keeperAsk("start-caps"), { error: "No keeper is set." });
   const sc = mk("H");
   assert.equal(sc.details().keeper, "H");
-  const a = sc.keeperAsk("events");
+  const a = await sc.keeperAsk("start-caps");
   assert.equal(a.key, "H");
-  assert.match(a.text, /^Control Room's self-check found a problem: Status messages read correctly \(Claude Code 2\.1\.322\)\. .*\nDetails: r1\n/);
-  assert.match(sc.keeperAsk("signals").text, /Details: r2/);
-  assert.deepEqual(sc.keeperAsk("mode"), { error: "That problem is no longer failing." });
-  assert.deepEqual(sc.keeperAsk("nope"), { error: "That problem is no longer failing." });
+  assert.match(a.text, /^Control Room's self-check found a problem: .*\(Claude Code 2\.1\.322\)\. .*\nDetails: ~\/M\.md is 1,533 characters, cap 1,500\n.*touch ~\/\.control-room\/selfcheck-recheck/);
+  assert.equal(store.get("selfcheck").trigger, "recheck");
+  assert.match((await sc.keeperAsk("signals")).text, /Details: r2/); // its own run, not a recheck
+  chars = 1056; // fixed since the stored run
+  assert.deepEqual(await sc.keeperAsk("start-caps"), { cleared: true });
+  assert.equal(store.get("selfcheck").checks.find((c) => c.id === "start-caps").result, "pass");
+  assert.deepEqual(await sc.keeperAsk("nope"), { cleared: true });
+});
+
+test("a lane's recheck: touching selfcheck-recheck runs the check at the next tick, once", async (t) => {
+  const { home, lanes } = fakeHome(t);
+  const clock = Z("2026-11-05T14:28:00Z");
+  let runs = 0;
+  const store = memStore();
+  const sc = createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.285", log: () => { runs++; }, now: () => clock });
+  assert.equal(sc.tick(), false); // no file
+  const f = path.join(home, ".control-room", SC.RECHECK_FILE);
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, "");
+  const touched = fs.statSync(f).mtimeMs;
+  store.set("selfcheck", { at: touched - 60000, checks: [] }); // the stored run is older than the touch (the clock stays before Monday)
+  assert.equal(sc.tick(), true);
+  await sc.run();
+  assert.equal(runs, 1);
+  assert.equal(store.get("selfcheck").trigger, "recheck");
+  store.set("selfcheck", { ...store.get("selfcheck"), at: touched + 500 }); // that run started after the touch
+  assert.equal(sc.tick(), false);
 });
 
 test("at launch it runs only when the installed version differs from the last checked one", async (t) => {

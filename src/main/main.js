@@ -148,7 +148,7 @@ const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lan
 const Themes = require("../lib/themes");
 const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, railShut: [true, false], layout: null, phoneServer: [true, false],
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
-  notesOpen: [true, false], notesWidth: null, paneWeights: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
+  notesOpen: [true, false], notesWidth: null, paneWeights: null, rowShare: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
   lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false],
   whenClosed: ["menubar", "quit"], // closing the window: keep running in the menu bar (unset) or quit (SPEC "Menu bar icon" › "A Mac with a window"); Mac only
   remoteControl: ["on", "off"], remoteControlAgents: null, appIcon: require("../lib/appicons").IDS }; // Remote Control as the user's choice (SPEC "Remote Control"): the app's answer and each agent's exception, mirrored to lane-power.json too; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
@@ -258,6 +258,7 @@ let agentSteps = null;             // the desk's and thread agents' steps and co
 let sideChat = null;                // the Inbox pane's read-only Sidebar chat section (sidechat.js)
 let started = false;                // the window may be made (whenReady's setup is done)
 let selfCheck = null;               // the self-check of Claude Code's signals (selfcheck.js)
+let freshRestart = null;            // Start yourself over (lib/freshrestart.js): { tick() } (whenReady)
 let selfSwitch = null;              // no lanes watchdog: the model switch's own restarter { tick(), result(key) } (whenReady)
 let claudeAct = null;               // the self-check card's Switch / Restart idle buttons (claudeact.js), set at whenReady
 let workflows = null;               // the workflows add-on (src/addons/workflows/main.js): open runs read from their folders; null when off
@@ -906,6 +907,7 @@ function pollModelPicks() {
   }
   if (changed) { store.set("modelPicks", picks); dirty = true; }
   if (selfSwitch) selfSwitch.tick();
+  if (freshRestart) freshRestart.tick();
   // Each lane's newest ok switch, whoever asked for it, becomes a note line in its chat (modelpick.js logSwitch).
   if (!MODEL_RES_DIR) return;
   const logs = store.get("modelSwitches") || {};
@@ -1500,12 +1502,16 @@ app.whenReady().then(async () => {
   const launchProfileOf = (key) => launchProfile.of(AGENTS.find((x) => x.key === key));
   // Lean start (lib/leanstart.js): the installed profile follows the shipped base + the user's extra on every app start,
   // so an update carries new base keys. It is only a file: nothing launches with it until config leanStart is on.
-  // The keeper's edits to lean-extra.json (a deny list, artifacts off) install within seconds, no app restart.
+  // The keeper's edits to lean-extra.json (a deny list, artifacts off) install within seconds, no app restart; an edit
+  // to config leanStart (an agent's own block) installs on the config save (watchConfig below).
   const installLean = () => {
     try {
       const crDir = path.join(os.homedir(), ".control-room");
       const r = require("../lib/leanstart").install({ dir: crDir, baseText: fs.readFileSync(path.join(__dirname, "..", "keeper", "lean-settings.json"), "utf8"),
-        read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), rename: (a, b) => fs.renameSync(a, b) });
+        read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), rename: (a, b) => fs.renameSync(a, b),
+        // Per-agent blocks (config leanStart.agents): one lean-agent-<key>.json each; a block taken out leaves no file.
+        agents: CONFIG.leanStart().agents, mockups: CONFIG.leanStart().mockups,
+        list: () => fs.readdirSync(crDir), remove: (p) => fs.unlinkSync(p) });
       if (r.error) fs.promises.appendFile(launchLog, `${new Date().toISOString()} lean start: ${r.error}; installed the base alone\n`).catch(() => {});
     } catch (e) { fs.promises.appendFile(launchLog, `${new Date().toISOString()} lean start: not installed (${String((e && e.message) || e).slice(0, 160)})\n`).catch(() => {}); }
   };
@@ -1594,6 +1600,15 @@ app.whenReady().then(async () => {
       selfCheck.run("manual").catch(() => {});
     }
   };
+  // The model whose own limit stopped this lane, or null: nothing sent to it would be answered (actions.js send).
+  const modelStopOf = (key) => { const l = lanePause(key); return l && l.scope === "model" && limitPaused({ ...(records[key] || initialRecord()), limit: l }) ? (l.model || "model") : null; };
+  // An agent's message from a linked Mac (addons/link/agentsend.js tags and logs it): typed as it came, by the composer
+  // alone, so nothing marks it as the user's send.
+  const typeAgentLine = async (key, line) => {
+    const stop = modelStopOf(key);
+    if (stop) throw new Error(`it is stopped at its ${stop} limit.`);
+    await composer.sendText(key, line, { idleOnly: true });
+  };
   const composer = new Composer({ run: runTmux, session: SESSION, busy: (key) => laneStatus(key), locks: paneLocks,
     stopLog: path.join(os.homedir(), ".control-room", "composer-stops.log"),
     // The feedback-draft card sends no hook, so nothing else marks the lane needs-you: without this the user's held message
@@ -1636,6 +1651,87 @@ app.whenReady().then(async () => {
     laneOf: (sid) => { for (const [key, s] of sessionInfo) if (s && s.sessionId === sid && isRunning(key)) return key; return null; },
     handle: (key, req) => stateApi.laneNote(key, req),
   });
+  // Start yourself over (SPEC "Restart agent" › Start yourself over; lib/freshrestart.js): an agent's
+  // `restart-agent.js --fresh` asks on restart.sock, found from its own session; once its turn ends and its box is
+  // clear it is restarted in a NEW chat (restartOne fresh) under the pane's lock, then woken with self-clear's line
+  // when its handoff note asks. Nothing is typed into a chat on a refusal after "Queued": the log has it.
+  if (!devSnapshot.snapshotMode()) {
+    const FR = require("../lib/freshrestart"), SC = require("../lib/selfclear"), CA = require("./claudeact");
+    const LOG = path.join(os.homedir(), ".control-room", "restart-fresh.log");
+    const log = (key, line) => fs.promises.appendFile(LOG, `${new Date().toISOString()} ${key} ${line}\n`, { mode: 0o600 }).catch(() => {});
+    const queue = new Map(); // key → { at, sessionId, blockedSince, phase: "wait" | "going" | "waking", wakeBy?, oldPid? }
+    const paneOf = (key) => (tmuxAgents.get(key) || {}).paneId || null;
+    const noteOf = (key) => { const n = noteName((tmuxAgents.get(key) || {}).windowName); return n ? path.join(os.homedir(), ".control-room", "handoff", `${n}.md`) : null; };
+    const claudePath = () => require("./claudebin").findClaude();
+    const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
+      return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
+    startNotesDoor({
+      sockPath: path.join(os.homedir(), ".control-room", "restart.sock"),
+      laneOf: (sid) => { for (const [key, s] of sessionInfo) if (s && s.sessionId === sid && isRunning(key)) return key; return null; },
+      handle: (key, req) => {
+        if (!req || req.verb !== "fresh") return { ok: false, error: "Unknown request." };
+        const row = AGENTS.find((x) => x.key === key), name = agentName(key);
+        const why = FR.refusal({ remote: !!(row && row.remote), running: isRunning(key), claude: claudePath(), pane: paneOf(key) });
+        if (why) return { ok: false, error: FR.refusedLine(name, why) };
+        queue.set(key, { at: Date.now(), sessionId: (sessionInfo.get(key) || {}).sessionId || null, phase: "wait", turnSince: (records[key] && records[key].status === "working" && records[key].since) || 0 });
+        log(key, "queued");
+        return { ok: true, out: FR.queuedLine(name) };
+      },
+    });
+    freshRestart = { tick() {
+      for (const [key, q] of queue) {
+        if (q.phase === "going") continue;
+        const pane = paneOf(key), s = sessionInfo.get(key) || {};
+        if (q.phase === "waking") {
+          if (Date.now() > q.wakeBy) { queue.delete(key); log(key, "restarted; not woken (the new chat never showed idle with an empty box)"); continue; }
+          if (!s.sessionId || s.sessionId === q.sessionId || s.pid === q.oldPid || !laneIdleNow(key) || !pane) continue;
+          q.phase = "going";
+          const d = depsFor(claudePath());
+          paneLocks.with(key, "wake", async () => {
+            if (!(await CA.boxClear(d, pane))) throw new Error("box");
+            await d.tmux(["send-keys", "-t", pane, "-l", SC.WAKE_LINE]);
+            await d.tmux(["send-keys", "-t", pane, "Enter"]);
+          }, (what) => new Error(`busy (${what})`))
+            .then(() => { queue.delete(key); log(key, `woken in ${s.sessionId}`); })
+            .catch(() => { q.phase = "waking"; });
+          continue;
+        }
+        const idle = laneIdleNow(key);
+        if (idle && !q.blockedSince) q.blockedSince = Date.now(); // idle since; the 10 min give-up counts from here
+        if (!idle) q.blockedSince = 0;
+        if (idle) q.turnEnded = true; // a later working tick is a new turn: FR.step drops the request
+        const v = FR.step(q, { now: Date.now(), running: isRunning(key), idle, boxClear: true, sessionId: s.sessionId });
+        if (v === "done") { queue.delete(key); log(key, "its chat already changed; nothing done"); continue; }
+        if (v.startsWith("drop:")) { queue.delete(key); log(key, `dropped: ${v.slice(5)}`); continue; }
+        if (v !== "go") continue;
+        // The box is read under the pane's lock: text or a question in it waits (FR.step drops it after 10 min idle).
+        const claude = claudePath(), d = depsFor(claude);
+        if (!claude || !pane) { queue.delete(key); log(key, "dropped: Claude Code or its window wasn't found"); continue; }
+        q.phase = "going";
+        const BOX = "box not clear";
+        paneLocks.with(key, "restart", async () => {
+          if (!(await CA.boxClear(d, pane))) throw new Error(BOX);
+          let rc = false;
+          try { rc = !!JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).bridgeSessionId; } catch { rc = false; }
+          const name = rosterSessionName(key);
+          await CA.restartOne({ key, pane, cwd: s.cwd, name, fresh: true, ...(await launchProfileOf(key)) }, claude, d,
+            require("../lib/restartagent").extra({ rc: require("../lib/settingsmenu").rcFlag(rcWantOf(key), rc), name }));
+        }, (what) => new Error(`busy (${what})`)).then(async () => {
+          log(key, `restarted fresh (was ${q.sessionId})`);
+          const np = noteOf(key);
+          let text = null, mt = 0;
+          try { [text, mt] = await Promise.all([fs.promises.readFile(np, "utf8"), fs.promises.stat(np).then((st) => st.mtimeMs)]); } catch { text = null; }
+          if (!FR.wakeWanted(text, mt, q.at, SC.noteIdle, q.turnSince)) { queue.delete(key); log(key, "not woken (no handoff note written since the request, or it says CURRENT TASK: none)"); return; }
+          Object.assign(q, { phase: "waking", wakeBy: Date.now() + FR.WAKE_WAIT_MS, oldPid: s.pid });
+        }, (e) => {
+          const why = String((e && e.message) || e);
+          if (why === BOX || /^busy \(/.test(why)) { q.phase = "wait"; const v2 = FR.step(q, { now: Date.now(), running: true, idle: true, boxClear: false, sessionId: q.sessionId });
+            if (v2.startsWith("drop:")) { queue.delete(key); log(key, `dropped: ${v2.slice(5)}`); } return; }
+          queue.delete(key); log(key, `failed: ${require("../lib/restartagent").failWords(e)}`);
+        });
+      }
+    } };
+  }
   const mcpDrive = new McpDrive({ run: runTmux, session: SESSION, locks: paneLocks, status: (key) => laneStatus(key), watch: connectorsWatch });
   actionsApi = registerActions({
     composer, cardAnswered, permit, fileId: (p) => chatFiles.idFor(p),
@@ -1648,7 +1744,7 @@ app.whenReady().then(async () => {
     stopped: (key) => { const r = applyStopped(records[key]); if (r !== records[key]) { records[key] = r; store.set("agents", records); schedulePush(); } },
     validKey, records, isRunning, transcripts, store, chatItems,
     setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
-    requestModel, modelStop: (key) => { const l = lanePause(key); return l && l.scope === "model" && limitPaused({ ...(records[key] || initialRecord()), limit: l }) ? (l.model || "model") : null; },
+    requestModel, modelStop: modelStopOf,
     clearLane: async (key) => {
       const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd }, { selfClearOn: CONFIG.selfClear().on });
       return { ...r, note: clearNote(agentName(key), r) };
@@ -1728,6 +1824,7 @@ app.whenReady().then(async () => {
         ch.live.push("roster");
       }
       if (ch.live.includes("fish")) require("../lib/aquarium").setAssign(CONFIG.fish());
+      if (ch.live.includes("leanStart")) installLean(); // an agent's own block (SPEC "Lean start" › Per-agent blocks)
       if (ch.restart.length) settingsRestart += 1;
       if (ch.live.length || ch.restart.length) schedulePush();
     });
@@ -1746,11 +1843,21 @@ app.whenReady().then(async () => {
   mailSidebar = sidebar || null;
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
-    send: (key, text) => actionsApi.send(key, text), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
+    send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
+    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): only where config linkAgentSends is on.
+    // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
+    agents: CONFIG.linkAgentSends() ? { roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
+      type: (key, line) => typeAgentLine(key, line) } : null,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
-  if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads and its send join Run's table, as the desk add-on's proposals do
+  if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads, its send and its card answer join Run's table, as the desk add-on's proposals do
+  // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): only with config phoneDirect, the link
+  // add-on on and a Tailscale phone address (phone/direct.js mode); else null and the door is as it always was.
+  const directMode = require("./phone/direct").mode({ flag: CONFIG.phoneDirect(), linkOn: !!link, host: CONFIG.phoneHost() });
+  if (directMode.why) console.error("phone: " + directMode.why);
+  const phoneDirect = directMode.on ? { tailnet: directMode.tailnet, addonPages: () => ADDON_PAGES,
+    others: () => require("./phone/direct").others(CONFIG.phoneHost(), link.peerHosts(), directMode.tailnet) } : null;
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
-    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName() });
+    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName(), direct: phoneDirect });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
   // The lanes watchdog's signed-out file, or the background restarter's while it is on, read every 5 s (account-io.js
@@ -1803,6 +1910,14 @@ app.whenReady().then(async () => {
   pollT();
   if (DEVICE_ONLY || (store.get("settings") || {}).phoneServer !== false) phone.start(); // device-only: the link's door rides this server, and no Settings could turn it back on
   if (link) link.start();
+  // The socket hooks/cr-send.mjs talks to; null while agents' messages are off (addons/link/agentsend.js).
+  if (link) {
+    try {
+      const as = link.serveAgentSends({ procs: () => exec("/bin/ps", ["-A", "-o", "pid=,ppid=,tty=,comm="]),
+        owners: () => new Map([...sockMap, ...[...tmuxAgents].map(([key, a]) => [Number(a.panePid), key]).filter(([pid]) => pid > 1)]) });
+      if (as) app.on("will-quit", () => as.close());
+    } catch (e) { console.error("link: agents' message socket:", e && e.message); }
+  }
   // Device-only: the pairing code is asked for from this Mac's own Terminal (addons/link/pairdoor.js), never an agent's shell.
   if (link && DEVICE_ONLY) {
     try {

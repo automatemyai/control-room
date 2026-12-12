@@ -1,10 +1,14 @@
 "use strict";
 // The link door (SPEC "Linked Control Rooms"): the routes another of the user's Macs calls on this one, served by the
 // phone server under /link/ (server.js hands every request here first; this answers only its own paths).
-// 🚨 READS AND ONE SEND. A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK) and
-// may send the user's message to an agent (lib.js SEND: a key and the words, nothing else; ruled 2026-12-11). It goes
-// through this Mac's own send, so every hold and refusal of a message typed here applies. Every other call is refused
-// 403 "<this Mac> takes only messages over the link." No card answer, no Stop, no mute, no Run.
+// 🚨 READS AND TWO WRITES. A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
+// may send the user's message to an agent (lib.js SEND: a key and the words, nothing else; ruled 2026-12-11), and may
+// answer a permission or question card (lib.js ANSWER: a key, the card's fingerprint and one answer; ruled 2026-12-11
+// 10:42 PM CST). Each goes through this Mac's own send or answer, so every hold and refusal of one made here applies,
+// and a card that changed on screen is refused as it is here. Every other call is refused 403 "<this Mac> takes only
+// messages and card answers over the link." No Stop, no mute, no Run.
+// 🚨 A card answer that arrives here can approve a command on this Mac. Each one is logged: the Mac it came from, the
+// agent, its session and which button, never a word of the card or of a typed answer.
 // 🚨 A message that arrives here is typed into the agent's pane and lands in its transcript as a USER message. Each
 // one is logged: the Mac it came from, the agent, its session, its size and its hash, never its words.
 // Who may call: POST /link/pair needs the 6-digit code the user's click opened (2 minutes, 5 wrong tries); every
@@ -19,10 +23,13 @@
 // straight to 127.0.0.1 carries whatever headers its sender wrote. The key file's lock is what stands there.
 // Never logs a code, a key or a body (a message's size and hash only). Every answer carries the protocol number.
 // Routes: POST /link/pair { code, name, host } → { key, name, host } · POST /link/call/<name> { args } → { result }
-// (send: { args: [key, text] } → { result: { ok } | { ok: false, error } }) ·
+// (send: { args: [key, text] } → { result: { ok } | { ok: false, error } } ·
+//  answer: { args: [key, fp, answer] } → { result: { ok, moved } | { ok: false, error } }) ·
+// POST /link/call/agentSend { args: [to, from, text] } (an agent's message, only where the user turned it on) ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
 const L = require("./lib");
+const AS = require("./lib-agentsend");
 const { ROUTES } = require("../../main/phone/routes");
 const { createAddresses } = require("./addresses");
 
@@ -54,9 +61,12 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 
 // deps: { api (the window.cr functions), store (store.js), pairing (createPairing), me() → { name, host },
 //         send?(key, text) → { ok } | { ok: false, error } (this Mac's own send; none: no message is taken),
-//         sessionOf?(key) → that agent's session id or null (the log's),
+//         answer?(key, fp, answer) → { ok, moved } | { ok: false, error } (this Mac's own card answer; none: no
+//         answer is taken), sessionOf?(key) → that agent's session id or null (the log's),
+//         agentInbox?(peerName, [to, from, text]) → { ok } | { ok: false, error } (agentsend.js; none: agents'
+//         messages are off on this Mac and refused by name),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, sessionOf = () => null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, sessionOf = () => null, agentInbox = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -150,8 +160,38 @@ function createLinkDoor({ api, store, pairing, me, send = null, sessionOf = () =
     json(res, 200, { ok: true, result: ok ? { ok: true } : { ok: false, error: (r && typeof r.error === "string" && r.error) || "no answer." } });
   }
 
+  // The user's answer to a card, clicked on a linked Mac. This Mac's own answer reads the screen again and takes it
+  // only while the same card (fp) still shows. The answer back: taken (and whether the prompt left the screen), or
+  // this Mac's own refusal, nothing else.
+  async function takeAnswer(req, res, peer) {
+    const body = await readJson(req, L.ANSWER_BODY_MAX);
+    const args = L.answerArgs(body && body.args);
+    if (!args) { fail(res, 400, "Not allowed over the link."); return; }
+    const [key, fp, ans] = args;
+    let sid = null, r = null;
+    try { sid = sessionOf(key); } catch { sid = null; }
+    try { r = await answer(key, fp, ans); } catch { r = null; }
+    const ok = !!(r && r.ok === true);
+    log(`card answer from ${peer.name}: ${ok ? (r.moved === false ? "not taken" : "answered") : "refused"}, ${L.answerMark(ans)}, session ${typeof sid === "string" && sid ? sid : "unknown"}, to ${key}`);
+    json(res, 200, { ok: true, result: ok ? { ok: true, moved: r.moved !== false } : { ok: false, error: (r && typeof r.error === "string" && r.error) || "no answer." } });
+  }
+
+  // One agent's message from a paired Mac's agent (agentsend.js): the sender's Mac is the pair's saved name, never
+  // a value in the body. The inbox logs it; nothing here does.
+  async function takeAgentSend(req, res, peer) {
+    if (typeof agentInbox !== "function") { fail(res, 403, AS.WORDS.off(me().name)); return; }
+    const body = await readJson(req, AS.BODY_MAX);
+    const args = AS.agentArgs(body && body.args);
+    if (!args) { fail(res, 400, AS.WORDS.text); return; }
+    let r = null;
+    try { r = await agentInbox(peer.name, args); } catch { r = null; }
+    json(res, 200, { ok: true, result: r && r.ok === true ? { ok: true } : { ok: false, error: (r && typeof r.error === "string" && r.error) || "no answer." } });
+  }
+
   async function call(req, res, name, peer) {
+    if (name === AS.CALL) { await takeAgentSend(req, res, peer); return; }
     if (L.SEND.includes(name) && typeof send === "function") { await takeSend(req, res, peer); return; }
+    if (L.ANSWER.includes(name) && typeof answer === "function") { await takeAnswer(req, res, peer); return; }
     const route = L.LOOK.includes(name) && Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;
     if (!route || typeof api[name] !== "function") { fail(res, 403, L.notOverLink(me().name)); return; }
     const body = await readJson(req);

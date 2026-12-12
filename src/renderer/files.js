@@ -24,7 +24,11 @@ let fcViewer = null;        // { ids, idx, id, el, pushed, file?, from? }
 
 // The reads, by id (a snapshot swaps these and fcUrl for fakes; window.cr itself is frozen).
 const fcApi = { info: (id) => window.cr.fileInfo(id), text: (id) => window.cr.fileText(id) };
-let fcUrl = (id, dl, page) => (window.CR_PHONE ? `/api/file/${id}` : `crfile://f/${id}`) + (dl ? "?dl=1" : page ? "?page=1" : "");
+// On the phone with another Mac in view (shim.js crMac.base) the bytes are that Mac's: its address goes in front, and
+// a fetch of it carries the session there (fcCred).
+const fcBase = () => (window.CR_PHONE && window.crMac && window.crMac.base) || "";
+const fcCred = () => (fcBase() ? "include" : "same-origin");
+let fcUrl = (id, dl, page) => (window.CR_PHONE ? `${fcBase()}/api/file/${id}` : `crfile://f/${id}`) + (dl ? "?dl=1" : page ? "?page=1" : "");
 const fcSvg = (inner, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const FC_PAGE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
 const FC_ICON = {
@@ -129,7 +133,7 @@ async function fcCardAct(card, kind) {
 
 // The file's bytes as a File, for the phone's share sheet.
 async function fcFetchFile(id) {
-  const r = await fetch(fcUrl(id), { credentials: "same-origin", cache: "no-store" });
+  const r = await fetch(fcUrl(id), { credentials: fcCred(), cache: "no-store" });
   if (!r.ok) throw new Error("not ok");
   const blob = await r.blob();
   const type = (r.headers.get("content-type") || "").split(";")[0] || "application/octet-stream";
@@ -302,8 +306,8 @@ function fcOpen(id, from, ids) {
 }
 
 // An HTML file opens as the page it is (SPEC "Files in chat" › HTML as the page), with Page | Code in the head. The
-// page is sealed by what serves it (lib/chatfiles.js PAGE_CSP) and by its frame: the Mac runs its own scripts, the
-// phone none. The mail sidebar's door shows the source only.
+// page is sealed by what serves it (lib/chatfiles.js PAGE_CSP) and by its frame: it runs its own scripts, nothing
+// more. The mail sidebar's door shows the source only.
 const fvPages = (i) => !!i && i.preview === "html" && !window.CR_MAIL_DOOR;
 
 // Draws file idx of the open viewer: its head (with "2 of 4"), body and buttons. Anything still loading for the file
@@ -330,8 +334,7 @@ function fvShow(idx, code) {
   body.scrollTop = 0;
   v.el.querySelector("[data-fv-foot]").innerHTML = `<span class="fv-msg" data-fv-msg role="status"></span>${fvButtonsHtml(id, i)}`;
   for (const b of v.el.querySelectorAll("[data-fv-step]")) b.disabled = !v.ids[idx + Number(b.dataset.fvStep)];
-  if (paged) { if (window.CR_PHONE) fvScriptsNote(id); }
-  else if (["text", "markdown", "csv", "html"].includes(i.preview)) fvLoadText(id, i);
+  if (!paged && ["text", "markdown", "csv", "html"].includes(i.preview)) fvLoadText(id, i);
   if (window.CR_PHONE) fvPrepareShare(v, id, i);
   v.zoom = null;
   if (i.preview === "image") { if (window.CR_PHONE) fvPinch(body.querySelector(".fv-img")); else fvMacZoom(v, body.querySelector(".fv-img")); }
@@ -348,8 +351,8 @@ function fcClose(fromPop) {
 }
 
 function fvBodyHtml(id, i, paged) {
-  // 🚨 The frame's sandbox is half the seal: an opaque origin always, scripts on the Mac only, no other power.
-  if (paged) return `<iframe class="fv-page" sandbox="${window.CR_PHONE ? "" : "allow-scripts"}" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}"></iframe>`;
+  // 🚨 The frame's sandbox is half the seal: an opaque origin always, its own scripts, no other power.
+  if (paged) return `<iframe class="fv-page" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}"></iframe>`;
   if (i.preview === "image") return `<div class="fv-img"><img src="${fcUrl(id)}" alt="${esc(i.name)}" draggable="false"></div>`;
   if (i.preview === "pdf" && !window.CR_PHONE) return `<iframe class="fv-pdf" src="${fcUrl(id)}" title="${esc(i.name)}"></iframe>`;
   if (["text", "markdown", "csv", "html"].includes(i.preview)) return `<div class="fv-wait"><span class="spin" aria-hidden="true"></span>Loading…</div>`;
@@ -369,13 +372,6 @@ function fvButtonsHtml(id, i) {
     `<button type="button" class="fv-btn primary" data-fv-save="${id}">${FC_ICON.down}Save a copy</button>`;
 }
 
-// The phone draws a page with its scripts off: said once, quietly, when the page has any.
-async function fvScriptsNote(id) {
-  let r = null;
-  try { r = await fcApi.text(id); } catch { r = null; }
-  if (!fcViewer || fcViewer.id !== id || fcViewer.code) return;
-  if (r && r.ok && typeof r.text === "string" && /<script[\s>]/i.test(r.text)) fvSay("Scripts are off on the phone.");
-}
 
 async function fvLoadText(id, i) {
   let r = null;

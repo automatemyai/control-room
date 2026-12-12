@@ -73,7 +73,7 @@ test("the panel: summary, version small, plain words; detail text is never the v
   assert.doesNotMatch(html, /Changed/);
   assert.match(html, /2 checks passing · 1 with nothing to check yet/);
   assert.match(html, />Check now</);
-  assert.match(html, />Run again</);
+  assert.match(html, />Check again</);
   assert.doesNotMatch(html, /sk-foot|Runs Mondays/, "no footnote under the checks");
   for (const c of checks) assert.ok(!html.includes(c.reason), `${c.id}'s detail hidden by default`);
   assert.doesNotMatch(html, /Compacting shows in chats/, "the passing list is folded");
@@ -94,7 +94,7 @@ test("the panel while checking: Checking… at the top and both run buttons disa
   assert.match(html, /sk-running/);
   assert.match(html, /<button class="btn primary" data-sc-run disabled>Checking…<\/button>/);
   assert.match(html, /data-sc-run disabled>Checking…<\/button><\/div>/);
-  assert.doesNotMatch(html, /Check now|Run again/);
+  assert.doesNotMatch(html, /Check now|Check again/);
   assert.doesNotMatch(html, /Needs a look/, "last run's problem is not shown as current while a fresh run goes");
 });
 
@@ -111,16 +111,16 @@ test("the fix button shows only when Robots offers one, and its busy words repla
   assert.match(html, /Not sent: x/);
 });
 
-test("Send to <keeper>: only with no robot fix, never on a card only the user can act on; busy reads Sending…", () => {
+test("Send to <keeper>: only with no robot fix, never on a card only the user can act on; busy reads Checking… (it measures again first)", () => {
   const e = V.model(details([fail("events"), fail("folders"), { ...fail("version-current"), act: "switch" }]), NOW);
   const btn = (html) => (html.match(/data-sk-keeper="[^"]+"/g) || []);
   assert.deepEqual(btn(V.bodyHtml(e)), []); // no keeper set
   assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H" })), ['data-sk-keeper="events"']);
   assert.match(V.bodyHtml(e, { keeper: "H" }), />Send to H</);
-  assert.match(V.bodyHtml(e, { keeper: "H", keeperBusy: "events" }), /data-sk-keeper="events" disabled>Sending…</);
+  assert.match(V.bodyHtml(e, { keeper: "H", keeperBusy: "events" }), /data-sk-keeper="events" disabled>Checking…</);
   assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } })), []);
   assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", readOnly: true })), ['data-sk-keeper="events"']); // the phone keeps Send to
-  assert.doesNotMatch(V.bodyHtml(e, { keeper: "H", readOnly: true }), /data-sc-run|data-sk-act/);
+  assert.doesNotMatch(V.bodyHtml(e, { keeper: "H", readOnly: true }), /data-sk-act/);
   const s = V.model(details([], { signals: fail("signals") }), NOW);
   assert.deepEqual(btn(V.bodyHtml(s, { keeper: "H" })), ['data-sk-keeper="signals"']);
 });
@@ -128,7 +128,8 @@ test("Send to <keeper>: only with no robot fix, never on a card only the user ca
 test("the keeper's ask: plain name, version, meaning, the raw line, and what to do", () => {
   assert.equal(V.keeperAsk(fail("events", "2 events lack field_x"), "2.1.322", null),
     "Control Room's self-check found a problem: Status messages read correctly (Claude Code 2.1.322). Status messages changed; some states may show wrong.\n" +
-    "Details: 2 events lack field_x\nPlease find the cause, fix it, and tell me what happened.");
+    "Details: 2 events lack field_x\nPlease find the cause, fix it, and tell me what happened. " +
+    "Fixed, or already fine? Run `touch ~/.control-room/selfcheck-recheck`: the self-check measures again within a minute and the card clears if it passes.");
   assert.match(V.keeperAsk({ id: "hooks", result: "fail" }, null, { one: "lane", many: "lanes" }), /^Control Room's self-check found a problem: Lanes report what they're doing\. .*\nDetails: none\n/);
 });
 
@@ -201,12 +202,14 @@ test("the rail banner's words: a title and one line, setup words when every fail
   assert.equal(V.banner(null), null);
 });
 
-test("read only (the phone): the same cards and passing list, no Run, fix, switch or Check now button; says where they are", () => {
+test("read only (the phone): the same cards and passing list, Check again and Check now (his 2026-12-12), no fix or switch button", () => {
   const m = V.model(details([fail("hooks"), fail("version-current"), pass("events")]), NOW);
   const full = V.bodyHtml(m, { fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } });
   assert.match(full, /data-sc-run/);
   const ro = V.bodyHtml(m, { readOnly: true, fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } });
-  assert.doesNotMatch(ro, /data-sc-run|data-sk-fix|data-sk-act|sk-acts/);
+  assert.doesNotMatch(ro, /data-sk-fix|data-sk-act/);
+  assert.match(ro, />Check again</);
+  assert.match(ro, /<button class="btn primary" data-sc-run>Check now<\/button>/);
   assert.match(ro, /data-run-cancel/);
   assert.doesNotMatch(ro, /Self-check on the Mac|shapes and counts/);
   assert.match(ro, /sk-card/);

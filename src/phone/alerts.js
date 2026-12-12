@@ -85,7 +85,7 @@
     };
     go();
   }
-  if (supported()) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "cr-open") openTarget(e.data.open); });
+  if (supported()) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "cr-open" && !(OPEN.test(String(e.data.open || "")) && window.crAwayHome && window.crAwayHome("?open=" + encodeURIComponent(e.data.open)))) openTarget(e.data.open); });
 
   document.addEventListener("DOMContentLoaded", () => {
     const q = new URLSearchParams(location.search).get("open");

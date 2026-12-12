@@ -301,6 +301,18 @@ function holdDraft(k, text, kind, sent = null) {
 // Held messages go out when the turn ends (called after every state push and transcript update): plain messages together, a slash
 // command on its own. What is left waits for the next turn to end.
 // A slash command, or a button's send (a broadcast held until free: it keeps its own tag line), goes on its own.
+// A held clear or compact still waiting a minute after its agent went quiet can no longer finish here: dropped, said
+// in words (the phone list shows it as a toast), and a second tap takes the shortcut. Returns true when dropped.
+const HELD_STUCK_MS = 60000;
+function heldWaitIdle(k, h) {
+  if (!h.idleSeen) { h.idleSeen = Date.now(); setTimeout(() => flushHeld(k), HELD_STUCK_MS + 500); return false; }
+  if (Date.now() - h.idleSeen < HELD_STUCK_MS) return false;
+  held[k] = (held[k] || []).filter((x) => x !== h);
+  const btn = h.clear ? "Clear" : "Compact";
+  ringSay(k, `Didn't ${btn.toLowerCase()}: its answer never reached this screen. Tap ${btn} again.`);
+  renderLog(k);
+  return true;
+}
 const isCommand = (h) => /^\//.test(h.text) || !!h.button;
 async function flushHeld(k) {
   if (connOffline() || flushHeld.busy?.[k]) return;
@@ -312,12 +324,15 @@ async function flushHeld(k) {
   // A refused send (failed) waits at the end for its Retry; it never goes by itself.
   if ((held[k] || []).some((h) => h.failed)) held[k] = [...held[k].filter((h) => !h.failed), ...held[k].filter((h) => h.failed)];
   const r0 = rec(k), st = r0.status, list = held[k];
+  // Before mayFlush: it holds a note back while the lane works, and the idle clock must restart on every working tick, or a
+  // long notes turn ran it out and the clear was dropped the moment the turn ended.
+  if (list && list.length && list[0].note && (st === "working" || r0.dialog)) list[0].idleSeen = 0;
   if (!list || !list.length || list[0].failed || !CRHeld.mayFlush(list[0], { status: st, dialog: r0.dialog })) return;
   if (list[0].whenFree && lockOf(k)) return; // still waiting on the push, or signed off
-  if (list[0].after && !((r0.since || 0) > list[0].after)) return;
+  if (!CRHeld.turnBegan(list[0], r0.since)) { if (list[0].note) heldWaitIdle(k, list[0]); return; }
   if (list[0].note) { // the ring's compact or clear: only after "Ready to compact." / "Ready to clear." (compact.js)
     const why = compactGate(k, list[0]);
-    if (why === "wait") return;
+    if (why === "wait") { heldWaitIdle(k, list[0]); return; }
     if (why) { held[k] = list.slice(1); ringSay(k, why); renderLog(k); return; }
     if (list[0].clear) { held[k] = list.slice(1); renderLog(k); clearGo(k); return; } // nothing typed: main clears it
   }

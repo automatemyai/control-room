@@ -6,7 +6,7 @@
 //   - names a roster agent by its live session's name → allowed
 //   - names a roster agent another way (key, letter, name, an old session name) → refused with the name to send to
 //   - names a roster agent that is not running → refused: a message would reach no one
-//   - "<agent>@<Mac>" for another Mac → refused: agents on another Mac can't be messaged yet
+//   - "<agent>@<Mac>" for another Mac → refused: SendMessage reaches this Mac only (hooks/cr-send.mjs is the way to another Mac)
 //   - names nothing on the roster → allowed (a peer this Mac does not manage)
 // A no-op in a project that has its own SendMessage guard in .claude/settings.json or settings.local.json (the
 // Integrator's condition 2026-12-10: one send never gets two different refusals). Any error allows the send: the
@@ -39,7 +39,7 @@ export function projectGuards(dir) {
 export function verdict(to, rows, device) {
   const { word, mac } = splitAddress(to);
   if (!word) return null;
-  if (mac && norm(mac) !== norm(device)) return `${word} is on ${mac}, not this Mac (${device}). Agents on another Mac can't be messaged yet.`;
+  if (mac && norm(mac) !== norm(device)) return `${word} is on ${mac}, not this Mac (${device}). SendMessage reaches this Mac only: another Mac's agent takes hooks/cr-send.mjs "${word}@${mac}", where the user turned that on.`;
   const hit = match(rows, word, { exact: true });
   if (!hit.length) return null;
   if (hit.some((r) => r.live && r.session && norm(r.session) === norm(word))) return null;

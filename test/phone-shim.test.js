@@ -30,7 +30,8 @@ function loadShim({ respond = () => ({ status: 200, body: {} }), prefs = {}, ext
     document: { addEventListener() {}, documentElement: { classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } }, visibilityState: "visible" },
     addEventListener() {}, dispatchEvent() {}, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
     Intl, URL, Math, Number, Date, isFinite,
-    localStorage: { getItem: (k) => (k in prefs ? prefs[k] : null), setItem: (k, v) => { prefs[k] = String(v); } },
+    localStorage: { getItem: (k) => (k in prefs ? prefs[k] : null), setItem: (k, v) => { prefs[k] = String(v); }, removeItem: (k) => { delete prefs[k]; },
+      get length() { return Object.keys(prefs).length; }, key: (i) => Object.keys(prefs)[i] ?? null },
     location: { replace: (u) => replaced.push(u) },
     navigator: { clipboard: { writeText: async () => {} } },
     fetch: async (url, opts) => {
@@ -39,7 +40,7 @@ function loadShim({ respond = () => ({ status: 200, body: {} }), prefs = {}, ext
       return { status: r.status, ok: r.status >= 200 && r.status < 300, json: async () => r.body };
     },
     EventSource: class {
-      constructor(url) { this.url = url; this.readyState = 0; this.on = {}; sources.push(this); }
+      constructor(url, init) { this.url = url; this.init = init; this.args = arguments.length; this.readyState = 0; this.on = {}; sources.push(this); }
       addEventListener(type, fn) { this.on[type] = fn; }
       close() {}
     },
@@ -183,12 +184,13 @@ test("the phone page loads the shim first and every renderer script the desktop 
   const srcs = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1].replace(/^\/|^\.\.\//, ""));
   const p = srcs(phone), d = srcs(desk);
   assert.equal(p[0], "lib/conn.js"); // the connection state the shim keeps (SPEC "When the Mac goes away")
-  assert.equal(p[1], "phone/shim.js");
+  assert.equal(p[1], "lib/phonemacs.js"); // the phone's own list of Macs: the shim reads the Mac in view from it
+  assert.equal(p[2], "phone/shim.js");
   assert.equal(p[p.length - 1], "phone/phone.js");
   // The phone's own parts load after every desktop script, just before phone.js; the passkey library comes with
   // them (the in-place Face ID sheet, phone/resign.js).
   const VENDOR = "vendor/simplewebauthn-browser.umd.min.js";
-  const mid = p.slice(2, -1), firstOwn = mid.findIndex((s) => s.startsWith("phone/") || s === VENDOR);
+  const mid = p.slice(3, -1), firstOwn = mid.findIndex((s) => s.startsWith("phone/") || s === VENDOR);
   const own = mid.slice(firstOwn).filter((s) => s !== VENDOR);
   assert.ok(own.every((s) => s.startsWith("phone/")), own.join(" "));
   for (const f of ["phone/viewport.js", "phone/swipeback.js", "phone/resign.js", "phone/drafts.js", "phone/paging.js",
@@ -293,4 +295,148 @@ test("a resync keeps older pages when the newest page overlaps the phone's newes
   page = { items: [{ seq: 1, t: "new run" }, { seq: 2, t: "b" }], more: false, before: null };
   await ctx.crResync();
   assert.deepEqual(got.pop(), { key: "A", items: [{ seq: 1, t: "new run" }, { seq: 2, t: "b" }], reset: true });
+});
+
+// ---------- One phone app, every Mac directly (SPEC "One phone, every Mac directly"), the shim's part ----------
+
+const PM = require("../src/lib/phonemacs");
+const HOME = "desk.example.ts.net", LAP = "laptop.example.ts.net", API = "ab12cd";
+// The page as the home Mac serves it in direct mode: the cr-phone-api meta, its own host, the phone's list of Macs.
+function loadDirect({ view = "", hash = "", search = "", api = API, respond, prefs = {}, lib = true } = {}) {
+  const replaced = [];
+  const p = { "cr.phone.macs": JSON.stringify([{ name: "Laptop", host: LAP }]), ...(view ? { "cr.phone.mac": view } : {}), ...prefs };
+  const doc = { addEventListener() {}, documentElement: { classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } }, visibilityState: "visible",
+    querySelector: (sel) => (api && sel === 'meta[name="cr-phone-api"]' ? { content: api } : null) };
+  const out = loadShim({ respond, prefs: p, extra: { ...(lib ? { CRPhoneMacs: PM } : {}), document: doc, location: { hostname: HOME, hash, search, replace: (u) => replaced.push(u) } } });
+  return { ...out, replaced, prefs: p };
+}
+const snapOk = (url) => ({ status: 200, body: url.endsWith("/api/snapshot") ? { roster: [], settings: {}, phoneApi: API, update: { kind: "page" }, link: { me: "Desk" } } : { ok: true } });
+
+test("direct: off without the page's meta or the lib, and with the home Mac in view every call is as before", async () => {
+  for (const o of [{ api: "" }, { lib: false }, {}]) {
+    const { cr, ctx, fetches, sources } = loadDirect({ ...o, view: o.api === "" || o.lib === false ? LAP : "", respond: snapOk });
+    await cr.send("A", "hi");
+    cr.onState(() => {});
+    assert.equal(fetches[0].url, "/api/send");
+    assert.equal(fetches[0].opts.credentials, "same-origin");
+    assert.equal(sources[0].url, "/api/events");
+    assert.equal(sources[0].args, 1, "the home stream keeps the one-argument form");
+    assert.equal(ctx.crMac.view, "");
+    assert.equal(ctx.crMac.base, "");
+    assert.equal(ctx.crMac.direct, !("api" in o) && !("lib" in o));
+  }
+});
+
+test("direct: a paired Mac in view gets every call, the probe and the stream at its address, with credentials", async () => {
+  const { cr, ctx, fetches, sources, prefs } = loadDirect({ view: LAP, respond: snapOk });
+  assert.equal(ctx.crMac.view, LAP);
+  const s = await cr.snapshot();
+  assert.equal(s.update, null, "Update ready is the home Mac's");
+  await cr.send("A", "hi");
+  cr.onState(() => {});
+  await ctx.crResync();
+  for (const f of fetches) { assert.ok(f.url.startsWith("https://" + LAP + "/api/"), f.url); assert.equal(f.opts.credentials, "include", f.url); }
+  assert.deepEqual(fetches.map((f) => f.url.slice(("https://" + LAP).length)), ["/api/snapshot", "/api/send", "/api/snapshot"]);
+  assert.equal(sources[0].url, "https://" + LAP + "/api/events");
+  assert.deepEqual(plain(sources[0].init), { withCredentials: true });
+  assert.equal(ctx.crMac.everState(), true);
+  assert.equal(prefs["cr.phone.lastSeen"], undefined, "the offline screen's time is the home Mac's");
+  assert.equal(prefs["cr.phone.look"], undefined);
+  assert.equal(prefs["cr.phone.home"], undefined, "another Mac's name for itself is never the home Mac's");
+});
+
+test("direct: alerts and updates are always the home Mac's; their failure there opens no sheet and starts no probe", async () => {
+  let reauth = 0;
+  const { cr, ctx, fetches } = loadDirect({ view: LAP, respond: (url) => (url.startsWith("https://") ? { status: 200, body: { ok: true } } : { status: 401, body: {} }) });
+  ctx.crReauth = () => { reauth++; };
+  const answers = [await ctx.crPush.key("e"), await ctx.crPush.subscribe({}), await ctx.crPush.unsubscribe("e"), await cr.updateApply(), await cr.updateFetch(), await cr.updateCheck()];
+  assert.deepEqual(fetches.map((f) => f.url), ["/api/pushKey", "/api/pushSubscribe", "/api/pushUnsubscribe", "/api/phoneUpdateApply", "/api/phoneUpdateFetch", "/api/phoneUpdateCheck"]);
+  for (const f of fetches) assert.equal(f.opts.credentials, "same-origin");
+  for (const a of answers) { assert.equal(a.ok, false); assert.equal(a.signedOut, true); }
+  assert.equal(reauth, 0);
+  assert.equal(ctx.crConn.state().mode, "online");
+  // With the home Mac in view the same 401 is the page's own session ending: the sheet opens.
+  const home = loadDirect({ respond: () => ({ status: 401, body: {} }) });
+  home.ctx.crReauth = () => { reauth++; };
+  await home.ctx.crPush.key("e");
+  assert.equal(reauth, 1);
+});
+
+test("direct: the home Mac's name is kept from its own snapshot", async () => {
+  const { cr, prefs } = loadDirect({ respond: snapOk });
+  const s = await cr.snapshot();
+  assert.deepEqual(plain(s.update), { kind: "page" });
+  assert.equal(prefs["cr.phone.home"], "Desk");
+  assert.ok(prefs["cr.phone.look"]);
+});
+
+test("direct: a Mac on another phone API is marked and the phone goes back to the home Mac, in the first read and in a resync", async () => {
+  const other = (url) => ({ status: 200, body: url.endsWith("/api/snapshot") ? { roster: [], settings: {}, phoneApi: "ff00" } : { ok: true } });
+  const a = loadDirect({ view: LAP, respond: other });
+  let done = false;
+  a.cr.snapshot().then(() => { done = true; });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(done, false, "the page is leaving: nothing is drawn from that Mac");
+  assert.deepEqual(a.replaced, ["/"]);
+  assert.equal(a.prefs["cr.phone.mac"], undefined);
+  assert.deepEqual(JSON.parse(a.prefs["cr.phone.old"]), { [LAP]: "ff00" });
+
+  let api = API;
+  const b = loadDirect({ view: LAP, respond: (url) => ({ status: 200, body: url.endsWith("/api/snapshot") ? { roster: [], settings: {}, ...(api ? { phoneApi: api } : {}) } : { ok: true } }) });
+  const got = [];
+  b.cr.onState((s) => got.push(s));
+  await b.ctx.crResync();
+  assert.equal(got.length, 1);
+  api = ""; // that Mac was put back on a build with no direct mode
+  await b.ctx.crResync();
+  assert.equal(got.length, 1, "its state is not drawn");
+  assert.deepEqual(b.replaced, ["/"]);
+  assert.deepEqual(JSON.parse(b.prefs["cr.phone.old"]), { [LAP]: "0" });
+});
+
+test("direct: an alert or a deep link always opens the home Mac, and the stored view is dropped", () => {
+  for (const o of [{ hash: "#open=A" }, { search: "?open=A" }]) {
+    const { ctx, prefs } = loadDirect({ view: LAP, ...o });
+    assert.equal(ctx.crMac.view, "");
+    assert.equal(prefs["cr.phone.mac"], undefined);
+  }
+  assert.equal(loadDirect({ view: "mini.example.ts.net" }).ctx.crMac.view, "", "a Mac the phone never paired is never in view");
+});
+
+test("direct: ask, show, add and remove", async () => {
+  let status = 200, api = API;
+  const { ctx, fetches, replaced, prefs } = loadDirect({ prefs: { ["cr.phone.draft@" + LAP + ".A"]: "x", "cr.phone.draft.A": "home", ["cr.phone.scope." + LAP]: "tailnet" },
+    respond: () => ({ status, body: { roster: [], settings: {}, phoneApi: api } }) });
+  const m = ctx.crMac;
+  assert.equal(await m.ask("x.other-example.ts.net"), "off");
+  assert.equal(await m.ask(HOME), "off");
+  assert.equal(fetches.length, 0, "never a call to a host outside the home Mac's tailnet");
+  assert.equal(await m.ask(LAP), "ok");
+  assert.equal(fetches[0].url, "https://" + LAP + "/api/snapshot");
+  assert.equal(fetches[0].opts.credentials, "include");
+  assert.equal(fetches[0].opts.headers["X-CR-Auto"], "1");
+  api = "ff"; assert.equal(await m.ask(LAP), "old");
+  assert.deepEqual(plain(m.old()), { [LAP]: "ff" });
+  assert.equal(await m.show(LAP), "old");
+  assert.deepEqual(replaced, [], "a Mac on another phone API is never put in view");
+  api = API; assert.equal(await m.ask(LAP), "ok");
+  assert.deepEqual(plain(m.old()), {}, "the mark clears once it matches");
+  status = 503; assert.equal(await m.show(LAP), "off");
+  assert.deepEqual(replaced, []);
+  status = 401; assert.equal(await m.show(LAP), "signedout");
+  assert.equal(prefs["cr.phone.mac"], LAP);
+  assert.deepEqual(replaced, ["/"]);
+
+  assert.equal(m.add({ name: "Mini", host: "mini.example.ts.net" }), true);
+  assert.equal(m.add({ name: "Evil", host: "x.other-example.ts.net" }), false);
+  assert.equal(m.add({ name: "<b>", host: "mini2.example.ts.net" }), false);
+  assert.deepEqual(plain(m.macs()).map((x) => x.name), ["Laptop", "Mini"]);
+  m.remove(LAP);
+  assert.deepEqual(plain(m.macs()).map((x) => x.name), ["Mini"]);
+  assert.equal(prefs["cr.phone.draft@" + LAP + ".A"], undefined);
+  assert.equal(prefs["cr.phone.scope." + LAP], undefined);
+  assert.equal(prefs["cr.phone.draft.A"], "home", "the home Mac's drafts stay");
+  m.showHome();
+  assert.equal(prefs["cr.phone.mac"], undefined);
+  assert.equal(replaced.length, 2);
 });

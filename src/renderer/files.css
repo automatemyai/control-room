@@ -9,7 +9,7 @@
 .fc-main:focus-visible, .fc-act:focus-visible, .fc-row:focus-visible, .fc-tile:focus-visible, .fc-ib:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .fc-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--bubble); color: var(--muted); }
 .fc-ic svg { width: 18px; height: 18px; }
-.fc-ic .spin { width: 14px; height: 14px; }
+.fc-ic .spin { width: 14px; height: 14px; border-width: 2px; }
 .fc-k-pdf { background: var(--red-soft); color: var(--red-ink); }
 .fc-k-sheet { background: var(--mint-soft); color: var(--mint-ink); }
 .fc-k-doc, .fc-k-mail { background: var(--blue-soft); color: var(--blue-ink); }
@@ -174,7 +174,7 @@
 .fv-none, .fv-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   padding: 24px; text-align: center; color: var(--muted); }
 .fv-wait { flex-direction: row; }
-.fv-wait .spin { width: 14px; height: 14px; }
+.fv-wait .spin { width: 14px; height: 14px; border-width: 2px; }
 .fv-none .fc-ic { width: 64px; height: 64px; border-radius: 14px; }
 .fv-none .fc-ic svg { width: 30px; height: 30px; }
 .fv-none-n { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
@@ -233,7 +233,7 @@ button.mf-t:hover { border-color: var(--line-strong); }
 @media (prefers-reduced-motion: reduce) { .mf-t, .mf-img::after { transition: none; } }
 .mf-file { max-width: 220px; padding: 0 10px 0 8px; color: var(--fg); }
 .mf-t svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
-.mf-t .spin { width: 14px; height: 14px; }
+.mf-t .spin { width: 14px; height: 14px; border-width: 2px; }
 .mf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A picture the chat can't draw (a web address, a path it couldn't place): its words and address, never nothing (md.js image). */
 .md-img { color: var(--muted); font-style: italic; overflow-wrap: anywhere; }

@@ -369,6 +369,9 @@ class Composer {
     if (body.length > MAX_TEXT) return Promise.reject(new SendError("Message is too long to type."));
     return this.exclusive(key, async () => {
       if (opts.interrupt) await this.interrupt(key);
+      // opts.idleOnly (an agent's message over the link): refused once the lock is held if a turn is running, so it is never
+      // typed into a turn another send started while it waited (SPEC: refused, never held or queued).
+      if (opts.idleOnly && await this.running(key)) throw new SendError("it is working.");
       let before = await this.readyBox(key); // first: it may set the window's size back (fitWindow)
       const view = { cap: await this.capOf(key), width: await this.widthOf(key), tallest: 0 };
       if (!before.empty) {

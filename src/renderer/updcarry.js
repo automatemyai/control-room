@@ -71,7 +71,7 @@ async function updRestore(carried) {
     if (h.view === "chat" && keys[0]) openHere(keys[0]);
     else if (h.view === "flush" && typeof showFlush === "function") showFlush(true);
   } else if (keys.length && keys.join() !== panes.join()) {
-    panes = keys.slice();
+    panes = keys.slice(); paneTop = null; // another list than the saved layout's: its row split no longer fits, one row
     focusedId = keys.includes(h.focused) ? h.focused : keys[0];
     render(); panes.forEach(loadItems);
   }

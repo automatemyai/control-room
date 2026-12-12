@@ -89,6 +89,8 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
    card's **Mark reviewed** (or you, writing `{ "<check id>": "<ISO time now>" }` into
    `~/.control-room/reviewed-through.json`, keeping the other id, chmod 600) stops older lines counting. Never empty
    or move the logs: they are the evidence.
+5. **A self-check card you fixed, or found already fine:** `touch ~/.control-room/selfcheck-recheck`. The app measures
+   again within a minute and the card clears only if the check passes. Never clear a card any other way.
 
 ## One part at a time, when they ask
 

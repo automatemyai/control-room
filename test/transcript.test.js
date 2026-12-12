@@ -311,3 +311,14 @@ test("the script-sent relays measured 2026-12-11 are each named from their openi
   assert.equal(name("Something else.\nRequest for Lane A.\nThe thread session on mail thread 0e78."), "Message from another agent");
   assert.equal(name("Request for Lane A.\nA note.\nAnother note.\nThe thread session on mail thread 0e78."), "Message from another agent");
 });
+
+test("a line typed for an agent on a linked Mac is a quiet peer line that opens to its words, never the user's bubble", () => {
+  const { FAR_TAG } = require("../src/lib/transcript");
+  assert.equal(FAR_TAG.source, require("../src/addons/link/lib-agentsend").TAG_RE.source, "one tag, read the same in both places");
+  const row = (content) => L({ type: "user", message: { role: "user", content } });
+  const out = parseLine(row("[From W on Laptop] Please rebase.\n\nThen tell me."));
+  assert.deepEqual(out, [{ kind: "note", peer: true, text: "Message from W on Laptop", from: "W on Laptop", head: "Please rebase.", body: "Please rebase.\n\nThen tell me." }]);
+  assert.deepEqual(parseLine(row([{ type: "text", text: "[From Church Website on Desk] Hi." }]))[0].text, "Message from Church Website on Desk");
+  // only at the very start: the user's own words that quote a tag stay the user's
+  for (const his of ["See [From W on Laptop] above", "[From W] hi", "[from W on Laptop] hi"]) assert.equal(parseLine(row(his))[0].kind, "user", his);
+});

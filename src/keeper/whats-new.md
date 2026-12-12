@@ -8,6 +8,21 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.26
+- [everyone] The Mac shows up to eight chats in two rows of four. The split menu adds Open below and Open above; drag a chat by its title to another row, and drag the line between the rows to size them.
+- [everyone] An agent can ask for a fresh chat when its turn ends: Control Room restarts it with the same name and settings and wakes it when its handoff note asks.
+- [everyone] Self-check measures again before Send to the keeper, so a problem already fixed clears with "Already fixed." instead of being sent. "Run again" is now "Check again".
+- [everyone] Older chat messages load by themselves before you reach the top, with a small spinner while a page is coming. Every spinner is now one of three sizes.
+- [lean start] Each agent can have its own lean block (its own deny list, connectors and plugins) on top of the shared one. `lean-unused.js --agent <key>` proposes one from that agent's past chats.
+- [phone] Coming back to the app inside a chat marks it read, so a reply that came in while the phone was locked no longer shows unread on the list.
+- [phone] Clear from the Agents list no longer waits forever: a clear that never takes says so and asks you to tap Clear again.
+- [phone] The self-check panel has Check now and Check again.
+- [phone] An HTML file's Page view runs the file's own scripts, as on the Mac.
+- [phone] The text box keeps its bottom gap after the keyboard goes away.
+- [addon:link] Answer a linked Mac's permission or question cards from this Mac or its phone. Both Macs need this version; until then the other Mac's chats stay "View only".
+- [addon:link] Agents can message an agent on a linked Mac (`cr-send`), off unless `linkAgentSends` is turned on for both Macs. Text only, never queued, and both Macs log size and hash, never the words.
+- [addon:link] One phone reaching every Mac directly is built but off unless `phoneDirect` is turned on; not yet tried on a real phone.
+
 ## 0.1.25
 - [accounts] The account switch's note to an agent now names the background tasks it is running, and so does Ask again, so the agent knows which ones are holding the switch.
 - [addon:link] You can now message an agent on a linked Mac: its chat has a text box marked "On <Mac>", in the window and on the phone. Text only (no files, mode or model). Cards, Stop and mute stay on that Mac or its phone. Both Macs need this version; until the other Mac is updated its chats stay "View only".
