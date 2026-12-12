@@ -1,5 +1,5 @@
 "use strict";
-// Settings › Devices, the words (SPEC "Linked Control Rooms" › Stage 2 piece B). Pure; a plain script in the page
+// Settings › Macs, the words (SPEC "Linked Control Rooms" › Stage 2 piece B). Pure; a plain script in the page
 // (the block keeps names out of global scope), required by the tests. link: the snapshot's `link`
 // ({ me, version, peers: [{ name, host, online, lastSeen, quiet, update, gone, version, upd }], all }), never a key.
 

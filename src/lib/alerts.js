@@ -100,4 +100,19 @@ function settledNeeds(keys, records, isRunning, now) {
   return keys.filter((k) => records[k] && records[k].status === "needs" && isRunning(k) && now - (records[k].since || 0) >= NEEDS_SETTLE_MS);
 }
 
-module.exports = { settledNeeds, NEEDS_SETTLE_MS, WAIT_MS, AWAY_IDLE_S, KINDS, stuckKeys, nextAlerts, allowed, isAway, openTarget };
+// ---------- Quiet hours and this Mac's own notifications (SPEC "Settings menu" › Alerts) ----------
+// Quiet hours are lib/quiet.js (the pages draw the same span): inside them nothing goes to either door, and nothing
+// from them is sent later.
+const { QUIET_FROM, QUIET_TO, validClock, quietSpan, quietNow } = require("./quiet");
+// This Mac's own notifications (setting macNotify, true = on): for a user at the Mac whose Control Room window is not
+// in front. Signed out and Sign-in ending never go this way: whatever confirmed the outage raised the Mac's own.
+const macKinds = (alerts) => alerts.filter((a) => { const k = kindOf(a); return !!k && k.kind !== "signedout"; });
+// Where this tick's new alerts go: "none" (quiet hours, or at the Mac with nothing to show them), "mac", "phone".
+// macAway: the screen is locked or idle; focused: Control Room's window is in front.
+function routeOf({ quiet, macAway, focused, macNotify }) {
+  if (quiet) return "none";
+  if (macAway) return "phone";
+  return macNotify && !focused ? "mac" : "none";
+}
+
+module.exports = { QUIET_FROM, QUIET_TO, validClock, quietSpan, quietNow, macKinds, routeOf, settledNeeds, NEEDS_SETTLE_MS, WAIT_MS, AWAY_IDLE_S, KINDS, stuckKeys, nextAlerts, allowed, isAway, openTarget };

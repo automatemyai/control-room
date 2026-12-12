@@ -93,9 +93,10 @@ test("the phone: the home-screen icon paths serve this Mac's pick, without a ses
   assert.notEqual(v1, v2, "a new icon installs a fresh offline shell");
 });
 
-test("Settings: App icon sits under This app on the Mac only; main allows exactly the variants", () => {
+test("Settings: App icon is part of the Appearance page on the Mac only; main allows exactly the variants", () => {
   const S = require("../src/lib/settingsmenu");
-  assert.deepEqual(S.layout(["alerts", "appearance", "appicon"]).map((g) => g.ids), [["alerts", "appearance", "appicon"]]);
+  assert.deepEqual(S.layout(["alerts", "appearance", "appicon"]).map((g) => g.ids), [["appearance", "alerts"]]);
+  assert.deepEqual(S.PAGES.appearance.parts, ["appearance", "appicon"]);
   const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
   assert.match(menu, /id: "appicon", label: "App icon",[\s\S]*?html: \(\) => \(window\.CR_PHONE \|\| typeof CRAppIcons === "undefined" \? "" :/);
   assert.match(fs.readFileSync(path.join(__dirname, "../src/renderer/index.html"), "utf8"), /<script src="\.\.\/lib\/appicons\.js"><\/script>/);

@@ -13,7 +13,7 @@ let muted = {};
 let leadKey = null;        // the lead agent's key (the integrator add-on), else null
 let holdSends = "";       // config holdSends: the live sends Hold names ("" = the default list)
 let promptOver = {};      // config prompts: a team's own saved-message texts and card hints, by id ({} = the built-in wording)
-let groupNames = { agents: "Agents", desk: "Desk" }; let phoneSet = true; let modelSwitch = true; let lanesRestart = true; let restarterOffer = false; let restarterError = ""; // lanesRestart: a lanes watchdog restarts stopped agents (snapshot restarts); modelSwitch: config watchdogDir is set, so a model pick can be carried out (snapshot); config groupNames: the sidebar's two headings; phoneSet: config phoneHost is set (snapshot)
+let groupNames = { agents: "Agents", desk: "Desk" }; let phoneSet = true; let modelSwitch = true; let lanesRestart = true; let restarterOffer = false; let restarterError = ""; let loginError = ""; let notifyError = ""; // lanesRestart: a lanes watchdog restarts stopped agents (snapshot restarts); modelSwitch: config watchdogDir is set, so a model pick can be carried out (snapshot); config groupNames: the sidebar's two headings; phoneSet: config phoneHost is set (snapshot)
 let tmuxOk = true;
 let usage = null;          // plan usage (5-hour, 7-day), null when the plan reports none
 let settings = { theme: "studio", railWidth: 272 };
@@ -604,7 +604,7 @@ function takeState(s) {
   agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; holdSends = s.holdSends || ""; promptOver = s.prompts || {}; groupNames = s.groups || groupNames; phoneSet = s.phoneSet !== false; modelSwitch = s.modelSwitch !== false; lanesRestart = s.restarts !== false; restarterOffer = s.restarterOffer === true; restarterError = s.restarterError || ""; if (typeof fdWordLabels === "function") fdWordLabels(); if (typeof compactNoteFor === "function") COMPACT_NOTE = compactNoteFor(s.compactPrep); tmuxOk = s.tmuxOk; usage = s.usage || null; flush = s.flush || null; mailCounts = s.mail || null;
   faSnap = s.folders || null; // Settings › Folder access (selfcheck.js)
   selfCheck = s.selfcheck || null; update = s.update || null; updSettings = Number(s.settingsRestart) || 0;
-  aquaTake(s); takeAlertSettings(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s); if (typeof workflowsTake === "function") workflowsTake(s); if (typeof linkTake === "function") linkTake(s);
+  aquaTake(s); smNotifyTake(s); smLoginTake(s); smAgentsTake(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s); if (typeof workflowsTake === "function") workflowsTake(s); if (typeof linkTake === "function") linkTake(s);
   if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only
   if (typeof obTake === "function") obTake(s); // onboard.js: the Mac window only
   if (typeof shTake === "function") shTake(s); // shots.js: the sidebar's Screenshots tab, after ntTake (it reads nt.open)
@@ -614,6 +614,7 @@ function takeState(s) {
 window.cr.onState((s) => {
   const deskChanged = deskTake(s);
   takeState(s); renderRail(); refreshPanes(); afterFlushState(); if (bc.open) syncBcLocks();
+  if (typeof clearSaidTake === "function") clearSaidTake(); // why a clear the Mac held did not go (compact.js)
   if (deskChanged && panes.includes(INBOX)) renderStage(); // a link saved or removed: the Inbox pane's page comes or goes
   if (typeof lkAfterState === "function") lkAfterState(); // a linked Mac in view is read again
 });

@@ -6,13 +6,14 @@
 // the flush view and the flush-delayed clock (waitclock.js), asks lib/alerts.js what is new while the user is away from
 // the Mac, drops the kinds the user turned off in Settings → Alerts, and sends the rest through push.js, except while the user
 // is using the phone app: then they wait as in-app notes the page collects with its next report (no push to the
-// phone in the user's hand).
+// phone in the user's hand). At the Mac with Control Room behind another app, and only with Settings › Alerts › This Mac
+// on, the new ones go out as this Mac's own notifications instead (d.notify; macnotify.js). In quiet hours nothing goes.
 
-const { nextAlerts, stuckKeys, allowed, settledNeeds } = require("../lib/alerts");
+const { nextAlerts, stuckKeys, allowed, settledNeeds, quietNow, routeOf, macKinds } = require("../lib/alerts");
 const { notePhone, presence } = require("../lib/presence");
 const MAX_NOTES = 10;
 
-// deps: { powerMonitor, push (phone/push.js) | null, proposals?() (live proposal ids), signedOut?() (the watchdog's alertedAt or ""), clock (waitclock.js), settings() (the store's), flushView(), records, isRunning(key), nameOf(key),
+// deps: { notify?(alert) (this Mac's own notification), focused?() (Control Room's window is in front), powerMonitor, push (phone/push.js) | null, proposals?() (live proposal ids), signedOut?() (the watchdog's alertedAt or ""), clock (waitclock.js), settings() (the store's), flushView(), records, isRunning(key), nameOf(key),
 //         keys: [agent keys], now?, log? }
 function createAlertWatch(d) {
   const now = d.now || Date.now;
@@ -37,10 +38,20 @@ function createAlertWatch(d) {
     const proposals = d.proposals ? d.proposals() : [];
     const signedOut = d.signedOut ? d.signedOut() : "";
     const ending = d.ending ? d.ending() : null;
-    const r = nextAlerts(state, { needs, flush: view, stuck, proposals, signedOut, ending }, p.macAway, names);
+    // Asked as if away, so what is new is known wherever the user is; routeOf then decides the door. What is new while
+    // no door takes it is dropped: state has moved on, so nothing is ever sent late.
+    const r = nextAlerts(state, { needs, flush: view, stuck, proposals, signedOut, ending }, true, names);
     state = r.state;
+    const s = d.settings ? d.settings() || {} : {};
+    const route = routeOf({ quiet: quietNow(s, new Date(t)), macAway: p.macAway, focused: d.focused ? !!d.focused() : true, macNotify: !!d.notify && s.macNotify === true });
+    if (route === "none") return [];
     // A kind turned off is dropped here, after nextAlerts has moved on: turning it back on never sends old news.
-    const out = allowed(r.alerts, d.settings ? d.settings() : {});
+    const out = allowed(r.alerts, s);
+    if (route === "mac") { // at the Mac, Control Room behind another app: this Mac's own notification
+      const mine = macKinds(out);
+      for (const a of mine) { try { d.notify(a); } catch { log("a Mac notification failed"); } }
+      return mine;
+    }
     if (p.phone) { notes = [...notes, ...out].slice(-MAX_NOTES); return []; } // The user has the phone in hand: in-app notes
     for (const a of out) {
       if (!d.push) continue;

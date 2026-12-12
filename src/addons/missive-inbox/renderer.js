@@ -1,5 +1,5 @@
 "use strict";
-// The missive-inbox add-on's page half, steps (2) and (4): Settings › Inbox › Missive API
+// The missive-inbox add-on's page half, steps (2) and (4): Settings › Missive › Missive API
 // token, the Mac only (the token is kept on the Mac). It saves through core's desk calls (window.cr.deskStatus /
 // deskSetLink / deskClear); main answers them from this add-on's key.js. The token is never kept on the page: the box
 // is emptied after Save, and Settings shows dots. Loaded once by renderer/addons.js when snapshot.addons lists it.
@@ -37,9 +37,9 @@
   // Whether a token is saved: the latest snapshot's desk.set (core addons.js keeps it in crAddonSnap; main pushes one
   // after every Save or Remove).
   const isSet = () => !!(crAddonSnap && crAddonSnap.desk && crAddonSnap.desk.set);
-  settingsSection({ id: "desk", label: "Inbox", value: () => (isSet() ? "Linked" : "Not set"),
-    html: () => (window.CR_PHONE ? "" : smRow("data-mi-key", "Missive API token…", smCheck(isSet())) +
-      smRow("data-mi-rules", "Missive rules…")),
+  settingsSection({ id: "desk", label: "Inbox", page: "Missive", head: "Inbox in Control Room", value: () => (isSet() ? "Linked" : "Not set"),
+    html: () => (window.CR_PHONE ? "" : smNav("data-mi-key", "Missive API token…", smCheck(isSet())) +
+      smNav("data-mi-rules", "Missive rules…")),
     click(e) { if (e.target.closest("[data-mi-key]")) show(); else if (e.target.closest("[data-mi-rules]")) rules(); return "keep"; }, // both open inside Settings
   });
 

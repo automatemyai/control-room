@@ -24,7 +24,7 @@ const thr = (v) => v === null || v === undefined || (str(v, 36) && UUID_RE.test(
 
 // Settings the phone may change: the alert kinds (Settings → Alerts, one switch on both doors). Theme and appearance
 // are the phone's own (kept on the phone); layout and the sidebar width belong to the Mac's window; phoneServer is the Mac's switch.
-const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut", "remoteControl", "remoteControlAgents"];
+const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut", "quietHours", "quietFrom", "quietTo", "remoteControl", "remoteControlAgents"];
 
 const any = (list) => list;
 const ROUTES = {
@@ -169,6 +169,7 @@ const ROUTES = {
   // The self-check banner: its tap reads the stored result (read only, starts nothing), its × dismisses that run. A run,
   // a fix and the switch/restart buttons are the Mac's Settings only.
   selfCheckView: { channel: "cr:selfcheck-view", args: () => [] },
+  whatsNew: { channel: "cr:whats-new", args: () => [] }, // Settings › About: read only
   selfCheckRun: { channel: "cr:selfcheck-run", args: () => [] }, // Check now: read-only measuring, nothing changed (his 2026-12-12)
   selfCheckKeeper: { channel: "cr:selfcheck-keeper", args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   selfCheckDismiss: { channel: "cr:selfcheck-dismiss", oneWay: true, args: (l) => (Number.isFinite(l[0]) ? [l[0]] : null) },
@@ -220,6 +221,7 @@ const ROUTES = {
   background: { channel: "cr:background", args: (l) => (str(l[0], 80) ? [l[0]] : null) },
   clearBox: { channel: "cr:clear-box", args: (l) => (typeof l[0] === "string" ? [l[0]] : null) },
   clearLane: { channel: "cr:clear-lane", args: (l) => (typeof l[0] === "string" ? [l[0]] : null) },
+  unholdClear: { channel: "cr:unhold-clear", args: (l) => (typeof l[0] === "string" ? [l[0]] : null) },
   restartAgent: { channel: "cr:restart-agent", args: (l) => (str(l[0], 80) ? [l[0]] : null) },
   reconnectTools: { channel: "cr:reconnect-tools", args: (l) => (typeof l[0] !== "string" ? null : l[1] === undefined ? [l[0]]
     : Array.isArray(l[1]) && l[1].length <= 20 && l[1].every((s) => typeof s === "string" && /^[\w.-]{1,80}$/.test(s)) ? [l[0], l[1]] : null) },

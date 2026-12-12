@@ -105,7 +105,7 @@ test("an alert's tap target is only the Flush screen or a known lane's chat", ()
 
 // ---------- the watch in main ----------
 
-function watchSetup({ idle = 0 } = {}) {
+function watchSetup({ idle = 0, mac = false } = {}) {
   const pm = new EventEmitter();
   pm.idle = idle;
   pm.getSystemIdleTime = () => pm.idle;
@@ -117,9 +117,10 @@ function watchSetup({ idle = 0 } = {}) {
   const settings = {};
   const props = [];
   let view = null;
-  const w = createAlertWatch({ powerMonitor: pm, push, clock: tx, settings: () => settings, flushView: () => view, records, isRunning: () => true,
+  const shown = [], front = { on: false };
+  const w = createAlertWatch({ ...(mac ? { notify: (x) => shown.push(x), focused: () => front.on } : {}), powerMonitor: pm, push, clock: tx, settings: () => settings, flushView: () => view, records, isRunning: () => true,
     nameOf: (k) => names[k], keys: ["A", "G"], now: () => clock.now, log: () => {}, proposals: () => props });
-  return { pm, sent, records, clock, tx, settings, w, props, setView: (v) => { view = v; } };
+  return { shown, front, pm, sent, records, clock, tx, settings, w, props, setView: (v) => { view = v; } };
 }
 
 test("main sends alerts only while the Mac is idle 5 minutes or locked", () => {
@@ -351,4 +352,111 @@ test("sign-in ending: one alert per account and date, under the Signed out setti
   r = nextAlerts(r.state, { needs: [], ending: { tag: "b@2", title: "x" } }, true);
   assert.equal(r.alerts.length, 1, "a new date alerts again");
   assert.deepEqual(allowed(r.alerts, { alertSignedOut: false }), []);
+});
+
+// ---------- this Mac's own notifications, and quiet hours ----------
+
+test("quiet hours: off unless turned on; 22:00 to 07:00 unless set; From inside, To outside; wraps midnight", () => {
+  const { quietNow, quietSpan, validClock } = require("../src/lib/quiet");
+  const at = (h, m) => new Date(2026, 0, 5, h, m);
+  assert.deepEqual(quietSpan({}), { on: false, from: "22:00", to: "07:00" });
+  assert.deepEqual(quietSpan({ quietHours: true, quietFrom: "25:00", quietTo: 7 }), { on: true, from: "22:00", to: "07:00" });
+  assert.equal(quietNow({}, at(23, 0)), false, "never turned on");
+  const on = { quietHours: true };
+  assert.equal(quietNow(on, at(21, 59)), false);
+  assert.equal(quietNow(on, at(22, 0)), true);
+  assert.equal(quietNow(on, at(3, 0)), true);
+  assert.equal(quietNow(on, at(6, 59)), true);
+  assert.equal(quietNow(on, at(7, 0)), false);
+  const day = { quietHours: true, quietFrom: "09:00", quietTo: "17:30" };
+  assert.equal(quietNow(day, at(8, 59)), false);
+  assert.equal(quietNow(day, at(17, 29)), true);
+  assert.equal(quietNow(day, at(17, 30)), false);
+  assert.equal(quietNow({ quietHours: true, quietFrom: "09:00", quietTo: "09:00" }, at(9, 0)), false, "no span");
+  for (const v of ["00:00", "23:59", "07:05"]) assert.equal(validClock(v), true);
+  for (const v of ["24:00", "7:05", "07:60", "", null, 700, "07:05:00"]) assert.equal(validClock(v), false);
+});
+
+test("where an alert goes: nowhere in quiet hours; the phone while away; this Mac only when on and Control Room is behind", () => {
+  const { routeOf } = require("../src/lib/alerts");
+  assert.equal(routeOf({ quiet: true, macAway: true, focused: false, macNotify: true }), "none");
+  assert.equal(routeOf({ quiet: false, macAway: true, focused: false, macNotify: true }), "phone");
+  assert.equal(routeOf({ quiet: false, macAway: false, focused: false, macNotify: true }), "mac");
+  assert.equal(routeOf({ quiet: false, macAway: false, focused: true, macNotify: true }), "none");
+  assert.equal(routeOf({ quiet: false, macAway: false, focused: false, macNotify: false }), "none");
+});
+
+test("main shows a Mac notification only at the Mac, with the switch on and the window behind; never the phone's push too", () => {
+  const s = watchSetup({ idle: 10, mac: true });
+  s.w.tick();
+  s.records.A = { status: "needs" }; s.w.tick();
+  assert.equal(s.shown.length, 0, "the switch was never turned on");
+  s.settings.macNotify = true;
+  s.records.A = { status: "read" }; s.w.tick();
+  s.front.on = true;
+  s.records.A = { status: "needs" }; s.w.tick();
+  assert.equal(s.shown.length, 0, "Control Room is in front");
+  s.front.on = false; s.w.tick();
+  assert.equal(s.shown.length, 0, "not shown late once the window goes behind");
+  s.records.G = { status: "needs" }; s.w.tick();
+  assert.deepEqual(s.shown.map((a) => [a.title, a.body, a.open]), [["G Field Ops", "needs you", "chat:G"]]);
+  assert.equal(s.sent.length, 0, "nothing pushed to the phone while at the Mac");
+  s.settings.alertNeeds = false;
+  s.records.G = { status: "read" }; s.w.tick(); s.records.G = { status: "needs" }; s.w.tick();
+  assert.equal(s.shown.length, 1, "a kind turned off goes nowhere");
+  s.settings.alertNeeds = true;
+  s.pm.idle = 300;
+  s.records.A = { status: "read" }; s.w.tick(); s.records.A = { status: "needs" }; s.w.tick();
+  assert.equal(s.shown.length, 1, "away from the Mac: the phone's, not the Mac's");
+  assert.deepEqual(s.sent.map((a) => a.tag), ["needs-A"]);
+});
+
+test("Signed out never shows as this Mac's notification: whatever confirmed the outage raised its own", () => {
+  const { macKinds } = require("../src/lib/alerts");
+  assert.deepEqual(macKinds([{ tag: "needs-A" }, { tag: "signedout-x" }, { tag: "signedout-ends-y" }, { tag: "flush-12" }, { tag: "other" }]).map((a) => a.tag), ["needs-A", "flush-12"]);
+});
+
+test("quiet hours: main sends nothing to either door, and nothing from them goes out afterwards", () => {
+  const s = watchSetup({ idle: 300, mac: true });
+  const d = new Date(s.clock.now), hh = String(d.getHours()).padStart(2, "0"), next = String((d.getHours() + 1) % 24).padStart(2, "0");
+  Object.assign(s.settings, { macNotify: true, quietHours: true, quietFrom: `${hh}:00`, quietTo: `${next}:00` });
+  s.w.tick();
+  s.records.A = { status: "needs" }; s.w.tick();
+  assert.equal(s.sent.length, 0, "away, in quiet hours");
+  s.pm.idle = 10;
+  s.records.G = { status: "needs" }; s.w.tick();
+  assert.equal(s.shown.length, 0, "at the Mac, in quiet hours");
+  s.settings.quietHours = false; s.pm.idle = 300; s.w.tick();
+  assert.deepEqual([s.sent.length, s.shown.length], [0, 0], "what happened in quiet hours is never sent later");
+});
+
+test("the Mac notifier: title and body only, a click opens the alert's target, an unsupported Mac says so", () => {
+  const { createMacNotify } = require("../src/main/macnotify");
+  const made = [], opened = [];
+  class N extends EventEmitter { constructor(o) { super(); this.o = o; made.push(this); } show() { this.shown = true; } static isSupported() { return N.ok; } }
+  N.ok = true;
+  const m = createMacNotify({ Notification: N, open: (t) => opened.push(t), log: () => {} });
+  assert.deepEqual(m.send({ tag: "needs-A", title: "A Data Ingest", body: "needs you", open: "chat:A" }), { ok: true });
+  assert.deepEqual(made[0].o, { title: "A Data Ingest", body: "needs you" });
+  assert.equal(made[0].shown, true);
+  made[0].emit("click");
+  assert.deepEqual(opened, ["chat:A"]);
+  assert.deepEqual(m.hello(), { ok: true });
+  assert.deepEqual(made[1].o, { title: "Control Room", body: "Notifications are on." });
+  N.ok = false;
+  assert.equal(m.hello().ok, false);
+  assert.equal(made.length, 2, "nothing made on a Mac that shows none");
+  assert.equal(createMacNotify({ Notification: null, open() {} }).send({ title: "x" }).ok, false);
+});
+
+test("the new settings: the Mac's own switch never from the phone; quiet hours from both doors, a time checked as HH:MM", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, "../src", f), "utf8");
+  const main = read("main/main.js"), routes = read("main/phone/routes.js"), api = read("main/state-api.js");
+  assert.match(main, /macNotify: \[true, false\], quietHours: \[true, false\], quietFrom: null, quietTo: null/);
+  const allow = /const PHONE_SETTINGS = \[([^\]]*)\]/.exec(routes)[1];
+  assert.doesNotMatch(allow, /macNotify/);
+  for (const k of ["quietHours", "quietFrom", "quietTo"]) assert.match(allow, new RegExp(`"${k}"`));
+  assert.match(api, /\(name === "quietFrom" \|\| name === "quietTo"\) && !require\("\.\.\/lib\/alerts"\)\.validClock\(value\)\) return;/);
+  assert.match(main, /if \(!devSnapshot\.snapshotMode\(\) && !DEVICE_ONLY\) macNotify = /, "never from the dev snapshot or a Mac with no window");
+  assert.match(main, /if \(!r\.ok\) \{ store\.set\("settings", \{ \.\.\.\(store\.get\("settings"\) \|\| \{\}\), macNotify: false \}\); notifyError = /);
 });

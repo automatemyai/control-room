@@ -117,6 +117,10 @@ contextBridge.exposeInMainWorld("cr", {
   // Any click in the window: the user is here, so the flush-delayed clock starts over (main's waitclock.js).
   activity: () => ipcRenderer.send("cr:activity"),
   setMuted: (key, muted) => ipcRenderer.send("cr:mute", key, muted),
+  // Settings › Agents (the Mac only): a name, the order, a sidebar heading → { ok } | { ok: false, error }.
+  agentRename: (key, name) => ipcRenderer.invoke("cr:agent-rename", key, name),
+  agentsOrder: (keys) => ipcRenderer.invoke("cr:agents-order", keys),
+  groupRename: (which, name) => ipcRenderer.invoke("cr:group-rename", which, name),
   setSetting: (name, value) => ipcRenderer.send("cr:setting", name, value),
   onState: (cb) => ipcRenderer.on("cr:state", (_e, s) => cb(s)),
   onTranscript: (cb) => ipcRenderer.on("cr:transcript", (_e, t) => cb(t)),
@@ -133,6 +137,7 @@ contextBridge.exposeInMainWorld("cr", {
   clearBox: (key) => ipcRenderer.invoke("cr:clear-box", key),
   // The ring's Clear, only after the lane signed off "Ready to clear." → { ok, code, line, note }.
   clearLane: (key) => ipcRenderer.invoke("cr:clear-lane", key),
+  unholdClear: (key) => ipcRenderer.invoke("cr:unhold-clear", key),
   // The row menu's "Restart agent": an idle agent exits and resumes its own chat → { ok, restarted, note }.
   restartAgent: (key) => ipcRenderer.invoke("cr:restart-agent", key),
   // Connectors' Reconnect: every missing server of that lane, one after another (SPEC § Connectors).
@@ -182,7 +187,7 @@ contextBridge.exposeInMainWorld("cr", {
   shotDrag: (name, kept) => ipcRenderer.send("cr:shot-drag", name, kept === true),
   // Linked Control Rooms (the link add-on; SPEC "Linked Control Rooms"): reads and the user's message. linkSnapshot(mac) → { ok, view:
   // { mac, roster, agents, muted, groups } } with every key "<key>@<Mac>"; linkItems / linkPage are that Mac's
-  // transcriptItems / transcriptPage for such a key. The user's clicks in Settings › Devices, the app window only:
+  // transcriptItems / transcriptPage for such a key. The user's clicks in Settings › Macs, the app window only:
   // linkOpenPairing → { ok, code, expiresAt, host }; linkPair(the other Mac's address, its code) → { ok, name };
   // linkUnlink(name).
   linkSnapshot: (mac) => ipcRenderer.invoke("cr:link-snapshot", mac),
@@ -218,7 +223,7 @@ contextBridge.exposeInMainWorld("cr", {
   deskStatus: () => ipcRenderer.invoke("cr:desk-status"),
   deskSetLink: (text) => ipcRenderer.invoke("cr:desk-set-link", text),
   deskClear: () => ipcRenderer.invoke("cr:desk-clear"),
-  // The inbox add-on's mail rules (Settings › Inbox, the Mac only): status → { rules: [{ action, label, named,
+  // The inbox add-on's mail rules (its Settings page, the Mac only): status → { rules: [{ action, label, named,
   // set }] }; set(action, code word) → { ok, masked } | { ok: false, error }; clear(action). A code word never comes back.
   inboxRuleStatus: () => ipcRenderer.invoke("cr:inbox-rule-status"),
   inboxRuleSet: (action, text) => ipcRenderer.invoke("cr:inbox-rule-set", action, text),
@@ -258,6 +263,7 @@ contextBridge.exposeInMainWorld("cr", {
   // The self-check (SPEC "Self-check"): details → { running, result: { atCentral, version, checks: [{ name, result,
   // reason }] } | null } and a run, from Settings only; dismiss hides the banner for that run (runId).
   selfCheckDetails: () => ipcRenderer.invoke("cr:selfcheck-details"),
+  whatsNew: () => ipcRenderer.invoke("cr:whats-new"), // Settings › About: the version and what changed (both doors)
   selfCheckView: () => ipcRenderer.invoke("cr:selfcheck-view"), // the phone's read-only panel's read (both doors reach it)
   selfCheckRun: () => ipcRenderer.invoke("cr:selfcheck-run"),
   selfCheckKeeper: (id) => ipcRenderer.invoke("cr:selfcheck-keeper", id), // "Send to <keeper>" on a failing card

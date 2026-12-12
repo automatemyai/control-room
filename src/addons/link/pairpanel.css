@@ -1,4 +1,4 @@
-/* The pairing panel of a Mac with no window (pairpanel.js): the Link a Mac screen of Settings › Devices, alone in a
+/* The pairing panel of a Mac with no window (pairpanel.js): the Link a Mac screen of Settings › Macs, alone in a
    small window. Colours are the default theme's tokens (that Mac has no Settings to pick another), light and dark. */
 html, body { height: 100%; }
 body { margin: 0; background: var(--panel); color: var(--fg); font: 13px/20px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;

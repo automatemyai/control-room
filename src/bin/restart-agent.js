@@ -49,7 +49,7 @@ async function restartAgent(d) {
     const pathEnv = OB.agentPath({ claude: d.claude, home: d.home || HOME, envPath: d.envPath === undefined ? process.env.PATH : d.envPath });
     await d.restartOne({ ...a, name, ...prof }, d.claude, { tmux: (args, o = {}) => d.tmux(args, { path: pathEnv, ...o }), sleep: d.sleep, now: d.now }, RA.extra({ rc, name }));
   } catch (e) { return no(RA.failWords(e)); } finally { release(); }
-  return { ok: true, line: `Restarted ${name}, resuming its own chat (${a.sessionId})${rc ? (a.rc ? ", Remote Control kept" : ", Remote Control on") : a.rc ? ", Remote Control off (Settings › Quit and restart)" : ""}. Send it nothing: it is waiting where it stopped.` };
+  return { ok: true, line: `Restarted ${name}, resuming its own chat (${a.sessionId})${rc ? (a.rc ? ", Remote Control kept" : ", Remote Control on") : a.rc ? ", Remote Control off (Settings › Claude app)" : ""}. Send it nothing: it is waiting where it stopped.` };
 }
 
 const DOWN = "Control Room did not answer, so nothing is queued. Tell the user in your reply instead.";

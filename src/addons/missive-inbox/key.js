@@ -1,6 +1,6 @@
 "use strict";
 // The missive-inbox add-on's main half, step (2): the user's own Missive API token,
-// pasted once in Settings › Inbox and kept by core tokenfile.js in its own 0600 file. It fills core's `desk` calls
+// pasted once in Settings › Missive and kept by core tokenfile.js in its own 0600 file. It fills core's `desk` calls
 // (state-api deskStatus / deskSetLink / deskClear, both doors) the way desk's desk.js does; the two add-ons never
 // run together (manifest `conflicts`).
 // 🚨 The token is a secret: it leaves main only in an `Authorization: Bearer` header to Missive's API (step 3). Never

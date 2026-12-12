@@ -435,8 +435,15 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .comp-row > .send.is-after > .send-words { display: none; }
 .phone .send-pop { min-width: 200px; }
 .phone .send-pop button { min-height: 44px; font-size: 15px; }
-.phone .slash { max-height: 45vh; }
-.phone .slash-item { min-height: 44px; align-items: center; }
+/* The slash list: touch rows, always two lines (name, then what it does); the + sheet's Commands rows match it. */
+.phone .slash { max-height: 45vh; padding: 8px; border-radius: 14px; }
+.phone .slash-item { flex-direction: column; align-items: stretch; justify-content: center; gap: 1px; min-height: 52px; padding: 7px 12px; border-radius: 8px; }
+.phone .slash-item .cmd-n { max-width: 100%; font-size: 16px; line-height: 21px; }
+.phone .cmd-d { font-size: 13px; line-height: 18px; }
+.phone .cmd-k { display: none; }
+.phone .cmd-g { font-size: 13px; line-height: 18px; padding: 12px 12px 4px; }
+.phone .cmd-g:first-child { padding-top: 4px; }
+.phone .menu .psi-n.cmd-n { font-size: 16px; font-weight: 600; overflow-wrap: normal; }
 
 /* A link's long-press is ours (linkmenu.js: Copy link, Open on laptop), not iOS's preview. */
 .phone a[href], .phone [data-ag] { -webkit-touch-callout: none; }
@@ -447,8 +454,12 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 /* The smaller menus take the same phone look: radius, touch-sized rows, type. */
 .phone :is(.ask-menu, .acct-menu, .bv-menu, .send-pop) { border-radius: 14px; padding: 8px; }
 .phone :is(.ask-menu-item, .acct-menu button, .bv-menu button, .send-pop button) { display: flex; align-items: center; min-height: 44px; height: auto; padding: 0 12px; border-radius: 8px; font-size: 15px; }
-.phone .menu button.cmd { align-items: flex-start; justify-content: center; }
 .phone .menu.settings-menu, .phone .menu.confirm, .phone .menu.psheet { top: auto !important; bottom: var(--pbot); }
+/* Settings is open: the screen behind takes no touch (a report 2026-12-12: a swipe in Settings that began in the gap
+   beside the sheet moved the row or the chat behind). Settings only: it fills the screen and has Done; the shorter
+   sheets keep their tap-outside close, and swipe.js / swipeback.js hold the swipes behind them still. */
+body.phone:has(> .menu.settings-menu) > .app { pointer-events: none; }
+.phone .menu:is(.settings-menu, .confirm, .psheet) { overscroll-behavior: contain; }
 /* The + sheet and its Prompts / Commands lists: iOS-style rows, text wraps, nothing scrolls sideways. */
 .phone .menu.psheet { overflow-x: hidden; max-height: 80vh; }
 .phone .menu .psr { justify-content: flex-start; gap: 14px; min-height: 52px; font-size: 16px; }

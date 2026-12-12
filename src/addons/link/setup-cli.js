@@ -213,7 +213,7 @@ async function main(d = realDeps()) {
   say("   Running, with no window. It starts by itself at each login.");
 
   step("pair");
-  say("   On your other Mac you will type this Mac's address and a 6-digit code: Settings › Devices › Enter a code…");
+  say("   On your other Mac you will type this Mac's address and a 6-digit code: Settings › Macs › Enter a code…");
   if (!yes(await d.ask("   Show the code now? [y/N] "))) { say("\nSet up. To link later, run this again."); return 0; }
   const code = await d.pair();
   say(code === 0 ? "\nSet up and linked." : "\nSet up, not linked. To link, run this again.");

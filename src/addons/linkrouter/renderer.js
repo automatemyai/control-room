@@ -78,13 +78,15 @@
     window.cr.laptopStatus().then((r) => { if (r) laptopSt = r; }).catch(() => {}),
     window.cr.linksStatus().then((r) => { if (r && "on" in r) linksSt = r; }).catch(() => {}),
   ]);
+  const LAPTOP_FIRST = "Set up Open on laptop first.";
   const linksState = () => (!linksSt.on ? "" : linksSt.here ? "✓ Here" : "✓ Away");
   if (!window.CR_PHONE) {
     laptopRead();
     settingsSection({ id: "laptop", label: "Laptop", value: () => (linksSt.on ? (linksSt.here ? "Links → laptop" : "Laptop away") : laptopSt.ready ? "Set up" : "Not set"),
-      html: () => smRow("data-laptop-setup", "Open on laptop…", smCheck(laptopSt.ready))
-        + smRow(`data-links="toggle"${laptopSt.ready ? "" : " disabled"}`, "Send every link to the laptop", linksState())
-        + smRow(`data-links="default"${laptopSt.ready ? "" : " disabled"}`, "Make Link Router the default browser…")
+      // A row that cannot work yet is greyed and says why under its name (LAPTOP_FIRST).
+      html: () => smNav("data-laptop-setup", "Open on laptop…", smCheck(laptopSt.ready))
+        + smRow(`data-links="toggle"${laptopSt.ready ? "" : " disabled"}`, "Send every link to the laptop", linksState(), laptopSt.ready ? "" : LAPTOP_FIRST)
+        + smRow(`data-links="default"${laptopSt.ready ? "" : " disabled"}`, "Make Link Router the default browser…", "", laptopSt.ready ? "" : LAPTOP_FIRST)
         + smRow('data-links="restore"', `Give links back to ${linksSt.browser || "Safari"}…`),
       // Sync, so "keep" reaches the menu (an async click returned a promise and the menu closed); the calls run after.
       click(e) {

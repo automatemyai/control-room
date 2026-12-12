@@ -19,10 +19,10 @@ const taOf = (k) => document.querySelector(`[data-ta="${CSS.escape(k)}"]`);
 
 // ---------- + menu ----------
 
-function cmdRow(c, attr) {
-  return `<button class="cmd" ${attr}="${esc(c.name)}" role="menuitem"><span class="cmd-n">/${esc(c.name)}</span>` +
-    `<span class="cmd-d">${esc(c.description || "")}</span></button>`;
-}
+// A command's name as every list draws it (the slash menu, + › Commands, both doors): the name is the row's primary
+// text, its slash a quiet mark in front (ruled 2026-12-12 10:42 AM CST: "the command itself should be more clearly primary").
+const cmdName = (name) => `<span class="cmd-s">/</span>${esc(name)}`;
+const cmdGroup = (label) => (label ? `<div class="cmd-g" role="presentation">${esc(label)}</div>` : "");
 
 // Above the composer holding the anchor (never over the draft), lined up with the anchor, clamped into the window.
 function placeAbove(el, anchor) {
@@ -57,7 +57,8 @@ function plusRoot(k) {
     { attr: 'data-ps-open="commands"', icon: PLUS_ICON.commands, label: "Commands", hint: cmds === null ? "Loading…" : `${cmds} available`, more: true },
   ];
 }
-// A second-level list, filtered by q: [{ attr, val, name, desc }], or null while the commands are still loading.
+// A second-level list, filtered by q: [{ attr, val, name, desc }], or null while the commands are still loading. A command
+// also carries cmd (its bare name, drawn by cmdName) and, unfiltered, group (the heading that starts above it).
 function plusItems(view, k, q = "") {
   q = String(q || "").trim();
   if (view === "prompts") {
@@ -74,7 +75,8 @@ function plusItems(view, k, q = "") {
   }
   if (!cmdCache[k]) return null;
   const list = q ? CRSlash.filterCommands(cmdCache[k].list, q.replace(/^\//, "")) : cmdCache[k].list;
-  return list.map((c) => ({ attr: "data-pm-cmd", val: c.name, name: "/" + c.name, desc: c.description || "" }));
+  const heads = q ? [] : CRSlash.groupHeads(list);
+  return list.map((c, i) => ({ attr: "data-pm-cmd", val: c.name, name: "/" + c.name, cmd: c.name, desc: c.description || "", group: heads[i] || "" }));
 }
 const plusEmpty = (items) => (items === null ? "Loading…" : items.none || "Nothing found.");
 // The Notes level (layout rethink, his "Build it all" 5:24 PM CST 2026-11-30): the user's open notes, this lane's own jots
@@ -174,7 +176,7 @@ function showPlusMenu(btn, k) {
   function fill() {
     const box = el.querySelector(".pm-list"); if (!box) return;
     const items = plusItems(level, k, el.querySelector(".pm-find")?.value);
-    box.innerHTML = (items || []).map((it) => `<button class="pm-item" ${it.attr}="${esc(it.val)}" role="menuitem"><b${it.attr === "data-pm-cmd" ? ' class="mono"' : ""}>${esc(it.name)}</b>` +
+    box.innerHTML = (items || []).map((it) => cmdGroup(it.group) + `<button class="pm-item" ${it.attr}="${esc(it.val)}" role="menuitem">${it.cmd ? `<b class="cmd-n">${cmdName(it.cmd)}</b>` : `<b>${esc(it.name)}</b>`}` +
       (it.desc ? `<span>${esc(it.desc)}</span>` : "") + `</button>`).join("") || `<div class="pm-none">${plusEmpty(items)}</div>`;
   }
   draw("root");
@@ -216,11 +218,14 @@ function drawSlash() {
   if (!comp) { slash.k = null; return; }
   let el = slashEl(k);
   if (!el) { el = document.createElement("div"); el.className = "slash"; el.dataset.slash = k; el.setAttribute("role", "listbox"); comp.appendChild(el); }
+  // Unfiltered, each kind gets its heading; a filtered list is ranked across kinds, so it has none.
+  const heads = slash.q ? [] : CRSlash.groupHeads(slash.list);
   el.innerHTML = slash.list.length
-    ? slash.list.map((c, i) => `<button class="slash-item${i === slash.sel ? " sel" : ""}" data-slash-pick="${esc(c.name)}" role="option" tabindex="-1"${i === slash.sel ? ' aria-selected="true"' : ""}>` +
-      `<span class="cmd-n">/${esc(c.name)}</span><span class="cmd-d">${esc(c.description || "")}</span></button>`).join("")
+    ? slash.list.map((c, i) => cmdGroup(heads[i]) + `<button class="slash-item${i === slash.sel ? " sel" : ""}" data-slash-pick="${esc(c.name)}" role="option" tabindex="-1"${i === slash.sel ? ' aria-selected="true"' : ""}>` +
+      `<span class="cmd-n">${cmdName(c.name)}</span>${c.description ? `<span class="cmd-d">${esc(c.description)}</span>` : ""}<kbd class="cmd-k" aria-hidden="true">↵</kbd></button>`).join("")
     : `<div class="pm-none">No command matches.</div>`;
-  el.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  if (slash.sel === 0) el.scrollTop = 0; // the first row's heading comes back into view
+  else el.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
 }
 
 async function openSlash(k, q) {

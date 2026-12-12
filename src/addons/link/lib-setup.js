@@ -208,14 +208,15 @@ function picksOf(wins, session, roster, picks) {
 // The start-at-login job (main/loginjob.js): it opens the app, hidden, once at each login. launchd keeps nothing
 // alive: a Control Room the user quit stays quit until the next login.
 const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function loginPlist({ label, bundle }) {
+// flags: what `open` is given before -a (the default opens hidden, for a Mac with no window).
+function loginPlist({ label, bundle, flags = ["-g", "-j"] }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key><string>${xml(label)}</string>
   <key>ProgramArguments</key>
-  <array><string>/usr/bin/open</string><string>-g</string><string>-j</string><string>-a</string><string>${xml(bundle)}</string></array>
+  <array><string>/usr/bin/open</string>${flags.map((f) => `<string>${xml(f)}</string>`).join("")}<string>-a</string><string>${xml(bundle)}</string></array>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
 </dict>

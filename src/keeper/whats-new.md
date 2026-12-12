@@ -8,6 +8,14 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.30
+- [everyone] Clear no longer needs the screen that asked for it. The Mac itself waits for "Ready to clear." and runs the clear, so a phone that sleeps, a closed window or an Update in between no longer stalls it.
+- [settings] Settings is regrouped into five groups, with one card style on the Mac. The mail add-on has one page, the Claude app has its own page, and App icon sits under Appearance.
+- [settings] New on the Mac: Text size (Appearance), Open at login, Keyboard shortcuts, and an About page whose What's new is a folded list.
+- [settings] Notifications on this Mac, with quiet hours.
+- [settings] An Agents page: rename, reorder and mute agents, and name the sidebar's headings.
+- [phone] With Settings, the clear or compact sheet, or the + sheet open, a swipe no longer moves the row or the chat behind it.
+
 ## 0.1.29
 - [addon:link] Settings › Devices has a switch for agents' messages between your Macs: "Agents can message agents on your other Macs". Turn it on at both Macs; it takes effect at once, with no restart. A Mac with no window still sets `linkAgentSends` in its config.
 - [addon:link] An agent in the middle of a flush takes no message from another Mac's agent. The sender is told why and nothing is queued.

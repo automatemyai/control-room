@@ -6,7 +6,7 @@
 // (normal) windows count. Anything unreadable is "not present": the entry shows.
 {
 const MOS_OWNER = "Missive";
-const MOS_SETTING = "hideInboxForMissive"; // Settings › Inbox › "Hide Inbox when Missive is on screen" (default on)
+const MOS_SETTING = "hideInboxForMissive"; // Settings › Missive › "Hide Inbox when Missive is on screen" (default on)
 
 // The JXA main runs (osascript -l JavaScript): prints [[owner, layer], …] as JSON.
 const MOS_SCRIPT = [

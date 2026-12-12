@@ -633,6 +633,7 @@
     background: (key) => call("background", [key]),
     clearBox: (key) => call("clearBox", [key]),
     clearLane: (key) => call("clearLane", [key]),
+    unholdClear: (key) => call("unholdClear", [key]),
     restartAgent: (key) => call("restartAgent", [key]),
     reconnectTools: (key, only) => call("reconnectTools", only ? [key, only] : [key]),
     setMode: (key, mode) => call("setMode", [key, mode]),
@@ -678,6 +679,7 @@
     inboxRuleClear: notHere,
     sideTankOpen: notHere,
     closeWindow: notHere,
+    agentRename: notHere, agentsOrder: notHere, groupRename: notHere, // Settings › Agents is the Mac's
     sideTankSprites: notHere,
     sideTankGone: notHere,
     sideTankFollow: notHere,
@@ -719,6 +721,7 @@
     inboxAct: (id, action) => call("inboxAct", [id, action]),
     onDeepLink: () => {}, // the phone reads its own #open= (links.js); controlroom:// is the Mac's
     // The self-check: its banner's tap (the stored result), Check now (his 2026-12-12) and ×; the fixes live in the Mac's Settings.
+    whatsNew: () => call("whatsNew", []), // Settings › About
     selfCheckView: () => call("selfCheckView", []),
     selfCheckDetails: notHere,
     selfCheckRun: () => call("selfCheckRun", []),

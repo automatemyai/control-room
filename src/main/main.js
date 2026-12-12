@@ -95,6 +95,8 @@ const CONFIG = require("./config"); // The user's private settings (main/config.
 const LanePower = require("./lanepower");
 const LANE_POWER_FILE = path.join(path.dirname(CONFIG.FILE), "lane-power.json"); // the lanes watchdog reads it (SPEC "Quit and restart")
 let restarterJob = null;   // the background restarter's launchd job (restarterjob.js); null where a lanes watchdog restarts
+let macNotify = null, notifyError = ""; // Settings › Alerts › This Mac (macnotify.js): the notifier, and why the last Turn on didn't take
+let openLoginJob = null, loginError = ""; // Settings › Quit and restart › Open at login (loginjob.js, name "login"): the job, and why the last Turn on didn't take
 let restarterError = "";   // why the last Turn on didn't take ("" = none), for Settings › Quit and restart
 let settingsRestart = 0; // how many saves changed a startup-only setting since this app started ("Settings changed" pill)
 require("../lib/aquarium").setAssign(CONFIG.fish()); // the creature per agent, for main's own mail tank and the mail sidebar's page
@@ -150,6 +152,8 @@ const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidt
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
   notesOpen: [true, false], notesWidth: null, paneWeights: null, rowShare: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
   lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false],
+  openAtLogin: [true, false], // open Control Room when the user logs in to this Mac (SPEC "Quit and restart" › Open at login; loginjob.js); Mac only, unset = off
+  macNotify: [true, false], quietHours: [true, false], quietFrom: null, quietTo: null, // Settings › Alerts: this Mac's own notifications (unset = off; macnotify.js) and quiet hours ("HH:MM", lib/alerts.js validClock; both doors)
   whenClosed: ["menubar", "quit"], // closing the window: keep running in the menu bar (unset) or quit (SPEC "Menu bar icon" › "A Mac with a window"); Mac only
   remoteControl: ["on", "off"], remoteControlAgents: null, appIcon: require("../lib/appicons").IDS }; // Remote Control as the user's choice (SPEC "Remote Control"): the app's answer and each agent's exception, mirrored to lane-power.json too; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
 
@@ -1033,7 +1037,7 @@ function snapshot() {
       model: laneModel(a.key),
       modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
       modelSwitches: modelPick.switchNotes((store.get("modelSwitches") || {})[a.key]), // note lines in the chat (chat.js logHtml)
-      dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, // Clear: the project's self-clear script, or Control Room's own when selfClear is on (clearlane.js); crNote: the note that runner reads
+      dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, clearHold: actionsApi ? actionsApi.clearHoldOf(a.key) : null, clearSaid: actionsApi ? actionsApi.clearSaidOf(a.key) : null, // Clear: the project's self-clear script, or Control Room's own when selfClear is on (clearlane.js); crNote: the note that runner reads
       live: liveOf(t, rec.status === "working"),
       ctx: withStart(ringCtx((statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t), SC), a.key), // one scale for label and percent (lib/selfclear.js ringCtx)
       subagents: t ? listSubs(t.subs) : [],
@@ -1053,7 +1057,7 @@ function snapshot() {
       start: (agentStart && agentStart.view(a.key)) || null, // { phase, error, folder }: the Start card's, only for a row with a folder
     };
   }
-  return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!(MODEL_REQ_DIR || selfSwitch), restarts: !!MODEL_REQ_DIR || restarterOn(), restarterOffer: !MODEL_REQ_DIR, restarterError, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
+  return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!(MODEL_REQ_DIR || selfSwitch), restarts: !!MODEL_REQ_DIR || restarterOn(), restarterOffer: !MODEL_REQ_DIR, restarterError, loginError, notifyError, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
     flush: flushWatch ? flushWatch.view() : null, mail: mailWatch ? mailWatch.view() : null,
     weather: weatherWatch ? weatherWatch.view() : null, // { at, sky, rain, storm, wind }: the aquarium's weather at the user's station
     desk: desk ? desk.view() : { set: false }, // never the token
@@ -1100,6 +1104,33 @@ async function tailnetNow() {
   return { backend, rec, restarter: restarterOn() || (!!MODEL_REQ_DIR && CONFIG.restarterShadow()) };
 }
 // Settings › Quit and restart or first open turned it on or off: the job follows; a Turn on that didn't take is undone.
+// Open at login turned on or off: the launchd job follows; a Turn on that didn't take flips the setting back and says why.
+function setOpenAtLogin(value) {
+  if (!openLoginJob) return;
+  loginError = "";
+  (value === true ? openLoginJob.on() : openLoginJob.off()).then((r) => {
+    if (!r.ok && value === true) { store.set("settings", { ...(store.get("settings") || {}), openAtLogin: false }); loginError = r.error || "It didn't turn on."; }
+    schedulePush();
+  }, () => {});
+}
+
+// Settings › Alerts › This Mac turned on: one notification at once, so macOS asks its question at the user's own
+// click; a Mac that shows none flips the setting back and says why.
+function setMacNotify(value) {
+  notifyError = "";
+  if (value !== true) return;
+  const r = macNotify ? macNotify.hello() : { ok: false, error: "This Mac does not show notifications" };
+  if (!r.ok) { store.set("settings", { ...(store.get("settings") || {}), macNotify: false }); notifyError = r.error || "It didn't turn on"; }
+}
+// A clicked notification: the window comes forward and opens what the alert names (a chat or the Inbox; else the app).
+function openAlert(target) {
+  if (DEVICE_ONLY) return;
+  reveal(win, createWindow);
+  const m = /^chat:([A-Za-z]{1,20})$/.exec(String(target || ""));
+  const link = m && KEYS.has(m[1]) ? { kind: "lane", key: m[1] } : target === "inbox" ? { kind: "inbox" } : null;
+  if (link && win && !win.isDestroyed()) win.webContents.send("cr:deeplink", link);
+}
+
 function setRestarter(value) {
   if (!restarterJob) return;
   restarterError = "";
@@ -1160,6 +1191,15 @@ const stateApi = createStateApi({
   get inboxRules() { return inboxRules; },
   get inboxSteps() { return agentSteps; },
   get selfCheck() { return selfCheck; },
+  // Settings › About: the running version (Settings › Updates' own, else package.json's) and whats-new.md for this user.
+  whatsNew() {
+    const appDir = path.join(__dirname, "..", "..");
+    const v = updates && updates.view() && updates.view().version;
+    let version = typeof v === "string" ? v : "", text = "";
+    if (!version) try { const p = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8")).version; if (typeof p === "string" && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(p)) version = p; } catch {}
+    try { text = fs.readFileSync(path.join(__dirname, "..", "keeper", "whats-new.md"), "utf8"); } catch {}
+    return { version, news: require("../lib/whatsnew").news(text, { version, addons: [...ADDON_ON], phone: !!CONFIG.phoneHost() }) };
+  },
   claudeAct: (act) => (claudeAct ? claudeAct(act) : { ok: false, error: "Control Room is still starting." }),
   get robots() { return robots; },
   fed, notes,
@@ -1179,6 +1219,8 @@ const stateApi = createStateApi({
   get linkRouter() { return linkRouter; },
   devLaptopHere,
   devRemoteHost: () => require("../lib/devservers").remoteHost(CONFIG.phoneHost(), os.networkInterfaces()),
+  // Settings › Agents: one key of the settings file, from its value in the file now. Never in the dev snapshot.
+  configEdit: (key, fn) => (devSnapshot.snapshotMode() ? { ok: false, error: "Not in the dev snapshot" } : CONFIG.editKey(key, fn)),
   afterSetting: (name, value) => {
     if (name === "theme" || name === "appearance") applyAppearance();
     if (name === "zoom") applyZoom();
@@ -1186,6 +1228,9 @@ const stateApi = createStateApi({
     if (LanePower.KEYS.includes(name)) LanePower.writeLanePower(LANE_POWER_FILE, store.get("settings"));
     if (name === "remoteControl" || name === "remoteControlAgents") schedulePush(); // one switch on both doors (SPEC "Remote Control")
     if (name === "restarter") setRestarter(value);
+    if (name === "openAtLogin") setOpenAtLogin(value);
+    if (name === "macNotify") setMacNotify(value);
+    if (name === "macNotify" || name.startsWith("quiet")) schedulePush(); // quiet hours: one setting on both doors
     if (name === "whenClosed" && closedBar) closedBar.sync();
     if (name === "appIcon" && appIcon) appIcon.change(value); // SPEC "App icon": the Dock and Finder now; the phone serves it from the setting
     if (name.startsWith("alert")) schedulePush(); // one switch on both doors: the other door's menu reads it from the state
@@ -1375,10 +1420,17 @@ app.whenReady().then(async () => {
     } else job.reconcile(CONFIG.restarterShadow()).catch(() => {}); // beside a lanes watchdog: only the plan-only shadow run (config restarterShadow), never the setting; off → a former shadow job removed
   }
   if (!devSnapshot.snapshotMode()) { // start at login follows device-only mode (loginjob.js): on there, a former job removed on a Mac with a window
-    require("./loginjob").createLoginJob({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), cfg: CONFIG.config(), uid: process.getuid(),
+    const loginDeps = { home: os.homedir(), appDir: path.join(__dirname, "..", ".."), cfg: CONFIG.config(), uid: process.getuid(),
       run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
-      files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } })
+      files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } };
+    require("./loginjob").createLoginJob(loginDeps)
       .reconcile(DEVICE_ONLY).then((r) => { if (!r.ok) console.error("link: start at login: " + r.error); }, () => {});
+    // A Mac with a window: Open at login is the user's switch (Settings › Quit and restart). The job follows the setting
+    // at every start (an app that moved gets its plist rewritten; off or never chosen removes a former job).
+    if (!DEVICE_ONLY) {
+      openLoginJob = require("./loginjob").createLoginJob({ ...loginDeps, name: "login", flags: ["-g"] });
+      openLoginJob.reconcile((store.get("settings") || {}).openAtLogin === true).then((r) => { if (!r.ok) { loginError = r.error || ""; schedulePush(); } }, () => {});
+    }
   }
   for (const [k, rec] of Object.entries(store.get("agents") || {})) if (validKey(k)) records[k] = { ...initialRecord(), ...rec };
   // Chips saved before only reply-wanted asks counted (2026-11-04) were mostly FYIs: drop them once.
@@ -1418,7 +1470,7 @@ app.whenReady().then(async () => {
     deskAgents = DeskAddon.createDeskAgentsWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
     deskAgents.start();
   }
-  // The inbox add-on (manifest role "inbox"; never beside desk): the user's own API token, pasted in Settings › Inbox
+  // The inbox add-on (manifest role "inbox"; never beside desk): the user's own API token, pasted on its Settings page
   // through the same desk calls; its Inbox read from the mail app's API with it (the snapshot's `inbox`, the same slot
   // desk fills: 60 s while a door is looked at, 5 min otherwise); its Drafts tab's read; and Clear and Snooze through
   // core's inboxAct (a Mac click or a paired-phone tap only).
@@ -1742,7 +1794,7 @@ app.whenReady().then(async () => {
     changed: () => schedulePush(),
     clearNeeds: (key) => clearNeedsNow(key, "read"),
     stopped: (key) => { const r = applyStopped(records[key]); if (r !== records[key]) { records[key] = r; store.set("agents", records); schedulePush(); } },
-    validKey, records, isRunning, transcripts, store, chatItems,
+    validKey, records, isRunning, transcripts, store, chatItems, nameOf: (key) => agentName(key),
     setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
     requestModel, modelStop: modelStopOf,
     clearLane: async (key) => {
@@ -1846,7 +1898,7 @@ app.whenReady().then(async () => {
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
     send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
     // Agents' messages across Macs (SPEC "Agents' messages across Macs"): only while config linkAgentSends is on, read
-    // each time (a live key), so the switch in Settings › Devices takes effect with no restart.
+    // each time (a live key), so the switch in Settings › Macs takes effect with no restart.
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
     agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentSends", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
       // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
@@ -1877,7 +1929,9 @@ app.whenReady().then(async () => {
   readSignedOut();
   setInterval(readSignedOut, 5000);
   // Alerts never go from the dev snapshot (no phone door there).
-  alertWatch = createAlertWatch({ powerMonitor, push: phone.alerts, clock: waitClock, settings: () => store.get("settings"), flushView: () => (flushWatch ? flushWatch.view() : null),
+  // This Mac's own notifications: never from the dev snapshot or a Mac with no window.
+  if (!devSnapshot.snapshotMode() && !DEVICE_ONLY) macNotify = require("./macnotify").createMacNotify({ Notification: require("electron").Notification, open: openAlert });
+  alertWatch = createAlertWatch({ notify: macNotify ? (a) => macNotify.send(a) : null, focused: () => !!win && !win.isDestroyed() && win.isFocused(), powerMonitor, push: phone.alerts, clock: waitClock, settings: () => store.get("settings"), flushView: () => (flushWatch ? flushWatch.view() : null),
     records, isRunning, nameOf: agentName, keys: AGENTS.map((a) => a.key), proposals: proposalDoor ? liveProposalIds(proposalDoor) : null,
     signedOut: () => (signedOutNow ? signedOutNow.alertedAt : ""),
     // A sign-in ending within 3 days (lib/acctview.js endsCard): one alert per account and date.
@@ -1907,6 +1961,8 @@ app.whenReady().then(async () => {
   setInterval(() => dialogPoll.tick(), 300);
   // Wrap up ends in a clear (actions.js wrapClears): a signed-off Wrap up reply starts its lane's clear.
   if (!devSnapshot.snapshotMode()) setInterval(() => { try { actionsApi && actionsApi.wrapClears(); } catch (e) { console.error("wrap-clear:", e && e.message); } }, 2000);
+  // The Clear button's wait, kept here so no page has to stay awake for it (actions.js clearHoldTick).
+  if (!devSnapshot.snapshotMode()) setInterval(() => { try { actionsApi && actionsApi.clearHoldTick(); } catch (e) { console.error("clear-hold:", e && e.message); } }, 1000);
   // Checked every 5 s; it reads at most once a minute, or at once when the window gains focus.
   if (mailWatch) { mailWatch.poll(); setInterval(() => mailWatch.poll(), 5000); }
   weatherWatch.poll();

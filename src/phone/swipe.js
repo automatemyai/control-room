@@ -62,6 +62,8 @@
   }
 
   document.addEventListener("touchstart", (e) => {
+    // A sheet is open (Settings, the ring's confirm, the + sheet): nothing behind it moves, even from the gap beside it.
+    if (document.querySelector(".menu.settings-menu, .menu.confirm, .menu.psheet")) { g = null; return; }
     const row = e.target.closest?.("#rows [data-ag]");
     swallow = false;
     if (e.target.closest?.(".sw-tray")) { g = null; return; }

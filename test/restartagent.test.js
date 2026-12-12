@@ -140,7 +140,7 @@ test("the keeper's command obeys the Remote Control setting: On links an unlinke
   assert.match(r.line, /\), Remote Control kept\./);
   r = await run({ rc: true, power: off });
   assert.deepEqual(r.extra, []);
-  assert.match(r.line, /\), Remote Control off \(Settings › Quit and restart\)\. Send it nothing/);
+  assert.match(r.line, /\), Remote Control off \(Settings › Claude app\)\. Send it nothing/);
   r = await run({ rc: false, power: off });
   assert.deepEqual(r.extra, []);
   assert.match(r.line, /^Restarted A: Alpha, resuming its own chat \([0-9a-f-]{36}\)\. Send it nothing/);

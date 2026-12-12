@@ -56,6 +56,31 @@ function parseRoster(rows) {
   return out;
 }
 
+// Settings › Agents edits the FILE's rows (config roster as written, never parseRoster's rows: a row's folder, launch
+// profile and any key this app does not read stay as they are, and a row parseRoster drops stays where it is).
+// keptAt: each kept row's index in the file's rows, by key (the first good row of a key, as parseRoster keeps).
+function keptAt(rows) {
+  const at = new Map();
+  (Array.isArray(rows) ? rows : []).forEach((r, i) => { const p = parseRoster([r])[0]; if (p && !at.has(p.key)) at.set(p.key, i); });
+  return at;
+}
+// One row's name → the new rows, or undefined (no such agent).
+function renameRow(rows, key, name) {
+  const at = keptAt(rows).get(key);
+  if (at === undefined || typeof name !== "string" || !name) return undefined;
+  const out = rows.slice(); out[at] = { ...rows[at], name };
+  return out;
+}
+// keys: every kept row's key once, in the new order → the new rows (the kept rows take the kept rows' places in that
+// order), or undefined when keys is not exactly those keys.
+function reorderRows(rows, keys) {
+  const at = keptAt(rows);
+  if (!Array.isArray(keys) || keys.length !== at.size || new Set(keys).size !== keys.length || keys.some((k) => !at.has(k))) return undefined;
+  const slots = [...at.values()].sort((a, b) => a - b), out = rows.slice();
+  keys.forEach((k, i) => { out[slots[i]] = rows[at.get(k)]; });
+  return out;
+}
+
 // The name a roster row gives its Claude Code session (`claude --name`): what agent listings and the Claude app show
 // in place of Claude Code's own auto-name. "<letter>: <name>" like the lanes watchdog's --remote-control names, else
 // the name. Measured 12-08 on 2.1.337: it survives /clear, and --name on a --resume replaces the session's name.
@@ -190,4 +215,4 @@ function looksLikeClaude(command) {
   return /claude/i.test(c) || /^\d+\.\d+\.\d+$/.test(c);
 }
 
-module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, remoteOf, launchEnv, sessionName, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };
+module.exports = { TMUX_SESSION, PANE_FORMAT, looksLikeClaude, parseRoster, keptAt, renameRow, reorderRows, remoteOf, launchEnv, sessionName, createRoster, buildSockMap, peerFromPrompt, resolveAgentKey };

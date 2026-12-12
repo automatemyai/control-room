@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 
 const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
-  "runs", "deskStatus", "searchChats", "phoneUpdateStatus", "selfCheckView"]);
+  "runs", "deskStatus", "searchChats", "phoneUpdateStatus", "selfCheckView", "whatsNew"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
 // Settings › Updates has nothing to show on a dev run: light gets a checked "Up to date", dark an update to get.
 const UPD = (mode) => `update = { kind: "none", id: "snap", version: "0.1.14"${mode === "dark" ? ', source: { state: "available", id: "0.1.15" }' : ""} }; updCheck = { ok: true }; 0`;

@@ -702,3 +702,10 @@ test("a selection or a field he is in survives the sidebar's redraw", () => {
   assert.match(ms, /if \(selBusy\(\)\) \{ holdPaint\(\); return; \}/);
   assert.match(ms, /forcing = selBusy\(\); heldSince = 0;/);
 });
+
+test("Settings: this add-on words its parts of the shared page (core names neither the page nor a heading)", () => {
+  const rd = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), S = require("../../../lib/settingsmenu");
+  assert.match(rd("page-sidebar.js"), /settingsSection\(\{ id: "mailsidebar", label: "Missive sidebar", page: "Missive", head: "Control Room in Missive",/);
+  assert.match(rd("page-aquarium.js"), /settingsSection\(\{ id: "sidetank", label: "Missive Aquarium", page: "Missive", head: "Aquarium",/);
+  assert.deepEqual([S.pageOf("mailsidebar"), S.pageOf("sidetank")], ["mail", "mail"]);
+});

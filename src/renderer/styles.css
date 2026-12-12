@@ -753,15 +753,35 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .pm-when { font-size: 11px; line-height: 15px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu button.pm-shot:hover, .menu button.pm-shot:focus-visible { background: var(--hover); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .pm-shotlist { max-height: min(60vh, 380px); }
-.cmd, .slash-item { flex-direction: column; align-items: flex-start; gap: 0 !important; padding-top: 4px !important; padding-bottom: 4px !important; min-width: 0; }
-.cmd-n { font-family: var(--mono); font-size: 11.5px; line-height: 17px; }
-.cmd-d { font-size: 11.5px; line-height: 16px; letter-spacing: .01em; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.menu button:hover .cmd-d, .menu button:focus-visible .cmd-d { color: inherit; opacity: .8; }
+/* A command row, wherever it is listed (the slash menu, + › Commands, both doors; ruled 2026-12-12 10:42 AM CST): the
+   name is the row's one primary thing, in the body face at 600 with a quiet slash; the description is secondary. */
+.cmd-n { font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cmd-s { font-weight: 400; color: var(--faint-text); opacity: .75; margin-right: 1px; }
+.cmd-d { font-size: 12px; line-height: 17px; letter-spacing: .01em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd-g { font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: .02em; color: var(--faint-text); padding: 9px 10px 3px; }
+.cmd-g:first-child { padding-top: 3px; }
+.plus-menu .pm-item b.cmd-n { font-weight: 600; }
+.plus-menu .cmd-g { padding-left: 9px; }
 .pm-none { font-size: 12px; color: var(--faint-text); padding: 3px 10px 5px; }
-.slash { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 6; background: var(--menu); border-radius: var(--pop-radius); box-shadow: var(--shadow); padding: 5px; max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
-.slash-item { display: flex; text-align: left; padding: 5px 10px; border-radius: var(--pop-row-radius); }
+/* The slash menu: one line a row in a wide chat (name, then its description, ↵ on the highlighted row), two lines in a
+   narrow one. It fades up once when it opens; typing on redraws the rows inside it, never the box. */
+.slash { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 6; background: var(--menu); border-radius: var(--pop-radius); box-shadow: var(--shadow); padding: 6px; max-height: 324px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px;
+  container-type: inline-size; animation: slash-in .16s cubic-bezier(.2, .8, .2, 1); }
+@keyframes slash-in { from { opacity: 0; transform: translateY(4px) } }
+@media (prefers-reduced-motion: reduce) { .slash { animation: none; } }
+.slash > * { flex: none; }
+.slash-item { display: flex; align-items: baseline; gap: 12px; min-width: 0; text-align: left; padding: 5px 10px; border-radius: var(--pop-row-radius); }
+.slash-item .cmd-n { flex: none; max-width: 60%; font-size: 13px; line-height: 20px; }
+.slash-item .cmd-d { flex: 1 1 auto; min-width: 0; }
+.cmd-k { flex: none; margin-left: auto; font-family: var(--sans); font-size: 11px; line-height: 16px; color: var(--faint-text); visibility: hidden; }
+.slash-item.sel .cmd-k { visibility: visible; }
 .slash-item.sel { background: var(--sel); }
 .slash-item:not(.sel):hover { background: var(--hover); }
+@container (max-width: 460px) {
+  .slash-item { flex-direction: column; align-items: stretch; gap: 0; }
+  .slash-item .cmd-n { max-width: 100%; }
+  .cmd-k { display: none; }
+}
 .menu.confirm { width: 280px; padding: 12px 12px 10px; gap: 8px; user-select: text; }
 .menu.confirm p { margin: 0; font-size: 13px; line-height: 19px; }
 .menu.confirm b { font-weight: 600; }

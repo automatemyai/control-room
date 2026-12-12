@@ -248,7 +248,7 @@ test("list: no linked Mac reads as it always did; an app that cannot answer the 
   await app(t, off, () => ({ ok: false, off: true, error: "Agents' messages to other Macs are off on this Mac." }));
   const o = await runA(off, ["list"]);
   assert.equal(o.status, 0);
-  assert.equal(o.out.trimEnd().split("\n")[3], "Other Macs are not shown: agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Devices).");
+  assert.equal(o.out.trimEnd().split("\n")[3], "Other Macs are not shown: agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Macs).");
   const res = await runA(off, ["resolve", "web@Laptop"]);
   assert.equal(res.status, 6);
   assert.match(res.err, /Agents' messages to other Macs are off on this Mac/);

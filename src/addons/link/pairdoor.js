@@ -1,5 +1,5 @@
 "use strict";
-// Pairing without a window (SPEC "Device-only mode"): a Mac running device-only has no Settings › Devices, so the
+// Pairing without a window (SPEC "Device-only mode"): a Mac running device-only has no Settings › Macs, so the
 // user opens its pairing code with one command in that Mac's own Terminal (pair-cli.js). This is the socket that
 // command talks to: ~/.control-room/link-pair.sock (0600), served only in device-only mode.
 // One JSON line in: { pid }. The caller is looked up in the process list (lib-terminal.js terminalCaller): a command

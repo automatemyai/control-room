@@ -274,11 +274,15 @@ const held = {}; // key -> [{ id, text, after, whenFree?, whenBack?, now?, after
 let heldSeq = 0;
 // fail: the red line under it (his 12-09: a failure shows on the thing that failed): a refused send's why, or why a
 // held one did not go yet.
-function heldFor(k) { return (held[k] || []).map((h) => ({ text: h.text, at: Infinity, held: h.failed ? "" : heldCaption(k, h), fail: h.failed || h.err || "", hid: (h.id ||= "h" + (++heldSeq)) })); }
+// The Mac's own waiting clear (compact.js macClear) is drawn the same way, last, under its own id.
+function heldFor(k) {
+  const mine = (held[k] || []).map((h) => ({ text: h.text, at: Infinity, held: h.failed ? "" : heldCaption(k, h), fail: h.failed || h.err || "", hid: (h.id ||= "h" + (++heldSeq)) }));
+  return macClear(k) === "waiting" ? [...mine, { text: "/clear", at: Infinity, held: "Waiting · clears after 'Ready to clear.'", fail: "", hid: MAC_CLEAR_HID + k }] : mine;
+}
 // Pull back a waiting message (ruled 2026-11-05): a small × always shown on the bubble's top-right corner.
 function heldX(hid) {
   const ring = Object.values(held).flatMap((list) => list || []).find((h) => h.id === hid && h.note);
-  const tip = ring ? (ring.clear ? "Cancel the clear" : "Cancel the compact") : "Cancel and put back in the draft";
+  const tip = String(hid).startsWith(MAC_CLEAR_HID) ? "Cancel the clear" : ring ? (ring.clear ? "Cancel the clear" : "Cancel the compact") : "Cancel and put back in the draft";
   return `<button class="held-x" data-unhold="${esc(hid)}" title="${tip}" aria-label="${tip}">${ICON.close}</button>`;
 }
 // Send now (ruled 2026-11-20): a waiting message goes at once from its own bubble, no trip through the draft.

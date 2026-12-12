@@ -422,7 +422,7 @@ const ownerOf = (d, name) => [d.stateApi, d.actionsApi, d.runApi, d.updateApi, d
 
 const SAMPLE = {
   snapshot: [], transcriptItems: ["A"], commands: ["A"], phoneFocus: ["A"], markRead: ["A"], markUnread: ["A"], snooze: ["A"], activity: [], phonePresence: [true, 1000], phoneScrollNote: [["A open top=0"]], setMuted: ["A", true],
-  setSetting: ["alertStuck", false], send: ["A", "hello"], stop: ["A"], background: ["A"], clearBox: ["A"], clearLane: ["A"], restartAgent: ["A"], reconnectTools: ["A"], setMode: ["A", "acceptEdits"], setModel: ["A", "fable"],
+  setSetting: ["alertStuck", false], send: ["A", "hello"], stop: ["A"], background: ["A"], clearBox: ["A"], clearLane: ["A"], unholdClear: ["A"], restartAgent: ["A"], reconnectTools: ["A"], setMode: ["A", "acceptEdits"], setModel: ["A", "fable"],
   answer: ["A", "fp1", { option: 2 }], broadcast: ["wrap", "Wrap-up", ["A"]], broadcasts: [], broadcastSeen: ["b1", "A"], attachBlob: ["p.png", "AQID"],
   transcriptPage: ["A", 5, 80], searchChats: ["hello"], dailyRecap: [], robots: [], robotFix: ["com.example.hvac-nightly"], emailDraft: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
   emailDraftStatus: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
@@ -433,7 +433,7 @@ const SAMPLE = {
   deskStatus: [], deskSetLink: ["https://app.example.test/triage-sidebar?token=x"], deskClear: [],
   sidebarChat: ["5f0c2a9e-1b3d-4c5e-8f70-9a1b2c3d4e5f"],
   fileInfo: ["0123456789abcdef0123456789abcdef"], fileText: ["0123456789abcdef0123456789abcdef"],
-  selfCheckDismiss: [1762353000000], selfCheckView: [], selfCheckRun: [], selfCheckKeeper: ["setup-steps"],
+  selfCheckDismiss: [1762353000000], selfCheckView: [], whatsNew: [], selfCheckRun: [], selfCheckKeeper: ["setup-steps"],
   aquariumFed: [], aquariumEat: [{ A: 2 }],
   notes: [], noteAdd: ["Call Dana"], noteEdit: ["n1", "Call Dana back"], noteTick: ["n1"], noteDelete: ["n1"], notePutBack: ["n1"], noteRemove: ["n1"], noteWhen: ["n1", "2026-11-23"], noteFor: ["n1", "A"], noteSend: ["n1", "A"], noteDone: ["n1", "Mailed it"],
   inboxDesk: [], inboxNext: [], inboxDrafts: [], inboxList: [], inboxBatch: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxPeek: ["0a1b2c3d-1111-4222-8333-444455556666"],

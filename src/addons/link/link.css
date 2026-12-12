@@ -1,4 +1,4 @@
-/* Settings › Devices (the link add-on): the two boxes of "Enter a code…" and this Mac's address beside its code. */
+/* Settings › Macs (the link add-on): the two boxes of "Enter a code…" and this Mac's address beside its code. */
 .lk-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 12px; line-height: 17px; color: var(--muted); }
 .lk-in { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: .5px solid var(--line-strong); background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
 .lk-in.lk-code { font-family: var(--mono); letter-spacing: .12em; }

@@ -8,21 +8,33 @@ const fs = require("fs");
 const path = require("path");
 const S = require("../src/lib/settingsmenu");
 
-const ALL = ["account", "usage", "alerts", "appearance", "updates", "mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
+const ALL = ["account", "agents", "claudeapp", "usage", "alerts", "appearance", "appicon", "shortcuts", "lanepower", "updates", "about", "folders", "devices", "mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
 
 test("layout: most-used first, in groups; what this door lacks is left out and an empty group dropped", () => {
   assert.deepEqual(S.layout(ALL), [
-    { label: "Claude", ids: ["account", "usage"] },
-    { label: "This app", ids: ["alerts", "appearance", "updates"] },
-    { label: "Your Mac", ids: ["mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop"] },
-    { label: "Troubleshooting", ids: ["selfcheck"] },
+    { label: "Claude", ids: ["account", "agents", "claudeapp", "usage"] },
+    { label: "General", ids: ["appearance", "alerts", "shortcuts", "lanepower", "updates", "about"] },
+    { label: "Your Mac", ids: ["mac", "devservers", "browsers", "folders", "selfcheck"] },
+    { label: "Devices", ids: ["phone", "devices", "laptop"] },
+    { label: "Integrations", ids: ["mail"] },
   ]);
-  // The phone: no Inbox, Phone or Self-check rows, so the last group goes and Your Mac holds only Robots.
-  assert.deepEqual(S.layout(["mac", "appearance", "alerts", "usage", "account"]), [
-    { label: "Claude", ids: ["account", "usage"] },
-    { label: "This app", ids: ["alerts", "appearance"] },
+  // The phone: no mail page, Phone or Quit and restart, so those groups go; its own Macs page is the Devices group.
+  assert.deepEqual(S.layout(["mac", "appearance", "alerts", "usage", "account", "claudeapp", "macs"]), [
+    { label: "Claude", ids: ["account", "claudeapp", "usage"] },
+    { label: "General", ids: ["appearance", "alerts"] },
     { label: "Your Mac", ids: ["mac"] },
+    { label: "Devices", ids: ["macs"] },
   ]);
+  // One page for one thing: any mail section lists the one mail page, and App icon alone still lists Appearance.
+  assert.deepEqual(S.layout(["sidetank"]), [{ label: "Integrations", ids: ["mail"] }]);
+  assert.deepEqual(S.layout(["mailsidebar", "desk"]), [{ label: "Integrations", ids: ["mail"] }]);
+  assert.deepEqual(S.partsOf("mail", ["sidetank", "desk"]), ["desk", "sidetank"], "parts keep the page's order");
+  assert.deepEqual(S.partsOf("appearance", ["appearance", "appicon"]), ["appearance", "appicon"]);
+  assert.deepEqual(S.partsOf("alerts", ["alerts"]), ["alerts"]);
+  assert.equal(S.pageOf("desk"), "mail"); assert.equal(S.pageOf("appicon"), "appearance"); assert.equal(S.pageOf("mac"), "mac");
+  for (const k of Object.keys(S.PAGES)) for (const id of S.PAGES[k].parts) if (S.PAGES[k].named !== "sections" && S.PAGES[k].heads[id] === undefined) assert.equal(id, k, "only a page's own first section goes without a heading");
+  // An add-on's page: core words nothing on it (no name, no heading); its sections do (each add-on's own test).
+  assert.deepEqual([S.PAGES.mail.label, S.PAGES.mail.heads], [undefined, {}]);
   // Signed out of Claude: the account row is gone, Today by lane stays.
   assert.deepEqual(S.layout(["usage"]), [{ label: "Claude", ids: ["usage"] }]);
   assert.deepEqual(S.layout([]), []);
@@ -96,7 +108,7 @@ test("every registered Settings section has a group and a line icon, and every g
     for (const m of fs.readFileSync(f, "utf8").matchAll(/settingsSection\(\{\s*id: "(\w+)"/g)) ids.add(m[1]);
   }
   const grouped = S.GROUPS.flatMap((g) => g.ids);
-  assert.deepEqual([...ids].sort(), [...grouped].sort());
+  assert.deepEqual([...new Set([...ids].map(S.pageOf))].sort(), [...grouped].sort(), "every section is drawn on a page that is in a group");
   assert.equal(new Set(grouped).size, grouped.length, "no id in two groups");
   const menu = fs.readFileSync(path.join(dir, "settings-menu.js"), "utf8");
   const icons = /const SM_ICON = \{([\s\S]*?)\n\};/.exec(menu)[1];
@@ -157,15 +169,20 @@ test("alert rows: a kind whose add-on is off has no row; the words for an agent 
   assert.doesNotMatch(page, /Flush delayed|needs you/);
 });
 
-test("Alerts: a Mac with no phone address says Phone not set up, never On, and shows no switches", () => {
-  assert.equal(S.alertsValue({}, ["a", "b"], false), "Phone not set up");
-  assert.equal(S.alertsValue({ a: false, b: false }, ["a", "b"], false), "Phone not set up");
+test("Alerts: with nowhere to send (no phone address, this Mac's notifications off) the row says Off and the page is one switch", () => {
+  assert.equal(S.alertsValue({}, ["a", "b"], false), "Off");
+  assert.equal(S.alertsValue({}, ["a", "b"], false, false), "Off");
+  assert.equal(S.alertsValue({}, ["a", "b"], false, true), "On", "this Mac's notifications on");
+  assert.equal(S.alertsValue({ a: false }, ["a", "b"], false, true), "1 of 2");
   assert.equal(S.alertsValue({}, ["a", "b"], true), "On");
   assert.equal(S.alertsValue({}, ["a", "b"], undefined), "On"); // before the first snapshot, and on the phone
-  assert.match(S.ALERTS_UNSET, /^Set up Phone first\.$/);
+  assert.deepEqual([S.alertsLive(false, false), S.alertsLive(false, true), S.alertsLive(true, false), S.alertsLive(undefined, false)], [false, true, true, true]);
+  assert.deepEqual(S.ALERT_WORDS, { mac: "Notifications on this Mac", kinds: "Alert me when", quiet: "Quiet hours", from: "From", to: "To" });
   const page = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
-  assert.match(page, /alertsValue\(settings, smAlertRows\(\)\.map\(\(\[k\]\) => k\), typeof phoneSet === "undefined" \|\| phoneSet\)/);
-  assert.match(page, /html: \(\) => typeof phoneSet !== "undefined" && !phoneSet \? `<div class="sm-note" data-alerts-unset>\$\{esc\(CRSettings\.ALERTS_UNSET\)\}<\/div>` :/);
+  assert.match(page, /alertsValue\(settings, smAlertRows\(\)\.map\(\(\[k\]\) => k\), typeof phoneSet === "undefined" \|\| phoneSet, smAlertMac\(\)\)/);
+  assert.match(page, /if \(!smAlertsLive\(\)\) return door;/, "no kind or quiet-hours switch that sends nothing");
+  assert.match(page, /const smAlertMac = \(\) => !window\.CR_PHONE && settings\.macNotify === true;/, "the Mac's own switch is the Mac's alone");
+  assert.match(page, /q\.on \? smTimeRow\("quietFrom", W\.from, q\.from\) \+ smTimeRow\("quietTo", W\.to, q\.to\) : ""/, "From and To only while quiet hours are on");
 });
 
 test("quit and restart: unset or unknown = keep + resume; the row's value names the pair", () => {
@@ -207,7 +224,7 @@ test("Settings window (the Mac): a veil holds the window; the nav opens pages in
   assert.ok(!/go:/.test(today) && !/today-wrap/.test(today), "Today is a page, not a panel");
   // The snapshot's selectors still find the nav's group headers, items and page links.
   assert.match(menu, /class="sm-glabel" data-sm-g/);
-  assert.match(menu, /class="sm-top" data-sec="\$\{s\.id\}" data-sm-page="\$\{s\.id\}"/);
+  assert.match(menu, /class="sm-top" data-sm-page="\$\{s\.id\}"/);
   const vm = require("vm"), ctx = { esc: (s) => String(s) };
   vm.createContext(ctx);
   vm.runInContext(menu.slice(menu.indexOf("function smRow"), menu.indexOf("// Each section's plain line icon")), ctx);
@@ -239,7 +256,7 @@ test("Robots and Self-check are Settings pages, not screens of their own (ruled 
   assert.match(rb, /smSetHead\(robotsEl, robotsPage \? \(b \? b\.name : "Robot"\) : "", robotsPage \? "Robots" : ""\)/);
   assert.match(sec(rb, "mac"), /back: \(\) => !!robotsEl && robotsEl\.isConnected && robotsBack\(\)/);
   const menu = fs.readFileSync(path.join(__dirname, "..", "src/renderer/settings-menu.js"), "utf8");
-  assert.match(menu, /if \(s && s\.back && s\.back\(\)\) return;/);
+  assert.match(menu, /if \(s && s\.parts\.some\(\(p\) => p\.back && p\.back\(\)\)\) return;/);
   // Self-check is a page on the phone too: the banner opens Settings there, never a centred card.
   assert.match(sc, /if \(!fake\) \{ openSettingsAt\("selfcheck"\); return null; \}/);
   assert.doesNotMatch(sec(sc, "selfcheck"), /CR_PHONE/);
@@ -327,9 +344,10 @@ test("Remote Control: the switches as drawn, a flipped agent, and the rows' word
   assert.equal(S.rcWords(null, false).agents, "Agents");
 });
 
-test("Remote Control in the menu: both doors draw it on the Quit and restart page, with an Agents screen and its Back", () => {
+test("Remote Control in the menu: both doors draw it on its own Claude app page, with an Agents screen and its Back", () => {
   const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
-  assert.match(menu, /if \(window\.CR_PHONE \|\| typeof lanesRestart === "undefined"\) return rcHtml\(\);/, "the phone's page holds only this");
+  assert.match(menu, /id: "claudeapp", label: "Claude app",[\s\S]*?html: \(\) => rcHtml\(\),/, "a page of its own on both doors");
+  assert.match(menu, /id: "lanepower"[\s\S]*?if \(window\.CR_PHONE \|\| typeof lanesRestart === "undefined"\) return "";/, "Quit and restart is the Mac's alone");
   assert.match(menu, /smToggle\("data-rc-app", w\.label, CRSettings\.rcOn\(p\), w\.why\)/);
   assert.match(menu, /rows\.length > 1 \? `<button type="button" class="sm-row" data-rc-agents>/, "one agent: no list to open");
   assert.match(menu, /roster\.filter\(\(a\) => a && a\.key && !a\.remote\)/, "another Mac's rows are not this Mac's to start");
@@ -345,4 +363,90 @@ test("closing the window: keep running in the menu bar unless Quit was chosen; i
   const [head, key, opts] = S.closeGroup();
   assert.deepEqual([head, key, opts.map(([v, l]) => [v, l])], ["When I close the window", "whenClosed", [["menubar", "Keep running in the menu bar"], ["quit", "Quit Control Room"]]]);
   assert.ok(!S.powerGroups(null).some(([, k]) => k === "whenClosed"));
+});
+
+test("Settings round 2: a row that opens a page or dialog carries a chevron; Quit and restart is one card per question", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, "../src", f), "utf8");
+  const menu = read("renderer/settings-menu.js");
+  const vm = require("vm"), ctx = { esc: (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;") };
+  vm.createContext(ctx);
+  vm.runInContext(menu.slice(menu.indexOf("function smRow"), menu.indexOf("// Each section's plain line icon")) +
+    menu.slice(menu.indexOf("const SM_CHEV"), menu.indexOf("const SM_BACK")) + "globalThis.out = { smNav, smCard, SM_CHEV };", ctx);
+  const { smNav, smCard, SM_CHEV } = ctx.out;
+  assert.equal(smNav("data-y", "Pair phone…"), `<button type="button" class="sm-row" data-y><span class="sm-l">Pair phone…</span><span class="sm-s"></span>${SM_CHEV}</button>`);
+  assert.equal(smCard("When I close the window", "ROWS"), '<div class="sm-glabel sm-parth">When I close the window</div><div class="sm-card">ROWS</div>');
+  assert.equal(smCard("", "ROWS"), '<div class="sm-card">ROWS</div>');
+  // Every row that opens a dialog uses it.
+  for (const [f, words] of [["renderer/account.js", ["Accounts and usage…", "Account switch…", "Switch to ${o.short}…"]], ["renderer/pairing.js", ["Pair phone…", "Forget phones…"]],
+    ["addons/linkrouter/renderer.js", ["Open on laptop…"]]]) {
+    const src = read(f);
+    for (const w of words) assert.ok(new RegExp("smNav\\([^\\n]*" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(src), `${f}: ${w}`);
+  }
+  // Quit and restart: each question its own card, the heading outside (never a note that reads as a row).
+  assert.match(menu, /const group = \(\[h, k, opts\], cur\) => smCard\(h, /);
+  assert.match(menu, /smCard\("Restart agents in the background",/);
+  // Laptop: a greyed row says why.
+  const lr = read("addons/linkrouter/renderer.js");
+  assert.match(lr, /const LAPTOP_FIRST = "Set up Open on laptop first\.";/);
+  assert.equal((lr.match(/laptopSt\.ready \? "" : LAPTOP_FIRST\)/g) || []).length, 2);
+  // The look: hairlines between a card's rows, one card style, a disabled row's why stays readable.
+  const css = read("renderer/themer.css");
+  assert.match(css, /\.sm-pane \.sm-row \+ \.sm-row::before \{/);
+  assert.match(css, /\.sm-pane \.sm-card, \.sm-pane \.rb-grp \{ border: 1px solid var\(--line\); border-radius: 10px;/);
+  assert.match(css, /\.menu \.sm-row:disabled \{ opacity: 1; \}/);
+});
+
+test("keyboard shortcuts: every key listed is one the app acts on, and the agent's word is the settings file's", () => {
+  const g = S.shortcutGroups({ a: "a lane" });
+  assert.deepEqual(g.map(([h]) => h), ["Go to", "Window", "Text size", "Message"]);
+  assert.equal(g[0][1][0][0], "Open a lane");
+  assert.equal(S.shortcutGroups()[0][1][0][0], "Open an agent");
+  const rows = g.flatMap(([, r]) => r);
+  for (const [label, caps] of rows) { assert.ok(label && !/[.:]$/.test(label), label); assert.ok(Array.isArray(caps) && caps.length && caps.every((c) => typeof c === "string" && c), label); }
+  assert.equal(new Set(rows.map(([, c]) => c.join(" "))).size, rows.length, "no key listed twice");
+  const src = (f) => fs.readFileSync(path.join(__dirname, "../src", f), "utf8");
+  const keys = src("renderer/keys.js"), find = src("renderer/search.js"), main = src("main/main.js"), compose = src("renderer/compose.js");
+  assert.match(keys, /\/\^\[1-9\]\$\/\.test\(e\.key\)/, "⌘1–9");
+  for (const k of ["k", "j", "w"]) assert.ok(keys.includes(`e.key.toLowerCase() === "${k}"`), `⌘${k.toUpperCase()}`);
+  assert.ok(keys.includes('e.key === "[" || e.key === "]"'), "⌘[ and ⌘]");
+  assert.ok(keys.includes('e.metaKey && e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyS"'), "⌃⌘S");
+  assert.ok(find.includes('e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey && String(e.key).toLowerCase() === "f"'), "⌘⇧F");
+  assert.ok(main.includes('zoomKey(input)') && keys.includes('name.startsWith("zoom-")'), "⌘+ ⌘− ⌘0");
+  assert.ok(compose.includes('e.key === "Enter" && !e.shiftKey && !e.isComposing'), "↵ sends, ⇧↵ does not");
+});
+
+test("Text size: Appearance lists the six steps on the Mac only, marks the saved one, and a pick saves it", () => {
+  const vm = require("vm");
+  const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  const code = menu.slice(menu.indexOf("const smZoomNow"), menu.indexOf("// ---------- Appearance (theme cards"));
+  const ctx = vm.createContext({ CRSizes: require("../src/lib/sizes"), settings: { zoom: 1.25 }, window: {}, Math, Number, String });
+  vm.runInContext(code + "\nthis.row = smZoomRow; this.now = smZoomNow; this.mark = smZoomMark;", ctx);
+  const html = ctx.row();
+  assert.deepEqual([...html.matchAll(/data-zoom="([\d.]+)"[^>]*>(\d+%)</g)].map((m) => [Number(m[1]), m[2]]),
+    [[0.8, "80%"], [0.9, "90%"], [1, "100%"], [1.1, "110%"], [1.25, "125%"], [1.5, "150%"]]);
+  assert.match(html, />Text size</);
+  assert.equal(ctx.now(), 1.25);
+  ctx.settings.zoom = 3; assert.equal(ctx.now(), 1, "a value that is no step reads as normal");
+  const btns = [0.8, 1, 1.5].map((z) => ({ dataset: { zoom: String(z) }, on: null, classList: { toggle(_, v) { this.o.on = v; } }, setAttribute() {} }));
+  for (const b of btns) b.classList.o = b;
+  ctx.settings.zoom = 1.5; ctx.mark({ querySelectorAll: () => btns });
+  assert.deepEqual(btns.map((b) => b.on), [false, false, true]);
+  ctx.window.CR_PHONE = true; assert.equal(ctx.row(), "", "the phone has no row");
+  assert.match(menu, /if \(CRSizes\.validZoom\(z\) && z !== smZoomNow\(\)\) \{ settings\.zoom = z; window\.cr\.setSetting\("zoom", z\); \}/);
+});
+
+test("a page named by its sections: the name is the first part's `page`, each heading that part's `head`; a core page ignores both", () => {
+  const vm = require("vm");
+  const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  const sec = (id, more) => ({ id, label: id.toUpperCase(), html: () => "x", ...more });
+  const ctx = { CRSettings: S, settingsSections: {} };
+  vm.createContext(ctx);
+  vm.runInContext(menu.slice(menu.indexOf("function smPage"), menu.indexOf("// A list row (phone)")) + "globalThis.smPage = smPage;", ctx);
+  ctx.settingsSections.mailsidebar = sec("mailsidebar", { page: "Post", head: "Side panel" });
+  ctx.settingsSections.sidetank = sec("sidetank", { page: "Post", head: "Tank" });
+  let p = ctx.smPage("sidetank");
+  assert.deepEqual([p.id, p.label, { ...p.heads }, p.parts.map((x) => x.id)], ["mail", "Post", { mailsidebar: "Side panel", sidetank: "Tank" }, ["mailsidebar", "sidetank"]]);
+  ctx.settingsSections = { appearance: sec("appearance"), appicon: sec("appicon", { head: "Ignored", page: "Ignored too" }) };
+  p = ctx.smPage("appicon");
+  assert.deepEqual([p.id, p.label, p.heads.appicon], ["appearance", "APPEARANCE", "App icon"], "a core page is worded by core alone");
 });

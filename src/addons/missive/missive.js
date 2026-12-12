@@ -22,7 +22,7 @@ const S = require("../../lib/shots");
 const DIR = path.join(os.homedir(), ".control-room");
 const KEY_FILE = "missive-sidebar.key";
 const REPLIES_FILE = "missive-replies.json";
-const NOT_PRIVATE = "The Missive sidebar key file isn't private to your account, so it wasn't used. Make a new key in Settings › Missive sidebar.";
+const NOT_PRIVATE = "The Missive sidebar key file isn't private to your account, so it wasn't used. Make a new key in Settings › Missive.";
 
 // deps: { dir (default ~/.control-room), log(line) }
 function createMissiveKey({ dir = DIR, log = (m) => console.error("missive: " + m) } = {}) {

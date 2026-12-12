@@ -41,7 +41,17 @@ function sendsAsTyped(query, picked) {
   return !!picked && String(query ?? "").toLowerCase() === String(picked.name || "").toLowerCase();
 }
 
-const api = { slashQuery, filterCommands, insertCommand, sendsAsTyped };
+// The heading over each run of one kind in the unfiltered list ("Built-in", "Skills", …): one entry per command, the
+// heading where a new kind starts and "" elsewhere. A list of a single kind gets none (a lone heading says nothing).
+const GROUP = { "built-in": "Built-in", skill: "Skills", command: "Commands", "project skill": "Project skills", "project command": "Project commands" };
+function groupHeads(list) {
+  const all = list || [];
+  let last = null;
+  const out = all.map((c) => { const g = GROUP[c && c.kind] || ""; const h = g && g !== last ? g : ""; if (g) last = g; return h; });
+  return out.filter(Boolean).length > 1 ? out : out.map(() => "");
+}
+
+const api = { slashQuery, filterCommands, insertCommand, sendsAsTyped, groupHeads };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSlash = api;
 }

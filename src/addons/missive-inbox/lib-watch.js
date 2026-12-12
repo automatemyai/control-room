@@ -13,10 +13,10 @@ const SUBJECT_MAX = 48;
 const CTZ = require("../../lib/central.js");
 
 const WHY = {
-  refused: "Missive refused the token. Paste a new one in Settings › Inbox",
-  "not-private": "The saved token file isn't private to your account, so it wasn't read. Paste the token again in Settings › Inbox",
-  unreadable: "Couldn't read the saved token. Paste it again in Settings › Inbox",
-  invalid: "The saved token isn't a Missive token. Paste it again in Settings › Inbox",
+  refused: "Missive refused the token. Paste a new one in Settings › Missive",
+  "not-private": "The saved token file isn't private to your account, so it wasn't read. Paste the token again in Settings › Missive",
+  unreadable: "Couldn't read the saved token. Paste it again in Settings › Missive",
+  invalid: "The saved token isn't a Missive token. Paste it again in Settings › Missive",
 };
 
 // One page's address: the Inbox, newest first; `until` (unix seconds) pages back from the previous page's oldest.

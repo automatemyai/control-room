@@ -50,6 +50,7 @@ function winZoom(act) {
   const z = CRSizes.zoomStep(settings.zoom, act === "in" ? 1 : act === "out" ? -1 : 0);
   if (z === (CRSizes.validZoom(settings.zoom) ? settings.zoom : 1)) return;
   settings.zoom = z; window.cr.setSetting("zoom", z);
+  if (typeof smZoomMark === "function") smZoomMark(document); // Settings › Appearance, when open, shows the new step
 }
 
 window.cr.onShortcut((name) => {

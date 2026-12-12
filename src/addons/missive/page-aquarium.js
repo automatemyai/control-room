@@ -1,7 +1,7 @@
 "use strict";
 // Settings starts the detached holder only on the user's click. Sprite rendering is local and inert; main accepts
 // only validated data PNGs and writes them into the CSS sheet.
-settingsSection({ id: "sidetank", label: "Missive Aquarium",
+settingsSection({ id: "sidetank", label: "Missive Aquarium", page: "Missive", head: "Aquarium",
   html: () => window.CR_PHONE ? "" : smAct("data-missive-aquarium", "Missive in the Aquarium", "Open") + `<div class="sm-note" data-ma-msg hidden></div>`,
   // Sync, so "keep" reaches Settings: it closes only once Missive opened; a failure says why on the page.
   click(e, el) { const b = e.target.closest("[data-missive-aquarium]"); if (!b || b.disabled) return "keep"; b.disabled = true;

@@ -8,7 +8,7 @@
 // inside Settings as a screen of that page (smScreen), never as a second window.
 // A section: { id, label, html() → "" when it has nothing on this door (the row is then left out), click(e, el) →
 // "keep" to stay open (a toggle redraws its own row; el is the page's element), fill(el)? for what needs an await,
-// value()? → the row's right-hand text, badge()? → html for a count pill, back()? → true when the header's Back went up a screen inside the page (Robots › one robot) }.
+// value()? → the row's right-hand text, page? and head? (an add-on's shared page: its name, and this part's heading), badge()? → html for a count pill, back()? → true when the header's Back went up a screen inside the page (Robots › one robot) }.
 
 const settingsSections = {};
 function settingsSection(sec) { settingsSections[sec.id] = sec; }
@@ -54,11 +54,21 @@ const SM_ICON = {
   lanepower: '<path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/>',
   laptop: '<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
   folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  mail: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+  claudeapp: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M10.5 9.5a2.2 2.2 0 0 1 3 0M8.8 7.6a4.6 4.6 0 0 1 6.4 0M12 12h.01"/>',
   selfcheck: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   updates: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
+  shortcuts: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
+  about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  agents: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
 };
 const SM_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>';
 const SM_CHEV = '<svg class="sm-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>';
+// A row that opens a page or a dialog: the plain row with a chevron at its right, as the list's own rows.
+const smNav = (attrs, label, state = "", why = "") => smRow(attrs, label, state, why).replace(/<\/button>$/, SM_CHEV + "</button>");
+// One card of rows under its small heading, for a section that holds several (Quit and restart: one per question).
+// A section made of cards draws no card of its own (themer.css .sm-sec:has(> .sm-card)).
+const smCard = (head, rows) => (head ? `<div class="sm-glabel sm-parth">${esc(head)}</div>` : "") + `<div class="sm-card">${rows}</div>`;
 const SM_BACK = '<svg width="10" height="17" viewBox="0 0 10 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5 1.5 8.5l7 7"/></svg>';
 
 // The header's Back control, and the one header a page with screens of its own writes to (smSetHead: Robots › one
@@ -66,7 +76,7 @@ const SM_BACK = '<svg width="10" height="17" viewBox="0 0 10 17" fill="none" str
 // Mac's pane has no Back at its top, so one is added only while inside.
 const smBackBtn = (to) => `<button type="button" class="sm-back" data-sm-back aria-label="Back to ${esc(to)}">${SM_BACK}<span>${esc(to)}</span></button>`;
 function smSetHead(host, title = "", back = "") {
-  const el = host && host.closest(".sm-pane, .menu.settings-menu"), s = el && settingsSections[el.dataset.page];
+  const el = host && host.closest(".sm-pane, .menu.settings-menu"), s = el && smPage(el.dataset.page);
   const head = s && el.querySelector(":scope > .sm-head, :scope > .sm-phead");
   if (!head) return;
   head.querySelector("b").textContent = title || s.label;
@@ -76,20 +86,37 @@ function smSetHead(host, title = "", back = "") {
 }
 // Back on a page: up a screen inside it when its section says so, else (the phone) the list.
 function smBack(el) {
-  const s = settingsSections[el.dataset.page];
+  const s = smPage(el.dataset.page);
   if (typeof ovl !== "undefined" && ovl && ovl.embed) { cancelOverlay(); return; } // a screen inside the page: back to the page
-  if (s && s.back && s.back()) return;
+  if (s && s.parts.some((p) => p.back && p.back())) return;
   if (!el.classList.contains("sm-pane")) smGo(el, "");
 }
 
 // The ids of the sections with something on this door (each html() asked once).
 const smPresent = () => Object.keys(settingsSections).filter((id) => settingsSections[id].html());
+// A page (lib/settingsmenu.js PAGES): one section, or several drawn one under another. → { id, label, value, badge,
+// parts: its sections on this door, heads } or null when nothing of it is here. A page keeps its first listed
+// section's value and pill when it shares that section's id (Appearance); a page of its own name has neither.
+function smPage(id) {
+  id = CRSettings.pageOf(id);
+  const def = CRSettings.PAGES[id], ids = def ? def.parts : [id];
+  const parts = ids.map((k) => settingsSections[k]).filter((s) => s && s.html());
+  if (!parts.length) return null;
+  const own = settingsSections[id];
+  // An add-on's page (PAGES named "sections") is worded by its sections: page = the page's name, head = a part's heading.
+  const heads = { ...((def && def.heads) || {}) };
+  const theirs = !!def && def.named === "sections";
+  if (theirs) for (const p of parts) if (heads[p.id] === undefined && p.head) heads[p.id] = p.head;
+  const named = theirs && parts.find((p) => p.page);
+  return { id, parts, heads, label: (def && def.label) || (named && named.page) || (own || parts[0]).label,
+    value: own && own.value ? () => own.value() : null, badge: own && own.badge ? () => own.badge() : null };
+}
 
 // A list row (phone) or a nav item (Mac): the icon, the name; the phone adds the value (or a count pill) and a chevron,
 // the Mac's nav only the pill.
 function smTop(s, nav = false) {
   const badge = s.badge ? s.badge() : "", value = badge || nav ? "" : (s.value ? s.value() : "");
-  return `<button type="button" class="sm-top" data-sec="${s.id}" data-sm-page="${s.id}"><span class="sm-tile">${SM_SVG(SM_ICON[s.id] || "")}</span>` +
+  return `<button type="button" class="sm-top" data-sm-page="${s.id}"><span class="sm-tile">${SM_SVG(SM_ICON[s.id] || "")}</span>` +
     `<span class="sm-l">${esc(s.label)}</span>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}${badge}${nav ? "" : SM_CHEV}</button>`;
 }
 
@@ -106,23 +133,25 @@ function smDrawTop(el) {
   el.dataset.page = "";
   el.innerHTML = `<div class="sm-head"><b>Settings</b>${smDone()}</div>` +
     CRSettings.layout(smPresent()).map((g) => `<div class="sm-glabel">${esc(g.label)}</div>` +
-      `<div class="sm-grp">${g.ids.map((id) => smTop(settingsSections[id])).join("")}</div>`).join("") + smOff();
+      `<div class="sm-grp">${g.ids.map((id) => smTop(smPage(id))).join("")}</div>`).join("") + smOff();
 }
 
 // A page: on the phone the whole sheet (Back + name); on the Mac the window's right pane (.sm-pane: name, value).
 function smDrawPage(el, id) {
-  const s = settingsSections[id], html = s && s.html();
+  const s = smPage(id);
   const pane = el.classList.contains("sm-pane");
-  if (!html) { if (pane) { el.dataset.page = ""; el.innerHTML = ""; } else smDrawTop(el); return; }
-  el.dataset.page = id;
+  if (!s) { if (pane) { el.dataset.page = ""; el.innerHTML = ""; } else smDrawTop(el); return; }
+  id = s.id; el.dataset.page = id;
   const value = pane && !s.badge && s.value ? s.value() : "";
+  // Each part is its own inset group under its small heading; a click finds its section by data-sec as before.
   el.innerHTML = (pane ? `<div class="sm-phead"><b>${esc(s.label)}</b>${value ? `<span class="sm-v">${esc(value)}</span>` : ""}</div>`
     : `<div class="sm-head">${smBackBtn("Settings")}<b>${esc(s.label)}</b>${smDone()}</div>`) +
-    `<section class="sm-sec sm-grp" data-sec="${s.id}">${html}</section>`;
+    s.parts.map((p) => (s.heads[p.id] ? `<div class="sm-glabel sm-parth">${esc(s.heads[p.id])}</div>` : "") +
+      `<section class="sm-sec sm-grp" data-sec="${p.id}">${p.html()}</section>`).join("");
   if (pane) for (const b of el.closest(".sm-win")?.querySelectorAll(".sm-nav .sm-top") || []) {
     const on = b.dataset.smPage === id; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
-  if (s.fill) s.fill(el);
+  for (const p of s.parts) if (p.fill) p.fill(el);
 }
 
 // id: a section's page, "" the list (the phone) or the first page (the Mac's pane). The phone slides like a pushed
@@ -163,11 +192,11 @@ function smResume(from) {
 // → the screen's element (its first child is the dialog's body), or null when Settings is not there.
 function smScreen(from, html, label) {
   const host = menuEl && (menuEl.querySelector(".sm-pane") || (menuEl.matches(".menu.settings-menu") ? menuEl : null));
-  const s = host && from.page && host.dataset.page === from.page ? settingsSections[from.page] : null;
+  const s = host && from.page && host.dataset.page === from.page ? smPage(from.page) : null;
   const sec = s && host.querySelector(":scope > .sm-sec");
   if (!sec) return null;
   host.querySelector(":scope > .sm-screen")?.remove();
-  sec.hidden = true;
+  for (const n of host.querySelectorAll(":scope > .sm-sec, :scope > .sm-parth")) n.hidden = true; // every part of the page
   const el = document.createElement("div"); el.className = "sm-screen"; el.innerHTML = html;
   host.appendChild(el);
   const t = el.querySelector(".run-dlg > .run-title");
@@ -190,11 +219,12 @@ function smScreenEnd(el, restore, resume) {
 // Opens Settings on one section's page (the rail's robot rows, the self-check banner): the Mac's window or the phone's
 // sheet. A section that is not on this door opens the list (the first page on the Mac).
 function openSettingsAt(id) {
+  if (id) id = CRSettings.pageOf(id); // a section drawn on another page (App icon → Appearance) opens that page
   if (!window.CR_PHONE) { if (id) smLast = id; showSettingsWindow(); return; }
   const btn = document.getElementById("settings");
   if (!btn) return;
   showSettingsMenu(btn);
-  if (id && menuEl && settingsSections[id] && settingsSections[id].html()) smGo(menuEl, id);
+  if (id && menuEl && smPage(id)) smGo(menuEl, id);
 }
 
 // ---------- The Mac's Settings window ----------
@@ -217,7 +247,7 @@ function smDrawWin(win) {
   win.innerHTML = `<nav class="sm-nav" aria-label="Settings">${smWho()}` +
     `<label class="sm-search">${SM_SVG(SM_SEARCH)}<input type="search" data-sm-search placeholder="Search settings" aria-label="Search settings" spellcheck="false"></label>` +
     CRSettings.layout(smPresent()).map((g) => `<div class="sm-glabel" data-sm-g>${esc(g.label)}</div>` +
-      g.ids.map((id) => smTop(settingsSections[id], true)).join("")).join("") + `<div class="sm-nomatch" hidden>No match</div>` + smOff() + `</nav>` +
+      g.ids.map((id) => smTop(smPage(id), true)).join("")).join("") + `<div class="sm-nomatch" hidden>No match</div>` + smOff() + `</nav>` +
     `<div class="sm-pane"></div>` +
     // A close button anyone can see (a report, 2026-12-11: "don't see X button to close settings"); Esc and a click outside still close.
     `<button type="button" class="sm-x" data-sm-close aria-label="Close Settings" title="Close">${SM_SVG('<path d="M6 6l12 12M18 6L6 18"/>')}</button>`;
@@ -228,11 +258,11 @@ function smDrawWin(win) {
 // hides its header. Enter opens the first one left.
 function smFilter(win, q) {
   const t = q.trim().toLowerCase();
-  const text = (s) => (s.label + " " + String(s.html() || "").replace(/<[^>]*>/g, " ")).toLowerCase();
+  const text = (s) => (!s ? "" : s.label + " " + s.parts.map((p) => (s.heads[p.id] || "") + " " + p.label + " " + String(p.html() || "").replace(/<[^>]*>/g, " ")).join(" ")).toLowerCase();
   let head = null, any = false;
   for (const n of win.querySelectorAll(".sm-nav [data-sm-g], .sm-nav .sm-top")) {
     if (n.matches("[data-sm-g]")) { head = n; n.hidden = true; continue; }
-    const show = !t || text(settingsSections[n.dataset.sec]).includes(t);
+    const show = !t || text(smPage(n.dataset.smPage)).includes(t);
     n.hidden = !show;
     if (show && head) { head.hidden = false; any = true; }
   }
@@ -324,6 +354,17 @@ function showSettingsMenu(btn) {
   });
 })();
 
+// ---------- Text size (SPEC "Polish" › Text size; the Mac only; a row on Appearance) ----------
+// The same six steps ⌘+ and ⌘− walk (lib/sizes.js ZOOMS), as one pick; the step is settings.zoom, which main applies.
+const smZoomNow = () => (CRSizes.validZoom(settings.zoom) ? settings.zoom : 1);
+const smZoomRow = () => (window.CR_PHONE || typeof CRSizes === "undefined" ? "" : `<div class="th-row th-zoom"><span class="th-l2">Text size</span>` +
+  `<span class="th-modes">${CRSizes.ZOOMS.map((z) => `<button data-zoom="${z}" role="menuitemradio">${Math.round(z * 100)}%</button>`).join("")}</span></div>`);
+// Marks the step in an open Appearance page (also after ⌘+ / ⌘−, keys.js winZoom).
+function smZoomMark(el) {
+  const now = smZoomNow();
+  el.querySelectorAll("[data-zoom]").forEach((b) => { const on = Number(b.dataset.zoom) === now; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+}
+
 // ---------- Appearance (theme cards and light/dark; picking keeps the menu open so the user can compare) ----------
 
 settingsSection({
@@ -331,11 +372,18 @@ settingsSection({
   value: () => CRSettings.appearanceValue(CRThemes.byId(settings.theme), window.CR_PHONE ? "" : settings.appearance),
   // With the Aquarium on: "Just the tank" (scene.js tankOn: the app steps back) and a row that opens the feeding
   // leaderboard's card (themes/aquarium/board.js), the phone's only door to it.
-  html: () => Themer.pickerHtml() + `<div class="sm-aq"${settings.theme === "aquarium" ? "" : " hidden"}><hr>${smAct("data-aq-tank", "Just the tank", "Show", "Esc returns")}${smAct("data-aq-board", "Feeding leaderboard", "Open")}</div>`,
-  fill: (el) => { Themer.syncPicker(el, settings.theme, settings.appearance); const r = el.querySelector(".sm-aq"); if (r) r.hidden = settings.theme !== "aquarium"; },
+  html: () => Themer.pickerHtml() + smZoomRow() + `<div class="sm-aq"${settings.theme === "aquarium" ? "" : " hidden"}><hr>${smAct("data-aq-tank", "Just the tank", "Show", "Esc returns")}${smAct("data-aq-board", "Feeding leaderboard", "Open")}</div>`,
+  fill: (el) => { Themer.syncPicker(el, settings.theme, settings.appearance); smZoomMark(el); const r = el.querySelector(".sm-aq"); if (r) r.hidden = settings.theme !== "aquarium"; },
   click(e, el) {
     if (e.target.closest("[data-aq-tank]")) { setTimeout(() => globalThis.AquaTank?.on?.(), 0); return; }
     if (e.target.closest("[data-aq-board]")) { setTimeout(() => globalThis.AquaBoard?.show?.(), 0); return; }
+    const zb = e.target.closest("[data-zoom]");
+    if (zb) {
+      const z = Number(zb.dataset.zoom);
+      if (CRSizes.validZoom(z) && z !== smZoomNow()) { settings.zoom = z; window.cr.setSetting("zoom", z); }
+      smZoomMark(el);
+      return "keep";
+    }
     const t = e.target.closest("[data-theme-pick]")?.dataset.themePick, ap = e.target.closest("[data-appearance]")?.dataset.appearance;
     if (!t && !ap) return;
     if (t) { settings.theme = t; applyTheme(); window.cr.setSetting("theme", t); }
@@ -398,19 +446,68 @@ const ALERT_KEYS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "a
 const smAlertRows = () => CRSettings.alertRows(typeof crAddonSnap === "undefined" || !crAddonSnap ? null : crAddonSnap.addons,
   CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames), typeof lanesRestart === "undefined" || !!lanesRestart); // lanesRestart: a lanes watchdog or the background restarter runs, either of which reports signed out
 // The state pushes carry the Mac's settings: a switch flipped on the other door shows here at the next open.
-function takeAlertSettings(s) { if (s && s.settings) for (const k of ALERT_KEYS) settings[k] = s.settings[k]; }
+// So do quiet hours (both doors) and, on the Mac, this Mac's own notifications.
+const ALERT_SYNC = [...ALERT_KEYS, "macNotify", "quietHours", "quietFrom", "quietTo"];
+function takeAlertSettings(s) { if (s && s.settings) for (const k of ALERT_SYNC) settings[k] = s.settings[k]; }
+
+// The page's cards: where alerts go (the Mac: this Mac's own notifications, off until turned on; the phone: this
+// phone's Lock-screen alerts), then, only while they have somewhere to go, the kinds and quiet hours (one setting on
+// both doors; From and To are the Mac's clock).
+const smAlertMac = () => !window.CR_PHONE && settings.macNotify === true;
+const smAlertsLive = () => CRSettings.alertsLive(typeof phoneSet === "undefined" || phoneSet, smAlertMac());
+const smTimeRow = (k, label, v) => `<label class="sm-row sm-time"><span class="sm-l">${esc(label)}</span>` +
+  `<input type="time" data-quiet="${k}" value="${esc(v)}" required aria-label="${esc(label)}"></label>`;
+function smAlertsHtml() {
+  const W = CRSettings.ALERT_WORDS, q = CRQuiet.quietSpan(settings);
+  const door = window.CR_PHONE ? (window.crPushRow ? smCard("", window.crPushRow.html()) : "")
+    : smCard("", smToggle("data-mac-notify", W.mac, smAlertMac()) + (notifyError ? `<div class="sm-note" data-notify-err>Not turned on: ${esc(notifyError)}.</div>` : ""));
+  if (!smAlertsLive()) return door;
+  return door + smCard(W.kinds, smAlertRows().map(([k, label, why]) => smToggle(`data-alert-kind="${k}"`, label, settings[k] !== false, why)).join("")) +
+    smCard("", smToggle("data-quiet-on", W.quiet, q.on) + (q.on ? smTimeRow("quietFrom", W.from, q.from) + smTimeRow("quietTo", W.to, q.to) : ""));
+}
+// The state pushes carry a Turn on that didn't take (the setting off again, notifyError saying why) and the other
+// door's changes: an open Alerts page is drawn again, unless a time field has the keyboard.
+function smNotifyTake(s) {
+  if (!s) return;
+  const err = window.CR_PHONE ? "" : s.notifyError || "", was = JSON.stringify(ALERT_SYNC.map((k) => settings[k]));
+  takeAlertSettings(s);
+  if (err === notifyError && was === JSON.stringify(ALERT_SYNC.map((k) => settings[k]))) return;
+  notifyError = err;
+  const host = typeof menuEl !== "undefined" && menuEl && (menuEl.querySelector('.sm-pane[data-page="alerts"]') || (menuEl.matches('.menu.settings-menu[data-page="alerts"]') ? menuEl : null));
+  if (host && !host.querySelector(":scope > .sm-screen") && !host.contains(document.activeElement && document.activeElement.matches("[data-quiet]") ? document.activeElement : null)) smDrawPage(host, "alerts");
+}
 
 settingsSection({
   id: "alerts", label: "Alerts",
-  value: () => CRSettings.alertsValue(settings, smAlertRows().map(([k]) => k), typeof phoneSet === "undefined" || phoneSet),
-  html: () => typeof phoneSet !== "undefined" && !phoneSet ? `<div class="sm-note" data-alerts-unset>${esc(CRSettings.ALERTS_UNSET)}</div>` : // no phoneHost: no alert can go
-    (window.crPushRow ? window.crPushRow.html() : "") +
-    smAlertRows().map(([k, label, why]) => smToggle(`data-alert-kind="${k}"`, label, settings[k] !== false, why)).join(""),
-  fill: (el) => { if (window.crPushRow) window.crPushRow.fill(el); },
+  value: () => CRSettings.alertsValue(settings, smAlertRows().map(([k]) => k), typeof phoneSet === "undefined" || phoneSet, smAlertMac()),
+  html: () => smAlertsHtml(),
+  fill(el) {
+    if (window.crPushRow) window.crPushRow.fill(el);
+    // A time field is not a button: its change is heard here. A cleared field keeps the time it had.
+    for (const i of el.querySelectorAll("[data-quiet]")) i.onchange = () => {
+      const k = i.dataset.quiet, v = i.value;
+      if (!CRQuiet.validClock(v)) { i.value = CRQuiet.quietSpan(settings)[k === "quietFrom" ? "from" : "to"]; return; }
+      settings[k] = v; window.cr.setSetting(k, v);
+    };
+  },
   click(e, el) {
     if (window.crPushRow && window.crPushRow.click(e, el)) return "keep";
+    const mn = e.target.closest("[data-mac-notify]");
+    if (mn) { // the kinds and quiet hours may come or go with it: the page is drawn again
+      const on = settings.macNotify !== true;
+      settings.macNotify = on; notifyError = ""; window.cr.setSetting("macNotify", on);
+      e.stopPropagation(); smDrawPage(el, "alerts");
+      return "keep";
+    }
+    const qo = e.target.closest("[data-quiet-on]");
+    if (qo) { // From and To show only while it is on
+      const on = settings.quietHours !== true;
+      settings.quietHours = on; window.cr.setSetting("quietHours", on);
+      e.stopPropagation(); smDrawPage(el, "alerts");
+      return "keep";
+    }
     const b = e.target.closest("[data-alert-kind]");
-    if (!b) return;
+    if (!b) return "keep"; // a time field, a gap: stay
     const k = b.dataset.alertKind, on = settings[k] === false;
     settings[k] = on; window.cr.setSetting(k, on);
     smSetToggle(b, on);
@@ -423,8 +520,8 @@ settingsSection({
 // on their own after the Mac restarts. Stored with the app's settings and mirrored by main to lane-power.json, which
 // the lanes watchdog obeys (it alone starts and stops lanes). The Mac only, and only where a watchdog restarts lanes
 // (snapshot restarts): elsewhere nothing would act on it.
-// Remote Control (SPEC "Remote Control"), on both doors: one switch for every agent, and an Agents row that opens the
-// list where one agent can differ. The Mac draws it under the two choices above; the phone's page holds only this.
+// Remote Control (SPEC "Remote Control"), on both doors, a page of its own in the Claude group ("Claude app"): one
+// switch for every agent, and an Agents row that opens the list where one agent can differ.
 let rcAgentsOpen = false, rcHost = null;
 const rcWordsNow = () => CRSettings.rcWords(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames),
   !window.CR_PHONE && typeof lanesRestart !== "undefined" && (lanesRestart || (restarterOffer && settings.restarter === true)) && CRSettings.powerPick(settings).whenQuit === "keep");
@@ -436,13 +533,13 @@ function rcHtml() {
   if (rcAgentsOpen) return `<div class="sm-note">${esc(w.agentsHead)}</div>` +
     rows.map((a) => smToggle(`data-rc-agent="${esc(a.key)}"`, rcName(a), CRSettings.rcOn(p, a.key))).join("") +
     `<div class="sm-note">${esc(w.next)}</div>`;
-  return `<div class="sm-note">${esc(w.head)}</div>` + smToggle("data-rc-app", w.label, CRSettings.rcOn(p), w.why) +
+  return smToggle("data-rc-app", w.label, CRSettings.rcOn(p), w.why) +
     `<div class="sm-note" data-rc-alone${!CRSettings.rcOn(p) && w.alone ? "" : " hidden"}>${esc(w.alone)}</div>` +
     (rows.length > 1 ? `<button type="button" class="sm-row" data-rc-agents><span class="sm-l">${esc(w.agents)}</span><span class="sm-s">${esc(CRSettings.rcAgentsValue(p, rows.map((a) => a.key)))}</span>${SM_CHEV}</button>` : "");
 }
 function rcClick(e, el) {
   const p = CRSettings.rcPick(settings);
-  if (e.target.closest("[data-rc-agents]")) { rcAgentsOpen = true; e.stopPropagation(); smDrawPage(el, "lanepower"); el.scrollTop = 0; return "keep"; }
+  if (e.target.closest("[data-rc-agents]")) { rcAgentsOpen = true; e.stopPropagation(); smDrawPage(el, "claudeapp"); el.scrollTop = 0; return "keep"; }
   const app = e.target.closest("[data-rc-app]");
   if (app) {
     const on = !CRSettings.rcOn(p), v = on ? "on" : "off";
@@ -464,36 +561,62 @@ function rcClick(e, el) {
 }
 
 settingsSection({
-  id: "lanepower", label: "Quit and restart",
-  value: () => (window.CR_PHONE || typeof lanesRestart === "undefined" ? CRSettings.rcValue(CRSettings.rcPick(settings))
-    : restarterOffer && settings.restarter !== true ? "Off" : lanesRestart || restarterOffer ? CRSettings.powerValue(settings) : CRSettings.rcValue(CRSettings.rcPick(settings))),
-  html() {
-    if (rcAgentsOpen) return rcHtml();
-    if (window.CR_PHONE || typeof lanesRestart === "undefined") return rcHtml();
-    // The Mac's own first group: what closing the window does (the app setting whenClosed), apart from the agents' choices.
-    const group = ([h, k, opts], cur) => `<div class="sm-note">${esc(h)}</div>` + opts.map(([v, label, why]) => smRow(`data-power="${k}" data-power-v="${v}"`, label, smCheck(cur === v), why)).join("");
-    const closed = group(CRSettings.closeGroup(), CRSettings.closePick(settings));
-    // No lanes watchdog here: the background restarter (SPEC "Background restarter") is the user's to turn on first.
-    const on = settings.restarter === true;
-    const head = restarterOffer ? `<div class="sm-note">Restart agents in the background</div>` +
-      smRow('data-restarter="on"', "On", smCheck(on)) +
-      smRow('data-restarter="off"', "Off", smCheck(!on)) +
-      (restarterError ? `<div class="sm-note">${esc(restarterError)}</div>` : "") : "";
-    if (!lanesRestart && !(restarterOffer && on)) return closed + head + rcHtml();
-    const p = CRSettings.powerPick(settings), now = { lanesWhenQuit: p.whenQuit, lanesAfterRestart: p.afterRestart };
-    return closed + head + CRSettings.powerGroups(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames)).map((g) => group(g, now[g[1]])).join("") + rcHtml();
-  },
+  id: "claudeapp", label: "Claude app",
+  value: () => (CRSettings.rcOn(CRSettings.rcPick(settings)) ? "On" : "Off"),
+  html: () => rcHtml(),
   // The Agents screen inside the page: the header names it and its Back leads to the page.
-  fill(el) { rcHost = el; if (rcAgentsOpen) smSetHead(el.querySelector(".sm-sec"), rcWordsNow().agents, el.classList.contains("sm-pane") ? "Quit and restart" : "Back"); },
+  fill(el) { rcHost = el; if (rcAgentsOpen) smSetHead(el.querySelector(".sm-sec"), rcWordsNow().agents, el.classList.contains("sm-pane") ? "Claude app" : "Back"); },
   back() {
     if (!rcAgentsOpen) return false;
     rcAgentsOpen = false;
-    if (rcHost && rcHost.isConnected) { smDrawPage(rcHost, "lanepower"); rcHost.scrollTop = 0; }
+    if (rcHost && rcHost.isConnected) { smDrawPage(rcHost, "claudeapp"); rcHost.scrollTop = 0; }
     return true;
   },
+  click: (e, el) => rcClick(e, el) || undefined,
+});
+
+// Open at login (SPEC "Quit and restart" › Open at login; the Mac only): one switch, first on the page. Main runs the
+// login job; a Turn on that didn't take comes back in the state (the setting off again, loginError saying why).
+const smLoginCard = () => smCard("", smToggle("data-open-login", "Open at login", settings.openAtLogin === true) +
+  (loginError ? `<div class="sm-note" data-login-err>Not turned on: ${esc(loginError)}.</div>` : ""));
+function smLoginTake(s) {
+  if (!s || window.CR_PHONE) return;
+  const err = s.loginError || "", on = !!(s.settings && s.settings.openAtLogin === true);
+  if (err === loginError && (!err || on === (settings.openAtLogin === true))) return;
+  loginError = err;
+  if (err) settings.openAtLogin = on;
+  const pane = typeof menuEl !== "undefined" && menuEl && menuEl.querySelector('.sm-pane[data-page="lanepower"]');
+  if (pane && !pane.querySelector(":scope > .sm-screen")) smDrawPage(pane, "lanepower");
+}
+
+// The Mac only: opening at login, what closing the window does, and (where something restarts agents) the agents' two choices.
+settingsSection({
+  id: "lanepower", label: "Quit and restart",
+  value: () => (window.CR_PHONE || typeof lanesRestart === "undefined" ? ""
+    : restarterOffer && settings.restarter !== true ? "Off" : lanesRestart || restarterOffer ? CRSettings.powerValue(settings) : ""),
+  html() {
+    if (window.CR_PHONE || typeof lanesRestart === "undefined") return "";
+    // The Mac's own first group: what closing the window does (the app setting whenClosed), apart from the agents' choices.
+    const group = ([h, k, opts], cur) => smCard(h, opts.map(([v, label, why]) => smRow(`data-power="${k}" data-power-v="${v}"`, label, smCheck(cur === v), why)).join(""));
+    const closed = smLoginCard() + group(CRSettings.closeGroup(), CRSettings.closePick(settings));
+    // No lanes watchdog here: the background restarter (SPEC "Background restarter") is the user's to turn on first.
+    const on = settings.restarter === true;
+    const head = restarterOffer ? smCard("Restart agents in the background",
+      smRow('data-restarter="on"', "On", smCheck(on)) +
+      smRow('data-restarter="off"', "Off", smCheck(!on)) +
+      (restarterError ? `<div class="sm-note">${esc(restarterError)}</div>` : "")) : "";
+    if (!lanesRestart && !(restarterOffer && on)) return closed + head;
+    const p = CRSettings.powerPick(settings), now = { lanesWhenQuit: p.whenQuit, lanesAfterRestart: p.afterRestart };
+    return closed + head + CRSettings.powerGroups(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames)).map((g) => group(g, now[g[1]])).join("");
+  },
   click(e, el) {
-    const rc = rcClick(e, el);
-    if (rc) return rc;
+    const lg = e.target.closest("[data-open-login]");
+    if (lg) {
+      const on = settings.openAtLogin !== true;
+      settings.openAtLogin = on; loginError = ""; window.cr.setSetting("openAtLogin", on);
+      smSetToggle(lg, on); el.querySelector("[data-login-err]")?.remove();
+      return "keep";
+    }
     const r = e.target.closest("[data-restarter]");
     if (r) {
       const v = r.dataset.restarter === "on";
@@ -506,8 +629,193 @@ settingsSection({
     const k = b.dataset.power, v = b.dataset.powerV;
     settings[k] = v; window.cr.setSetting(k, v);
     for (const r of el.querySelectorAll(`[data-power="${k}"]`)) r.querySelector(".sm-s").textContent = smCheck(r.dataset.powerV === v);
-    const alone = el.querySelector("[data-rc-alone]"); // "keep running" decides whether the line under the switch has anything to say
-    if (alone) { alone.textContent = rcWordsNow().alone; alone.hidden = CRSettings.rcOn(CRSettings.rcPick(settings)) || !alone.textContent; }
+    return "keep";
+  },
+});
+
+// ---------- Agents (SPEC "Settings menu" › Agents; the Mac only) ----------
+// The sidebar's own list, edited where it stands: one card per sidebar group under that group's heading. A heading and
+// a name are text fields (saved on Enter or on leaving the field; Esc puts the old words back), a row drags by its
+// grip inside its group (⌥↑ and ⌥↓ in its name field move it too), the bell mutes. Names, order and headings are the
+// settings file's (main saves them, the file's watch applies them and the next state shows them); mute is the app's.
+const SM_GRIP = '<svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>';
+let smAgError = "", smAgSeen = "", smAgDragging = false;
+// This Mac's own rows: a linked Mac's rows in view carry "<key>@<Mac>" and are that Mac's to edit.
+const smAgRows = () => (window.CR_PHONE || typeof roster === "undefined" ? [] : roster.filter((a) => a && a.key && !a.key.includes("@")));
+const smAgMuteAttrs = (m) => `aria-pressed="${m ? "true" : "false"}" title="${m ? "Unmute" : "Mute"}" aria-label="${m ? "Unmute" : "Mute"}"`;
+function smAgRow(a) {
+  const m = !!muted[a.key];
+  return `<div class="sm-row sm-agrow" data-ag-row="${esc(a.key)}"><span class="sm-grip" data-ag-grip title="Drag to reorder">${SM_GRIP}</span>` +
+    (a.letter && a.letter !== a.name ? `<span class="sm-agl">${esc(a.letter)}</span>` : "") +
+    `<input type="text" class="sm-agname" data-ag-name="${esc(a.key)}" value="${esc(a.name)}" maxlength="60" spellcheck="false" autocomplete="off" aria-label="Name">` +
+    `<button type="button" class="sm-agmute" data-ag-mute="${esc(a.key)}" ${smAgMuteAttrs(m)}>${m ? ICON.bellOff : ICON.bell}</button></div>`;
+}
+function smAgHtml() {
+  const rows = smAgRows();
+  if (!rows.length) return "";
+  return [["agents", false], ["desk", true]].map(([g, desk]) => {
+    const list = rows.filter((a) => !!a.desk === desk);
+    return !list.length ? "" : `<div class="sm-glabel sm-parth sm-aghead"><input type="text" data-ag-group="${g}" value="${esc(groupNames[g] || "")}" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Heading"></div>` +
+      `<div class="sm-card" data-ag-card="${g}">${list.map(smAgRow).join("")}</div>`;
+  }).join("") + (smAgError ? `<div class="sm-note" data-ag-err>Not saved: ${esc(smAgError)}.</div>` : "");
+}
+const smAgHost = () => (typeof menuEl !== "undefined" && menuEl && menuEl.querySelector('.sm-pane[data-page="agents"]')) || null;
+function smAgRedraw() { const h = smAgHost(); if (h && !h.querySelector(":scope > .sm-screen")) smDrawPage(h, "agents"); }
+// A save's answer: a refusal puts the page back as the Mac has it and says why under the cards.
+async function smAgSave(call) {
+  let r = null;
+  try { r = await call(); } catch { r = null; }
+  const err = r && r.ok ? "" : String((r && r.error) || "Couldn't save").replace(/\.$/, "");
+  if (!err && !smAgError) return;
+  smAgError = err; smAgRedraw();
+}
+// One group's rows as the page shows them now → saved when the order differs from the sidebar's.
+function smAgOrder(card) {
+  const desk = card.dataset.agCard === "desk", keys = [...card.querySelectorAll(":scope > [data-ag-row]")].map((r) => r.dataset.agRow);
+  const rows = smAgRows(), was = rows.filter((a) => !!a.desk === desk).map((a) => a.key);
+  if (keys.join("\n") === was.join("\n") || keys.length !== was.length) return;
+  smAgSave(() => window.cr.agentsOrder(CRSettings.agentsOrder(roster, desk, keys)));
+}
+function smAgDrag(e, grip) {
+  const row = grip.closest("[data-ag-row]"), card = row && row.parentElement;
+  if (!card || e.button > 0) return;
+  e.preventDefault();
+  smAgDragging = true; row.classList.add("sm-dragging");
+  try { grip.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+  const move = (ev) => {
+    const before = [...card.querySelectorAll(":scope > [data-ag-row]")].find((r) => { if (r === row) return false; const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+    if (before) { if (row.nextElementSibling !== before) card.insertBefore(row, before); } else if (card.lastElementChild !== row) card.appendChild(row);
+  };
+  const end = () => {
+    grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", end); grip.removeEventListener("pointercancel", end);
+    smAgDragging = false; row.classList.remove("sm-dragging");
+    smAgOrder(card);
+  };
+  grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
+}
+// A field's words, checked here as main checks them; bad or empty words put the old ones back.
+function smAgField(i) {
+  const group = i.dataset.agGroup, key = i.dataset.agName;
+  const was = group ? groupNames[group] || "" : (smAgRows().find((a) => a.key === key) || {}).name || "";
+  const v = group ? CRSettings.groupName(i.value) : CRSettings.agentName(i.value);
+  if (!v || v === was) { i.value = was; return; }
+  i.value = v;
+  smAgSave(() => (group ? window.cr.groupRename(group, v) : window.cr.agentRename(key, v)));
+}
+// The state pushes carry a save as the Mac applied it (and a change made in the file by hand): an open page is drawn
+// again, unless a field has the keyboard or a row is in hand.
+function smAgentsTake(s) {
+  if (!s || window.CR_PHONE) return;
+  const sig = JSON.stringify([(s.roster || []).map((a) => [a.key, a.name, a.letter, !!a.desk]), s.groups && [s.groups.agents, s.groups.desk], s.muted || {}]);
+  if (sig === smAgSeen) return;
+  smAgSeen = sig;
+  const h = smAgHost();
+  if (h && !smAgDragging && !(document.activeElement && h.contains(document.activeElement) && document.activeElement.matches("[data-ag-name], [data-ag-group]"))) smAgRedraw();
+}
+settingsSection({
+  id: "agents", label: "Agents",
+  html: () => smAgHtml(),
+  fill(el) {
+    for (const i of el.querySelectorAll("[data-ag-name], [data-ag-group]")) {
+      i.onchange = () => smAgField(i);
+      i.onkeydown = (e) => {
+        if (e.key === "Enter") { e.preventDefault(); i.blur(); return; }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); i.value = i.defaultValue; i.blur(); return; }
+        if (!e.altKey || !i.dataset.agName || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+        const row = i.closest("[data-ag-row]"), to = e.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
+        e.preventDefault();
+        if (!to || !to.matches("[data-ag-row]")) return;
+        row.parentElement.insertBefore(row, e.key === "ArrowUp" ? to : to.nextElementSibling);
+        i.focus(); smAgOrder(row.parentElement);
+      };
+    }
+    for (const g of el.querySelectorAll("[data-ag-grip]")) g.onpointerdown = (e) => smAgDrag(e, g);
+  },
+  click(e) {
+    const b = e.target.closest("[data-ag-mute]");
+    if (b && typeof toggleMute === "function") {
+      const k = b.dataset.agMute;
+      toggleMute(k);
+      const m = !!muted[k];
+      b.setAttribute("aria-pressed", m ? "true" : "false"); b.title = m ? "Unmute" : "Mute"; b.setAttribute("aria-label", b.title); b.innerHTML = m ? ICON.bellOff : ICON.bell;
+    }
+    return "keep";
+  },
+});
+
+// ---------- Keyboard shortcuts (SPEC "Settings menu" › Keyboard shortcuts; the Mac only) ----------
+// A list to read, nothing to set: one card per kind, a row's name left and its key caps right (lib/settingsmenu.js
+// shortcutGroups). The rows are not buttons, so a click on one does nothing and Settings stays open.
+const smKeyRow = ([label, caps]) => `<div class="sm-row sm-keyrow"><span class="sm-l">${esc(label)}</span>` +
+  `<span class="sm-keys">${caps.map((c) => `<kbd>${esc(c)}</kbd>`).join("")}</span></div>`;
+settingsSection({
+  id: "shortcuts", label: "Keyboard shortcuts",
+  html: () => (window.CR_PHONE ? "" : CRSettings.shortcutGroups(CRUi.agentWords(typeof groupNames === "undefined" ? null : groupNames))
+    .map(([head, rows]) => smCard(head, rows.map(smKeyRow).join(""))).join("")),
+});
+
+// ---------- About (SPEC "Settings menu" › About; both doors) ----------
+// This Mac's version and what's new in it: whats-new.md's lines that touch this user (lib/whatsnew.js news; main reads
+// the file, state-api.js whatsNew). The newest version on the page, the earlier ones on a screen inside it.
+let abtNews = null, abtAt = 0, abtEarlier = false, abtHost = null;
+const abtVersion = () => (abtNews && abtNews.version) || (typeof update !== "undefined" && update && typeof update.version === "string" ? update.version : "");
+// A line is its first sentence, two lines of it at most; a tap unfolds the whole line, the rest of it in smaller muted
+// words under the first (a report 2026-12-12: the page read as a wall of text). A line with nothing folded is plain
+// words: no chevron, no hover (abtTrim, once it is on the page and can be measured). A line is never drawn unescaped.
+const AB_CHEV = '<svg class="ab-chev" width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5 5-5"/></svg>';
+function abtLine(l) {
+  const [lead, more] = CRWhatsNew.split(l);
+  return `<button type="button" class="ab-line ab-fold" data-abt-line aria-expanded="false"><span class="ab-t"><span class="ab-lead">${CRWhatsNew.lineHtml(lead, esc)}</span>` +
+    (more ? `<span class="ab-more" hidden>${CRWhatsNew.lineHtml(more, esc)}</span>` : "") + `</span>${AB_CHEV}</button>`;
+}
+function abtTrim(el) {
+  for (const b of el.querySelectorAll("[data-abt-line]")) {
+    const lead = b.querySelector(".ab-lead");
+    if (b.querySelector(".ab-more") || lead.scrollHeight > lead.clientHeight + 1) continue;
+    b.classList.remove("ab-fold"); b.classList.add("ab-flat"); b.removeAttribute("data-abt-line"); b.removeAttribute("aria-expanded"); b.tabIndex = -1;
+    b.querySelector(".ab-chev").remove();
+  }
+}
+const abtLines = (s) => s.lines.map(abtLine).join("");
+function abtHtml() {
+  const v = abtVersion(), news = (abtNews && abtNews.news) || [];
+  if (abtEarlier) return news.slice(1).map((s) => smCard(s.v, abtLines(s))).join("");
+  return smCard("", `<div class="up-id ab-id"><b>Control Room</b>${v ? `<span>Version ${esc(v)}</span>` : ""}</div>`) +
+    (news.length ? smCard(news[0].v === v ? "What's new" : `New in ${news[0].v}`, abtLines(news[0])) : "") +
+    (news.length > 1 ? smCard("", smNav("data-abt-earlier", "Earlier versions")) : "");
+}
+// Asked at most once a minute; the page is drawn again only when the answer differs from what it shows.
+async function abtLoad(el) {
+  if (Date.now() - abtAt < 60000 || !window.cr || typeof window.cr.whatsNew !== "function") return;
+  abtAt = Date.now();
+  let r = null;
+  try { r = await window.cr.whatsNew(); } catch { r = null; }
+  if (!r || !Array.isArray(r.news)) { abtAt = 0; return; } // the Mac did not answer (or runs an older app): ask again next time
+  const next = { version: typeof r.version === "string" ? r.version : "", news: r.news };
+  if (JSON.stringify(next) === JSON.stringify(abtNews)) return;
+  abtNews = next;
+  const sec = el && el.isConnected && el.dataset.page === "about" ? el.querySelector('[data-sec="about"]') : null;
+  if (sec) { sec.innerHTML = abtHtml(); abtTrim(sec); }
+}
+settingsSection({
+  id: "about", label: "About",
+  html: () => abtHtml() || " ",
+  fill(el) {
+    abtHost = el;
+    if (abtEarlier) smSetHead(el.querySelector(".sm-sec"), "Earlier versions", el.classList.contains("sm-pane") ? "About" : "Back");
+    abtTrim(el);
+    abtLoad(el);
+  },
+  back() {
+    if (!abtEarlier) return false;
+    abtEarlier = false;
+    if (abtHost && abtHost.isConnected) { smDrawPage(abtHost, "about"); abtHost.scrollTop = 0; }
+    return true;
+  },
+  click(e, el) {
+    const ln = e.target.closest("[data-abt-line]");
+    if (ln) { const open = ln.getAttribute("aria-expanded") !== "true"; ln.setAttribute("aria-expanded", String(open)); const more = ln.querySelector(".ab-more"); if (more) more.hidden = !open; return "keep"; }
+    if (e.target.closest("[data-abt-earlier]")) { abtEarlier = true; e.stopPropagation(); smDrawPage(el, "about"); el.scrollTop = 0; }
     return "keep";
   },
 });

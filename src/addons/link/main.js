@@ -142,7 +142,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     // The user's tap on Update all (Settings › Updates). → { ok: true } · { ok: false, error }
     linkUpdateAll: async () => updateAll(),
   };
-  // The user's flip of "agents can message across Macs" (Settings › Devices, the Mac's window only). The saved
+  // The user's flip of "agents can message across Macs" (Settings › Macs, the Mac's window only). The saved
   // setting is the switch: main reads it again and the next push carries it. → { ok: true } | { ok: false, error }
   function setAgentSends(on) {
     if (!agents || typeof agents.setOn !== "function" || typeof on !== "boolean") return { ok: false, error: "That can't be changed here." };

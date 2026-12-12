@@ -3,6 +3,9 @@
 // app, hidden, once at each login. Label <appIdPrefix>.device in ~/Library/LaunchAgents. It follows config deviceOnly
 // at every app start (main.js): there in device-only mode, taken out when the Mac has a window again. Nothing is kept
 // alive: a Control Room that was quit stays quit until the next login.
+// The same job under another name is Settings › Quit and restart's "Open at login" on a Mac with a window (SPEC "Quit
+// and restart"): label <appIdPrefix>.login, opened behind whatever is in front (-g) but not hidden; it follows the
+// setting openAtLogin. name: "device" (unset) | "login"; flags: what `open` gets (unset = hidden).
 // deps (tests pass fakes): { home, appDir, cfg, uid, run(bin, args) → Promise<stdout>,
 //   files: { read(p) → text (throws when none), write(p, text), unlink(p), mkdir(p) } }
 
@@ -14,7 +17,7 @@ const { runsFromTempPlace } = require("../lib/onboard");
 const LAUNCHCTL = "/bin/launchctl";
 
 function createLoginJob(d) {
-  const label = appId(d.cfg, "device");
+  const label = appId(d.cfg, d.name === "login" ? "login" : "device");
   const plist = path.join(d.home, "Library", "LaunchAgents", `${label}.plist`);
   const domain = `gui/${d.uid}`;
   const bundle = bundleOf(d.appDir);
@@ -26,7 +29,7 @@ function createLoginJob(d) {
   // is a second launch, which device-only mode ignores. → { ok, error? }
   async function on() {
     if (!bundle || runsFromTempPlace(d.appDir)) return { ok: false, error: "not installed in Applications" };
-    const text = loginPlist({ label, bundle }), same = readPlist() === text;
+    const text = loginPlist({ label, bundle, ...(Array.isArray(d.flags) ? { flags: d.flags } : {}) }), same = readPlist() === text;
     try {
       d.files.mkdir(path.dirname(plist));
       if (!same) { await bootout(); d.files.write(plist, text); }

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { slashQuery, filterCommands, insertCommand, sendsAsTyped } = require("../src/lib/slash");
+const { slashQuery, filterCommands, insertCommand, sendsAsTyped, groupHeads } = require("../src/lib/slash");
 
 const LIST = [
   { name: "compact", description: "Free up context by summarizing" },
@@ -52,4 +52,14 @@ test("Enter sends a draft that already is the highlighted command; anything else
   assert.equal(sendsAsTyped("clear", { name: "compact" }), false); // arrowed to another row
   assert.equal(sendsAsTyped("", LIST[0]), false);
   assert.equal(sendsAsTyped("clear", undefined), false);
+});
+
+test("headings: one where each kind starts, none for a list of one kind or an unknown kind", () => {
+  const k = (...kinds) => kinds.map((kind, i) => ({ name: "c" + i, kind }));
+  assert.deepEqual(groupHeads(k("built-in", "built-in", "skill", "project skill", "project skill", "project command")),
+    ["Built-in", "", "Skills", "Project skills", "", "Project commands"]);
+  assert.deepEqual(groupHeads(k("built-in", "built-in")), ["", ""]);
+  assert.deepEqual(groupHeads(k("built-in", undefined, "command")), ["Built-in", "", "Commands"]);
+  assert.deepEqual(groupHeads(LIST), LIST.map(() => ""));
+  assert.deepEqual(groupHeads(null), []);
 });

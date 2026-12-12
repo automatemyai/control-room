@@ -1,6 +1,6 @@
 "use strict";
 // The pairing panel of a Mac with no window (SPEC "Menu bar icon" › Show Pairing Code…): a small window of its own,
-// never the full app. It shows what Settings › Devices › Link a Mac… shows: this Mac's address and a 6-digit code for
+// never the full app. It shows what Settings › Macs › Link a Mac… shows: this Mac's address and a 6-digit code for
 // 2 minutes. Only the menu bar's click opens it; the code goes to this panel's top frame and nowhere else (never a
 // log or a file). Closing the panel closes its code, and only its own: a code opened since by the Terminal command
 // (pairdoor.js) is left alone.

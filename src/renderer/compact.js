@@ -19,9 +19,25 @@ function ctxButton(k) {
   if (!ctx || typeof ctx.pct !== "number") return "";
   const b = CRUsage.ctxBar(ctx);
   // While main clears it, the ring is a plain spinner on the button that started it (his 12-09: progress on the button).
-  if (clearingLane[k]) return `<button class="ctx-btn is-busy" data-compact="${esc(k)}" title="Clearing…" aria-label="Clearing" aria-busy="true" disabled><span class="spin" aria-hidden="true"></span></button>`;
+  if (clearingLane[k] || macClear(k) === "running") return `<button class="ctx-btn is-busy" data-compact="${esc(k)}" title="Clearing…" aria-label="Clearing" aria-busy="true" disabled><span class="spin" aria-hidden="true"></span></button>`;
   const tip = `${b ? b.text : Math.round(ctx.pct) + "% of context used"} · click to ${rec(k).canClear ? "clear or compact" : "compact"}`;
   return `<button class="ctx-btn" data-compact="${esc(k)}" title="${esc(tip)}" aria-haspopup="dialog">${ctxHtml(ctx, false, null)}</button>`;
+}
+
+// The Clear the Mac itself is holding for this agent (main/actions.js clearHoldTick): "waiting" | "running" | "".
+const macClear = (k) => (rec(k).clearHold && rec(k).clearHold.state) || "";
+const MAC_CLEAR_HID = "mc:"; // its waiting bubble's id is "mc:<key>" (chat.js heldFor)
+// Why the last one did not clear, said once per page in that chat (the Mac sends it to every door).
+const clearSaidSeen = {}, macClearSeen = {};
+function clearSaidTake() {
+  for (const k of Object.keys(agents || {})) {
+    // The waiting bubble and the spinner follow the Mac's word: redraw that chat when it changes.
+    const st = macClear(k);
+    if ((macClearSeen[k] || "") !== st) { macClearSeen[k] = st; if (items[k]) renderLog(k, st ? { forceBottom: true } : {}); refreshComposerLabels(k); }
+    const s = agents[k] && agents[k].clearSaid;
+    if (!s || !s.text || clearSaidSeen[k] === s.at) continue;
+    clearSaidSeen[k] = s.at; ringSay(k, s.text);
+  }
 }
 
 // Why Compact is unavailable right now, or "".
@@ -29,7 +45,7 @@ function compactBlocked(k) {
   const r = rec(k);
   if (!r.running) return "It is not running.";
   if (r.dialog || r.status === "needs") return "A permission prompt or question is open. Answer it first.";
-  if ((held[k] || []).some((h) => /^\/(compact|clear)\b/.test(h.text))) return "A compact or clear is already waiting for this turn to end.";
+  if (macClear(k) || (held[k] || []).some((h) => /^\/(compact|clear)\b/.test(h.text))) return "A compact or clear is already waiting for this turn to end.";
   return "";
 }
 
@@ -121,8 +137,10 @@ async function runCompact(k) {
 
 const CLEAR_NOTE_FRESH_MS = 8 * 60 * 1000;
 
-// The Clear button: the notes message now, then the clear itself held until "Ready to clear." (compactGate), when
-// compose.js flushHeld calls clearGo instead of typing anything.
+// The Clear button: the notes message now, then the clear itself waits for "Ready to clear.". The Mac keeps that wait
+// (send's holdClear → main/actions.js clearHoldTick), so it clears whether or not this page stays awake; the row's
+// clearHold draws the waiting bubble and the spinner. A Mac that did not take the hold (r.held unset): this page holds
+// it as before (compactGate, then compose.js flushHeld calls clearGo).
 async function runClear(k) {
   if (!rec(k).canClear) { ringSay(k, "Clear is not set up for this agent's project."); return; } // no script there: send nothing (clearlane.js canClear)
   const why = compactBlocked(k) || (flushRunning() ? "A flush is running. Clear after it ends." : "");
@@ -133,10 +151,10 @@ async function runClear(k) {
   if (ready && ready.at && Date.now() - ready.at < CLEAR_NOTE_FRESH_MS) { clearGo(k); return; }
   const after = Date.now(), note = clearNote(k);
   const button = CRButton.of("clear");
-  const r = await window.cr.send(k, note, { button });
+  const r = await window.cr.send(k, note, { button, holdClear: true });
   if (!r.ok) { ringSay(k, "Not cleared: " + r.error); return; }
   addPending(k, note, Date.now(), button);
-  (held[k] ||= []).push({ text: "/clear", after, note, clear: true, sinceAt: rec(k).since || 0 });
+  if (!r.held) (held[k] ||= []).push({ text: "/clear", after, note, clear: true, sinceAt: rec(k).since || 0 });
   ringSay(k, "");
   renderLog(k, { forceBottom: true });
 }

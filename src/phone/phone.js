@@ -320,7 +320,7 @@ function modelPickRows(k) {
     v.switching && v.want === m.alias ? " · switching" : m.alias === cur ? " ✓" : ""}</span></button>`).join("") +
     `<div class="pm-none">Restarts ${esc(shortName(k))} when it is idle; held messages wait.</div>`;
 }
-const itemRow = (it) => `<button type="button" class="psi" ${it.attr}="${esc(it.val)}"><span class="psi-n">${esc(it.name)}</span>${it.desc ? `<span class="psi-d">${esc(it.desc)}</span>` : ""}</button>`;
+const itemRow = (it) => cmdGroup(it.group) + `<button type="button" class="psi" ${it.attr}="${esc(it.val)}">${it.cmd ? `<span class="psi-n cmd-n">${cmdName(it.cmd)}</span>` : `<span class="psi-n">${esc(it.name)}</span>`}${it.desc ? `<span class="psi-d">${esc(it.desc)}</span>` : ""}</button>`;
 const itemRows = (items) => (items || []).map(itemRow).join("") || `<div class="pm-none">${plusEmpty(items)}</div>`;
 
 function drawPlusSheet(k, view) {

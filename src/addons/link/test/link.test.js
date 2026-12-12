@@ -778,7 +778,7 @@ test("a card answer to a Mac on an older link: refused here with the update word
   assert.ok(b.logs.includes("card answer to Desk: not tried (that Mac needs an update), option 1, to A"));
 });
 
-// ---------- Stage 2 piece B: Settings › Devices (the Mac's window) ----------
+// ---------- Stage 2 piece B: Settings › Macs (the Mac's window) ----------
 
 const D = require("../lib-devices");
 
@@ -951,7 +951,7 @@ test("Devices › Enter a code and Unlink: what was typed goes to main once; a r
 
 test("Devices, core's seams: a place in Settings' groups, a line icon, and every state push reaches the page", () => {
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
-  const ids = require("../../../lib/settingsmenu").GROUPS.find((g) => g.label === "Your Mac").ids;
+  const ids = require("../../../lib/settingsmenu").GROUPS.find((g) => g.label === "Devices").ids;
   assert.equal(ids[ids.indexOf("phone") + 1], "devices", "right under Phone");
   assert.match(read("renderer/settings-menu.js"), /\n  devices: '</);
   assert.match(read("renderer/app.js"), /if \(typeof linkTake === "function"\) linkTake\(s\);/);
@@ -1446,7 +1446,7 @@ test("a linked chat on the phone: the link's own text box; a linked row and chat
   // Older pages come over the link, never through this Mac's own transcript routes.
   assert.match(paging, /const hasOlder = \(k\) => \(isLinked\(k\) \? typeof lkHasOlder === "function" && lkHasOlder\(k\) : /);
   assert.match(paging, /if \(isLinked\(k\)\) await lkOlder\(k, false\);\n\s*else \{ const p = await window\.crOlder\(k\);/);
-  // Settings › Devices stays the Mac's: its section asks lkReady, the picker and the view ask lkHas.
+  // Settings › Macs stays the Mac's: its section asks lkReady, the picker and the view ask lkHas.
   const page = read("addons/link/renderer.js");
   assert.match(page, /const lkReady = \(\) => !window\.CR_PHONE && lkHas\(\);/);
   assert.equal((page.slice(0, page.indexOf("Stage 2 piece C")).match(/lkHas\(\)/g) || []).length, 1, "above the picker only lkReady's own line asks lkHas");

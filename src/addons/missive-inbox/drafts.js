@@ -17,7 +17,7 @@ const FAKE = [ // the dev snapshot's Drafts (no token, no network)
   { id: "fake-d2", subject: "Welcome aboard", to: "Sam Lee, Priya Patel", preview: "Glad to have you both. Your first week looks like this:" },
 ];
 const WHY = {
-  refused: "Missive refused the token. Paste a new one in Settings › Inbox.",
+  refused: "Missive refused the token. Paste a new one in Settings › Missive.",
   busy: "Missive asked us to slow down. Drafts will refresh shortly.",
   failed: "Couldn't reach Missive.",
 };
@@ -94,7 +94,7 @@ function createMissiveDrafts({ tokens, fetch, now = Date.now, log = (m) => conso
     // read in the background; the page asks again while `reading` is true.
     read() {
       if (fake) return { ok: true, drafts: fakeRows, reading: false, error: "", at: now() };
-      if (!tokens.exists()) return { ok: false, error: "Add your Missive API token in Settings › Inbox." };
+      if (!tokens.exists()) return { ok: false, error: "Add your Missive API token in Settings › Missive." };
       const t = now();
       if (!busy && t >= holdUntil && (!last || t - last >= D.EVERY_MS) && tokens.peek()) refresh().catch(() => {});
       return { ok: true, drafts: rows, reading: busy, error: why, at };

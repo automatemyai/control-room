@@ -41,7 +41,7 @@ new account.
 
 With **Restart agents in the background** on (Settings › Quit and restart, or the setup page's "Bring agents back on
 their own"), that job restarts each agent on the new account once it is idle with an empty prompt, with Remote
-Control on unless the user turned it off (Settings › Quit and restart › Claude app; `agents.md` § Remote Control: an
+Control on unless the user turned it off (Settings › Claude app; `agents.md` § Remote Control: an
 agent turned off counts as back without it), and the rest of this section does not apply; offer to turn it on first. With it off, nothing restarts
 an agent. (Its first user runs a separate program for that; the `watchdog…` config keys only let Control Room read
 that program's files.) Without those keys and with it off, an agent that is not back after five

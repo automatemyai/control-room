@@ -158,7 +158,7 @@ your window has no shell, so it closes.
 
 ## Remote Control: reaching an agent from the Claude app
 
-Settings › Quit and restart › **Claude app** has one switch, "Reachable from the Claude app", and an Agents row where
+Settings › **Claude app** has one switch, "Reachable from the Claude app", and an Agents row where
 one agent can differ. It is on the phone's Settings too.
 - **On**: every agent Control Room starts or restarts is linked to Claude Code's Remote Control under its name, so the
   user can open it at claude.ai or in the Claude phone app even when Control Room is closed or stopped.

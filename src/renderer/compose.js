@@ -364,6 +364,10 @@ async function flushHeld(k) {
 // held compact is only cancelled (its notes message already went). This page holds it, so this page decides the race:
 // one flushHeld is typing now, or one already gone, answers "Already sent" and nothing changes.
 function unhold(k, hid) {
+  if (String(hid).startsWith(MAC_CLEAR_HID)) { // the Mac holds this one: it decides the race, and its next push takes the bubble away
+    window.cr.unholdClear(k).then((r) => { if (!r || !r.ok) { say(k, (r && r.error) || "Already sent"); renderLog(k); } }).catch(() => {});
+    return;
+  }
   const r = CRHeld.cancel(held[k], hid, flushHeld.sending?.[k]);
   if (r.error) { say(k, r.error); renderLog(k); return; }
   held[k] = r.list;

@@ -39,6 +39,8 @@
     const v = document.body.dataset.pv;
     if (g || e.touches.length !== 1 || (v !== "chat" && v !== "flush" && v !== "notes") || e.touches[0].clientX > EDGE) return;
     if (e.target.closest?.(".menu, #bc, .bv-slot")) return;
+    // A sheet is open: a swipe that starts in the gap beside it (a Settings page's swipe right) never takes the chat behind.
+    if (document.querySelector(".menu.settings-menu, .menu.confirm, .menu.psheet")) return;
     // A file's viewer (files.js) or the enlarged live view (browserview.js) is on top: the swipe moves it alone and
     // closes it (back() closes the viewer first), never the chat.
     const over = (typeof fcViewer !== "undefined" && fcViewer) || (typeof bvOverlay !== "undefined" && bvOverlay);

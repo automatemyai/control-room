@@ -27,6 +27,11 @@ const NO_NOTES = Object.freeze({ ok: false, error: "Notes are off." });
 const NO_NOTES_VIEW = Object.freeze({ mine: [], lanes: [], history: [], counts: { mine: 0, lanes: 0, due: 0 } });
 const LANE_VERBS = ["post", "reword", "delete", "done", "list"];
 const noteId = (id) => (typeof id === "string" ? id.slice(0, 12) : "");
+const Settings = require("../lib/settingsmenu"), Agents = require("../lib/agents");
+// Settings › Agents: why a save did not happen, in the page's words.
+const AG_NAME = "Use letters, numbers, spaces and , . & ' -", AG_GONE = "The list changed. Try again.";
+const agSaved = (r) => (r && r.ok ? { ok: true } : { ok: false, error: r && r.error && r.error !== "refused" ? r.error : AG_GONE });
+
 function noteChange(d, fn) {
   if (!d.notes) return NO_NOTES;
   const r = fn(d.notes);
@@ -168,7 +173,7 @@ function createStateApi(d) {
     inboxAct: async (id, action) => (typeof id !== "string" || typeof action !== "string" ? NO_INBOX
       : d.inboxApi ? d.inboxApi.act(id.slice(0, 64), action.slice(0, 20))
       : d.inboxRules ? d.inboxRules.act(id.slice(0, 64), action.slice(0, 20)) : NO_INBOX),
-    // Settings › Inbox › mail rules (the inbox add-on's step 6), the Mac only: each action's code word in once, seen as dots.
+    // The inbox add-on's Settings page › mail rules (its step 6), the Mac only: each action's code word in once, seen as dots.
     inboxRuleStatus: () => (d.inboxRules ? d.inboxRules.status() : NO_INBOX),
     inboxRuleSet(action, text) {
       if (!d.inboxRules) return NO_INBOX;
@@ -187,6 +192,9 @@ function createStateApi(d) {
     selfCheckDetails: () => (d.selfCheck ? (d.selfCheck.open ? d.selfCheck.open() : d.selfCheck.details()) : { running: false, result: null }),
     // The phone's read-only panel (the banner's tap, his 2026-12-08): what is stored, starting nothing (no freshen).
     selfCheckView: () => (d.selfCheck ? d.selfCheck.details() : { running: false, result: null }),
+    // Settings › About (SPEC "Settings menu" › About): this Mac's version and what each version changed for its user.
+    // Read only, either door. → { version, news: [{ v, lines: [text] }] }
+    whatsNew: () => (d.whatsNew ? d.whatsNew() : { version: "", news: [] }),
     // "Send to <keeper>" (the Mac's panel only): the check's ask into the keeper's lane as a button send (actions.js send:
     // a busy lane takes it after its turn; an open prompt refuses it and the card says so).
     async selfCheckKeeper(id) {
@@ -455,6 +463,23 @@ function createStateApi(d) {
       if (!d.validKey(key) || !d.records[key] || !canSnooze(d.records[key], !!(d.store.get("muted") || {})[key])) return;
       d.records[key] = snoozeRecord(d.records[key]); d.store.set("agents", d.records); d.schedulePush();
     },
+    // Settings › Agents (the Mac's window only; SPEC "Settings menu" › Agents): a name, the order and the sidebar's two
+    // headings are the settings file's (config roster, groupNames), saved there key by key; the file's watch applies
+    // them in place. d.configEdit(key, fn) → { ok } | { ok: false, error } (main: config.js editKey).
+    agentRename(key, name) {
+      const n = Settings.agentName(name);
+      if (!d.configEdit || !d.validKey(key) || !n) return { ok: false, error: AG_NAME };
+      return agSaved(d.configEdit("roster", (rows) => Agents.renameRow(rows, key, n)));
+    },
+    agentsOrder(keys) {
+      if (!d.configEdit || !Array.isArray(keys) || !keys.every((k) => typeof k === "string" && d.validKey(k))) return { ok: false, error: AG_GONE };
+      return agSaved(d.configEdit("roster", (rows) => Agents.reorderRows(rows, keys)));
+    },
+    groupRename(which, name) {
+      const n = Settings.groupName(name);
+      if (!d.configEdit || (which !== "agents" && which !== "desk") || !n) return { ok: false, error: AG_NAME };
+      return agSaved(d.configEdit("groupNames", (g) => ({ ...(g && typeof g === "object" && !Array.isArray(g) ? g : {}), [which]: n })));
+    },
     setMuted(key, muted) {
       if (!d.validKey(key)) return;
       d.store.set("muted", { ...d.store.get("muted"), [key]: !!muted });
@@ -467,6 +492,7 @@ function createStateApi(d) {
       if (name === "railWidth" && !Sizes.validRail(value)) return;   // CRSizes (lib/sizes.js)
       if (name === "notesWidth" && !Sizes.validSide(value)) return;
       if (name === "zoom" && !Sizes.validZoom(value)) return;
+      if ((name === "quietFrom" || name === "quietTo") && !require("../lib/alerts").validClock(value)) return; // "HH:MM"
       if (name === "paneWeights") { if (!Sizes.validWeights(value, d.validKey)) return; value = { ...value }; }
       if (name === "sideSplit" && !(Number.isFinite(value) && value >= 0.2 && value <= 0.8)) return;   // CRShots.SPLIT_MIN / SPLIT_MAX
       if (name === "remoteControlAgents") { // { agent key: "on" | "off" } (SPEC "Remote Control")
@@ -595,6 +621,7 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:sidebar-chat", (e, id) => (app(e) ? api.sidebarChat(id) : NOT_APP));
   ipc.handle("cr:selfcheck-details", (e) => (app(e) ? api.selfCheckDetails() : NOT_APP));
   ipc.handle("cr:selfcheck-view", () => api.selfCheckView());
+  ipc.handle("cr:whats-new", () => api.whatsNew());
   ipc.handle("cr:selfcheck-run", (e) => (app(e) ? api.selfCheckRun() : NOT_APP));
   ipc.handle("cr:selfcheck-keeper", (e, id) => (app(e) ? api.selfCheckKeeper(id) : NOT_APP));
   ipc.handle("cr:selfcheck-reviewed", (e, id) => (app(e) ? api.selfCheckReviewed(id) : NOT_APP));
@@ -605,6 +632,9 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.on("cr:mark-read", (_e, key) => api.markRead(key));
   ipc.on("cr:mark-unread", (_e, key) => api.markUnread(key));
   ipc.on("cr:snooze", (_e, key) => api.snooze(key));
+  ipc.handle("cr:agent-rename", (e, key, name) => (app(e) ? api.agentRename(key, name) : NOT_APP)); // the Mac's window only: never the phone
+  ipc.handle("cr:agents-order", (e, keys) => (app(e) ? api.agentsOrder(keys) : NOT_APP));
+  ipc.handle("cr:group-rename", (e, which, name) => (app(e) ? api.groupRename(which, name) : NOT_APP));
   ipc.on("cr:mute", (_e, key, muted) => api.setMuted(key, muted));
   ipc.on("cr:setting", (_e, name, value) => api.setSetting(name, value));
 }

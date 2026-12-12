@@ -3,17 +3,38 @@
 // script in the pages (the block keeps names out of global scope), required by the tests.
 
 {
-// Most-used first. A section that has nothing on this door is left out, and a group left empty is dropped.
+// Most-used first, by what the user is looking for, never by which add-on draws it. An id is a PAGE: a section's own
+// id, or a PAGES key that draws several sections as one page. A page with nothing on this door is left out, and a
+// group left empty is dropped.
 const GROUPS = [
-  { label: "Claude", ids: ["account", "usage"] },
-  { label: "This app", ids: ["alerts", "appearance", "appicon", "updates"] },
-  { label: "Your Mac", ids: ["mac", "lanepower", "folders", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "devices", "macs", "laptop"] },
-  { label: "Troubleshooting", ids: ["selfcheck"] },
+  { label: "Claude", ids: ["account", "agents", "claudeapp", "usage"] },
+  { label: "General", ids: ["appearance", "alerts", "shortcuts", "lanepower", "updates", "about"] },
+  { label: "Your Mac", ids: ["mac", "devservers", "browsers", "folders", "selfcheck"] },
+  { label: "Devices", ids: ["phone", "devices", "macs", "laptop"] },
+  { label: "Integrations", ids: ["mail"] },
 ];
 
-// present: the ids that have something on this door → [{ label, ids }] in order, no empty group.
-function layout(present) {
+// Pages made of several sections, drawn one under another: everything about one thing in one place. parts: the
+// sections in order; heads: the small heading over a part (none = no heading); label: the page's name (unset = its
+// first part's own). A page whose key is also its first part keeps that section's name, value and icon. named: "sections" =
+// an add-on's page, which core never words: its name is its first section's `page` and each heading that section's `head`.
+const PAGES = {
+  appearance: { parts: ["appearance", "appicon"], heads: { appicon: "App icon" } },
+  mail: { named: "sections", parts: ["desk", "mailsidebar", "sidetank"], heads: {} },
+};
+const PART_OF = {};
+for (const k of Object.keys(PAGES)) for (const id of PAGES[k].parts) PART_OF[id] = k;
+// The page a section is drawn on (its own id when it is a page of its own).
+const pageOf = (id) => PART_OF[id] || id;
+// A page's sections on this door, in order. present: the section ids with something here.
+function partsOf(page, present) {
   const has = new Set(present || []);
+  return (PAGES[page] ? PAGES[page].parts : [page]).filter((id) => has.has(id));
+}
+
+// present: the section ids that have something on this door → [{ label, ids }] of pages in order, no empty group.
+function layout(present) {
+  const has = new Set((present || []).map(pageOf));
   return GROUPS.map((g) => ({ label: g.label, ids: g.ids.filter((id) => has.has(id)) })).filter((g) => g.ids.length);
 }
 
@@ -26,9 +47,10 @@ function accountValue(liveShort, meters) {
 }
 
 // The alert kinds (absent = on): "On" when all are, "Off" when none, else "2 of 3". set: snapshot.phoneSet; false =
-// this Mac names no phone address, so no alert can go anywhere: the row says that, never "On".
-function alertsValue(settings, keys, set) {
-  if (set === false) return "Phone not set up";
+// this Mac names no phone address. mac: this Mac's own notifications are on (setting macNotify). Neither door to send
+// to = "Off", never "On".
+function alertsValue(settings, keys, set, mac) {
+  if (set === false && !mac) return "Off";
   const s = settings || {}, n = (keys || []).length, on = (keys || []).filter((k) => s[k] !== false).length;
   if (!n) return "";
   return on === n ? "On" : on === 0 ? "Off" : `${on} of ${n}`;
@@ -77,8 +99,10 @@ function browsersHome(addons, n) { return Array.isArray(addons) && !addons.inclu
 function phoneValue(set, on) { return set === false ? "Not set up" : on ? "On" : "Off"; }
 const PHONE_UNSET = "Phone not set up. Ask your keeper to set it up.";
 
-// Settings › Alerts' whole page on that Mac: one line, never switches that send nothing.
-const ALERTS_UNSET = "Set up Phone first.";
+// Settings › Alerts: the kinds and quiet hours show only while an alert has somewhere to go (a phone address, or this
+// Mac's own notifications on): never switches that send nothing.
+const alertsLive = (set, mac) => set !== false || !!mac;
+const ALERT_WORDS = { mac: "Notifications on this Mac", kinds: "Alert me when", quiet: "Quiet hours", from: "From", to: "To" };
 
 // Settings › Quit and restart (SPEC "Quit and restart"): this Mac's two choices, which the lanes watchdog (the only
 // thing that starts or stops lanes) reads from ~/.control-room/lane-power.json. Unset or unknown = keep + resume.
@@ -145,7 +169,32 @@ function rcWords(w, quitKeep) {
   };
 }
 
-const api = { rcPick, rcWant, rcFlag, rcOn, rcSet, rcAgentsValue, rcValue, rcWords, GROUPS, layout, accountValue, alertsValue, alertRows, ALERTS_UNSET, appearanceValue, addonsOffLines, browsersHome, phoneValue, PHONE_UNSET, powerPick, powerValue, powerGroups, closePick, closeGroup };
+// Settings › Keyboard shortcuts (Mac only; SPEC "Polish" › Keys): [heading, [[what it does, its key caps]]]. Every
+// key here is one keys.js, search.js or main's before-input-event acts on (test/settingsmenu.test.js reads them).
+// w: CRUi.agentWords() (unset = "an agent").
+function shortcutGroups(w) {
+  const a = (w && w.a) || "an agent";
+  return [
+    ["Go to", [[`Open ${a}`, ["⌘", "1–9"]], ["Find", ["⌘", "K"]], ["Find, last words kept", ["⌘", "⇧", "F"]], ["Notes", ["⌘", "J"]]]],
+    ["Window", [["Previous split", ["⌘", "["]], ["Next split", ["⌘", "]"]], ["Close split", ["⌘", "W"]], ["Hide or show the sidebar", ["⌃", "⌘", "S"]]]],
+    ["Text size", [["Larger", ["⌘", "+"]], ["Smaller", ["⌘", "−"]], ["Actual size", ["⌘", "0"]]]],
+    ["Message", [["Send", ["↵"]], ["New line", ["⇧", "↵"]]]],
+  ];
+}
+
+// Settings › Agents (Mac only; SPEC "Settings menu" › Agents): a name typed on the page. An agent's name is typed into
+// its own terminal as its session's name, so it is plain words: letters, digits, spaces and , . & ' -, at most 60.
+// A heading is config groupNames' own rule (main/config.js groupNamesFrom), at most 24. → the trimmed name, or "".
+const agentName = (v) => { const t = typeof v === "string" ? v.trim() : ""; return /^[\p{L}\p{N}][\p{L}\p{N} ,.&'-]{0,59}$/u.test(t) ? t : ""; };
+const groupName = (v) => { const t = typeof v === "string" ? v.trim() : ""; return /^[\p{L}\p{N}][\p{L}\p{N} '-]{0,23}$/u.test(t) ? t : ""; };
+// One group dragged into a new order → every key in the file's order, that group's rows taking that group's places.
+// roster: the rows as listed ({ key, desk }); desk: which group; keys: its keys in the new order.
+function agentsOrder(roster, desk, keys) {
+  const next = keys.slice();
+  return (roster || []).map((a) => (!!a.desk === !!desk ? next.shift() : a.key));
+}
+
+const api = { agentName, groupName, agentsOrder, shortcutGroups, PAGES, pageOf, partsOf, rcPick, rcWant, rcFlag, rcOn, rcSet, rcAgentsValue, rcValue, rcWords, GROUPS, layout, accountValue, alertsValue, alertRows, alertsLive, ALERT_WORDS, appearanceValue, addonsOffLines, browsersHome, phoneValue, PHONE_UNSET, powerPick, powerValue, powerGroups, closePick, closeGroup };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSettings = api;
 }

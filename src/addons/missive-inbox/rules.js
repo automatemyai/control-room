@@ -31,12 +31,12 @@ const WHY = {
   invalid: "A code word is 4 to 64 characters on one line.",
   unsaved: "Could not save the code word.",
   unremoved: "Could not remove the code word.",
-  notToken: "Add your Missive API token in Settings › Inbox first.",
+  notToken: "Add your Missive API token in Settings › Missive first.",
   busy: "Another Clear or Snooze is still running. Try again in a moment.",
-  off: "That button isn't set up. See Settings › Inbox › Missive rules.",
+  off: "That button isn't set up. See Settings › Missive › Missive rules.",
   unreadable: "Couldn't read that thread in Missive.",
   guest: "You're a guest on that thread, so your rules can't act on it.",
-  refused: "Missive refused the token. Paste a new one in Settings › Inbox.",
+  refused: "Missive refused the token. Paste a new one in Settings › Missive.",
   slow: "Missive asked us to slow down. Try again in a minute.",
   failed: "Couldn't reach Missive.",
   stuck: "The code word is still on that thread in Missive: open it and delete Control Room's post by hand.",
@@ -141,7 +141,7 @@ function createMissiveRules({ dir, token, names = () => [], fetch, reread = asyn
 
   return {
     ready,
-    // Settings › Inbox › Missive rules (the Mac only): every action, whether config names it, whether its code word is saved.
+    // Settings › Missive › Missive rules (the Mac only): every action, whether config names it, whether its code word is saved.
     status: () => ({ ok: true, rules: Object.keys(ACTIONS).map((a) => ({ action: a, label: ACTIONS[a][0], named: namedRules(names()).includes(a), set: codes[a].exists() })), masked: MASK }),
     set(action, text) {
       if (!isAction(action)) return { ok: false, error: WHY.off };

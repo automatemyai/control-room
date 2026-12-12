@@ -1,6 +1,6 @@
 "use strict";
 // Missive (b) step (2): core tokenfile.js and the missive-inbox add-on's token, pasted in
-// Settings › Inbox. The token never comes back out: not in a status, an error, a log, or the snapshot's desk.
+// Settings › Missive. The token never comes back out: not in a status, an error, a log, or the snapshot's desk.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -120,4 +120,11 @@ test("page-inbox: badge with 500+, guest rows say (no access), the phone row is 
   assert.match(mac, /data-mi-open="c2"/);
   ctx.window.CR_PHONE = true;
   assert.match(p.miListHtml(), /href="https:\/\/mail\.missiveapp\.com\/#inbox\/conversations\/c2"/);
+});
+
+test("Settings: this add-on words its part of the shared page (core names neither the page nor a heading), and its dialog rows carry a chevron", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
+  assert.match(src, /settingsSection\(\{ id: "desk", label: "Inbox", page: "Missive", head: "Inbox in Control Room",/);
+  for (const w of ["Missive API token…", "Missive rules…"]) assert.ok(new RegExp("smNav\\([^\\n]*" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(src), w);
+  assert.equal(require("../../../lib/settingsmenu").pageOf("desk"), "mail");
 });

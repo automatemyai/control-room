@@ -1,6 +1,6 @@
 "use strict";
 // The pairing panel's page (pairpanel.html): this Mac's address and its code, the time left, then "Linked to <Mac>".
-// Words shared with Settings › Devices come from lib-devices.js (CRLinkDevices).
+// Words shared with Settings › Macs come from lib-devices.js (CRLinkDevices).
 {
 const D = globalThis.CRLinkDevices;
 const root = document.getElementById("pp");
@@ -29,7 +29,7 @@ async function open() {
     draw(`<h1>Link a Mac</h1><p class="err">${esc((r && r.error) || "Couldn't open linking.")}</p><div class="foot end"><button class="btn" data-act="close" data-primary>Close</button></div>`);
     return;
   }
-  draw(`<h1>Link a Mac</h1><p class="sub">On your other Mac: Settings › Devices › Enter a code…</p>
+  draw(`<h1>Link a Mac</h1><p class="sub">On your other Mac: Settings › Macs › Enter a code…</p>
     <div class="label">This Mac's address</div><div class="host">${esc(r.host || "")}</div>
     <div class="code" aria-label="Linking code">${esc(D.shownCode(r.code))}</div>
     <div class="foot"><span class="left" aria-live="polite"></span><button class="btn" data-act="close" data-primary>Done</button></div>`);

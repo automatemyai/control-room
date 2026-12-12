@@ -179,7 +179,7 @@ test("the link add-on serves it over its own pairing window and saved Macs", asy
   let code = null;
   const c = CLI.main({ sock: path.join(dir, "p.sock"), out: (s) => out.push(s), exit: (n) => { code = n; }, tty: true, pid: 510 });
   assert.ok(await until(() => out.length === 1));
-  assert.match(out[0], /Settings › Devices › Enter a code…/);
+  assert.match(out[0], /Settings › Macs › Enter a code…/);
   assert.equal(link.pairingOpen(), true);
   assert.equal(shown.length, 1);
   c.destroy();
@@ -213,8 +213,10 @@ test("device-only in main: one switch, only with the link add-on, and every wind
   assert.match(src, /app\.on\("activate", \(\) => \{ if \(!DEVICE_ONLY\) reveal\(win, createWindow\); \}\);/);
   assert.match(src, /if \(!started \|\| DEVICE_ONLY\) return;/);
   // The window is made in exactly those two guarded places, by a deep link's show (guarded above), and by Open Control
-  // Room in the menu of a Mac WITH a window, which is built only inside its own not-device-only block.
-  assert.equal(src.split("createWindow").length - 1, 6);
+  // Room in the menu of a Mac WITH a window, which is built only inside its own not-device-only block, and by a click
+  // on this Mac's own notification (openAlert, which a device-only Mac leaves at once and never has a notifier for).
+  assert.equal(src.split("createWindow").length - 1, 7);
+  assert.match(src, /function openAlert\(target\) \{\s*if \(DEVICE_ONLY\) return;\s*reveal\(win, createWindow\);/);
   assert.match(src, /if \(!DEVICE_ONLY && !devSnapshot\.snapshotMode\(\)\) \{\s*const \{ Tray, Menu, nativeImage \} = require\("electron"\);[\s\S]{0,600}?if \(id === "open"\) reveal\(win, createWindow\);/);
   assert.match(src, /if \(DEVICE_ONLY \|\| leaving\) return;/); // the last window closing never quits a device-only Mac
   assert.match(src, /if \(link && DEVICE_ONLY\) \{\s*try \{\s*const pd = link\.servePairing\(/); // the Terminal command's socket: device-only only

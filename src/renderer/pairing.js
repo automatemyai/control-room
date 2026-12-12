@@ -13,8 +13,8 @@ settingsSection({ id: "phone", label: "Phone", value: () => CRSettings.phoneValu
     if (typeof phoneSet !== "undefined" && !phoneSet) return `<div class="sm-note" data-phone-unset>${esc(CRSettings.PHONE_UNSET)}</div>`; // no phoneHost: nothing here can work yet
     const on = settings.phoneServer !== false;
     return smToggle('data-phone="toggle"', "Phone access", on) +
-      smRow(`data-phone="pair"${on ? "" : " disabled"}`, "Pair phone…") +
-      smRow('data-phone="forget"', "Forget phones…");
+      smNav(`data-phone="pair"${on ? "" : " disabled"}`, "Pair phone…") +
+      smNav('data-phone="forget"', "Forget phones…");
   },
   click(e, el) {
     const b = e.target.closest("[data-phone]");

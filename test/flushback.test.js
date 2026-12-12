@@ -158,7 +158,8 @@ test("phone: a row swiped right uncovers Unread or Read; a long swipe does it; a
   const rows = {}; for (const k of Object.keys(recs)) { rows[k] = Object.assign(mk(), { offsetParent: sc }); rows[k].dataset.ag = k; }
   let made = null;
   const document = { body: { dataset: { pv: "agents" } }, addEventListener: (n, f) => { (on[n] = on[n] || []).push(f); },
-    querySelector: () => sc, createElement: () => (made = mk()) };
+    querySelector: (q) => (q.includes(".menu.settings-menu") ? sheet : sc), createElement: () => (made = mk()) };
+  let sheet = null; // an open sheet (Settings, the ring's confirm, the + sheet)
   const src = (...p) => fs.readFileSync(path.join(__dirname, "..", "src", ...p), "utf8");
   vm.runInNewContext(src("renderer", "rowtray.js") + "\n" + src("phone", "swipe.js"), { document, CRUi: U, S, byKey: {}, muted: {}, ICON: {}, ringSvg: () => "",
     rec: (k) => recs[k], setTimeout: (f) => f(), window: { CR_PHONE: true, cr: { markUnread: (k) => calls.push("unread " + k), markRead: (k) => calls.push("read " + k) } } });
@@ -166,7 +167,9 @@ test("phone: a row swiped right uncovers Unread or Read; a long swipe does it; a
   const tgt = (k) => ({ closest: (q) => (q.includes("#rows") ? rows[k] : null) });
   const swipe = (k, xs) => { fire("touchstart", { target: tgt(k), touches: [{ clientX: xs[0], clientY: 200 }] });
     for (const x of xs.slice(1)) fire("touchmove", { touches: [{ clientX: x, clientY: 201 }], preventDefault() {} }); fire("touchend", {}); };
-  swipe("A", [40, 70, 120]);
+  sheet = {}; swipe("A", [40, 70, 120]);
+  assert.ok(!rows.A.style.transform, "a sheet is open: the row behind it never moves");
+  sheet = null; swipe("A", [40, 70, 120]);
   assert.equal(rows.A.style.transform, "translateX(76px)", "a short swipe right opens the one leading button");
   assert.match(made.html, /data-sw="unread"[\s\S]*Unread/); assert.equal(made.cls, "sw-tray sw-lead"); assert.equal(made.style.left, "0px");
   assert.deepEqual(calls, [], "nothing marked until his tap or a long swipe");

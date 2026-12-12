@@ -1,5 +1,5 @@
 "use strict";
-// The link add-on's page half (SPEC "Linked Control Rooms" › Stage 2 piece B): Settings › Devices, in the Mac's window
+// The link add-on's page half (SPEC "Linked Control Rooms" › Stage 2 piece B): Settings › Macs, in the Mac's window
 // only. Each linked Mac (online, or when it was last seen) with Unlink; "Link a Mac…" shows this Mac's address and a
 // 6-digit code for 2 minutes (held in that screen only: never logged, never saved; leaving the screen closes the
 // pairing window in main); "Enter a code…" takes the other Mac's address and its code. Every one is the user's click
@@ -26,9 +26,9 @@ let lkPairing = null; // while "Link a Mac…" shows its code: { before: the lin
 // The snapshot's `link` (core addons.js keeps the latest snapshot): null while the add-on is off.
 const lkLink = () => (typeof crAddonSnap !== "undefined" && crAddonSnap && crAddonSnap.link) || null;
 const lkHas = () => typeof CRLinkDevices !== "undefined" && !!lkLink(); // the picker and a linked Mac's view: both doors
-const lkReady = () => !window.CR_PHONE && lkHas();                      // Settings › Devices: the Mac's window only
+const lkReady = () => !window.CR_PHONE && lkHas();                      // Settings › Macs: the Mac's window only
 
-if (typeof settingsSection === "function") settingsSection({ id: "devices", label: "Devices",
+if (typeof settingsSection === "function") settingsSection({ id: "devices", label: "Macs",
   value: () => (lkReady() ? CRLinkDevices.value(lkLink()) : ""),
   html() {
     if (!lkReady()) return "";
@@ -93,7 +93,7 @@ async function lkShowCode() {
   }
   const D = CRLinkDevices;
   const el = openOverlay(`<div class="run-title">Link a Mac</div><div data-lk-body>
-    <div class="run-quiet">On the other Mac: Settings › Devices › Enter a code…</div>
+    <div class="run-quiet">On the other Mac: Settings › Macs › Enter a code…</div>
     <div class="lk-field">This Mac's address<div class="lk-host">${esc(r.host || "")}</div></div>
     <div class="pair-code" aria-label="Linking code">${esc(D.shownCode(r.code))}</div>
     <div class="run-quiet" data-lk-left></div>${lkClose}</div>`, end, "Link a Mac");

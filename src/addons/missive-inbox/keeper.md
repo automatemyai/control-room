@@ -26,7 +26,7 @@ setup and no other add-on; the sidebar inside Missive is a separate add-on (`src
 - **`"missive-inbox"` in `addons`.** Its manifest needs no other config key.
 - **No other add-on filling the Inbox.** Its manifest lists the one it cannot run beside; when both are in
   `addons`, the earlier name wins and the later is off (`src/keeper/config.md`).
-- **The token** (`key.js`): the user's own Missive API token, 16 to 512 characters, pasted in Settings › Inbox ›
+- **The token** (`key.js`): the user's own Missive API token, 16 to 512 characters, pasted in Settings › Missive ›
   "Missive API token…" on the Mac window. The phone page has no such row. A leading "Bearer " is dropped.
 - **Where it is kept:** `missive-api.token` in Control Room's data folder
   (`~/Library/Application Support/Control Room/`), written mode 600. A file that another account can read, or that
@@ -69,7 +69,7 @@ The actions: `clear`, `snooze-mon`, `snooze-tue`, `snooze-wed`, `snooze-thu`, `s
 button shows only when the action is named in config `missiveRules` **and** its code word is saved in Settings.
 Snooze is one button that opens a menu of the snooze actions set up.
 
-Each rule, as Settings › Inbox › "Missive rules…" words it: trigger **Post**; conditions **Username is Control
+Each rule, as Settings › Missive › "Missive rules…" words it: trigger **Post**; conditions **Username is Control
 Room** and **Content contains** the code word; action for Clear = remove from Inbox for them (also discard
 snooze), for a Snooze = snooze until that day. A personal rule, and an organization rule too if they have shared
 threads. Missive's rule screens were not walked when this guide was written; follow what Missive shows where it
@@ -84,19 +84,19 @@ Code words are kept like the token: one file per action, `missive-rule-<action>.
    read it back.
 2. Ask for the restart.
 3. Ask the user to make a token in Missive (the app's own words: Settings → API → Create a new token), then open
-   Control Room's Settings › Inbox › "Missive API token…", paste it and press Save. Missive's screens were not
+   Control Room's Settings › Missive › "Missive API token…", paste it and press Save. Missive's screens were not
    walked when this guide was written.
 4. Run the Check below.
 5. Only if they want the buttons: tell them the rules section. With their yes, add the action names they chose to
    `missiveRules` in config (back up, parse, read back) and ask for a restart. They make each rule in Missive and
-   paste the same code word in Settings › Inbox › "Missive rules…".
+   paste the same code word in Settings › Missive › "Missive rules…".
 
 ## Known limits (tell the user when one applies)
 
 - **Drafts shows the newest draft on each thread**, whoever wrote it, and only the first 50 threads.
 - **Snooze days are the six listed.** No date picker, no un-snooze.
 - **One Clear or Snooze at a time**; a second tap while one runs says so.
-- **Settings › Inbox says "Not set" or "Linked"** for the token only; it does not say which rules work.
+- **Settings › Missive says "Not set" or "Linked"** for the token only; it does not say which rules work.
 
 ## Check
 

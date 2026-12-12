@@ -266,9 +266,9 @@ settingsSection({
     const v = acctView;
     if (!v || !v.live) return "";
     const sw = v.switch;
-    const rows = sw && acctActive(sw) ? smRow("data-acct-screen", "Account switch…", acctSummary(sw))
-      : v.others.map((o) => smRow(`data-acct-open="${esc(o.email)}"`, `Switch to ${o.short}…`, "", "Moves every lane")).join("");
-    return `<div class="sm-note acct-who" title="${esc(v.live)}">Signed in as ${esc(v.liveShort)}</div>${smRow("data-acct-screen", "Accounts and usage…", "")}${rows}`;
+    const rows = sw && acctActive(sw) ? smNav("data-acct-screen", "Account switch…", acctSummary(sw))
+      : v.others.map((o) => smNav(`data-acct-open="${esc(o.email)}"`, `Switch to ${o.short}…`, "", "Moves every lane")).join("");
+    return `<div class="sm-note acct-who" title="${esc(v.live)}">Signed in as ${esc(v.liveShort)}</div>${smNav("data-acct-screen", "Accounts and usage…", "")}${rows}`;
   },
   click(e) {
     const b = e.target.closest("[data-acct-open], [data-acct-screen]");

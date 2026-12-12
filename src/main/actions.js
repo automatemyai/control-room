@@ -7,6 +7,7 @@
 
 const { replyFor, rollUp, wrapClearsDue } = require("../lib/broadcast");
 const ClearAsk = require("../lib/clearask");
+const ClearHold = require("../lib/clearhold");
 const Central = require("../lib/central");
 const uploads = require("./uploads");
 const { askFromInput } = require("../lib/dialog");
@@ -82,6 +83,38 @@ function registerActions(deps) {
     }
   }
 
+  // The Clear button's wait lives here, not in the page that was tapped (lib/clearhold.js): a sleeping phone, a closed
+  // window or an Update no longer stalls it. holds: key -> { note, after, at }, saved so a restart keeps them.
+  const holds = ClearHold.fromStore(store.get("clearHolds"));
+  const holdRunning = new Set(); // its clear is running now (the ring spins on every door)
+  const said = {};               // key -> { at, text }: why the last one did not clear, for every door's chat
+  const saveHolds = () => store.set("clearHolds", ClearHold.toStore(holds));
+  const nameOf = (key) => (deps.nameOf && deps.nameOf(key)) || key;
+  function sayClear(key, text) {
+    if (text) said[key] = { at: Date.now(), text: String(text).slice(0, 300) }; else delete said[key];
+    if (deps.changed) deps.changed();
+  }
+  function clearHoldTick(now = Date.now()) {
+    if (!deps.clearLane) return;
+    for (const key of Object.keys(said)) if (now - said[key].at > ClearHold.SAID_TTL_MS) delete said[key];
+    for (const key of Object.keys(holds)) {
+      if (clearing.has(key)) continue; // a Wrap up clear of the same agent is running: look again after it
+      const h = holds[key];
+      const s = !validKey(key) ? { act: "drop", note: "" }
+        : !isRunning(key) ? { act: "drop", note: `Didn't clear: ${nameOf(key)} is not running.` }
+        : ClearHold.step(h, { items: itemsOf(key), rec: records[key], now, name: nameOf(key) });
+      if (s.act === "wait") { h.idleSeen = s.idleSeen; continue; }
+      delete holds[key]; saveHolds();
+      if (s.act === "drop") { sayClear(key, s.note); continue; }
+      clearing.add(key); holdRunning.add(key);
+      if (deps.changed) deps.changed();
+      (async () => deps.clearLane(key))()
+        .then((r) => sayClear(key, (r && r.note) || ""))
+        .catch((e) => sayClear(key, "Not cleared: " + String(e && e.message || e)))
+        .finally(() => { clearing.delete(key); holdRunning.delete(key); if (deps.changed) deps.changed(); });
+    }
+  }
+
   function summarize(b) {
     const entries = b.keys.map((key) => {
       if (b.results[key] !== "sent") return { key, error: b.results[key] || "Not sent." };
@@ -100,6 +133,10 @@ function registerActions(deps) {
       const button = Button.clean(opts && opts.button);
       check(key);
       const t = String(text ?? "");
+      // The Clear button's notes message (compact.js runClear): the Mac keeps the wait from here on (clearHoldTick).
+      const holdClear = !!(opts && opts.holdClear === true && deps.clearLane);
+      if (holdClear && (holds[key] || holdRunning.has(key))) throw new Error("A clear is already waiting for this turn to end.");
+      const after = Date.now();
       // At one model's own limit the lane can't answer: a send (his, a robot fix, a note) would only stop again. Only /model passes.
       const stop = deps.modelStop ? deps.modelStop(key) : null;
       if (stop && !/^\/model\b/.test(t.trim())) throw new Error(`It is stopped at its ${stop} limit, so nothing was sent. Move it to Opus first: + then Model then Opus (or the banner above the list).`);
@@ -111,8 +148,22 @@ function registerActions(deps) {
       refusedTypo.delete(key);
       // His answer to a question asked before the lane's latest clear carries Control Room's first line naming it (lib/clearask.js).
       const out = button || !deps.chatItems ? t : ClearAsk.withAsk(t, deps.chatItems(key), Central.time, Central.label);
-      await composer.sendText(key, out, button ? { button } : {}); sentByHim(key); return {};
+      await composer.sendText(key, out, button ? { button } : {}); sentByHim(key);
+      if (!holdClear) return {};
+      holds[key] = { note: t, after, at: Date.now() }; saveHolds(); sayClear(key, "");
+      return { held: true };
     }),
+    // The × on the waiting "/clear" bubble (either door): the wait ends; its notes message already went.
+    unholdClear: wrap(async (key) => {
+      if (!holds[key]) throw new Error("Already sent");
+      delete holds[key]; saveHolds();
+      if (deps.changed) deps.changed();
+      return {};
+    }),
+    // For the agent's row on every door: { state: "waiting" | "running", at } | null, and the last failure's line.
+    clearHoldOf: (key) => (holdRunning.has(key) ? { state: "running" } : holds[key] ? { state: "waiting", at: holds[key].at } : null),
+    clearSaidOf: (key) => said[key] || null,
+    clearHoldTick,
     // "Clear the box" (the user's click on a refusal that offered it): Backspaces only what Control Room typed and left there.
     clearBox: wrap(async (key) => { check(key); await composer.clearBox(key); return {}; }),
     // The ring's Clear, after the lane said "Ready to clear." (compact.js): main's clearLane runs the project's self-clear
@@ -258,6 +309,7 @@ function registerActions(deps) {
   ipc.handle("cr:background", (_e, ...a) => api.background(...a));
   ipc.handle("cr:clear-box", (_e, ...a) => api.clearBox(...a));
   ipc.handle("cr:clear-lane", (_e, ...a) => api.clearLane(...a));
+  ipc.handle("cr:unhold-clear", (_e, ...a) => api.unholdClear(...a));
   ipc.handle("cr:restart-agent", (_e, ...a) => api.restartAgent(...a));
   ipc.handle("cr:reconnect-tools", (_e, ...a) => api.reconnectTools(...a));
   ipc.handle("cr:answer", async (e, ...a) => {
