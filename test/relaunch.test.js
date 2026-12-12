@@ -110,19 +110,24 @@ test("what an install offers on main's side: any change (main, lib main loaded, 
 
 // ---------- coming back on the old version (an update asked for from a linked Mac) ----------
 const { comebackScript, COMEBACK_S } = require("../src/main/relaunch");
+const NOTE = "/Users/someone/.control-room/update-comeback.json";
 
 test("comeback: 90 s on, nothing answering on the phone's port puts the kept old app back and opens it; a bad bundle or port makes no script", () => {
   assert.equal(COMEBACK_S, 90);
-  const s = comebackScript({ bundle: "/Applications/Control Room.app", port: 4180 });
-  assert.equal(s, "sleep 90; if ! /usr/bin/curl -s -m 5 -o /dev/null http://127.0.0.1:4180/; then [ -d '/Applications/Control Room.app.old' ] || exit 0; " +
+  const s = comebackScript({ bundle: "/Applications/Control Room.app", port: 4180, note: NOTE });
+  // The note AND the kept app: a new app that started deletes the note first, so a .old it is mid-deleting is never moved back.
+  assert.equal(s, "sleep 90; if ! /usr/bin/curl -s -m 5 -o /dev/null http://127.0.0.1:4180/; then [ -f '/Users/someone/.control-room/update-comeback.json' ] && [ -d '/Applications/Control Room.app.old' ] || exit 0; " +
     "/usr/bin/pkill -9 -f '^/Applications/Control Room\\.app/Contents/MacOS/'; rm -rf '/Applications/Control Room.app.failed'; " +
     "mv '/Applications/Control Room.app' '/Applications/Control Room.app.failed' && mv '/Applications/Control Room.app.old' '/Applications/Control Room.app' && /usr/bin/open '/Applications/Control Room.app'; fi");
-  assert.match(comebackScript({ bundle: "/Applications/Control Room.app", port: 4180, hidden: true }), /\/usr\/bin\/open -g -j '\/Applications\/Control Room\.app'; fi$/, "a Mac with no window: opened hidden");
-  assert.match(comebackScript({ bundle: "/Users/someone/It's (mine).app", port: 4180 }), /mv '\/Users\/someone\/It'\\''s \(mine\)\.app' /, "a quote in the path stays inside its quotes");
-  assert.match(comebackScript({ bundle: "/Users/someone/It's (mine).app", port: 4180 }), /pkill -9 -f '\^\/Users\/someone\/It'\\''s \\\(mine\\\)\\\.app\/Contents\/MacOS\/'/);
+  assert.match(comebackScript({ bundle: "/Applications/Control Room.app", port: 4180, note: NOTE, hidden: true }), /\/usr\/bin\/open -g -j '\/Applications\/Control Room\.app'; fi$/, "a Mac with no window: opened hidden");
+  assert.match(comebackScript({ bundle: "/Users/someone/It's (mine).app", port: 4180, note: NOTE }), /mv '\/Users\/someone\/It'\\''s \(mine\)\.app' /, "a quote in the path stays inside its quotes");
+  assert.match(comebackScript({ bundle: "/Users/someone/It's (mine).app", port: 4180, note: NOTE }), /pkill -9 -f '\^\/Users\/someone\/It'\\''s \\\(mine\\\)\\\.app\/Contents\/MacOS\/'/);
   for (const bad of [{ bundle: "Control Room.app", port: 4180 }, { bundle: "/Applications/Control Room", port: 4180 }, { bundle: "/Applications/a\nb.app", port: 4180 }, { bundle: null, port: 4180 },
     { bundle: "/Applications/Control Room.app", port: "4180; rm -rf ~" }, { bundle: "/Applications/Control Room.app", port: 0 }, { bundle: "/Applications/Control Room.app", port: 70000 }, { bundle: "/Applications/Control Room.app" }])
-    assert.equal(comebackScript(bad), "", JSON.stringify(bad));
+    assert.equal(comebackScript({ note: NOTE, ...bad }), "", JSON.stringify(bad));
+  for (const note of [undefined, null, "", "update-comeback.json", "/Users/someone/a\nb.json", 5])
+    assert.equal(comebackScript({ bundle: "/Applications/Control Room.app", port: 4180, note }), "", "no note to gate on: no script (" + JSON.stringify(note) + ")");
+  assert.match(comebackScript({ bundle: "/Applications/Control Room.app", port: 4180, note: "/tmp/it's/n.json" }), /\[ -f '\/tmp\/it'\\''s\/n\.json' \] && /, "a quote in the note's path stays inside its quotes");
 });
 
 test("comeback: its shell is spawned detached before the exit only when the update left one; a throwing or empty answer changes nothing", () => {
@@ -131,10 +136,11 @@ test("comeback: its shell is spawned detached before the exit only when the upda
   assert.deepEqual(run().map((x) => x[0]), plain);
   assert.deepEqual(run(() => null).map((x) => x[0]), plain);
   assert.deepEqual(run(() => { throw new Error("boom"); }).map((x) => x[0]), plain);
-  assert.deepEqual(run(() => ({ bundle: "relative.app", port: 4180 })).map((x) => x[0]), plain);
-  const log = run(() => ({ bundle: "/Applications/Control Room.app", port: 4180, hidden: false }));
+  assert.deepEqual(run(() => ({ bundle: "relative.app", port: 4180, note: NOTE })).map((x) => x[0]), plain);
+  assert.deepEqual(run(() => ({ bundle: "/Applications/Control Room.app", port: 4180 })).map((x) => x[0]), plain, "no note: no comeback shell");
+  const log = run(() => ({ bundle: "/Applications/Control Room.app", port: 4180, note: NOTE, hidden: false }));
   assert.deepEqual(log.map((x) => x[0]), ["save", "relaunch", "spawn", "unref", "spawn", "unref", "exit"]);
-  assert.deepEqual(log[4], ["spawn", "/bin/sh", ["-c", comebackScript({ bundle: "/Applications/Control Room.app", port: 4180 })], { detached: true, stdio: "ignore" }]);
+  assert.deepEqual(log[4], ["spawn", "/bin/sh", ["-c", comebackScript({ bundle: "/Applications/Control Room.app", port: 4180, note: NOTE })], { detached: true, stdio: "ignore" }]);
   const main = fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8");
   assert.match(main, /comeback: \(\) => \{ const c = updates && updates\.comeback\(\); return c \? \{ \.\.\.c, port: require\("\.\/phone\/server"\)\.PORT, hidden: DEVICE_ONLY \} : null; \},/);
   assert.match(main, /update: \(\) => updates\.remote\(\), updateStatus: \(\) => updates\.status\(\), version: \(updates\.view\(\) \|\| \{\}\)\.version \|\| "",/);

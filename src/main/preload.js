@@ -196,6 +196,8 @@ contextBridge.exposeInMainWorld("cr", {
   linkUpdate: (mac) => ipcRenderer.invoke("cr:link-update", mac),
   // linkUpdateAll(): Update all, one linked Mac at a time, this Mac last → { ok } | { ok: false, error }.
   linkUpdateAll: () => ipcRenderer.invoke("cr:link-update-all"),
+  // linkAgentSends(on): the user's switch for agents' messages across Macs → { ok } | { ok: false, error }.
+  linkAgentSends: (on) => ipcRenderer.invoke("cr:link-agent-sends", on === true),
   linkOpenPairing: () => ipcRenderer.invoke("cr:link-open-pairing"),
   linkClosePairing: () => ipcRenderer.invoke("cr:link-close-pairing"),
   linkPair: (host, code) => ipcRenderer.invoke("cr:link-pair", host, code),

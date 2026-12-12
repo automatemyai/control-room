@@ -219,7 +219,7 @@ const run = (sock, ...args) => new Promise((resolve) => execFile(process.execPat
 
 test("a Mac that did not turn it on refuses by name and types nothing; it serves no socket either", async (t) => {
   const { desk, laptop } = await pair(t, {}, {});
-  assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on (config linkAgentSends)." });
+  assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on there (Settings › Devices)." });
   assert.equal(desk.link.serveAgentSends({ procs: async () => "", owners: () => new Map(), sockPath: path.join(tmp(t), "s.sock") }), null);
   assert.deepEqual(await laptop.link.agentSend("Church", "H", "W", "hi"), { ok: false, error: "No linked Mac is called Church." });
 });
@@ -299,6 +299,37 @@ test("the list over the socket: the linked Mac's agents while it is online; once
   assert.deepEqual(r, { code: 1, out: "", err: "Refused: Not sent: Desk is offline." });
   assert.ok(!held.some((u) => u.includes("agentSend")), "known offline: the message never left this Mac");
   assert.deepEqual(typed, [], "nothing typed");
+});
+
+test("the switch is read each time: off, the door refuses by name and the socket says off here; on again, the same message is typed", async (t) => {
+  const typed = [], flag = { desk: true, laptop: true }, saved = [];
+  const { desk, laptop } = await pair(t, { agents: { ...agentsOf(typed), on: () => flag.desk, setOn: (v) => { saved.push(v); flag.desk = v; return { ok: true }; } }, sessionOf: () => "S1" },
+    { agents: { ...agentsOf([]), on: () => flag.laptop } });
+  const sock = path.join(tmp(t), "s.sock");
+  const served = laptop.link.serveAgentSends({ sockPath: sock, owners: () => new Map([[process.pid, "web"]]), procs: () => new Promise((res, rej) => execFile("/bin/ps", ["-A", "-o", "pid=,ppid=,tty=,comm="], { maxBuffer: 16 << 20 }, (e, out) => (e ? rej(e) : res(out)))) });
+  t.after(() => served.close());
+  await new Promise((r) => served.server.once("listening", r));
+  assert.deepEqual([desk.link.snapshotView().agentSends, laptop.link.snapshotView().agentSends], [true, true]);
+  // The user flips it off at the desk: saved, logged, and the very next message is refused there by name.
+  assert.deepEqual(desk.link.setAgentSends(false), { ok: true });
+  assert.deepEqual(saved, [false]);
+  assert.equal(desk.link.snapshotView().agentSends, false);
+  assert.ok(desk.logs.includes("agents' messages: turned off in Settings"));
+  assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on there (Settings › Devices)." });
+  assert.deepEqual(typed, []);
+  assert.deepEqual(desk.link.setAgentSends("yes"), { ok: false, error: "That can't be changed here." });
+  assert.deepEqual(laptop.link.setAgentSends(false), { ok: false, error: "That can't be changed here." }, "no way to save: refused");
+  // Off on the sending Mac: its own command is told so by the app (exit 1, not "did not answer"), and nothing leaves.
+  flag.desk = true; flag.laptop = false;
+  const r = await run(sock, "h@Desk", "x");
+  assert.equal(r.code, 1);
+  assert.equal(r.err, "Refused: Agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Devices).");
+  assert.deepEqual(typed, []);
+  // On again, no restart: delivered.
+  flag.laptop = true;
+  assert.equal((await run(sock, "h@Desk", "x")).code, 0);
+  assert.equal(typed.length, 1);
+  assert.equal(JSON.stringify(desk.link.snapshotView()).includes("setOn"), false);
 });
 
 test("the command says so when Control Room serves no socket", async (t) => {

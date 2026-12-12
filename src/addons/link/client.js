@@ -145,11 +145,16 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     const b = r.body;
     if (w && b && Number.isFinite(b.proto)) w.proto = b.proto;
     if (r.status === 401) { if (w) gone(w); return done("refused", { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }); }
-    // A Mac from before this route answers its usual 403: it takes this one update by hand.
+    // A Mac from before this route answers its usual 403: it takes this one update by hand. A 403 for where the
+    // request came from (door.js notFrom) says nothing of its age: its own words, and no "update it there".
+    if (r.status === 403 && /^Not from /.test(String((b && b.error) || ""))) return done("refused (address)", { ok: false, error: L.updateNotFrom(peer.name) });
     if (r.status === 403) return done("refused", { ok: false, update: true, error: L.updateOld(peer.name) });
     const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
     if (r.status !== 200 || !b || b.ok !== true) return done("refused", { ok: false, error: said(b) });
     if (!b.result || b.result.ok !== true || !L.UPDATE_ANSWERS.includes(b.result.state)) return done("refused", { ok: false, error: said(b.result) });
+    // It took the tap: what the row held from before (a "failed" from its last try) is no longer where it stands.
+    // Said here, at once, so Update all never reads the old state before the next status read lands.
+    if (w && w.upd && b.result.state !== "current") { w.upd = { ...w.upd, state: b.result.state === "restarting" ? "restarting" : "working", error: "" }; changed(); }
     if (w) refreshSoon(w, 0);
     return done("asked", { ok: true, state: b.result.state, version: L.versionOf(b.result.version) });
   }
@@ -185,7 +190,9 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     try { r = await post(`${base(w.peer)}/link/call/${L.UPDATE_STATUS}`, w.peer, { args: [] }); } catch { return false; }
     if (watchers.get(w.peer.key) !== w || w.gone) return false;
     if (r.status === 401) { gone(w); return false; }
-    if (r.status === 403) { w.noStatus = true; w.upd = null; }
+    // Only "that call isn't taken over the link" means a Mac from before this read. A 403 for where the request came
+    // from (door.js notFrom, "Not from a linked Mac.") says nothing of its age: what was known stays, asked again next time.
+    if (r.status === 403) { if (/^Not from /.test(String((r.body && r.body.error) || ""))) return false; w.noStatus = true; w.upd = null; }
     else if (r.status === 200 && r.body && r.body.ok === true) w.upd = L.statusOf(r.body.result);
     else return false;
     return JSON.stringify(w.upd) !== was;

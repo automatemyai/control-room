@@ -6,8 +6,9 @@
 // deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
 //         send?(key, text) (this Mac's own send, for a linked Mac's message), answer?(key, fp, answer) (this Mac's
 //         own card answer, for a linked Mac's click), sessionOf?(key) (the log's session id),
-//         agents? (agents' messages across Macs, only when the user turned them on: { roster(), isRunning(key),
-//         statusOf(key), blocked?(key), type(key, line), paneOf?(key) }; none: off both ways),
+//         agents? (agents' messages across Macs: { on?() (the user's switch, read each time; none: on), setOn?(bool)
+//         (saves the switch), roster(), isRunning(key), statusOf(key), blocked?(key), type(key, line), paneOf?(key) };
+//         none: off both ways, and no socket),
 //         update?() (this Mac's own updates.js remote(), for a linked Mac's tap on Update), updateStatus?() (its
 //         status()), version? (this Mac's Control Room version, for the rows' "older than mine"),
 //         onChange?(), fetch?, now?, base?, addressesOf? (tests), logFile? (link.log: linklog.js), log? (tests) }
@@ -29,8 +30,12 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
   const pairing = createPairing({ now, log });
-  const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...agents }) : null;
-  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, update, updateStatus, addressesOf, now, log, beatMs: timing.beatMs });
+  // The user's switch for agents' messages, read each time it matters: off → the door refuses by name and this
+  // Mac's own agents are told it is off here. null: this Mac cannot have them at all (no deps).
+  const agentsOn = () => !!agents && (typeof agents.on !== "function" || agents.on() === true);
+  const { on: _on, setOn: _setOn, ...inboxDeps } = agents || {};
+  const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...inboxDeps }) : null;
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, addressesOf, now, log, beatMs: timing.beatMs });
   client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
   const clock = typeof now === "function" ? now : Date.now;
 
@@ -137,6 +142,17 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     // The user's tap on Update all (Settings › Updates). → { ok: true } · { ok: false, error }
     linkUpdateAll: async () => updateAll(),
   };
+  // The user's flip of "agents can message across Macs" (Settings › Devices, the Mac's window only). The saved
+  // setting is the switch: main reads it again and the next push carries it. → { ok: true } | { ok: false, error }
+  function setAgentSends(on) {
+    if (!agents || typeof agents.setOn !== "function" || typeof on !== "boolean") return { ok: false, error: "That can't be changed here." };
+    let r = null;
+    try { r = agents.setOn(on); } catch { r = null; }
+    if (!r || r.ok !== true) return { ok: false, error: (r && typeof r.error === "string" && r.error) || "Couldn't save the setting." };
+    log(`agents' messages: turned ${on ? "on" : "off"} in Settings`);
+    onChange();
+    return { ok: true };
+  }
   // The app window's door. `into`: the table main hands the phone (the reads join it, so both doors run one function).
   // Pairing and Unlink answer the window's top frame only (fromApp), each the user's click.
   function registerIpc(ipc, fromApp, into = {}) {
@@ -149,6 +165,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
     ipc.handle("cr:link-update", (e, mac) => (fromApp(e) ? into.linkUpdate(mac) : NOT_APP)); // the window's top frame only
     ipc.handle("cr:link-update-all", (e) => (fromApp(e) ? into.linkUpdateAll() : NOT_APP));
+    ipc.handle("cr:link-agent-sends", (e, on) => (fromApp(e) ? setAgentSends(on) : NOT_APP)); // never the phone: the window's top frame only
     ipc.handle("cr:link-open-pairing", (e) => (fromApp(e) ? { ok: true, ...pairing.open(), host } : NOT_APP));
     ipc.handle("cr:link-close-pairing", (e) => { if (fromApp(e)) pairing.close(); return { ok: true }; });
     ipc.handle("cr:link-pair", (e, to, code) => (fromApp(e) ? client.pairWith(String(to ?? "").trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, ""), String(code ?? "")) : NOT_APP));
@@ -159,16 +176,18 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     door: door.door,             // the phone server's linkDoor: (req, res) → handled?
     changed,                     // main's state push, with its snapshot
     reads, sends, registerIpc,
-    snapshotView: () => ({ me: macName, version: L.versionOf(version), peers: client.view(), all: allView() }), // the snapshot's `link`: names and states, never a key
+    snapshotView: () => ({ me: macName, version: L.versionOf(version), peers: client.view(), all: allView(), agentSends: agents ? agentsOn() : null }), // the snapshot's `link`: names and states, never a key
     start() { store.warm(); client.start(); },
     stop() { clearInterval(allTimer); allTimer = null; all = null; client.stop(); door.close(); pairing.close(); },
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
     servePairing: ({ procs, agentPids, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
-    // Agents' messages to other Macs: the socket hooks/cr-send.mjs talks to (agentsend.js). → { server, close() } or
-    // null when they are off. procs() → ps text; owners() → Map pid → agent key.
-    serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, peers: () => store.peers().map((p) => p.name), roster: agents.roster, procs, owners,
+    // Agents' messages to other Macs: the socket hooks/cr-send.mjs and cr-agents.mjs talk to (agentsend.js). → { server,
+    // close() }, or null on a Mac that cannot have them. Served on or off: off, it answers that they are off here.
+    // procs() → ps text; owners() → Map pid → agent key.
+    serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, on: agentsOn, peers: () => store.peers().map((p) => p.name), roster: agents.roster, procs, owners,
       send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name), L.versionOf(version))), log }).serve(sockPath) : null),
     agentSend: client.agentSend,
+    setAgentSends,
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
     pairingHolds: pairing.holds,       // (code) → is that code still the open one
     peerNames: () => store.peers().map((p) => p.name),

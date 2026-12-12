@@ -17,21 +17,24 @@ const backstopScript = (pid) => `sleep ${BACKSTOP_S}; kill -9 ${Number(pid)} 2>/
 // Coming back on the old version (SPEC "Linked Control Rooms" › Update a linked Mac): an update asked for from a
 // linked Mac kept the old bundle at <bundle>.old. COMEBACK_S after the exit, nothing answering on the phone's port
 // means the new app never started: whatever runs from the bundle is ended, the new bundle is set aside as .failed,
-// the old one moved back and opened (hidden on a Mac with no window). With no .old there, it does nothing.
+// the old one moved back and opened (hidden on a Mac with no window). It does nothing unless the update's note
+// (release.js writeComeback) AND the .old are both still there: a new app that did start deletes the note first and
+// the .old after it (settleComeback), so a .old seen mid-delete is never moved back over a healthy app.
 const COMEBACK_S = 90;
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const reEsc = (s) => String(s).replace(/[.[\]{}()*+?^$|\\]/g, "\\$&");
-function comebackScript({ bundle, port, hidden = false }) {
+function comebackScript({ bundle, port, note, hidden = false }) {
   const p = Number(port);
   if (typeof bundle !== "string" || !bundle.startsWith("/") || !bundle.endsWith(".app") || /[\x00-\x1f]/.test(bundle) || !Number.isInteger(p) || p < 1 || p > 65535) return "";
+  if (typeof note !== "string" || !note.startsWith("/") || /[\x00-\x1f]/.test(note)) return "";
   const b = shq(bundle), old = shq(bundle + ".old"), bad = shq(bundle + ".failed");
-  return `sleep ${COMEBACK_S}; if ! /usr/bin/curl -s -m 5 -o /dev/null http://127.0.0.1:${p}/; then [ -d ${old} ] || exit 0; ` +
+  return `sleep ${COMEBACK_S}; if ! /usr/bin/curl -s -m 5 -o /dev/null http://127.0.0.1:${p}/; then [ -f ${shq(note)} ] && [ -d ${old} ] || exit 0; ` +
     `/usr/bin/pkill -9 -f ${shq("^" + reEsc(bundle) + "/Contents/MacOS/")}; rm -rf ${bad}; ` +
     `mv ${b} ${bad} && mv ${old} ${b} && /usr/bin/open ${hidden ? "-g -j " : ""}${b}; fi`;
 }
 
 // deps: { app (Electron's: relaunch, exit), spawn (child_process), save() (chat, store, phone), pid?, argv?,
-//         comeback?() → { bundle, port, hidden } | null (only after an update a linked Mac asked for) }
+//         comeback?() → { bundle, port, note, hidden } | null (only after an update a linked Mac asked for) }
 function createRelaunch({ app, spawn, save = () => {}, pid = process.pid, argv = () => process.argv, comeback = () => null }) {
   return function relaunchApp() {
     save();

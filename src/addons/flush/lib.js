@@ -315,6 +315,15 @@ function partDone(view) {
   return Object.keys(view.lanes).filter((k) => view.lanes[k].group === "free" || view.lanes[k].stage === "Compacted" || view.lanes[k].stage === "Cleared");
 }
 
+// Is this agent's part in a running flush still open? → "" or the reason, in words another agent can be told
+// ("flush 1260 is open"). Its part is open from the message that gave it one (full, fix or notes) until it ends
+// (partDone); the Integrator's is open for the whole flush. A finished, stale or cancelled flush holds nobody.
+// Used for what must never reach an agent mid-flush (SPEC "Agents' messages across Macs" › The open-flush hold).
+function holdOf(view, key) {
+  if (!view || view.phase !== "running" || !view.lanes || typeof key !== "string" || !Object.prototype.hasOwnProperty.call(view.lanes, key)) return "";
+  return partDone(view).includes(key) ? "" : `flush ${view.n} is open`;
+}
+
 // "23 min", "1 hr 5 min" (hoisted: deriveFlush uses it).
 function durationText(ms) {
   const m = Math.max(1, Math.round((ms || 0) / 60000));
@@ -322,4 +331,4 @@ function durationText(ms) {
 }
 
 module.exports = { STEPS, DONE, STALE_MS, SETTLE_MS, parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf,
-  entryKeys, deriveFlush, partDone, durationText };
+  entryKeys, deriveFlush, partDone, holdOf, durationText };

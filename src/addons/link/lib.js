@@ -95,6 +95,7 @@ const UPDATE_ANSWERS = ["current", "getting", "restarting"];
 const notRelease = (mac) => `${mac} isn't updated from a release. Update it there.`;
 const updateOffline = (mac) => `Not updated: ${mac} is offline.`;
 const updateUnsure = (mac) => `${mac} stopped answering, so the update may not have started.`;
+const updateNotFrom = (mac) => `${mac} didn't take it: this Mac reached it from an address it doesn't know. Try again.`;
 const updateOld = (mac) => `${mac} runs an older Control Room. Update it at that Mac once.`;
 
 const newKey = () => crypto.randomBytes(32).toString("base64url");
@@ -229,5 +230,5 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
-  UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, newKey, newCode, normCode, same,
+  UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };

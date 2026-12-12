@@ -102,6 +102,7 @@
 //   deviceOnly       true: this Mac runs Control Room with no window and no Dock icon (SPEC "Device-only mode"), for a
 //                    Mac the user does not sit at. Read only with the link add-on on; anything else → a window as usual.
 //   linkAgentSends   true: with the link add-on, this Mac's agents may message agents on a linked Mac and take theirs
+//                    (live: read each time; the switch in Settings › Devices saves it)
 //                    (hooks/cr-send.mjs; SPEC "Agents' messages across Macs"). Needed on both Macs. Read at start.
 //   phoneDirect      true: with the link add-on and a Tailscale phone address, the phone app a LINKED Mac served may
 //                    call this Mac itself (SPEC "One phone, every Mac directly"). Set on each Mac that takes part.
@@ -136,6 +137,24 @@ function config() {
 function strictConfig(text) {
   if (typeof text !== "string") return null;
   try { const c = JSON.parse(text); return c && typeof c === "object" && !Array.isArray(c) ? c : null; } catch { return null; }
+}
+
+// One key saved by the app itself (a switch in Settings): every other setting is kept as it is, the file stays
+// private (0600) and is replaced whole (a temp file beside it, then a rename), so the watch below reads it as any
+// other save. A file that does not read as settings is left alone. → { ok: true } | { ok: false, error }
+function saveKey(key, value, file = FILE) {
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch { /* none yet */ }
+  const c = text.trim() ? strictConfig(text) : {};
+  if (!c) return { ok: false, error: "config.json doesn't read as settings, so nothing was changed." };
+  c[key] = value;
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.cr-${process.pid}-${Date.now().toString(36)}.tmp`);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tmp, JSON.stringify(c, null, 2) + "\n", { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (e) { try { fs.unlinkSync(tmp); } catch { /* not made */ } return { ok: false, error: `Couldn't save the setting (${(e && e.code) || "error"}).` }; }
+  return { ok: true };
 }
 
 // Live settings (SPEC "Settings take effect"): watch the file's FOLDER (an editor or the keeper's python saves by
@@ -352,4 +371,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { FILE, updateFeed, strictConfig, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, linkAgentSends, phoneDirect, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, TMUX_NAME_RE, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };
+module.exports = { FILE, updateFeed, strictConfig, saveKey, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, linkAgentSends, phoneDirect, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, TMUX_NAME_RE, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };

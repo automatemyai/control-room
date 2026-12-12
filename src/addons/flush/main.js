@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 const { WaitClock } = require("./waitclock");
-const { createTrack, applyTrackItem, parseGitLog, entryKeys, deriveFlush, partDone } = require("./lib");
+const { createTrack, applyTrackItem, parseGitLog, entryKeys, deriveFlush, partDone, holdOf } = require("./lib");
 const { markFlushBack, compactingNow } = require("../../lib/state");
 const { projectPath } = require("../../main/config");
 
@@ -86,6 +86,8 @@ class FlushWatch {
   }
 
   view() { return this.cur; }
+  // "" or why this agent takes no outside message now: its part in a running flush is open (lib.js holdOf).
+  holdOf(key) { return holdOf(this.cur, key); }
 }
 
 // The live pair for main. Episodes (flushWaits) and the last flush seen Done (flushDoneN) are kept in the store across restarts.

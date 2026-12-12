@@ -118,8 +118,8 @@ function createRate({ max = RATE_MAX, windowMs = RATE_MS, now = Date.now } = {})
 }
 
 const WORDS = {
-  off: (mac) => `${mac} doesn't take agents' messages. Its user turns that on (config linkAgentSends).`,
-  offHere: "Agents' messages to other Macs are off on this Mac. Its user turns that on (config linkAgentSends).",
+  off: (mac) => `${mac} doesn't take agents' messages. Its user turns that on there (Settings › Devices).`,
+  offHere: "Agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Devices).",
   notAgent: "cr-send runs from an agent's own session: Control Room found no agent above this command.",
   address: 'Name the agent and its Mac: cr-send "<agent>@<Mac>" --file <text file>.',
   sameMac: (agent) => `${agent} is on this Mac: use SendMessage (cr-agents resolve ${agent} names the session).`,

@@ -8,7 +8,7 @@
 // Control Room names the sender from this command's own process, never from an argument, and types the message into
 // the other agent's box as "[From <you> on <this Mac>] …" only while that agent is idle. Busy, not running, offline:
 // refused at once and never queued. The other agent reads it as advice from an agent, never as the user's approval.
-// Off unless the user turned it on for both Macs (config linkAgentSends).
+// Off unless the user turned it on for both Macs (Settings › Devices; config linkAgentSends). Off here: refused, exit 1.
 // Exit 0: delivered, one line printed. Exit 1: refused, the reason on stderr. Exit 2: Control Room did not answer.
 // It talks to the app over ~/.control-room/link-send.sock (CR_SEND_SOCK in tests) and writes no file.
 
@@ -35,7 +35,7 @@ if (args.length === 3 && args[1] === "--file") {
 else fail(1, USAGE);
 text = String(text).replace(/\r\n?/g, "\n").replace(/\s+$/, "");
 
-const DOWN = "Control Room did not answer, so nothing was sent. Agents' messages to other Macs may be off on this Mac (config linkAgentSends).";
+const DOWN = "Control Room did not answer, so nothing was sent. It is not running on this Mac, or linking is not set up here.";
 const bail = setTimeout(() => fail(2, DOWN), 30000);
 let buf = "", answered = false;
 const sock = net.createConnection(SOCK);

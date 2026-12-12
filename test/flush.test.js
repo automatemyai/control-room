@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseLines } = require("../src/lib/transcript");
 const { parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf, entryKeys, deriveFlush, durationText,
-  STALE_MS } = require("../src/addons/flush/lib");
+  STALE_MS, holdOf } = require("../src/addons/flush/lib");
 
 const T0 = Date.parse("2026-11-04T23:10:00Z");
 const min = (m) => T0 + m * 60000;
@@ -111,6 +111,24 @@ test("testing, pushing, live check, notes round, pushing notes from the queue co
   assert.deepEqual([v.step, v.label, v.count], [4, "Notes round", "1 of 2"], "the Integrator wrote to a held lane again");
   v = flushAt(17, { head: [DREAD, CLOSE, READ], origin: [CLOSE, READ] });
   assert.deepEqual([v.step, v.label], [5, "Pushing notes"]);
+});
+
+test("holdOf: an agent's part in a running flush is open until it ends; the Integrator's for the whole flush", () => {
+  let v = flushAt(1, { entries: ["A"] });
+  for (const k of ["A", "B", "D", "Integrator"]) assert.equal(holdOf(v, k), "flush 1200 is open", k);
+  assert.equal(holdOf(v, "C"), "", "untouched by the flush");
+  assert.equal(holdOf(v, "toString"), "", "a word that is no agent");
+  const git = { head: [DCLOSE, DREAD, CLOSE, READ], origin: [DCLOSE, DREAD, CLOSE, READ] };
+  v = flushAt(24, { ...git, lanes: { A: [boundary(min(23))], D: [boundary(min(8))] } });
+  assert.equal(v.phase, "running");
+  assert.equal(holdOf(v, "A"), "", "compacted after push two: its part ended");
+  assert.equal(holdOf(v, "D"), "", "notes written and compacted: free");
+  assert.equal(holdOf(v, "B"), "flush 1200 is open", "pushed, not yet cleared");
+  assert.equal(holdOf(v, "Integrator"), "flush 1200 is open");
+  v = flushAt(30, { ...git, lanes: { A: [boundary(min(23))], B: [boundary(min(23))], Researcher: [boundary(min(25))], D: [boundary(min(8))], Integrator: [boundary(min(27))] } });
+  assert.equal(v.phase, "done");
+  for (const k of ["A", "B", "Integrator"]) assert.equal(holdOf(v, k), "", "a finished flush holds nobody");
+  assert.equal(holdOf(null, "A"), "");
 });
 
 test("a docs round pushed after a push one git never closed still ends the flush (flush 1236, 2026-11-12)", () => {

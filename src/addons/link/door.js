@@ -70,7 +70,7 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 //         update?() → { ok, state, version } | { ok: false, error } | { ok: false, release: false } (this Mac's own
 //         updates.js remote(); none: no update is taken), updateStatus?() → where its update stands (updates.js status()),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, answer = null, sessionOf = () => null, agentInbox = null, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -183,7 +183,7 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, s
   // One agent's message from a paired Mac's agent (agentsend.js): the sender's Mac is the pair's saved name, never
   // a value in the body. The inbox logs it; nothing here does.
   async function takeAgentSend(req, res, peer) {
-    if (typeof agentInbox !== "function") { fail(res, 403, AS.WORDS.off(me().name)); return; }
+    if (typeof agentInbox !== "function" || agentsOn() !== true) { fail(res, 403, AS.WORDS.off(me().name)); return; }
     const body = await readJson(req, AS.BODY_MAX);
     const args = AS.agentArgs(body && body.args);
     if (!args) { fail(res, 400, AS.WORDS.text); return; }

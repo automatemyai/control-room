@@ -249,7 +249,7 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     wishing: () => !!wish,
     // The relaunch's comeback shell (relaunch.js) runs only while the kept old app and its note are both there.
     comeback() {
-      try { return comebackFile && bundle.endsWith(".app") && fs.existsSync(comebackFile) && fs.existsSync(bundle + ".old") ? { bundle } : null; } catch { return null; }
+      try { return comebackFile && bundle.endsWith(".app") && fs.existsSync(comebackFile) && fs.existsSync(bundle + ".old") ? { bundle, note: comebackFile } : null; } catch { return null; }
     },
     // The phone's two calls (routes.js, phone only). Apply: only when the Mac's main is newer (a page-only change is
     // the phone's own reload; the Mac's window is not the phone's to reload); refused when nothing is pending.

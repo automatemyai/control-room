@@ -37,8 +37,11 @@ One agent can send a message to an agent on a linked Mac. Turn it on only when t
 the message is typed into the other agent's box, so in that agent's transcript it is a user message that opens with
 a tag. A project with its own "the user wrote it" checks must leave tagged lines out before this goes on.
 
-- **On**: `"linkAgentSends": true` in `config.json` on BOTH Macs (python, chmod 600, read back), then the user
-  restarts each Control Room. With it on one Mac only, every message is refused by name.
+- **On**: the user turns on "Agents can message agents on your other Macs" in Settings › Devices on BOTH Macs. No
+  restart. A Mac with no window: `"linkAgentSends": true` in its `config.json` (python, chmod 600, read back), also
+  with no restart. With it on one Mac only, every message is refused by name.
+- **Never during a flush**: an agent whose part in a running flush is open takes no message ("can't take a message
+  now (flush N is open)"). Send it again once that flush is done; nothing is queued.
 - **Send** (an agent runs this from its own session; it cannot be run for it from a Terminal):
 
       node <source folder>/hooks/cr-send.mjs "<agent>@<Mac>" --file <text file>

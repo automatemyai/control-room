@@ -8,6 +8,13 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.29
+- [addon:link] Settings › Devices has a switch for agents' messages between your Macs: "Agents can message agents on your other Macs". Turn it on at both Macs; it takes effect at once, with no restart. A Mac with no window still sets `linkAgentSends` in its config.
+- [addon:link] An agent in the middle of a flush takes no message from another Mac's agent. The sender is told why and nothing is queued.
+- [addon:link] An agent told that messages are off is now told where the switch is, and can tell "off on this Mac" from "Control Room is not running".
+- [addon:link] Update all no longer stops on a Mac whose row still showed a failure from its last try, and a tap on Update during that Mac's own hourly check no longer answers "up to date" too early.
+- [addon:link] A Mac updated from another Mac is put back on the old app only when the new one truly never started.
+
 ## 0.1.28
 - [addon:link] Update a linked Mac from this Mac or its phone: an Update button on that Mac's row in Settings › Devices, and a slim row under the picker when that Mac is in view. No agent can start it; an agent's list only says "update available".
 - [addon:link] Settings › Updates lists your other Macs, each with its version number and an Update button. Update all (shown when two or more are behind) goes one Mac at a time, waits for each to come back on the new version, stops at the first that does not, and does this Mac last.

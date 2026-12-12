@@ -6,8 +6,8 @@
 //   createAgentOutbox: the sending Mac. hooks/cr-send.mjs talks to its socket (~/.control-room/link-send.sock, 0600);
 //     the sender is found from the caller's process (never from what it claims), and the message goes over the link
 //     with that Mac's pair key, which no agent's command is handed.
-// 🚨 Off unless the user set config `linkAgentSends: true` on BOTH Macs: without it there is no inbox (the door
-// refuses by name) and no socket. A typed line is a USER message in the transcript; the tag and the log line (pane,
+// 🚨 Off unless the user turned it on (Settings › Devices; config `linkAgentSends: true`) on BOTH Macs. Off, the door
+// refuses by name and the socket answers "off on this Mac"; the switch is read each time, so no restart. A typed line is a USER message in the transcript; the tag and the log line (pane,
 // session, size, hash of the whole line) are what a project's own checks tell it from the user's words by.
 // Same-user trust, as pairdoor.js: the socket refuses a command that is no agent's; a program written to lie about
 // its process id can name another agent of this Mac as the sender. It still cannot answer a card or send as the user.
@@ -50,13 +50,15 @@ function createAgentInbox({ me, roster, isRunning, statusOf, blocked = () => "",
   };
 }
 
-// deps: { me() → { name }, peers() → [names], roster() → [{ key, name, letter? }], procs() → Promise<ps text>,
+// deps: { on?() → are agents' messages on, read each time (none: on), me() → { name }, peers() → [names], roster() → [{ key, name, letter? }], procs() → Promise<ps text>,
 //         owners() → Map pid → agent key, send(mac, to, from, text) → { ok } | { ok: false, error } (client.js agentSend),
 //         macs?() → [lib-agentsend.js macRow] (the linked Macs and their agents, for hooks/cr-agents.mjs), rate?, log }
-function createAgentOutbox({ me, peers, roster, procs, owners, send, macs = () => [], rate = A.createRate(), log = () => {} }) {
+function createAgentOutbox({ on = () => true, me, peers, roster, procs, owners, send, macs = () => [], rate = A.createRate(), log = () => {} }) {
   async function ask(req) {
     // The agent list's read ({ list: true }; hooks/cr-agents.mjs): this Mac's name and each linked Mac with its agents,
     // as known this moment. A read, so any command of the user's may ask; nothing is stored or logged.
+    // Off: said by the app itself (`off`), so a command can tell "off on this Mac" from "Control Room is not running".
+    if (on() !== true) return { ok: false, off: true, error: A.WORDS.offHere };
     if (req && typeof req === "object" && req.list === true) return { ok: true, me: me().name, macs: macs() };
     if (!req || typeof req !== "object" || !Number.isInteger(req.pid)) return { ok: false, error: A.WORDS.notAgent };
     let key = null;

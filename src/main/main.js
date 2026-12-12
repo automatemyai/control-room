@@ -1845,10 +1845,13 @@ app.whenReady().then(async () => {
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
     send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
-    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): only where config linkAgentSends is on.
+    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): only while config linkAgentSends is on, read
+    // each time (a live key), so the switch in Settings › Devices takes effect with no restart.
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
-    agents: CONFIG.linkAgentSends() ? { roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
-      type: (key, line) => typeAgentLine(key, line) } : null,
+    agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentSends", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
+      // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
+      blocked: (key) => (flushWatch ? flushWatch.holdOf(key) : ""),
+      type: (key, line) => typeAgentLine(key, line) },
     // The user's tap on Update on a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac): this Mac's own update, nothing named by the caller.
     update: () => updates.remote(), updateStatus: () => updates.status(), version: (updates.view() || {}).version || "",
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
@@ -1913,7 +1916,8 @@ app.whenReady().then(async () => {
   pollT();
   if (DEVICE_ONLY || (store.get("settings") || {}).phoneServer !== false) phone.start(); // device-only: the link's door rides this server, and no Settings could turn it back on
   if (link) link.start();
-  // The socket hooks/cr-send.mjs talks to; null while agents' messages are off (addons/link/agentsend.js).
+  // The socket hooks/cr-send.mjs and cr-agents.mjs talk to (addons/link/agentsend.js). Served whether agents' messages
+  // are on or off, so a command is told "off on this Mac" by the app itself; a send is refused while they are off.
   if (link) {
     try {
       const as = link.serveAgentSends({ procs: () => exec("/bin/ps", ["-A", "-o", "pid=,ppid=,tty=,comm="]),

@@ -38,11 +38,15 @@ if (typeof settingsSection === "function") settingsSection({ id: "devices", labe
     // A row with two buttons, written by hand (smAct draws one): Update shows only when that Mac has one to take.
     return D.peersOf(lkLink()).map((p) => { const u = D.updateOf(p, mine);
       return `<div class="sm-row sm-act">${smLabel(p.name, lkUpdSaid(p.name) || D.peerLine(p, now, mine))}${u && u.button ? lkUpdBtn(p.name, "btn") : ""}<button type="button" class="btn" data-lk-unlink="${esc(p.name)}">Unlink…</button></div>`; }).join("") +
-      smRow('data-lk="show"', "Link a Mac…") + smRow('data-lk="enter"', "Enter a code…");
+      smRow('data-lk="show"', "Link a Mac…") + smRow('data-lk="enter"', "Enter a code…") +
+      // The user's switch for agents' messages across Macs (SPEC "Agents' messages across Macs" › The switch): shown
+      // once a Mac is linked, on a Mac that can have them. Saved by main; the next push draws what was saved.
+      (D.sendsRow(lkLink()) ? smToggle("data-lk-sends", "Agents can message agents on your other Macs", lkLink().agentSends === true, "Turn on at both Macs") : "");
   },
   click(e) { // each opens a screen inside Settings
-    const un = e.target.closest("[data-lk-unlink]"), b = e.target.closest("[data-lk]");
-    if (un) lkShowUnlink(un.dataset.lkUnlink);
+    const un = e.target.closest("[data-lk-unlink]"), b = e.target.closest("[data-lk]"), sw = e.target.closest("[data-lk-sends]");
+    if (sw) lkFlipSends(sw);
+    else if (un) lkShowUnlink(un.dataset.lkUnlink);
     else if (b && b.dataset.lk === "show") lkShowCode();
     else if (b && b.dataset.lk === "enter") lkShowEnter();
     return "keep";
@@ -59,6 +63,19 @@ function linkTake() {
   const pane = typeof menuEl !== "undefined" && menuEl && menuEl.querySelector(".sm-pane");
   if (!pane || pane.dataset.page !== "devices" || pane.querySelector(":scope > .sm-screen")) return;
   if (D.sig(link, Date.now()) !== lkDrawn) smDrawPage(pane, "devices");
+}
+
+// The switch's click: drawn flipped at once, saved by main (config linkAgentSends, read live). Not saved: drawn back,
+// with main's reason in the row's state column.
+async function lkFlipSends(sw) {
+  if (sw.dataset.busy) return;
+  const on = sw.getAttribute("aria-checked") !== "true", say = sw.querySelector(".sm-s");
+  sw.dataset.busy = "1"; smSetToggle(sw, on); if (say) say.textContent = "";
+  const r = await window.cr.linkAgentSends(on).catch(() => null);
+  delete sw.dataset.busy;
+  if (r && r.ok) return;
+  smSetToggle(sw, !on);
+  if (say) say.textContent = (r && r.error) || "Couldn't save that.";
 }
 
 const lkClose = `<div class="confirm-actions"><button class="btn" data-run-cancel>Close</button></div>`;

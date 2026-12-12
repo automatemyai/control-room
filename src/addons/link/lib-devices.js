@@ -90,8 +90,11 @@ function newPeer(before, link) {
 // What the page draws from: it is drawn again only when this moves (the minute of a last-seen time, never its second).
 function sig(link, now) {
   const mine = link && typeof link.version === "string" ? link.version : "";
-  return JSON.stringify(peersOf(link).map((p) => { const u = updateOf(p, mine); return [p.name, peerLine(p, now, mine), !!(u && u.button)]; }));
+  return JSON.stringify([peersOf(link).map((p) => { const u = updateOf(p, mine); return [p.name, peerLine(p, now, mine), !!(u && u.button)]; }), sendsRow(link) ? link.agentSends : null]);
 }
+// Does the Devices page draw the switch for agents' messages? Only with a Mac linked, on a Mac that can have them
+// (the snapshot's `agentSends` is true or false; null or missing: it cannot).
+const sendsRow = (link) => !!link && typeof link.agentSends === "boolean" && peersOf(link).length > 0;
 
 // ---------- The picker and a linked Mac's chats (Stage 2 piece C) ----------
 
@@ -134,7 +137,7 @@ function prependOlder(have, page) {
   return [...seqs(page).filter((it) => it.seq < first), ...h];
 }
 
-const api = { olderThan, updateOf, updRows, updAll, peersOf, value, seenAt, peerLine, shownCode, leftLine, EXPIRED, newPeer, sig, pickerRows, pickerHead, VIEW_ONLY, mergeNewest, prependOlder };
+const api = { olderThan, updateOf, updRows, updAll, peersOf, value, seenAt, peerLine, shownCode, leftLine, EXPIRED, newPeer, sig, sendsRow, pickerRows, pickerHead, VIEW_ONLY, mergeNewest, prependOlder };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRLinkDevices = api;
 }

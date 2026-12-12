@@ -17,7 +17,8 @@
 //                                      running, status and mac are known; running null = that Mac is offline)
 //
 // Other Macs are asked of the running app over ~/.control-room/link-send.sock, which it serves only where the user
-// turned agents' messages on (config linkAgentSends). Asked on every run: nothing is stored. No answer: this Mac only.
+// set up linking; off, it says so (the switch: Settings › Devices, config linkAgentSends). Asked on every run: nothing is
+// stored. No answer: this Mac only.
 //
 // Exit 0: found, printed. Otherwise nothing on stdout and the reason on stderr:
 // 1 usage · 2 the settings file or tmux could not be read · 3 the agent is not running · 4 no such agent (or this
@@ -108,7 +109,8 @@ export function asJson(r) {
 
 // ---- other Macs ----
 // The linked Macs and their agents, asked of the running app. → { me, macs: [{ name, online, lastSeen, update, gone,
-// agents }] } (addons/link/lib-agentsend.js macRow), or null: no app, the switch off, or a build that cannot answer.
+// agents }] } (addons/link/lib-agentsend.js macRow); { off: true } when the app itself says agents' messages are off on
+// this Mac; null: nothing answered (no app running, linking not set up, or a build that cannot answer).
 export function askApp(env, ms = 1500) {
   return new Promise((resolve) => {
     let buf = "", done = false, t = null;
@@ -122,6 +124,7 @@ export function askApp(env, ms = 1500) {
     c.on("close", () => {
       let r = null;
       try { r = JSON.parse(buf.split("\n")[0]); } catch { r = null; }
+      if (r && r.ok === false && r.off === true) { end({ off: true, me: "", macs: [] }); return; }
       const ok = r && r.ok === true && Array.isArray(r.macs);
       end(ok ? { me: String(r.me ?? ""), macs: r.macs.filter((m) => m && typeof m.name === "string" && m.name && Array.isArray(m.agents)) } : null);
     });
@@ -145,7 +148,8 @@ export function macHeading(m, clock) {
 // One linked agent as the line an agent reads. A row of an offline Mac carries no state.
 export const farLine = (r) => `${r.key}@${r.mac} (${r.label})${r.live === null ? "" : r.live ? `: ${r.status || "running"}` : ": not running"}`;
 export const SEND_HINT = 'To message an agent on another Mac: node <source folder>/hooks/cr-send.mjs "<agent>@<Mac>" --file <text file>. Only an idle agent takes it: busy, not running or offline is refused at once and nothing is queued, so nothing arrives late.';
-export const NOT_SHOWN = "Other Macs are not shown: Control Room is not running here, or agents' messages to other Macs are off (config linkAgentSends).";
+export const NOT_SHOWN = "Other Macs are not shown: Control Room did not answer on this Mac (it is not running, or linking is not set up here).";
+export const OFF_HERE = "Other Macs are not shown: agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Devices).";
 
 export const EXIT = { usage: 1, unreadable: 2, notRunning: 3, unknown: 4, ambiguous: 5, otherMac: 6 };
 
@@ -207,7 +211,7 @@ async function main(argv, env) {
     if (!rows.length && !far.length) fail(EXIT.unknown, "The roster has no agents on this Mac.");
     const here = rows.map(line).join("\n") + (rows.length ? "\n" : "");
     // No linked Mac to show: the list as it always was (plus why, when the app could not be asked).
-    const prose = !macs.length ? here + (app ? "" : NOT_SHOWN + "\n")
+    const prose = !macs.length ? here + (!app ? NOT_SHOWN + "\n" : app.off ? OFF_HERE + "\n" : "")
       : `This Mac (${device})\n${here}` + macs.map((m) => `\n${macHeading(m, clock)}\n` + farRows(m).map((r) => farLine(r) + "\n").join("")).join("") + `\n${SEND_HINT}\n`;
     print([...rows, ...far], prose);
     return;
@@ -227,7 +231,7 @@ async function main(argv, env) {
   const { word, mac } = splitAddress(rest.join(" "));
   if (mac && norm(mac) !== norm(device)) {
     const app = await askApp(env), m = app && app.macs.find((x) => norm(x.name) === norm(mac));
-    if (!app) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). To message it: hooks/cr-send.mjs "${word}@${mac}", where the user turned that on.`);
+    if (!app || app.off) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). ${app ? "Agents' messages to other Macs are off on this Mac: its user turns that on (Settings › Devices)." : `To message it: hooks/cr-send.mjs "${word}@${mac}", once Control Room runs here with that turned on.`}`);
     if (!m) fail(EXIT.otherMac, `No linked Mac is called ${mac}. This Mac is ${device}; linked: ${app.macs.map((x) => x.name).join(", ") || "none"}.`);
     if (m.gone) fail(EXIT.otherMac, `${m.name} is no longer linked to this Mac.`);
     if (!m.online) fail(EXIT.notRunning, `${m.name} is offline${Number.isFinite(m.lastSeen) ? ` since ${clock(m.lastSeen)}` : ""}. A message to ${word}@${m.name} would be refused, and nothing is queued.`);

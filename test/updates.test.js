@@ -874,6 +874,6 @@ test("remote update: a new app that never started is said once this Mac is back 
   fs.writeFileSync(m.comebackFile, JSON.stringify({ from: "0.1.27", to: "0.1.28", at: Date.now() }));
   assert.equal(u.comeback(), null, "no kept app: nothing to come back to");
   fs.mkdirSync(m.bundle + ".old");
-  assert.deepEqual(u.comeback(), { bundle: m.bundle });
+  assert.deepEqual(u.comeback(), { bundle: m.bundle, note: m.comebackFile }, "the note's path rides along: the shell gates on it");
   assert.equal(createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source }).comeback(), null, "no note file configured");
 });

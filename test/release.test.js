@@ -129,6 +129,26 @@ test("release: a wrong checksum, another app's id, a mislabeled version or a bad
   }
 });
 
+test("release: a second check during one in flight gets that read's answer, never the state from before it", async () => {
+  let asked = 0, answer = null;
+  const r = createRelease({ stamp: STAMP, bundle: "/b/Control Room.app", fetchJson: () => { asked++; return new Promise((res, rej) => { answer = { res, rej }; }); }, log: () => {} });
+  const timed = r.check(), tapped = r.check(true); // the timed feed check, then a linked Mac's tap (updates.js remote → checkNow)
+  await flush();
+  assert.equal(asked, 1, "one read of the feed");
+  answer.res(feedJson());
+  assert.deepEqual([await timed, await tapped], [{ ok: true, state: "available" }, { ok: true, state: "available" }]);
+  // A failed read answers both the same way, and the next check reads the feed again.
+  const a = r.check(), b = r.check();
+  await flush();
+  answer.rej(new Error("offline"));
+  assert.deepEqual([await a, await b], [{ ok: false, error: "offline" }, { ok: false, error: "offline" }]);
+  const c = r.check();
+  await flush();
+  assert.equal(asked, 3);
+  answer.res(feedJson());
+  assert.deepEqual(await c, { ok: true, state: "available" });
+});
+
 test("release: × hides only that version; a newer one shows again", async () => {
   let tag = "v1.3.0";
   const r = createRelease({ stamp: STAMP, bundle: "/b/Control Room.app", fetchJson: async () => feedJson({ tag_name: tag }), log: () => {} });

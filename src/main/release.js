@@ -103,15 +103,20 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
   const rel = parseRelease(stamp);
   const feedUrl = rel ? (httpsOnly(feed) || rel.feed) : "";
   const on = !!(rel && feedUrl && bundle);
-  let state = "none", latest = null, error = null, dismissed = null, first = null, every = null, checking = false;
+  let state = "none", latest = null, error = null, dismissed = null, first = null, every = null, checking = null;
   const set = (s, e = null) => { state = s; error = e; onChange(); };
 
   // manual: the user's "Check for updates" (a hidden version shows again). Answers { ok, state } or { ok: false, error }.
+  // One read of the feed at a time: a second caller (a linked Mac's tap during the timed check) gets that same
+  // read's answer, never the state from before it.
   async function check(manual = false) {
     if (!on) return { ok: true, state: "none" };
     if (manual === true && dismissed) { dismissed = null; onChange(); }
-    if (checking || state === "working" || state === "done") return { ok: true, state };
-    checking = true;
+    if (state === "working" || state === "done") return { ok: true, state };
+    if (!checking) checking = readFeed().finally(() => { checking = null; });
+    return checking;
+  }
+  async function readFeed() {
     try {
       const pick = pickRelease(await fetchJson(feedUrl));
       if (state === "working" || state === "done") return { ok: true, state };
@@ -124,7 +129,7 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
     } catch (e) {
       log("check failed: " + lastLine(e));
       return { ok: false, error: lastLine(e) };
-    } finally { checking = false; }
+    }
   }
 
   async function run(opts = {}) {
