@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.38
+- [addon:link] What an agent is told when messages to your other Macs are off now points to Settings › Devices.
+
 ## 0.1.37
 - [settings] Settings has one Devices page: your linked Macs and your paired phones together. It replaces the Phone page and the Macs page.
 - [settings] Each paired phone is listed there with its own Remove…. A removed phone is signed out at once; the others stay.
