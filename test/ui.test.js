@@ -206,6 +206,27 @@ test("Row mode mark: which lanes stop to ask, a switch in flight, no mark before
   assert.equal(U.rowModeBadge(null, L), null);
 });
 
+test("attPlan: a chip that only finished uploading keeps its picture; the row is never rebuilt whole", () => {
+  const { attPlan } = require("../src/lib/ui.js");
+  const a = { html: "<a up>", src: "data:a" }, aDone = { html: "<a>", src: "data:a" }, b = { html: "<b>", src: "" };
+  assert.deepEqual(attPlan([a], [a]), ["keep"], "typing: nothing changes");
+  assert.deepEqual(attPlan([a], [aDone]), ["state"], "the same picture, uploaded: its <img> stays");
+  assert.deepEqual(attPlan([b], [{ html: "<b pic>", src: "data:b" }]), ["swap"], "a name chip that got its picture late");
+  assert.deepEqual(attPlan([b], [{ html: "<b done>", src: "" }]), ["swap"], "a file chip has no picture to keep");
+  assert.deepEqual(attPlan([a], [a, b]), ["keep", "add"], "a second file leaves the first alone");
+  assert.deepEqual(attPlan([a, b], [b]), ["swap"], "one removed: the caller drops the extra chips");
+  assert.deepEqual(attPlan([], []), []);
+});
+
+test("the attachment row: changed chip by chip, and a picture's chip is first drawn with its picture", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../src/renderer/compose.js"), "utf8");
+  const sync = src.slice(src.indexOf("function syncComposer"), src.indexOf("function drawChips"));
+  assert.match(sync, /drawChips\(t, /); assert.doesNotMatch(sync, /t\.innerHTML/, "syncComposer never rebuilds the row itself");
+  const att = src.slice(src.indexOf("async function attachFiles"));
+  assert.ok(att.indexOf("Promise.race([Promise.all(reads)") < att.indexOf("syncComposer(k)", att.indexOf("Promise.race")), "the first draw waits for the pictures");
+  assert.match(att, /if \(drawn\) syncComposer\(k\)/, "a picture read after the wait still shows");
+});
+
 test("attChip: a file on its way shows at once, dimmed under a spinner; done, its name or picture (Mac chat and mail sidebar alike)", () => {
   const { attChip } = require("../src/lib/ui.js");
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");

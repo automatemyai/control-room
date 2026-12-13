@@ -134,11 +134,35 @@ function syncComposer(k) {
   const d = draft(k);
   drawLock(k);
   const m = document.querySelector(`[data-msg="${CSS.escape(k)}"]`), mh = compMsgHtml(k); if (m && m.innerHTML !== mh) m.innerHTML = mh;
-  // Redrawn only when it changed: this runs on every keystroke, and a rebuilt row made each chip's picture anew per letter.
-  const t = document.querySelector(`[data-thumbs="${CSS.escape(k)}"]`), th = d.files.map((f, i) => attItem(f, k, i)).join("");
-  if (t && (t._html ?? t.innerHTML) !== th) t.innerHTML = th;
-  if (t) t._html = th;
+  const t = document.querySelector(`[data-thumbs="${CSS.escape(k)}"]`);
+  if (t) drawChips(t, d.files.map((f, i) => ({ html: attItem(f, k, i), src: f.src || "" })));
   drawSuggest(k);
+}
+
+// The attachment row, changed chip by chip (CRUi.attPlan), never rebuilt whole: syncComposer runs on every keystroke,
+// and a rebuilt row made each chip's picture anew, which on the phone left the chat 64 px short of its end (report
+// 2026-12-13 7:37 AM CST; with the per-letter rebuild gone, one hop was left the moment a picture was added, 8:02 AM).
+// A chip that only finished uploading keeps its <img>.
+function drawChips(t, chips) {
+  const was = t._chips;
+  if (!was || t.children.length !== was.length) {
+    const h = chips.map((c) => c.html).join("");
+    if (t.innerHTML !== h) t.innerHTML = h;
+    t._chips = chips; return;
+  }
+  CRUi.attPlan(was, chips).forEach((act, i) => {
+    if (act === "keep") return;
+    const tpl = document.createElement("template"); tpl.innerHTML = chips[i].html;
+    const next = tpl.content.firstElementChild, old = t.children[i], img = old && old.querySelector("img"), nimg = next.querySelector("img");
+    if (act === "add" || !old) { t.appendChild(next); return; }
+    if (act !== "state" || !img || !nimg) { old.replaceWith(next); return; }
+    old.className = next.className; img.title = nimg.title; img.alt = nimg.alt;
+    const up = old.querySelector(".att-up"), nup = next.querySelector(".att-up"), x = old.querySelector(".att-x"), nx = next.querySelector(".att-x");
+    if (up && !nup) up.remove(); else if (!up && nup) img.after(nup);
+    if (x && nx) x.replaceWith(nx);
+  });
+  while (t.children.length > chips.length) t.lastElementChild.remove();
+  t._chips = chips;
 }
 
 function drawLock(k) {
@@ -436,16 +460,23 @@ async function toggleMode(btn) {
 
 // Each file shows in the tray the moment it is pasted or dropped (its picture read locally), marked uploading until the
 // Mac has saved it; a failure takes it back out and says why. Removed while uploading: the saved copy is simply unused.
+// A picture's chip is drawn once, with its picture (the read takes a few ms; at most ATT_READ_MS is waited): drawn as a
+// name first and again as a picture a moment later, the row changed twice in a row and the phone's chat hopped.
+const ATT_READ_MS = 300;
 async function attachFiles(k, files) {
+  const reads = []; let drawn = false;
   const list = [...files].map((f) => {
     const entry = { name: f.name || "photo", path: "", uploading: true };
     draft(k).files.push(entry);
     if (f.type && f.type.startsWith("image/") && f.size < 8 << 20) {
-      const fr = new FileReader(); fr.onload = () => { entry.src = fr.result; syncComposer(k); }; fr.readAsDataURL(f);
+      const fr = new FileReader();
+      reads.push(new Promise((done) => { fr.onload = () => { entry.src = fr.result; done(); if (drawn) syncComposer(k); }; fr.onerror = fr.onabort = done; }));
+      fr.readAsDataURL(f);
     }
     return { f, entry };
   });
-  syncComposer(k);
+  if (reads.length) await Promise.race([Promise.all(reads), new Promise((done) => setTimeout(done, ATT_READ_MS))]);
+  drawn = true; syncComposer(k);
   for (const { f, entry } of list) {
     const r = await window.cr.attachFile(f).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
     const d = draft(k), at = d.files.indexOf(entry);

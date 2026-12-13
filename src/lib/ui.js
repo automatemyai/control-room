@@ -262,7 +262,15 @@ function attChip(f, x, doc, esc) {
     : `<span class="att file${f.uploading ? " uploading" : ""}" title="${esc(tip)}">${f.uploading ? '<span class="spin"></span>' : doc}<span class="att-name">${esc(f.uploading ? `Adding ${f.name}…` : f.name)}</span>${x}</span>`;
 }
 
-const api = { attChip, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
+// What the text box's attachment row does with each chip when its list changed (compose.js drawChips): "keep" one whose
+// markup is the same, "state" one that holds the same picture and only its uploading mark changed (its <img> stays: a
+// remade <img> decodes the picture again, and on the phone a remade row moved the chat), "swap" any other, "add" a
+// new last one. was, now: [{ html, src }], one per file, in order.
+function attPlan(was, now) {
+  return now.map((n, i) => { const w = was[i]; return !w ? "add" : w.html === n.html ? "keep" : n.src && w.src === n.src ? "state" : "swap"; });
+}
+
+const api = { attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
   nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
 if (typeof module !== "undefined" && module.exports) module.exports = api;

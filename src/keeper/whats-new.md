@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.40
+- [phone] Adding a picture to a message no longer makes the chat hop: its chip appears once, with its picture, and stays in place when the upload finishes.
+
 ## 0.1.39
 - [addon:link] Opening another Mac's chat now marks it read on that Mac, and a long-press (phone) or right-click (Mac) on its row offers Mark as unread and Snooze 1 h. Read marks cross only when both Macs are on 0.1.39.
 - [phone] A long-press on a row or a menu no longer selects its words.

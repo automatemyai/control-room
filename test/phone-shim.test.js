@@ -459,7 +459,7 @@ test("a file over the Mac's limit is refused on the phone with its size, unread 
 
 test("the text box's attachment row is redrawn only when it changed, and a stray names what stood around the chat", () => {
   const compose = read("renderer/compose.js"), chat = read("renderer/chat.js");
-  assert.match(compose, /if \(t && \(t\._html \?\? t\.innerHTML\) !== th\) t\.innerHTML = th;\n  if \(t\) t\._html = th;/);
+  assert.match(compose, /if \(t\) drawChips\(t, d\.files\.map/, "chip by chip (ui.test.js attPlan), never the whole row");
   assert.doesNotMatch(compose, /if \(t\) t\.innerHTML = d\.files\.map/);
   assert.match(chat, /if \(s\.n === 1\) strayBox\(el, k\);/);
   for (const w of ["stray-log sh=", "stray-pane ", "stray-box "]) assert.ok(chat.includes(w), w);
