@@ -221,6 +221,9 @@ contextBridge.exposeInMainWorld("cr", {
   // { code, url, expiresAt } for this window to show; forgetPhones removes every phone's passkey ({ forgot: n }).
   pairPhone: () => ipcRenderer.invoke("cr:pair-phone"),
   forgetPhones: () => ipcRenderer.invoke("cr:forget-phones"),
+  // phones → { ok, phones: [{ id, device, addedAt, usedAt }] }; forgetPhone(id) removes that one phone → { ok }.
+  phones: () => ipcRenderer.invoke("cr:phones"),
+  forgetPhone: (id) => ipcRenderer.invoke("cr:forget-phone", String(id || "")),
   // The user's desk's saved sidebar link (SPEC "Inbox"). Settings: deskStatus → { set, masked (dots) }; deskSetLink(text) takes
   // the link the user pastes → { ok, masked } or { ok: false, error }; deskClear removes it.
   laptopStatus: () => ipcRenderer.invoke("cr:laptop-status"),

@@ -38,7 +38,7 @@ so when they link: the message is typed into the other agent's box, so in that a
 message that opens with a tag. A project with its own "the user wrote it" checks must leave tagged lines out, or the
 user turns this off on that Mac.
 
-- **The switch**: "Agents can message agents on your other Macs" in Settings › Macs; on a Mac with no window, the
+- **The switch**: "Agents can message agents on your other Macs" in Settings › Devices; on a Mac with no window, the
   same words as a checkbox in the menu bar icon's menu. No restart. It is the user's click: never set
   `linkAgentSends` yourself unless they ask (`false` = off; unset or `true` = on). Off on either Mac, every message
   between the two is refused by name.
@@ -48,7 +48,7 @@ user turns this off on that Mac.
 
       node <source folder>/hooks/cr-send.mjs "<agent>@<Mac>" --file <text file>
 
-  `<agent>` is the other agent's key, letter or whole name; `<Mac>` is the linked Mac's name in Settings › Macs.
+  `<agent>` is the other agent's key, letter or whole name; `<Mac>` is the linked Mac's name in Settings › Devices.
   A short one-line message may stand in place of `--file <text file>`. Plain text, at most 8,000 characters.
 - **What the other agent gets**: `[From <sender> on <sender's Mac>] <text>`. Control Room names the sender from the
   process that ran the command, never from the message. Its chat draws it as a quiet "Message from <sender> on
@@ -71,8 +71,8 @@ user turns this off on that Mac.
 2. Config (`config.md`; back up, write, read back): `macName` (what they call this Mac: `Office Mac`), and add
    `"link"` to `addons`. Restart Control Room on their yes.
 3. The other Mac's keeper does steps 1 and 2 there. You cannot do them from here.
-4. **Pair, their hands only.** On one Mac: Settings › Macs › Link a Mac… shows that Mac's address and a 6-digit
-   code for 2 minutes. On the other: Settings › Macs › Enter a code…, type the address and the code. Never ask
+4. **Pair, their hands only.** On one Mac: Settings › Devices › Link a Mac… shows that Mac's address and a 6-digit
+   code for 2 minutes. On the other: Settings › Devices › Enter a code…, type the address and the code. Never ask
    them to read you the code and never type it yourself. Five wrong codes close the window until the next click.
 
 ## A Mac nobody sits at (no window)
@@ -117,7 +117,7 @@ or from an agent the pairing step refuses.
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/automatemyai/control-room/main/install.sh)" -- no-window
 ```
 
-Then on this Mac: Settings › Macs › Enter a code…, the address and the code from that Terminal window.
+Then on this Mac: Settings › Devices › Enter a code…, the address and the code from that Terminal window.
 
 - **Run it again any time.** A step already done says "Already set." and asks nothing. To link a second Mac, or
   after "The code ran out.", they paste the same line again.
@@ -151,7 +151,7 @@ depends on it.
 
 ## Check
 
-- Settings › Macs on each Mac lists the other as "Online".
+- Settings › Devices on each Mac lists the other as "Online".
 - The picker atop the sidebar lists the other Mac; picking it shows that Mac's agents, a chat opens with a text box
   marked "On <Mac>", and the picker's button shows that Mac's dot until This Mac is picked again.
 - A no-window Mac: `launchctl print gui/$(id -u)/<appIdPrefix>.device` prints the job; `curl -s -m 3 -o /dev/null -w
@@ -178,5 +178,5 @@ that Mac: check Tailscale and `tailscale serve` there.
 
 ## Turning it off
 
-Settings › Macs › Unlink… on either Mac ends that pair at once. To remove the part: take `"link"` out of `addons`
+Settings › Devices › Unlink… on either Mac ends that pair at once. To remove the part: take `"link"` out of `addons`
 (and `deviceOnly`, on a no-window Mac) and restart. `tailscale serve` stays if a phone uses it (`phone.md`).

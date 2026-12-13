@@ -15,7 +15,7 @@ test("layout: most-used first, in groups; what this door lacks is left out and a
     { label: "Claude", ids: ["account", "agents", "claudeapp", "usage"] },
     { label: "General", ids: ["appearance", "alerts", "shortcuts", "lanepower", "updates", "about"] },
     { label: "Your Mac", ids: ["mac", "devservers", "browsers", "folders", "selfcheck"] },
-    { label: "Devices", ids: ["phone", "devices", "laptop"] },
+    { label: "Devices", ids: ["devices", "laptop"] },
     { label: "Integrations", ids: ["mail"] },
   ]);
   // The phone: no mail page, Phone or Quit and restart, so those groups go; its own Macs page is the Devices group.
@@ -377,7 +377,7 @@ test("Settings round 2: a row that opens a page or dialog carries a chevron; Qui
   assert.equal(smCard("When I close the window", "ROWS"), '<div class="sm-glabel sm-parth">When I close the window</div><div class="sm-card">ROWS</div>');
   assert.equal(smCard("", "ROWS"), '<div class="sm-card">ROWS</div>');
   // Every row that opens a dialog uses it.
-  for (const [f, words] of [["renderer/account.js", ["Accounts and usage…", "Account switch…", "Switch to ${o.short}…"]], ["renderer/pairing.js", ["Pair phone…", "Forget phones…"]],
+  for (const [f, words] of [["renderer/account.js", ["Accounts and usage…", "Account switch…", "Switch to ${o.short}…"]], ["renderer/pairing.js", ["Pair a Phone…", "Forget phones…"]],
     ["addons/linkrouter/renderer.js", ["Open on laptop…"]]]) {
     const src = read(f);
     for (const w of words) assert.ok(new RegExp("smNav\\([^\\n]*" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(src), `${f}: ${w}`);

@@ -93,7 +93,7 @@ async function lkShowCode() {
   }
   const D = CRLinkDevices;
   const el = openOverlay(`<div class="run-title">Link a Mac</div><div data-lk-body>
-    <div class="run-quiet">On the other Mac: Settings › Macs › Enter a code…</div>
+    <div class="run-quiet">On the other Mac: Settings › Devices › Enter a code…</div>
     <div class="lk-field">This Mac's address<div class="lk-host">${esc(r.host || "")}</div></div>
     <div class="pair-code" aria-label="Linking code">${esc(D.shownCode(r.code))}</div>
     <div class="run-quiet" data-lk-left></div>${lkClose}</div>`, end, "Link a Mac");

@@ -25,7 +25,7 @@ function onLine(msg) {
   if (msg.paired) return { say: "Phone paired.", exit: 0 };
   if (msg.ok === true && msg.phone) return { say: `On your phone, in Control Room: Settings › Macs › Add a Mac… and type the code above.\nThe code lasts 5 minutes. Waiting (Ctrl-C to cancel)…` };
   if (msg.closed) return { say: "The code ran out. Run this again for a new one.", exit: 1 };
-  if (msg.ok === true) return { say: `On your other Mac: Settings › Macs › Enter a code… and type the address and code above.\nThe code lasts 2 minutes. Waiting (Ctrl-C to cancel)…` };
+  if (msg.ok === true) return { say: `On your other Mac: Settings › Devices › Enter a code… and type the address and code above.\nThe code lasts 2 minutes. Waiting (Ctrl-C to cancel)…` };
   return { say: "Control Room gave no answer.", exit: 1 };
 }
 

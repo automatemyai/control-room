@@ -10,7 +10,7 @@ const GROUPS = [
   { label: "Claude", ids: ["account", "agents", "claudeapp", "usage"] },
   { label: "General", ids: ["appearance", "alerts", "shortcuts", "lanepower", "updates", "about"] },
   { label: "Your Mac", ids: ["mac", "devservers", "browsers", "folders", "selfcheck"] },
-  { label: "Devices", ids: ["phone", "devices", "macs", "laptop"] },
+  { label: "Devices", ids: ["devices", "macs", "laptop"] },
   { label: "Integrations", ids: ["mail"] },
 ];
 
@@ -20,6 +20,9 @@ const GROUPS = [
 // an add-on's page, which core never words: its name is its first section's `page` and each heading that section's `head`.
 const PAGES = {
   appearance: { parts: ["appearance", "appicon"], heads: { appicon: "App icon" } },
+  // Devices (ruled 2026-12-13): this Mac's linked Macs and its paired phones on one page, the Mac's window only (the
+  // phone keeps its own Macs page). With the link add-on off the page is the phones alone.
+  devices: { label: "Devices", parts: ["devices", "phone"], heads: { devices: "Macs", phone: "Phones" } },
   mail: { named: "sections", parts: ["desk", "mailsidebar", "sidetank"], heads: {} },
 };
 const PART_OF = {};

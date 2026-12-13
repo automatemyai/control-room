@@ -130,3 +130,35 @@ test("the phone door keeps each subscription's phone, and tells one removal from
   assert.match(srv, /auth\.onSignOut\(\(\) => \{ for \(const c of \[\.\.\.clients\]\) if \(!auth\.session\(c\.sid\)\) drop\(/);
   assert.match(srv, /auth\.registerVerify\(body, \{ device: require\("\.\/auth"\)\.deviceWord\(req\.headers\["user-agent"\]\) \}\)/);
 });
+
+// ---------- Settings › Devices on a Mac with a window (ruled 2026-12-13) ----------
+test("Settings › Devices: one page holds the linked Macs and the paired phones; with the link add-on off, the phones alone", () => {
+  const S = require("../src/lib/settingsmenu.js");
+  assert.equal(S.pageOf("phone"), "devices");
+  assert.deepEqual(S.PAGES.devices, { label: "Devices", parts: ["devices", "phone"], heads: { devices: "Macs", phone: "Phones" } });
+  assert.deepEqual(S.partsOf("devices", ["phone", "account"]), ["phone"]);
+  assert.deepEqual(S.layout(["phone"]), [{ label: "Devices", ids: ["devices"] }]);
+  assert.deepEqual(S.layout(["devices", "phone", "laptop"]), [{ label: "Devices", ids: ["devices", "laptop"] }]);
+});
+
+test("the phone list and one phone's removal answer the app window only, and removal is auth.forget", async () => {
+  const { createPhoneDoor } = require("../src/main/phone/door.js");
+  const handlers = {};
+  let app = true;
+  createPhoneDoor({ ipc: { handle: (n, fn) => { handlers[n] = fn; } }, fromApp: () => app, store: null, api: {}, off: true, dir: null, build: () => "", host: "" });
+  assert.deepEqual(handlers["cr:phones"]({}), { ok: true, phones: [] }); // no phone door on this Mac: an empty list
+  assert.deepEqual(handlers["cr:forget-phone"]({}, "x"), { ok: false, error: "Phone access is not set up." });
+  app = false;
+  assert.equal(handlers["cr:phones"]({}).ok, false);
+  assert.equal(handlers["cr:forget-phone"]({}, "x").ok, false);
+  const src = fs.readFileSync(path.join(__dirname, "../src/main/phone/door.js"), "utf8");
+  assert.match(src, /auth\.forget\(String\(id \|\| ""\)\)/);
+});
+
+test("the Settings confirm for one phone says what the menu bar's says", () => {
+  const { forgetPhoneConfirm } = require("../src/lib/menubar.js");
+  const page = fs.readFileSync(path.join(__dirname, "../src/renderer/pairing.js"), "utf8");
+  assert.ok(page.includes(forgetPhoneConfirm("x").detail));
+  assert.match(page, /data-phone-remove=/);
+  assert.match(page, /list\.length > 1 \? smNav\('data-phone="forget"'/);
+});

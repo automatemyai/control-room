@@ -130,7 +130,7 @@ function pmShowAdd() {
   const drawPick = () => { body.innerHTML = `<div class="sm-grp">${choices.map((c, i) => smRow(`data-pm-pick="${i}"`, c.name, c.online ? "" : "Offline")).join("")}</div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button></div>`; };
   const drawCode = () => {
-    body.innerHTML = `<div class="run-quiet">On ${esc(mac.name)}: Settings › Phone › Pair phone…</div>
+    body.innerHTML = `<div class="run-quiet">On ${esc(mac.name)}: Settings › Devices › Pair a Phone…</div>
       <label class="lk-field">Its code<input class="lk-in lk-code" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" data-pm-code></label>
       <div class="run-msg" data-pm-msg role="status"></div>
       <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn primary" data-pm-go>Check code</button></div>`;

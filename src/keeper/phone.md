@@ -28,10 +28,11 @@ the door, but the door is built to be reachable from the user's own devices only
 - **The page's address is `https://<phoneHost>/`**, on the default https port. Every write from the phone must
   carry exactly that origin, so the proxy must serve the name at port 443, not another port.
 - **Port 4180 is fixed**, on `127.0.0.1` only. Nothing in config moves it.
-- **Phone access** (Settings › Phone on the Mac) is on by default. Off stops the server and signs every phone out.
-- **Pairing** (`src/main/phone/auth.js`): "Pair phone…" in Settings › Phone shows a one-time 8-character code for 5
+- **Phone access** (Settings › Devices on the Mac) is on by default. Off stops the server and signs every phone out.
+- **Pairing** (`src/main/phone/auth.js`): "Pair a Phone…" in Settings › Devices shows a one-time 8-character code for 5
   minutes. It is held in memory only. Five wrong codes close the window until the next click. One click pairs one
-  phone. "Forget phones…" removes every phone's passkey and signs them all out. A Mac with no window: its menu bar
+  phone. Each paired phone is listed there with its own "Remove…" (that phone is signed out at once; the others stay).
+  "Forget phones…" (shown with two or more) removes every phone's passkey and signs them all out. A Mac with no window: its menu bar
   icon › Pair a Phone… shows the same code, and each paired phone there has its own Remove… (`link.md`).
 - **A sign-in lasts** until the next 3:00 AM on the Mac's clock, or 2 hours with no tap from the user, whichever comes
   first. Every time the phone shows is on the Mac's clock too, wherever the phone is.
@@ -58,7 +59,7 @@ first and follow it where it differs. On a Mac the command may live inside the a
    `https://<name>` (no port) going to `http://127.0.0.1:4180`. The `--bg` form stays set across restarts of the Mac.
 5. **Config.** Back up `~/.control-room/config.json`, set `phoneHost` to the name, read the file back
    (`config.md`). Ask, then restart Control Room.
-6. **Pair.** Ask the user to open Settings › Phone › "Pair phone…" on the Mac. The window shows the address and the
+6. **Pair.** Ask the user to open Settings › Devices › "Pair a Phone…" on the Mac. The window shows the address and the
    code. On the iPhone, in Safari: open the address, tap "Pair this phone", enter the code, tap "Pair with Face ID".
    Never ask them to read you the code, and never type it anywhere yourself.
 7. **Home screen.** In Safari: Share › Add to Home Screen. From then on they open Control Room from that icon. iOS
@@ -82,9 +83,9 @@ first and follow it where it differs. On a Mac the command may live inside the a
 
 ## When it does not work
 
-- **Settings › Phone says "Not set up".** `phoneHost` is unset or malformed: the row's page is one line sending
+- **Settings › Devices says "Not set up".** `phoneHost` is unset or malformed: the row's page is one line sending
   the user to you, with no switches.
-- **Settings › Phone › Pair phone… says "Phone access is off."** Port 4180
+- **Settings › Devices › Pair a Phone… says "Phone access is off."** Port 4180
   was taken when Control Room started. Read the config back; `lsof -i :4180` names the holder.
 - **"The Mac is not answering. Is Control Room open on it?"** on the phone: Control Room is closed, or the proxy is
   not serving. Run the two Check commands.
@@ -94,7 +95,7 @@ first and follow it where it differs. On a Mac the command may live inside the a
 
 ## Turning it off
 
-- For now: Settings › Phone › "Phone access" off. Every phone is signed out; passkeys are kept.
+- For now: Settings › Devices › "Phone access" off. Every phone is signed out; passkeys are kept.
 - For good: "Forget phones…", then remove `phoneHost` from the config and restart (ask first), then
   `tailscale serve reset` with their yes (it clears everything this Mac serves, so read `tailscale serve status`
   first and tell them what else is there). They delete the home-screen icon themselves.

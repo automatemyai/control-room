@@ -109,7 +109,7 @@ function smPage(id) {
   if (theirs) for (const p of parts) if (heads[p.id] === undefined && p.head) heads[p.id] = p.head;
   const named = theirs && parts.find((p) => p.page);
   return { id, parts, heads, label: (def && def.label) || (named && named.page) || (own || parts[0]).label,
-    value: own && own.value ? () => own.value() : null, badge: own && own.badge ? () => own.badge() : null };
+    value: own && own.value && !(def && def.label) ? () => own.value() : null, badge: own && own.badge && !(def && def.label) ? () => own.badge() : null };
 }
 
 // A list row (phone) or a nav item (Mac): the icon, the name; the phone adds the value (or a count pill) and a chevron,

@@ -1,6 +1,6 @@
 "use strict";
 // The phone's door into main: starts and stops the phone server (setting phoneServer, default on) and owns the
-// two pairing calls, which only the app window can make (Settings: "Pair phone", "Forget phones"). A failure here
+// pairing calls, which only the app window can make (Settings › Devices: pair a phone, list them, remove one or all). A failure here
 // leaves the desktop app as it is, with one line in the log. The pairing code goes to the window only, never to
 // a log or a file.
 
@@ -58,6 +58,18 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
     if (!fromApp(e)) return { ok: false, error: "Not from the app window." };
     if (!auth) return { ok: false, error: "Phone access is not set up." };
     return { ok: true, forgot: auth.forgetAll() };
+  });
+
+  // Settings › Devices: the paired phones ({ id, device, addedAt, usedAt }, never a key), and one removed by itself
+  // (auth.forget: signed out at once, the others stay). The app window only.
+  ipc.handle("cr:phones", (e) => {
+    if (!fromApp(e)) return { ok: false, error: "Not from the app window." };
+    return { ok: true, phones: auth ? auth.phones() : [] };
+  });
+  ipc.handle("cr:forget-phone", (e, id) => {
+    if (!fromApp(e)) return { ok: false, error: "Not from the app window." };
+    if (!auth) return { ok: false, error: "Phone access is not set up." };
+    return auth.forget(String(id || "")) ? { ok: true } : { ok: false, error: "That phone is no longer paired." };
   });
 
   // The app is relaunching (updates.js): the port is freed, every sign-in kept (the session table is on disk).

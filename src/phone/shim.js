@@ -683,6 +683,8 @@
     },
     pairPhone: notHere,
     forgetPhones: notHere,
+    phones: notHere,
+    forgetPhone: notHere,
     // The user's own mail sidebar's address carries its key: Settings on the Mac only.
     mailSidebar: notHere,
     mailSidebarRotate: notHere,

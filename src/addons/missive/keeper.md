@@ -34,7 +34,7 @@ count and list are another add-on (`src/addons/missive-inbox/`, its own guide).
   skipped with one line in the install's output and the rest of the install goes on. Install Missive, then install
   Control Room again.
 - **The sidebar's address** is `https://<phoneHost>/missive/?key=<key>`. It is served only while Control Room is
-  open on the Mac and Settings › Phone › "Phone access" is on, and only a device that can reach `phoneHost` loads it
+  open on the Mac and Settings › Devices › "Phone access" is on, and only a device that can reach `phoneHost` loads it
   (the Mac itself; the iPhone with Tailscale on).
 - **The key** (`missive.js`): 43 random characters in `~/.control-room/missive-sidebar.key`, made the first time
   the address is asked for. The file must be the user's own and readable by nobody else (mode 600); otherwise it is

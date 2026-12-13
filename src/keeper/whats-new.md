@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.37
+- [settings] Settings has one Devices page: your linked Macs and your paired phones together. It replaces the Phone page and the Macs page.
+- [settings] Each paired phone is listed there with its own Remove…. A removed phone is signed out at once; the others stay.
+- [settings] "Pair phone…" is now "Pair a Phone…", and its screen says when the phone has paired.
+
 ## 0.1.36
 - [addon:link] A Mac with no window: its menu bar icon now has one devices row. "Pair a Device" until something is paired, then "Paired Devices" listing each linked Mac and paired phone. "Show Pairing Code…" is now "Link a Mac…" inside it.
 - [addon:link] Pair a Phone… in that menu shows the phone's pairing code on a Mac with no window. The phone types it under Settings › Macs › Add a Mac….

@@ -226,7 +226,7 @@ test("the link add-on serves it over its own pairing window and saved Macs", asy
   let code = null;
   const c = CLI.main({ sock: path.join(dir, "p.sock"), out: (s) => out.push(s), exit: (n) => { code = n; }, tty: true, pid: 510 });
   assert.ok(await until(() => out.length === 1));
-  assert.match(out[0], /Settings › Macs › Enter a code…/);
+  assert.match(out[0], /Settings › Devices › Enter a code…/);
   assert.equal(link.pairingOpen(), true);
   assert.equal(shown.length, 1);
   c.destroy();

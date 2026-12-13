@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 let timer = null, primary = null;
 // The words of each kind. sub(r): the one line saying where the code is typed.
 const WORDS = {
-  mac: { title: "Link a Mac", sub: () => "On your other Mac: Settings › Macs › Enter a code…", label: "Linking code", fail: "Couldn't open linking.", code: (c) => D.shownCode(c) },
+  mac: { title: "Link a Mac", sub: () => "On your other Mac: Settings › Devices › Enter a code…", label: "Linking code", fail: "Couldn't open linking.", code: (c) => D.shownCode(c) },
   phone: { title: "Pair a Phone", sub: (r) => (r.direct ? "On your phone, in Control Room: Settings › Macs › Add a Mac…" : "On your phone, open this address in Safari, then tap Pair this phone."),
     label: "Pairing code", fail: "Couldn't open pairing.", code: (c) => { const s = String(c ?? ""); return s.length > 4 ? `${s.slice(0, 4)} ${s.slice(4)}` : s; } },
 };

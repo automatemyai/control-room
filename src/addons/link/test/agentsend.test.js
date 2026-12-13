@@ -219,7 +219,7 @@ const run = (sock, ...args) => new Promise((resolve) => execFile(process.execPat
 
 test("a Mac that did not turn it on refuses by name and types nothing; it serves no socket either", async (t) => {
   const { desk, laptop } = await pair(t, {}, {});
-  assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on there (Settings › Macs)." });
+  assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on there (Settings › Devices)." });
   assert.equal(desk.link.serveAgentSends({ procs: async () => "", owners: () => new Map(), sockPath: path.join(tmp(t), "s.sock") }), null);
   assert.deepEqual(await laptop.link.agentSend("Church", "H", "W", "hi"), { ok: false, error: "No linked Mac is called Church." });
 });
@@ -315,7 +315,7 @@ test("the switch is read each time: off, the door refuses by name and the socket
   assert.deepEqual(saved, [false]);
   assert.equal(desk.link.snapshotView().agentSends, false);
   assert.ok(desk.logs.includes("agents' messages: turned off in Settings"));
-  assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on there (Settings › Macs)." });
+  assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on there (Settings › Devices)." });
   assert.deepEqual(typed, []);
   assert.deepEqual(desk.link.setAgentSends("yes"), { ok: false, error: "That can't be changed here." });
   // A Mac with no window: the same save from its menu bar checkbox, logged as such.
@@ -326,7 +326,7 @@ test("the switch is read each time: off, the door refuses by name and the socket
   flag.desk = true; flag.laptop = false;
   const r = await run(sock, "h@Desk", "x");
   assert.equal(r.code, 1);
-  assert.equal(r.err, "Refused: Agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Macs).");
+  assert.equal(r.err, "Refused: Agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Devices).");
   assert.deepEqual(typed, []);
   // On again, no restart: delivered.
   flag.laptop = true;
