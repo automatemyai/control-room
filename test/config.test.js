@@ -134,3 +134,7 @@ test("launchSettingsFrom: 1–8 one-line strings, else none", () => {
   assert.deepEqual(C.launchSettingsFrom({ launchSettings: ["node", "/p.mjs", "--path", "{KEY}"] }), ["node", "/p.mjs", "--path", "{KEY}"]);
   for (const v of [undefined, [], "node x", ["a\nb"], [""], [1], Array(9).fill("a")]) assert.equal(C.launchSettingsFrom({ launchSettings: v }), null);
 });
+
+test("agents' messages across Macs: on unless the user turned them off (unset is on; only false is off)", () => {
+  assert.deepEqual([{}, { linkAgentSends: true }, { linkAgentSends: false }, { linkAgentSends: "false" }, null].map(C.agentSendsOn), [true, true, false, true, true]);
+});

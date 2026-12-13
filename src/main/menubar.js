@@ -1,7 +1,7 @@
 "use strict";
 // The menu bar icon (SPEC "Menu bar icon"). On a Mac with no window it is the one thing on screen: a template glyph
 // (src/icons/menubar, tinted by macOS for a light or dark bar) and a menu: a status line, Show Pairing Code…, the
-// update row, Restart, Quit. The rows' words are lib/menubar.js; this draws them and hands each click to main.
+// agents' messages checkbox once a Mac is linked, the update row, Restart, Quit. The rows' words are lib/menubar.js; this draws them and hands each click to main.
 // The menu is set again only when its words moved (refresh rides main's state push).
 // A Mac with a window passes its own rows (model: lib/menubar.js fullMenuModel) and the words beside the icon (title:
 // the waiting count), set only when they moved.
@@ -12,15 +12,17 @@ const M = require("../lib/menubar");
 function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, model = M.menuModel, title = null }) {
   let tray = null, sig = "", shown = "", last = {};
 
-  function refresh(state) {
+  // force: set the menu again even when its words did not move (macOS flips a checkbox row by itself on a click, so a
+  // change that did not save has to be drawn back).
+  function refresh(state, force = false) {
     if (!tray) return;
     if (state) last = { ...last, ...state };
     if (title) { const t = String(title(last) || ""); if (t !== shown) { shown = t; tray.setTitle(t); } }
     const rows = model(last), next = JSON.stringify(rows);
-    if (next === sig) return;
+    if (next === sig && !force) return;
     sig = next;
     tray.setContextMenu(Menu.buildFromTemplate(rows.map((r) => (r.sep ? { type: "separator" }
-      : { label: r.label, enabled: r.enabled, click: () => { try { onClick(r.id, r); } catch (e) { console.error("menu bar:", e && e.message); } } }))));
+      : { label: r.label, enabled: r.enabled, ...(typeof r.checked === "boolean" ? { type: "checkbox", checked: r.checked } : {}), click: () => { try { onClick(r.id, r); } catch (e) { console.error("menu bar:", e && e.message); } } }))));
   }
 
   return {

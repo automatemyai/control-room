@@ -334,24 +334,29 @@
   // token -> the WebAuthn options its prepare returned (2 minutes, like the token). Face ID starts inside runStart's
   // first synchronous step, so the tap that called it still counts as the user's gesture.
   const runChecks = new Map(), RUN_CHECK_MS = 2 * 60 * 1000;
-  async function runPrepare(key, text) {
-    const r = await call("phoneRunPrepare", [key, text]);
+  // The same dance for a linked agent's block (phoneLinkRunPrepare / phoneLinkRunStart: the command runs on its own Mac).
+  const runPrepare = (key, text) => runPrepareBy("phoneRunPrepare", key, text);
+  const runStart = (token) => runStartBy("phoneRunStart", "runCancel", token);
+  const linkRunPrepare = (key, text) => runPrepareBy("phoneLinkRunPrepare", key, text);
+  const linkRunStart = (token) => runStartBy("phoneLinkRunStart", "linkRunCancel", token);
+  async function runPrepareBy(route, key, text) {
+    const r = await call(route, [key, text]);
     for (const [t, c] of runChecks) if (Date.now() - c.at > RUN_CHECK_MS) runChecks.delete(t);
     if (r && r.ok && r.webauthn) runChecks.set(r.token, { opts: r.webauthn, at: Date.now() });
     if (r && r.ok) delete r.webauthn;
     return r;
   }
-  async function runStart(token) {
+  async function runStartBy(route, cancel, token) {
     const c = runChecks.get(token), opts = c && Date.now() - c.at <= RUN_CHECK_MS ? c.opts : null;
     runChecks.delete(token);
     if (!opts || !window.SimpleWebAuthnBrowser) return { ok: false, error: "That confirm expired. Press Run on the block again." };
     let assertion;
     try { assertion = await window.SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: opts }); } catch (e) {
-      fire("runCancel", [token]);
+      fire(cancel, [token]);
       const error = e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out." : String(e && e.message || e);
       return { ok: false, error };
     }
-    return call("phoneRunStart", [token, assertion]);
+    return call(route, [token, assertion]);
   }
 
   // ---------- the account switch ----------
@@ -536,6 +541,13 @@
     linkPage: (key, before, count) => call("linkPage", [key, before ?? null, count], "throw"),
     linkSend: (key, text) => call("linkSend", [key, text]),
     linkAnswer: (key, fp, answer) => call("linkAnswer", [key, fp, answer]),
+    // Run in a linked agent's chat: Face ID here, the command on the Mac that owns the agent.
+    linkRunPrepare, linkRunStart,
+    linkRunCancel: (token) => call("linkRunCancel", [token]),
+    linkRuns: (key) => call("linkRuns", [key]),
+    linkRunOutput: (key, id) => call("linkRunOutput", [key, id]),
+    linkRunStop: (key, id) => call("linkRunStop", [key, id]),
+    linkRunReply: (key, id, text, secret) => call("linkRunReply", secret ? [key, id, text, true] : [key, id, text]),
     linkUpdate: (mac) => call("linkUpdate", [mac]),
     linkUpdateAll: () => call("linkUpdateAll", []),
     linkOpenPairing: notHere, linkClosePairing: notHere, linkPair: notHere, linkUnlink: notHere, linkAgentSends: notHere,

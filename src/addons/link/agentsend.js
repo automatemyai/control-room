@@ -6,7 +6,8 @@
 //   createAgentOutbox: the sending Mac. hooks/cr-send.mjs talks to its socket (~/.control-room/link-send.sock, 0600);
 //     the sender is found from the caller's process (never from what it claims), and the message goes over the link
 //     with that Mac's pair key, which no agent's command is handed.
-// 🚨 Off unless the user turned it on (Settings › Macs; config `linkAgentSends: true`) on BOTH Macs. Off, the door
+// 🚨 On once two Macs are linked, unless the user turned it off (Settings › Macs, or the menu bar icon of a Mac with no
+// window; config `linkAgentSends: false`). It has to be on at BOTH Macs. Off, the door
 // refuses by name and the socket answers "off on this Mac"; the switch is read each time, so no restart. A typed line is a USER message in the transcript; the tag and the log line (pane,
 // session, size, hash of the whole line) are what a project's own checks tell it from the user's words by.
 // Same-user trust, as pairdoor.js: the socket refuses a command that is no agent's; a program written to lie about

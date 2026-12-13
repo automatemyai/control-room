@@ -7,6 +7,9 @@
 // - The phone (phone/routes.js): phoneRunPrepare / phoneRunStart. Its prepare also returns a WebAuthn challenge bound
 //   to the token, and its start must carry a fresh Face ID assertion over that challenge (phone/auth.js runVerify:
 //   user verification required, single use); token 2 min. A token works only at the door that prepared it.
+// - A linked Mac (addons/link/door.js, SPEC "Run over the link"): peerRunPrepare / peerRunStart, token 2 min. No IPC
+//   and no phone route reaches them: only the link door, for a request carrying that pair's key. The user's confirm
+//   (Touch ID or Face ID) was made on the Mac or phone they sit at (addons/link/runs.js); this Mac cannot see it.
 // The phone may also list runs, read output, Stop and Reply; never Open in Terminal (the Mac's screen) or the Mac's
 // clipboard. Reply types one line + Enter into that run's crrun window only (runner.js reply), on the user's tap.
 
@@ -28,12 +31,12 @@ const MAINTAIN_MS = 60 * 1000;
 function registerRunActions(deps) {
   const ipc = deps.ipc || require("electron").ipcMain;
   const osascript = deps.osascript || ((a) => new Promise((res, rej) => execFile("/usr/bin/osascript", a, { timeout: 10000 }, (err) => (err ? rej(err) : res()))));
-  const pending = new Map(); // token -> { key, command, cwd, at, door: "mac" | "phone" }
+  const pending = new Map(); // token -> { key, command, cwd, at, door: "mac" | "phone" | "link" }
 
   const wrap = (fn) => async (...args) => {
     try { return { ok: true, ...(await fn(...args)) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
   };
-  const ttlOf = (door) => (door === "phone" ? PHONE_TOKEN_TTL : TOKEN_TTL);
+  const ttlOf = (door) => (door === "mac" ? TOKEN_TTL : PHONE_TOKEN_TTL);
   const prune = () => { const now = Date.now(); for (const [t, p] of pending) if (now - p.at > ttlOf(p.door)) pending.delete(t); };
 
   // text: one command, or (Run all) a list of 2+ commands that run in order in one window, stopping at the first failure.
@@ -96,6 +99,9 @@ function registerRunActions(deps) {
       if (!ok) throw new Error("Face ID did not confirm this run, so nothing ran. Press Run on the block again.");
       return { run: await start(p) };
     }),
+    // A linked Mac's (the link door only): the same prepare and start, as this Mac's own run.
+    peerRunPrepare: wrap(async (key, text) => prepare(key, text, "link")),
+    peerRunStart: wrap(async (token) => ({ run: await start(take(token, "link")) })),
     runs: wrap(async (key) => {
       if (!deps.validKey(key)) throw new Error("Unknown agent.");
       return { runs: (await deps.runner.list(key)).map(withNote) };

@@ -173,8 +173,13 @@ const PIN_NEAR = 40;
 // ONE event is never the user's scroll: iOS resets the log while the chat is being left (phone trace 2026-11-25 7:09-7:45
 // AM CST, 4 of 4: dy -952 to -7956 to top 0 just before "leave", so a chat left at the bottom reopened way up); it keeps
 // what it was.
-function pinAfterScroll({ pinned = true, fromEnd = 0, dy = 0, own = false, touching = false, top = null, view = 0 } = {}) {
+// handsOnly: a screen with touch alone (a phone); busy: the user's finger or fling is on the log. There a pinned log that
+// moved up with neither was not moved by the user (ruled 2026-12-12 11:08 PM CST recording: a chat reopened at its end
+// dropped by the pill's room a second later with no tap, and stayed there with the jump button up; phone trace "unpin
+// dy=-64 fromEnd=64 own=0 touch=0"): it stays pinned and chat.js strayBack takes it back to its end.
+function pinAfterScroll({ pinned = true, fromEnd = 0, dy = 0, own = false, touching = false, top = null, view = 0, handsOnly = false, busy = false } = {}) {
   if (!own && top === 0 && view > 0 && -dy > view) return !!pinned;
+  if (handsOnly && pinned && !own && !busy && !touching && dy < 0) return true;
   if (!own && touching && dy < 0) return false;
   if (fromEnd < PIN_NEAR) return true;
   if (!own && dy < -2) return false;

@@ -244,7 +244,7 @@ function paneHtml(k) {
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
       ${youJumpHtml(k)}
       <div class="bv-slot" data-bv-slot="${esc(k)}">${bvSlotHtml(k)}</div></div>
-    ${isLinked(k) ? (typeof lkFoot === "function" ? lkFoot(k) : "") : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
+    ${isLinked(k) ? `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>${typeof lkFoot === "function" ? lkFoot(k) : ""}` : `<div class="runp-slot" data-runp="${esc(k)}">${runPanelHtml(k)}</div>
     <div class="ask-slot" data-ask="${esc(k)}">${askHtml(k)}</div>
     <div class="conn-slot" data-conn="${esc(k)}">${connHtml(k)}</div>
     <div class="start-slot" data-start="${esc(k)}">${startCardHtml(k)}</div>
@@ -270,7 +270,7 @@ function renderStage() {
   });
   watchLogs();
   panes.forEach(restorePlace); // scrolled up when the user left: the user's place, and the jump button counts what is new
-  chats.filter((k) => !isLinked(k)).forEach(loadRuns); // a linked Mac's chat takes a message and nothing else: no run panel
+  chats.forEach(loadRuns); // a linked Mac's chat too: its runs are read from the Mac that owns it (run.js runDoor)
   panes.forEach(deskMount); // the native Inbox view in the Inbox pane (desk.js)
   sizePanes(); // chat widths and the drag lines between them
 }

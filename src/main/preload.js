@@ -197,6 +197,16 @@ contextBridge.exposeInMainWorld("cr", {
   linkSend: (key, text) => ipcRenderer.invoke("cr:link-send", key, text),
   // linkAnswer(key, fp, answer): the user's click on a linked agent's card → { ok, moved } | { ok: false, error, … }.
   linkAnswer: (key, fp, answer) => ipcRenderer.invoke("cr:link-answer", key, fp, answer),
+  // Run in a linked agent's chat (SPEC "Run over the link"): Run's own calls, by the linked key. The command runs on
+  // the Mac that owns the agent; linkRunStart first asks this Mac's Touch ID. Same answers as Run's, plus
+  // { ok: false, error, away?, unsure?, update?, gone? } from the link.
+  linkRunPrepare: (key, text) => ipcRenderer.invoke("cr:link-run-prepare", key, text),
+  linkRunStart: (token) => ipcRenderer.invoke("cr:link-run-start", token),
+  linkRunCancel: (token) => ipcRenderer.invoke("cr:link-run-cancel", token),
+  linkRuns: (key) => ipcRenderer.invoke("cr:link-runs", key),
+  linkRunOutput: (key, id) => ipcRenderer.invoke("cr:link-run-output", key, id),
+  linkRunStop: (key, id) => ipcRenderer.invoke("cr:link-run-stop", key, id),
+  linkRunReply: (key, id, text, secret) => ipcRenderer.invoke("cr:link-run-reply", key, id, text, secret === true),
   // linkUpdate(mac): the user's click on Update for a linked Mac → { ok, state, version } | { ok: false, error, … }.
   linkUpdate: (mac) => ipcRenderer.invoke("cr:link-update", mac),
   // linkUpdateAll(): Update all, one linked Mac at a time, this Mac last → { ok } | { ok: false, error }.

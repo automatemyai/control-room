@@ -41,6 +41,18 @@ const ROUTES = {
   linkUpdateAll: { channel: "cr:link-update-all", args: (l) => (l.length === 0 ? [] : null) },
   // The user's message to a linked agent (the user's tap, never passive): text only, through this Mac to the Mac that owns it.
   linkSend: { channel: "cr:link-send", maxBody: 256 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 100000) && l[1].trim() ? [l[0], l[1]] : null) },
+  // Run in a linked agent's chat (addons/link/runs.js): the phone's own pair, as Run (prepare brings a Face ID
+  // challenge bound to its token, the start carries the assertion); the window's pair (Touch ID on the Mac) is not here.
+  // Listing and output are polled (passive); Stop, Reply and cancel are the user's taps. Main checks each again (link/lib.js runArgs).
+  phoneLinkRunPrepare: { phoneOnly: true, maxBody: 512 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && (str(l[1], MAX_COMMAND)
+    || (Array.isArray(l[1]) && l[1].length >= 2 && l[1].length <= 20 && l[1].every((c) => str(c, MAX_COMMAND)) && l[1].join("\n").length <= MAX_COMMAND)) ? [l[0], l[1]] : null) },
+  phoneLinkRunStart: { phoneOnly: true, maxBody: 64 << 10,
+    args: (l) => (l.length === 2 && str(l[0], 200) && l[1] && typeof l[1] === "object" && !Array.isArray(l[1]) ? [l[0], l[1]] : null) },
+  linkRunCancel: { channel: "cr:link-run-cancel", args: (l) => (l.length === 1 && str(l[0], 200) ? [l[0]] : null) },
+  linkRuns: { channel: "cr:link-runs", passive: true, args: (l) => (l.length === 1 && str(l[0], 200) ? [l[0]] : null) },
+  linkRunOutput: { channel: "cr:link-run-output", passive: true, args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 40) ? [l[0], l[1]] : null) },
+  linkRunStop: { channel: "cr:link-run-stop", args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 40) ? [l[0], l[1]] : null) },
+  linkRunReply: { channel: "cr:link-run-reply", args: (l) => ((l.length === 3 || (l.length === 4 && l[3] === true)) && str(l[0], 200) && str(l[1], 40) && str(l[2], 200) ? [...l] : null) },
   linkItems: { channel: "cr:link-items", args: (l) => (str(l[0], 200) ? [l[0]] : null) },
   linkPage: { channel: "cr:link-page", args: (l) => (str(l[0], 200) && (l[1] === null || l[1] === undefined || Number.isFinite(l[1])) && (l[2] === undefined || (Number.isInteger(l[2]) && l[2] > 0 && l[2] <= 500)) ? [l[0], l[1] ?? null, l[2]] : null) },
   searchChats: { channel: "cr:search-chats", args: any },

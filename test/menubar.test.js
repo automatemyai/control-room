@@ -28,6 +28,36 @@ test("the rows, in order: status (never clickable), pairing, update, restart, qu
   for (const r of rows) if (!r.sep) assert.doesNotMatch(r.label, /open window|settings/i); // no door to the full app here
 });
 
+test("agents' messages: a checkbox row once a Mac is linked, never before and never where this Mac cannot have them", () => {
+  const peers = [{ name: "Office Mac" }];
+  const ids = (link) => M.menuModel({ link }).map((r) => (r.sep ? "-" : r.id));
+  assert.deepEqual(ids({ peers, agentSends: true }), ["status", "-", "pair", "sends", "-", "update", "restart", "-", "full", "-", "quit"]);
+  assert.deepEqual(M.sendsRow({ peers, agentSends: true }), { id: "sends", label: "Agents Can Message Your Other Macs", enabled: true, checked: true });
+  assert.equal(M.sendsRow({ peers, agentSends: false }).checked, false);
+  for (const link of [null, { peers: [], agentSends: true }, { peers: [{ name: "X", gone: true }], agentSends: true }, { peers, agentSends: null }, { peers }])
+    assert.equal(M.sendsRow(link), null);
+  assert.ok(!ids({ peers: [], agentSends: true }).includes("sends"));
+});
+
+test("the tray draws a checkbox row, and a forced refresh sets the menu again when its words did not move", () => {
+  const built = [], clicks = [];
+  const Tray = function () { this.setToolTip = () => {}; this.setTitle = () => {}; this.destroy = () => {}; this.setContextMenu = (m) => built.push(m); };
+  const bar = require("../src/main/menubar").createMenuBar({ Tray, Menu: { buildFromTemplate: (t) => t }, onClick: (id, row) => clicks.push([id, row.checked]),
+    nativeImage: { createFromPath: () => ({ isEmpty: () => false, setTemplateImage: () => {} }) }, iconFile: "x" });
+  assert.equal(bar.start({ link: { peers: [{ name: "Office Mac" }], agentSends: true } }), true);
+  const item = built[0].find((r) => r.label === M.SENDS_LABEL);
+  assert.deepEqual([item.type, item.checked, item.enabled], ["checkbox", true, true]);
+  assert.equal(built[0].find((r) => r.label === "Show Pairing Code…").type, undefined);
+  item.click();
+  assert.deepEqual(clicks, [["sends", true]]);
+  bar.refresh({});
+  assert.equal(built.length, 1, "same words: not set again");
+  bar.refresh(null, true);
+  assert.equal(built.length, 2, "forced: drawn back");
+  bar.refresh({ link: { peers: [{ name: "Office Mac" }], agentSends: false } });
+  assert.equal(built[2].find((r) => r.label === M.SENDS_LABEL).checked, false);
+});
+
 test("the update row follows the update's state, and only a real step is clickable", () => {
   const u = (source, more = {}) => ({ kind: "none", relaunching: false, version: "0.1.22", ...(source ? { source } : {}), ...more });
   assert.deepEqual(M.updateRow(null), { id: "update", label: "Check for Updates…", enabled: false }); // a dev run
@@ -40,7 +70,11 @@ test("the update row follows the update's state, and only a real step is clickab
   assert.equal(M.updateRow(u({ state: "failed" })).act, "fetch");
   assert.deepEqual(M.updateRow(u({ state: "done" }, { kind: "relaunch" })), { id: "update", label: "Restart to Update", enabled: true, act: "apply" });
   assert.equal(M.updateRow(u(null, { kind: "relaunch", relaunching: true })).enabled, false);
-  assert.equal(M.menuModel({ update: u(null, { relaunching: true }) }).find((r) => r.id === "restart").enabled, false);
+  // One restart row at a time: with an update ready (or the restart under way) the plain Restart row is left out.
+  const idsOf = (update) => M.menuModel({ update }).filter((r) => !r.sep).map((r) => r.id);
+  assert.deepEqual(idsOf(u({ state: "done" }, { kind: "relaunch" })), ["status", "pair", "update", "full", "quit"]);
+  assert.deepEqual(idsOf(u(null, { relaunching: true })), ["status", "pair", "update", "full", "quit"]);
+  assert.deepEqual(idsOf(u({ state: "available", id: "0.1.23" })), ["status", "pair", "update", "restart", "full", "quit"]);
 });
 
 test("Check for Updates answers in a dialog only when the menu's own row has nothing to say", () => {

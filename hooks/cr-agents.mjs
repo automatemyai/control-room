@@ -17,7 +17,7 @@
 //                                      running, status and mac are known; running null = that Mac is offline)
 //
 // Other Macs are asked of the running app over ~/.control-room/link-send.sock, which it serves only where the user
-// set up linking; off, it says so (the switch: Settings › Macs, config linkAgentSends). Asked on every run: nothing is
+// set up linking; off, it says so (the switch: Settings › Macs or a no-window Mac's menu bar icon, config linkAgentSends: false). Asked on every run: nothing is
 // stored. No answer: this Mac only.
 //
 // Exit 0: found, printed. Otherwise nothing on stdout and the reason on stderr:

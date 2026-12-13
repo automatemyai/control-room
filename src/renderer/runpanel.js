@@ -17,7 +17,7 @@ const cbrNodes = new Map();
 let cbrFocus = null; // the node key whose answer box had focus when the log was rebuilt under it
 
 async function loadRuns(k) {
-  const r = await window.cr.runs(k).catch(() => null);
+  const r = await Promise.resolve(runDoor(k).runs()).catch(() => null);
   if (!r || !r.ok) return;
   mergeRuns(k, r.runs);
 }
@@ -89,8 +89,8 @@ function runDetailsHtml(k, ms, m) {
   return `<div class="cbr-det">
     <div class="cbr-kv"><span>Exit code</span><span>${exit === null || exit === undefined ? "–" : esc(String(exit))}</span><span>Folder</span><span>${esc(String(r.cwd || "").replace(/^\/Users\/[^/]+/, "~"))}</span><span>Time</span><span>${esc(took)}</span></div>
     <div><div class="cbr-sub">Output</div><div class="cbr-out" data-cbr-out="${id}" data-step="${m.step || ""}" tabindex="0"></div></div>
-    <div class="cbr-row"><button class="cbr-b" data-cbr-copy="${id}">Copy</button><button class="cbr-b" data-cbr-sendout="${id}">Send to ${esc(who)}</button>${
-    r.window && !window.CR_PHONE ? `<button class="cbr-b" data-cbr-term="${id}">Open in Terminal</button>` : ""}</div>
+    <div class="cbr-row"><button class="cbr-b" data-cbr-copy="${id}">Copy</button>${runLinked(k) ? "" : `<button class="cbr-b" data-cbr-sendout="${id}">Send to ${esc(who)}</button>`}${
+    r.window && !window.CR_PHONE && !runLinked(k) ? `<button class="cbr-b" data-cbr-term="${id}">Open in Terminal</button>` : ""}</div>
     ${prev.length ? `<div><div class="cbr-sub">Previous runs</div><div class="cbr-hist">${prev.map((p) => `<button class="cbr-pick" data-cbr-pick="${esc(p.run.id)}" aria-pressed="${p.run.id === r.id}"><span>${esc(centralTime(p.run.endedAt || p.run.startedAt))}</span><span class="${esc(p.cls)}">${esc(prevWord(p))}</span></button>`).join("")}</div></div>` : ""}
   </div>`;
 }
@@ -197,7 +197,7 @@ async function pollRun(k, id) {
   const u = ui(k);
   if (u.busy[id]) return;
   u.busy[id] = true;
-  const res = await window.cr.runOutput(id).catch(() => null);
+  const res = await Promise.resolve(runDoor(k).output(id)).catch(() => null);
   delete u.busy[id];
   const r = u.runs.find((x) => x.id === id);
   if (!res || !res.ok || !r) return;
@@ -209,17 +209,18 @@ async function pollRun(k, id) {
   syncRunLines(k);
 }
 
-// ~4×/s for each lane's running runs (the phone: once a second, over the network). A finished run whose note is still
+// ~4×/s for each lane's running runs (the phone, and a linked Mac's chat: once a second, over the network). A finished run whose note is still
 // on its way is read every 2 s until it is sent or dropped. A lane with a running run is redrawn each tick (a string
 // compare when nothing changed): a question shows once its output has been quiet for 3 s.
 let runTick = 0;
 setInterval(() => {
   if (typeof panes === "undefined") return; // app.js (which declares it) has not run yet on a slow first load
-  const slow = !!window.CR_PHONE && runTick++ % 4 !== 0, now = Date.now();
+  const fourth = runTick++ % 4 === 0, now = Date.now();
   for (const k of panes) {
     const u = runUi[k];
     if (!u) continue;
     let live = false;
+    const slow = (!!window.CR_PHONE || runLinked(k)) && !fourth;
     for (const r of u.runs) {
       if (r.status === "running") { live = true; if (!slow) pollRun(k, r.id); }
       else if (r.note && ["waiting", "held", "sending"].includes(r.note.phase) && now - (r.notedAt || 0) >= 2000) { r.notedAt = now; pollRun(k, r.id); }
@@ -236,13 +237,20 @@ setInterval(() => {
 
 async function refreshRuns(k) { return loadRuns(k); }
 
+// Back in view (the phone unlocked, the window shown again): each open chat's runs are read once more, so a run
+// started at the other door while this one was away shows under its block.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || typeof panes === "undefined") return;
+  for (const k of panes) if (!(typeof isInbox === "function" && isInbox(k))) refreshRuns(k);
+});
+
 // ---------- his clicks ----------
 
 document.addEventListener("click", async (e) => {
   const t = e.target.closest?.("[data-cbr-jump],[data-cbr-det],[data-cbr-stop],[data-cbr-retry],[data-cbr-copy],[data-cbr-sendout],[data-cbr-term],[data-cbr-pick],[data-cbr-other],[data-cbr-ans],[data-cbr-send]");
   if (!t) return;
   const d = t.dataset;
-  if (d.cbrJump) { hiddenAsk(d.cbrJump)?.el.scrollIntoView({ block: "center", behavior: Motion.reduced() ? "auto" : "smooth" }); return; }
+  if (d.cbrJump) { pinned[d.cbrJump] = false; hiddenAsk(d.cbrJump)?.el.scrollIntoView({ block: "center", behavior: Motion.reduced() ? "auto" : "smooth" }); return; }
   const el = t.closest(".cb-run"), cb = el?.closest(".cb"), k = cb?.closest("[data-pane]")?.dataset.pane;
   if (!k) return;
   const u = ui(k), key = el.dataset.cbr;
@@ -253,13 +261,13 @@ document.addEventListener("click", async (e) => {
   if (d.cbrCopy) { const o = el.querySelector("[data-cbr-out]"); if (o) copyText(o.textContent, t); return; }
   if (d.cbrSendout) { const out = u.outs[d.cbrSendout]; if (out) showSendPreview(k, out); return; }
   if (d.cbrTerm) { const res = await window.cr.runOpen(d.cbrTerm); runSay(k, res.ok ? "" : "Could not open Terminal: " + res.error, d.cbrTerm); return; }
-  if (d.cbrStop) { const res = await window.cr.runStop(d.cbrStop); runSay(k, res.ok ? "" : res.error, d.cbrStop); pollRun(k, d.cbrStop); return; }
+  if (d.cbrStop) { const res = await Promise.resolve(runDoor(k).stop(d.cbrStop)).catch(() => null) || { ok: false, error: "No answer." }; runSay(k, res.ok ? "" : res.error, d.cbrStop); pollRun(k, d.cbrStop); return; }
   // An answer: his tap or click only, never a key.
   if (e.detail < 1 || t.disabled) return;
   const id = d.cbrSend || d.id, inp = d.cbrSend ? el.querySelector("[data-cbr-in]") : null, secret = !!inp && inp.hasAttribute("data-cbr-secret");
   const text = d.cbrSend ? (inp ? inp.value : "") : d.cbrAns;
   t.disabled = true;
-  const res = await window.cr.runReply(id, text, secret);
+  const res = await Promise.resolve(runDoor(k).reply(id, text, secret)).catch(() => null) || { ok: false, error: "No answer." };
   t.disabled = false;
   if (inp && (secret || res.ok)) inp.value = ""; // a secret is wiped whatever came back; he types it again
   if (res.ok) { delete u.other[id]; u.seen[id] = Date.now(); } // answered: the question goes until the output is quiet again

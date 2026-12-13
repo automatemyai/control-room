@@ -28,7 +28,7 @@
 // - switches the user's Claude account on the user's click: asks the lanes, swaps the sign-in, guards it, watches the lane watchdog
 //   bring every lane back (account.js; the sign-ins stay in main's memory, keychain to keychain).
 
-const { app, BrowserWindow, ipcMain, screen, shell, clipboard, powerMonitor, safeStorage, session, dialog, protocol, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, shell, clipboard, powerMonitor, safeStorage, session, dialog, protocol, nativeImage, systemPreferences } = require("electron");
 // First, before any module of ours: a dev snapshot never shows an error dialog (snapshot-guard.js).
 require("./snapshot-guard").install({ dialog, exit: (code) => app.exit(code) });
 const path = require("path");
@@ -1897,8 +1897,8 @@ app.whenReady().then(async () => {
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
     send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
-    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): only while config linkAgentSends is on, read
-    // each time (a live key), so the switch in Settings › Macs takes effect with no restart.
+    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): on unless config linkAgentSends is false, read
+    // each time (a live key), so the switch (Settings › Macs, or the menu bar on a Mac with no window) takes effect with no restart.
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
     agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentSends", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
       // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
@@ -1906,6 +1906,12 @@ app.whenReady().then(async () => {
       type: (key, line) => typeAgentLine(key, line) },
     // The user's tap on Update on a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac): this Mac's own update, nothing named by the caller.
     update: () => updates.remote(), updateStatus: () => updates.status(), version: (updates.view() || {}).version || "",
+    // Run over the link (SPEC "Run over the link"). `runs`: this Mac's own run calls, for a linked Mac's Run of a block
+    // in one of this Mac's chats. `touchId`: asked on THIS Mac before its window runs anything on a linked one.
+    runs: { prepare: (key, text) => runApi.peerRunPrepare(key, text), start: (token) => runApi.peerRunStart(token), cancel: (token) => runApi.runCancel(token),
+      list: (key) => runApi.runs(key), output: (id) => runApi.runOutput(id), stop: (id) => runApi.runStop(id), reply: (id, text, secret) => runApi.runReply(id, text, secret === true) },
+    touchId: { can: () => process.platform === "darwin" && systemPreferences.canPromptTouchID(), prompt: (reason) => systemPreferences.promptTouchID(reason) },
+    phoneAuth: () => (phone && phone.auth) || null,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
   if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads, its send, its card answer and its Update join Run's table, as the desk add-on's proposals do
   // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): only with config phoneDirect, the link
@@ -2018,6 +2024,9 @@ app.whenReady().then(async () => {
     const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
       onClick: (id, row) => {
         if (id === "pair") pairPanel.show();
+        // The user's click on the agents' messages checkbox (this Mac has no Settings). macOS has already flipped the
+        // row; a save that failed draws it back and says so. A good save shows on the config watch's push.
+        else if (id === "sends") { const r = link.setAgentSends(row.checked !== true, "from the menu bar"); if (!r || r.ok !== true) { bar.refresh(null, true); say({ message: "Couldn't change that", detail: (r && r.error) || "" }); } }
         else if (id === "restart") updates.restart();
         else if (id === "quit") app.quit();
         else if (id === "full") setUpFullApp();

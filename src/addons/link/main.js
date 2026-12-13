@@ -1,8 +1,8 @@
 "use strict";
 // Linked Control Rooms, main's side (SPEC "Linked Control Rooms"): the saved peers (store.js), the door another Mac
-// calls (door.js: reads, the user's message, the user's card answer and the user's tap on Update) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
+// calls (door.js: reads, the user's message, the user's card answer, the user's tap on Update and the user's Run) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
-// the window both reach the three reads (`reads`) and the three writes (`sends`: a message, a card answer, Update for a linked Mac), nothing else.
+// the window both reach the three reads (`reads`) and the writes (`sends`: a message, a card answer, Update for a linked Mac, and Run in a linked agent's chat: runs.js), nothing else.
 // deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
 //         send?(key, text) (this Mac's own send, for a linked Mac's message), answer?(key, fp, answer) (this Mac's
 //         own card answer, for a linked Mac's click), sessionOf?(key) (the log's session id),
@@ -11,6 +11,9 @@
 //         none: off both ways, and no socket),
 //         update?() (this Mac's own updates.js remote(), for a linked Mac's tap on Update), updateStatus?() (its
 //         status()), version? (this Mac's Control Room version, for the rows' "older than mine"),
+//         runs? (this Mac's own run calls, for a linked Mac's Run: door.js `runs`), touchId? { can(), prompt(reason) }
+//         (this Mac's Touch ID, asked before its window runs anything on a linked Mac), phoneAuth?() (phone/auth.js,
+//         for the phone's Face ID over such a run),
 //         onChange?(), fetch?, now?, base?, addressesOf? (tests), logFile? (link.log: linklog.js), log? (tests) }
 
 const { createPeerStore } = require("./store");
@@ -20,12 +23,13 @@ const L = require("./lib");
 const { createPairDoor } = require("./pairdoor");
 const { createLinkLog } = require("./linklog");
 const { createAgentInbox, createAgentOutbox } = require("./agentsend");
+const { createLinkRuns } = require("./runs");
 const A = require("./lib-agentsend");
 const D = require("./lib-devices");
 const ALL_WAIT_MS = 15 * 60 * 1000; // Update all: how long one Mac may take to come back on its new version
 const ALL_TICK_MS = 5000;
 
-function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", runs = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
@@ -35,9 +39,10 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   const agentsOn = () => !!agents && (typeof agents.on !== "function" || agents.on() === true);
   const { on: _on, setOn: _setOn, ...inboxDeps } = agents || {};
   const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...inboxDeps }) : null;
-  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, addressesOf, now, log, beatMs: timing.beatMs });
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, runs, addressesOf, now, log, beatMs: timing.beatMs });
   client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
   const clock = typeof now === "function" ? now : Date.now;
+  const linkRuns = createLinkRuns({ client, log, now: clock, touchId, phoneAuth, ...(timing.runStartMs ? { startMs: timing.runStartMs } : {}) });
 
   // Update all (the user's one tap): each linked Mac that is behind, ONE AT A TIME. The next is asked only once the
   // one before is back online on another version; the first that fails, or is not back in ALL_WAIT_MS, stops the run,
@@ -102,6 +107,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   async function read(method, linked, rest, none) {
     const k = L.splitKey(linked);
     if (!k) return none;
+    client.looked(k.mac); // an open chat of that Mac: it is read once a second while it changes (client.js)
     const r = await client.call(k.mac, method, [k.key, ...rest]);
     return r.ok ? r.result : { ...none, error: r.error };
   }
@@ -111,6 +117,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     linkSnapshot(mac) {
       const peer = typeof mac === "string" ? store.peers().find((p) => L.sameName(p.name, mac)) : null;
       if (!peer) return { ok: false, error: "That Mac isn't linked." };
+      client.looked(peer.name); // that Mac is in view at a window or the phone (client.js: read faster)
       const s = client.snapshotOf(peer.name);
       return s ? { ok: true, view: L.viewOf(s, peer.name) } : { ok: false, error: `${peer.name} hasn't answered yet.` };
     },
@@ -141,15 +148,18 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     },
     // The user's tap on Update all (Settings › Updates). → { ok: true } · { ok: false, error }
     linkUpdateAll: async () => updateAll(),
+    // The user's Run in a linked agent's chat (runs.js): the window's pair asks this Mac's Touch ID, the phone's pair Face ID.
+    ...linkRuns.api,
   };
-  // The user's flip of "agents can message across Macs" (Settings › Macs, the Mac's window only). The saved
-  // setting is the switch: main reads it again and the next push carries it. → { ok: true } | { ok: false, error }
-  function setAgentSends(on) {
+  // The user's flip of "agents can message across Macs" (Settings › Macs in the Mac's window; the menu bar icon's
+  // checkbox on a Mac with no window). The saved setting is the switch: main reads it again and the next push
+  // carries it. `where` is the log's last words. → { ok: true } | { ok: false, error }
+  function setAgentSends(on, where = "in Settings") {
     if (!agents || typeof agents.setOn !== "function" || typeof on !== "boolean") return { ok: false, error: "That can't be changed here." };
     let r = null;
     try { r = agents.setOn(on); } catch { r = null; }
     if (!r || r.ok !== true) return { ok: false, error: (r && typeof r.error === "string" && r.error) || "Couldn't save the setting." };
-    log(`agents' messages: turned ${on ? "on" : "off"} in Settings`);
+    log(`agents' messages: turned ${on ? "on" : "off"} ${where === "from the menu bar" ? where : "in Settings"}`);
     onChange();
     return { ok: true };
   }
@@ -165,6 +175,14 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
     ipc.handle("cr:link-update", (e, mac) => (fromApp(e) ? into.linkUpdate(mac) : NOT_APP)); // the window's top frame only
     ipc.handle("cr:link-update-all", (e) => (fromApp(e) ? into.linkUpdateAll() : NOT_APP));
+    // Run in a linked agent's chat: the window's top frame only, as Run's own calls. Never the phone's pair here.
+    ipc.handle("cr:link-run-prepare", (e, key, text) => (fromApp(e) ? into.linkRunPrepare(key, text) : NOT_APP));
+    ipc.handle("cr:link-run-start", (e, token) => (fromApp(e) ? into.linkRunStart(token) : NOT_APP));
+    ipc.handle("cr:link-run-cancel", (e, token) => (fromApp(e) ? into.linkRunCancel(token) : NOT_APP));
+    ipc.handle("cr:link-runs", (e, key) => (fromApp(e) ? into.linkRuns(key) : NOT_APP));
+    ipc.handle("cr:link-run-output", (e, key, id) => (fromApp(e) ? into.linkRunOutput(key, id) : NOT_APP));
+    ipc.handle("cr:link-run-stop", (e, key, id) => (fromApp(e) ? into.linkRunStop(key, id) : NOT_APP));
+    ipc.handle("cr:link-run-reply", (e, key, id, text, secret) => (fromApp(e) ? into.linkRunReply(key, id, text, secret === true) : NOT_APP));
     ipc.handle("cr:link-agent-sends", (e, on) => (fromApp(e) ? setAgentSends(on) : NOT_APP)); // never the phone: the window's top frame only
     ipc.handle("cr:link-open-pairing", (e) => (fromApp(e) ? { ok: true, ...pairing.open(), host } : NOT_APP));
     ipc.handle("cr:link-close-pairing", (e) => { if (fromApp(e)) pairing.close(); return { ok: true }; });

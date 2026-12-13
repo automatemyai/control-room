@@ -2,7 +2,8 @@
 // The menu bar icon's menu (SPEC "Menu bar icon"): what each row says, from main's snapshot. Two menus: a Mac with no
 // window (menuModel) and a Mac with one, whose window can be closed while Control Room keeps running (fullMenuModel).
 // Pure; required by main/menubar.js and the tests.
-// Rows: { id, label, enabled } | { sep: true }. Ids: status (never enabled), pair, update, restart, full, open, quit.
+// Rows: { id, label, enabled, checked? } | { sep: true }. Ids: status (never enabled), pair, sends (a checkbox: `checked`
+// is there), update, restart, full, open, quit.
 
 const { badgeCount, badgeText } = require("./ui");
 
@@ -33,15 +34,27 @@ function updateRow(u, checking = false) {
   return row("Check for Updates…", "check");
 }
 
+// Agents' messages across Macs (SPEC "Agents' messages across Macs"), the switch of a Mac with no window: a checkbox
+// row, there only once a Mac is linked and this Mac can have them (the snapshot's `agentSends` is true or false).
+const SENDS_LABEL = "Agents Can Message Your Other Macs";
+function sendsRow(link) {
+  const peers = ((link && link.peers) || []).filter((p) => p && !p.gone);
+  return link && typeof link.agentSends === "boolean" && peers.length ? { id: "sends", label: SENDS_LABEL, enabled: true, checked: link.agentSends } : null;
+}
+
 // → the rows, top to bottom. pairing: the link add-on can show a code (always, in device-only mode).
 function menuModel({ agents, link, update, checking = false } = {}) {
+  const sends = sendsRow(link), up = updateRow(update, checking);
+  // One restart row at a time: "Restart to Update" (or "Restarting…") is the restart, so the plain one is left out.
+  const oneRestart = up.act === "apply" || !!(update && update.relaunching);
   return [
     { id: "status", label: statusLine({ agents, link }), enabled: false },
     { sep: true },
     { id: "pair", label: "Show Pairing Code…", enabled: true },
+    ...(sends ? [sends] : []),
     { sep: true },
-    updateRow(update, checking),
-    { id: "restart", label: "Restart Control Room", enabled: !(update && update.relaunching) },
+    up,
+    ...(oneRestart ? [] : [{ id: "restart", label: "Restart Control Room", enabled: true }]),
     { sep: true },
     { id: "full", label: "Set Up the Full App…", enabled: !(update && update.relaunching) },
     { sep: true },
@@ -103,4 +116,4 @@ function checkAnswer(r, version) {
   return { message: "Control Room is up to date", detail: version ? `Version ${version}` : "" };
 }
 
-module.exports = { statusLine, updateRow, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };
+module.exports = { statusLine, updateRow, sendsRow, SENDS_LABEL, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };

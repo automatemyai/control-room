@@ -62,8 +62,10 @@ test("the phone's window.cr has exactly preload.js's methods", () => {
 
 test("every phone API call the shim makes is a route the server serves", () => {
   const src = read("phone/shim.js");
-  // call()/fire(), plus the update wait's own probe (a bare fetch: no sign-in sheet, a 2.5 s timeout).
+  // call()/fire(), plus the update wait's own probe (a bare fetch: no sign-in sheet, a 2.5 s timeout), plus the routes
+  // Run's two helpers are handed by name (runPrepareBy: the prepare; runStartBy: the start and its cancel).
   const used = new Set([...src.matchAll(/\b(?:call|fire)\("(\w+)"|\bfetch\("\/api\/(\w+)"/g)].map((m) => m[1] || m[2]));
+  for (const m of src.matchAll(/\brun(?:Prepare|Start)By\("(\w+)"(?:, "(\w+)")?/g)) { used.add(m[1]); if (m[2]) used.add(m[2]); }
   assert.ok(used.size >= 10);
   for (const name of used) assert.ok(name in ROUTES, name);
   // …and every route has a caller on the phone, except transcriptItems (the phone reads chats in pages: transcriptPage).

@@ -627,10 +627,29 @@ function jumpToLatest(k) {
 // Only a move UP unpins (CRUi.pinAfterScroll): a scroll event lands a frame late, after a narrowing pane has grown its
 // content, so "not at bottom" alone would unpin a log that only sat still. The user's finger moving it up unpins at once.
 const lastTop = {};
+// A screen with touch alone: there only a finger moves a log (CRUi.pinAfterScroll handsOnly).
+const HANDS_ONLY = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+// A pinned log that moved up with no finger on it (iOS clamped one of our writes, or took the room under the last lines
+// away for a frame) goes back to its end once the move has been still for STRAY_MS. More than STRAY_MAX such events
+// in a row is a scroll the phone itself is animating (a tap on the status bar): that one is the user's, and unpins.
+const STRAY_MS = 50, STRAY_MAX = 3;
+const strays = {};
+function strayBack(el, k, dy) {
+  const s = strays[k] || (strays[k] = { n: 0, t: 0 });
+  s.n++; clearTimeout(s.t);
+  scrollTrace(k, `stray top=${Math.round(el.scrollTop)} dy=${Math.round(dy)} fromEnd=${Math.round(fromEnd(el))} n=${s.n}`);
+  if (s.n > STRAY_MAX) { delete strays[k]; pinned[k] = false; return; }
+  s.t = setTimeout(() => {
+    delete strays[k];
+    if (el.isConnected && pinned[k] !== false && !scrollBusy(k) && !youGoing[k] && fromEnd(el) > 1) toEnd(el, k);
+  }, STRAY_MS);
+}
 document.addEventListener("scroll", (e) => {
   const el = e.target, k = el.dataset?.log; if (!k) return;
   const top = el.scrollTop, own = ownTop[k] != null && Math.abs(top - ownTop[k]) < 1, was = pinned[k] !== false, dy = top - (lastTop[k] ?? top);
-  pinned[k] = youGoing[k] ? false : CRUi.pinAfterScroll({ pinned: was, fromEnd: fromEnd(el), dy, own, touching: !!touching[k], top, view: el.clientHeight }); // a glide up to his message stays unpinned (renderLog stick)
+  const busy = scrollBusy(k);
+  pinned[k] = youGoing[k] ? false : CRUi.pinAfterScroll({ pinned: was, fromEnd: fromEnd(el), dy, own, touching: !!touching[k], top, view: el.clientHeight, handsOnly: HANDS_ONLY, busy }); // a glide up to his message stays unpinned (renderLog stick)
+  if (HANDS_ONLY && was && pinned[k] && !own && !busy && !jumping.has(k) && dy < -2 && fromEnd(el) > 1) strayBack(el, k, dy);
   if (top === 0 && !own && -dy > el.clientHeight) scrollTrace(k, `leap top=0 dy=${Math.round(dy)} kept=${pinned[k] ? "pinned" : "unpinned"}`);
   if (pinned[k] !== was) scrollTrace(k, `${pinned[k] ? "pin" : "unpin"} top=${Math.round(top)} dy=${Math.round(dy)} fromEnd=${Math.round(fromEnd(el))} own=${own ? 1 : 0} touch=${touching[k] ? 1 : 0}`);
   lastTop[k] = top;

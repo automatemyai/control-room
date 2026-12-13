@@ -11,16 +11,24 @@
 // The user's tap on Update for a linked Mac (update): one POST with no arguments, never retried. That Mac's own update
 // status (`upd`) is read with every snapshot refresh; a Mac that has no such read answers 403 and is not asked again
 // until its stream opens anew (it may have been updated by then).
+// The user's Run in a linked agent's chat (run): each of its calls is one POST, never retried, and not tried at all
+// while that Mac is known to be offline or on an older protocol. A start that got no answer is said as "may have
+// started", never as offline, so the user looks before running twice.
 // 🚨 The pair key goes out only in the Authorization header to that peer's own https address. Never logged, never in view().
 // A door never redirects: a redirect is an error here, so a code or a key is never sent on to another address.
 // deps: { store (store.js), me() → { name, host }, fetch?, now?, onChange?(), base?(peer) → its address (tests),
 //         retryMs?, refreshMs?, offlineMs?, callMs?, sendMs?, answerMs?, agentMs?, updateMs?, log? }
+//         fastMs?, lookMs?, statusMs? }
+// (a run's start waits runStartMs: runs.js)
+// How often a Mac that keeps changing is read: once per refreshMs, or once per fastMs while the user looks at it
+// (`looked`: a window or the phone asked for its rows or a chat in the last lookMs). Its update status, a second
+// request, is read at most once per statusMs, and at once after the user's tap on Update.
 
 const L = require("./lib");
 const AS = require("./lib-agentsend");
 
 function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = Date.now, onChange = () => {}, base = (p) => "https://" + p.host,
-  retryMs = 5000, refreshMs = 3000, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, updateMs = 45 * 1000, log = (m) => console.log("link: " + m) }) {
+  retryMs = 5000, refreshMs = 3000, fastMs = 1000, lookMs = 15 * 1000, statusMs = refreshMs, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, updateMs = 45 * 1000, log = (m) => console.log("link: " + m) }) {
   const watchers = new Map(); // peer key → { peer, seenAt, quiet, proto, gone, snapshot, abort, timers… }
   let stopped = true;
   const changed = () => { try { onChange(); } catch { /* the push is best effort */ } };
@@ -155,8 +163,40 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     // It took the tap: what the row held from before (a "failed" from its last try) is no longer where it stands.
     // Said here, at once, so Update all never reads the old state before the next status read lands.
     if (w && w.upd && b.result.state !== "current") { w.upd = { ...w.upd, state: b.result.state === "restarting" ? "restarting" : "working", error: "" }; changed(); }
-    if (w) refreshSoon(w, 0);
+    if (w) { w.statusAt = null; refreshSoon(w, 0); }
     return done("asked", { ok: true, state: b.result.state, version: L.versionOf(b.result.version) });
+  }
+
+  // One call of a run on a linked Mac (lib.js RUN). → what that Mac's own run call answered ({ ok: true, … } or its
+  // refusal { ok: false, error }), or this side's { ok: false, error, away?, unsure?, update?, gone? }.
+  // `start`: the call that starts the command, so no answer after it went out is `unsure`. `words`: "run" for a
+  // call the user made to run something (the refusals say nothing ran), else plain.
+  async function runCall(name, method, args, { start = false, words = "plain", ms = callMs } = {}) {
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: false, error: "That Mac isn't linked." };
+    const list = L.runArgs(method, args);
+    if (!list) return { ok: false, error: "That can't be run over the link." };
+    const w = watchers.get(peer.key);
+    const old = (p) => Number.isFinite(p) && p < L.PROTO;
+    const offline = () => ({ ok: false, away: true, error: words === "run" ? L.runOffline(peer.name) : `${peer.name} is offline.` });
+    if (w && old(w.proto)) return { ok: false, update: true, error: L.runUpdate(peer.name) };
+    const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    // Heard from before and quiet now: no try. A start left waiting on a sleeping Mac could run when it wakes.
+    if (w && !w.gone && Number.isFinite(w.seenAt) && !wasOn) return offline();
+    let r;
+    try { r = await post(`${base(peer)}/link/call/${method}`, peer, { args: list }, ms); } catch (e) {
+      if ((e && e.name === "TimeoutError") || wasOn) return start ? { ok: false, unsure: true, error: L.runUnsure(peer.name) } : { ok: false, error: `${peer.name} stopped answering.` };
+      return offline();
+    }
+    const b = r.body;
+    if (w && b && Number.isFinite(b.proto)) w.proto = b.proto;
+    if (r.status === 401) { if (w) gone(w); return { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }; }
+    if (b && old(b.proto)) return { ok: false, update: true, error: L.runUpdate(peer.name) };
+    const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
+    if (r.status !== 200 || !b || b.ok !== true) return { ok: false, error: said(b) };
+    const out = b.result;
+    if (!out || typeof out !== "object" || Array.isArray(out) || out.ok !== true) return { ok: false, error: said(out) };
+    return out;
   }
 
   function gone(w) {
@@ -172,13 +212,15 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   }
 
   async function refresh(w) {
-    w.refresh = null;
+    w.refresh = null; w.readAt = now();
     const r = await call(w.peer.name, "snapshot");
     if (!watchers.has(w.peer.key) || w.gone) return;
     if (!r.ok) { changed(); return; }
     const sig = L.stateSig(r.result), same = sig === w.sig;
     w.snapshot = r.result; w.sig = sig; w.quiet = L.quietCount(r.result); w.seenAt = now();
     if (!same) changed(); // the same rows again: nothing to draw
+    if (w.statusAt !== null && now() - w.statusAt < statusMs) return;
+    w.statusAt = now();
     if (await readStatus(w)) changed();
   }
   // Where that Mac's own update stands. → did `w.upd` move? A 403 (a Mac from before this read) is remembered until
@@ -197,7 +239,18 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     else return false;
     return JSON.stringify(w.upd) !== was;
   }
-  const refreshSoon = (w, ms) => { if (!w.refresh && !w.gone) w.refresh = timer(() => { refresh(w).catch(() => {}); }, ms); };
+  // The pause between two reads of a Mac that keeps changing: short while the user looks at it.
+  const pauseOf = (w) => (w.lookAt !== null && now() - w.lookAt < lookMs ? Math.min(fastMs, refreshMs) : refreshMs);
+  // A window or the phone asked for this Mac's rows or one of its chats: the user is looking at it.
+  function looked(name) {
+    const p = store.peers().find((x) => L.sameName(x.name, name)), w = p && watchers.get(p.key);
+    if (!w) return;
+    const was = pauseOf(w);
+    w.lookAt = now();
+    // A read already owed at the long pause is brought forward: the first look is not left waiting for it.
+    if (w.refresh && pauseOf(w) < was) { clearTimeout(w.refresh); w.refresh = null; refreshSoon(w, Math.max(0, pauseOf(w) - (now() - (w.readAt || 0)))); }
+  }
+  function refreshSoon(w, ms) { if (!w.refresh && !w.gone) w.refresh = timer(() => { refresh(w).catch(() => {}); }, ms); }
   // No beat for offlineMs: the stream is cut and tried again; the row reads offline from its own last-seen time.
   function heard(w) {
     w.seenAt = now();
@@ -212,7 +265,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (res.status === 401) { gone(w); return; }
     if (res.status !== 200 || !res.body) throw new Error("no stream");
     const was = Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs;
-    w.noStatus = false; // it may have been updated since it last refused the status read
+    w.noStatus = false; w.statusAt = null; // it may have been updated since it last refused the status read
     heard(w);
     if (!was) changed();
     refreshSoon(w, 0);
@@ -228,7 +281,10 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
         const block = buf.slice(0, i); buf = buf.slice(i + 2);
         const ev = /^event: (\w+)$/m.exec(block), data = /^data: (.*)$/m.exec(block);
         if (ev && ev[1] === "open" && data) { try { const p = JSON.parse(data[1]).proto; if (Number.isFinite(p)) w.proto = p; } catch { /* no number */ } }
-        if (ev && ev[1] === "changed") refreshSoon(w, refreshMs);
+        // Read at once when the last read began a pause ago or more, else when that much has passed: the first
+        // change after a quiet spell is not left waiting, and a busy Mac is still read once per pause at most
+        // (pauseOf: refreshMs, or fastMs while the user looks at it).
+        if (ev && ev[1] === "changed") refreshSoon(w, Math.max(0, pauseOf(w) - (now() - (w.readAt || 0))));
       }
       if (buf.length > 65536) buf = "";
     }
@@ -252,7 +308,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     for (const [key, w] of watchers) if (!peers.some((p) => p.key === key)) { halt(w); watchers.delete(key); }
     for (const peer of peers) {
       if (watchers.has(peer.key)) continue;
-      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", upd: null, noStatus: false, abort: null, retry: null, refresh: null, watchdog: null };
+      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", upd: null, noStatus: false, readAt: 0, lookAt: null, statusAt: null, abort: null, retry: null, refresh: null, watchdog: null };
       watchers.set(peer.key, w);
       run(w);
     }
@@ -302,7 +358,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   function start() { stopped = false; sync(); }
   function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }
-  return { start, stop, sync, call, send, answer, agentSend, update, pairWith, unlink, view, snapshotOf };
+  return { start, stop, sync, call, send, answer, agentSend, update, run: runCall, pairWith, unlink, view, snapshotOf, looked };
 }
 
 module.exports = { createLinkClient };

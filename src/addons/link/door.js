@@ -1,12 +1,17 @@
 "use strict";
 // The link door (SPEC "Linked Control Rooms"): the routes another of the user's Macs calls on this one, served by the
 // phone server under /link/ (server.js hands every request here first; this answers only its own paths).
-// 🚨 READS AND THREE WRITES (the third, the user's tap on Update: see `takeUpdate`). A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
+// 🚨 READS AND FOUR WRITES (the third, the user's tap on Update: see `takeUpdate`; the fourth, the user's Run: see `takeRun`). A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
 // may send the user's message to an agent (lib.js SEND: a key and the words, nothing else; ruled 2026-12-11), and may
 // answer a permission or question card (lib.js ANSWER: a key, the card's fingerprint and one answer; ruled 2026-12-11
 // 10:42 PM CST). Each goes through this Mac's own send or answer, so every hold and refusal of one made here applies,
 // and a card that changed on screen is refused as it is here. Every other call is refused 403 "<this Mac> takes only
-// messages and card answers over the link." No Stop, no mute, no Run.
+// messages, card answers and runs over the link." No Stop of an agent, no mute.
+// 🚨 A run that arrives here STARTS A COMMAND ON THIS MAC, in that agent's folder, through this Mac's own run engine
+// (main/run-actions.js peerRunPrepare / peerRunStart: a prepare, then a start carrying only its one-time token, good
+// for 2 minutes and only for the Mac that prepared it). The user's Touch ID or Face ID was asked on the Mac or phone
+// they sit at; this Mac cannot see it and trusts the pair key, as it does for a card answer. Each start is logged:
+// the Mac it came from, the agent, its session, the run's id, the command's size and hash, never a word of it.
 // 🚨 A card answer that arrives here can approve a command on this Mac. Each one is logged: the Mac it came from, the
 // agent, its session and which button, never a word of the card or of a typed answer.
 // 🚨 A message that arrives here is typed into the agent's pane and lands in its transcript as a USER message. Each
@@ -28,6 +33,8 @@
 // POST /link/call/agentSend { args: [to, from, text] } (an agent's message, only where the user turned it on) ·
 // POST /link/call/update { args: [] } → { result: { ok, state, version } | { ok: false, error } } (this Mac gets its own
 // newest release; the request names nothing) · POST /link/call/updateStatus { args: [] } → { result: lib.js statusOf } ·
+// POST /link/call/runPrepare { args: [key, command | [commands]] } · runStart { args: [token] } · runCancel · runs ·
+// runOutput · runStop · runReply (lib.js RUN: each call's exact arguments) → { result: what this Mac's own run call answers } ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
 const L = require("./lib");
@@ -38,6 +45,9 @@ const { createAddresses } = require("./addresses");
 const MAX_BODY = 64 << 10;
 const MAX_BACKLOG = 1 << 20;
 const NOTE_MS = 60 * 1000; // a refused address is logged at most this often
+const RUN_ASK_MS = 2 * 60 * 1000; // a prepared run's token (run-actions.js PHONE_TOKEN_TTL)
+const RUN_ASK_MAX = 50;
+const RUN_CALLS = { runPrepare: "prepare", runStart: "start", runCancel: "cancel", runs: "list", runOutput: "output", runStop: "stop", runReply: "reply" };
 
 // The pairing window: opened only by the user's click on this Mac; the code lives in memory only.
 function createPairing({ now = Date.now, log = () => {} } = {}) {
@@ -69,8 +79,10 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 //         messages are off on this Mac and refused by name),
 //         update?() → { ok, state, version } | { ok: false, error } | { ok: false, release: false } (this Mac's own
 //         updates.js remote(); none: no update is taken), updateStatus?() → where its update stands (updates.js status()),
+//         runs? { prepare(key, text), start(token), cancel(token), list(key), output(id), stop(id), reply(id, text, secret?) }
+//         (this Mac's own run calls, run-actions.js; none: no run is taken),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, answer = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -213,7 +225,42 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, s
     json(res, 200, { ok: true, result: s || L.statusOf({}) });
   }
 
+  // The user's Run from a linked Mac (lib.js RUN). A start or a cancel is taken only from the Mac whose prepare
+  // made that token, once. The answer back is what this Mac's own run call answers.
+  const asked = new Map(); // token → { peer (its key), key, mark, at }
+  async function takeRun(req, res, name, peer) {
+    const fn = runs[RUN_CALLS[name]];
+    if (typeof fn !== "function") { fail(res, 403, L.notOverLink(me().name)); return; }
+    const body = await readJson(req, name === "runPrepare" ? L.RUN_BODY_MAX : MAX_BODY);
+    const args = L.runArgs(name, body && body.args);
+    if (!args) { fail(res, 400, "Not allowed over the link."); return; }
+    for (const [t, a] of asked) if (now() - a.at > RUN_ASK_MS) asked.delete(t);
+    let mine = null;
+    if (name === "runStart" || name === "runCancel") {
+      const a = asked.get(args[0]);
+      if (a && a.peer === peer.key) { mine = a; asked.delete(args[0]); }
+      if (!mine) {
+        if (name === "runStart") log(`run from ${peer.name}: refused (no such confirm)`);
+        json(res, 200, { ok: true, result: name === "runCancel" ? { ok: true } : { ok: false, error: "That confirm expired. Press Run on the block again." } });
+        return;
+      }
+    }
+    let sid = null, r = null;
+    if (mine) { try { sid = sessionOf(mine.key); } catch { sid = null; } }
+    try { r = await fn(...args); } catch { r = null; }
+    const ok = !!(r && typeof r === "object" && r.ok === true);
+    if (name === "runPrepare" && ok && typeof r.token === "string" && typeof r.command === "string") {
+      while (asked.size >= RUN_ASK_MAX) asked.delete(asked.keys().next().value);
+      asked.set(r.token, { peer: peer.key, key: args[0], mark: L.sendMark(r.command), at: now() });
+    }
+    if (name === "runStart") log(`run from ${peer.name}: ${ok ? "started" : "refused"}, ${mine.mark}, run ${ok && r.run && typeof r.run.id === "string" ? r.run.id : "none"}, session ${typeof sid === "string" && sid ? sid : "unknown"}, for ${mine.key}`);
+    if (name === "runStop") log(`run stop from ${peer.name}: run ${args[0]}`);
+    if (name === "runReply") log(`run answer from ${peer.name}: run ${args[0]}`);
+    json(res, 200, { ok: true, result: r && typeof r === "object" && typeof r.ok === "boolean" ? r : { ok: false, error: "no answer." } });
+  }
+
   async function call(req, res, name, peer) {
+    if (L.isRun(name) && runs) { await takeRun(req, res, name, peer); return; }
     if (name === AS.CALL) { await takeAgentSend(req, res, peer); return; }
     if (L.UPDATE.includes(name) && typeof update === "function") { await takeUpdate(req, res, peer); return; }
     if (name === L.UPDATE_STATUS && typeof updateStatus === "function") { await takeUpdateStatus(req, res); return; }

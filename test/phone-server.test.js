@@ -409,7 +409,7 @@ function bothDoors() {
   // An add-on's routes (the table names them; main merges the add-on's functions into runApi): a stand-in registers each
   // one's function and its IPC door, the way an add-on does.
   for (const [name, r] of Object.entries(ROUTES)) {
-    if (!/^(phoneP|p)roposal|^link[A-Z]/.test(name)) continue;
+    if (!/^(phoneP|p)roposal|^link[A-Z]|^phoneLinkRun/.test(name)) continue;
     runApi[name] = async () => ({ ok: true });
     if (r.channel) ipc.handle(r.channel, (e, ...a) => (e && e.fromApp ? runApi[name](...a) : { ok: false, error: "Not from the app window." }));
   }
@@ -450,6 +450,8 @@ const SAMPLE = {
   phoneUpdateApply: [], phoneUpdateStatus: [], phoneUpdateFetch: [], phoneUpdateCheck: [], laptopOpen: ["https://acme.ledgerly.example/x"],
   phoneShots: [], phoneShotAct: ["keep", "Screenshot 1.png", false],
   linkSnapshot: ["Laptop"], linkItems: ["A@Laptop"], linkPage: ["A@Laptop", 5, 80], linkSend: ["A@Laptop", "hello"], linkAnswer: ["A@Laptop", "fp1", { option: 2 }], linkUpdate: ["Laptop"], linkUpdateAll: [],
+  phoneLinkRunPrepare: ["A@Laptop", "ls"], phoneLinkRunStart: ["0123abcd", { id: "cred-1", challenge: "x" }], linkRunCancel: ["0123abcd"], linkRuns: ["A@Laptop"],
+  linkRunOutput: ["A@Laptop", "abcd1234ef"], linkRunStop: ["A@Laptop", "abcd1234ef"], linkRunReply: ["A@Laptop", "abcd1234ef", "y"],
   pushKey: [], pushSubscribe: [{ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "a", auth: "b" } }], pushUnsubscribe: ["https://web.push.apple.com/x"],
 };
 
@@ -464,7 +466,7 @@ test("every phone route runs the very function its IPC door runs, with the same 
     assert.equal((name in d.stateApi) + (name in d.actionsApi) + (name in d.runApi) + (name in d.updateApi) + (name in d.shotsApi), 1, name);
     // The phone's own alert subscription and open-chat report have no IPC door (the Mac's window never subscribes, and its
     // focus is its own); every other route has one.
-    if (ROUTES[name].phoneOnly) { assert.equal(ROUTES[name].channel, undefined, name); assert.ok(/^push[A-Z]|^phone(Focus|Presence|ScrollNote)$|^phoneRun(Prepare|Start)$|^phoneAccount(Prepare|Check|Switch|ArmCheck|Arm)$|^phoneUpdate(Apply|Status|Fetch|Check)$|^phoneProposal(Prepare|Confirm|Decline)$|^phoneShot(s|Act)$/.test(name), name); continue; }
+    if (ROUTES[name].phoneOnly) { assert.equal(ROUTES[name].channel, undefined, name); assert.ok(/^push[A-Z]|^phone(Focus|Presence|ScrollNote)$|^phoneRun(Prepare|Start)$|^phoneLinkRun(Prepare|Start)$|^phoneAccount(Prepare|Check|Switch|ArmCheck|Arm)$|^phoneUpdate(Apply|Status|Fetch|Check)$|^phoneProposal(Prepare|Confirm|Decline)$|^phoneShot(s|Act)$/.test(name), name); continue; }
     assert.equal(typeof d.handlers[ROUTES[name].channel], "function", `IPC channel ${ROUTES[name].channel} for ${name}`);
   }
   assert.deepEqual(Object.keys(SAMPLE).sort(), Object.keys(ROUTES).sort(), "the sample covers every route");

@@ -8,6 +8,25 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.34
+- [addon:link] A linked Mac's chat you are looking at now updates about every second instead of every 3.
+- [everyone] A chat's runs are read again when you come back to the app.
+- [phone] A chat left at its end and opened again no longer drops down a little by itself a second later.
+
+## 0.1.33
+- [addon:link] Run now works in a linked Mac's chat. The command runs on the Mac that owns the agent, in that agent's folder, and its output, Stop and Reply show where you are.
+- [addon:link] Each run there is confirmed where you sit: Touch ID on a Mac, Face ID on the phone. A Mac with no Touch ID says so and runs nothing. The confirm lasts 2 minutes.
+- [addon:link] Both Macs need this version. Until both have it, each shows the other as "View only", messages included.
+
+## 0.1.32
+- [addon:link] A message to an agent on a linked Mac shows in its chat the instant you send it, as on this Mac, and the box is free for the next one right away. If it did not go, the bubble comes down and the words return to the box.
+- [addon:link] A linked Mac's chat catches up sooner: the first change after a quiet moment is read at once instead of three seconds later.
+
+## 0.1.31
+- [addon:link] Agents' messages between your Macs are now on as soon as two Macs are linked. Turn them off on a Mac with the same switch: "Agents can message agents on your other Macs" (Settings › Devices). A Mac where the switch was turned off stays off.
+- [addon:link] A Mac with no window has that switch in its menu bar icon's menu, as a checkbox, once it is linked.
+- [addon:link] That menu shows one restart row at a time: with an update ready, only "Restart to Update".
+
 ## 0.1.30
 - [everyone] Clear no longer needs the screen that asked for it. The Mac itself waits for "Ready to clear." and runs the clear, so a phone that sleeps, a closed window or an Update in between no longer stalls it.
 - [settings] Settings is regrouped into five groups, with one card style on the Mac. The mail add-on has one page, the Claude app has its own page, and App icon sits under Appearance.

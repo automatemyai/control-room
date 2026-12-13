@@ -318,6 +318,9 @@ test("the switch is read each time: off, the door refuses by name and the socket
   assert.deepEqual(await laptop.link.agentSend("Desk", "H", "W", "hi"), { ok: false, error: "Desk doesn't take agents' messages. Its user turns that on there (Settings › Macs)." });
   assert.deepEqual(typed, []);
   assert.deepEqual(desk.link.setAgentSends("yes"), { ok: false, error: "That can't be changed here." });
+  // A Mac with no window: the same save from its menu bar checkbox, logged as such.
+  assert.deepEqual(desk.link.setAgentSends(false, "from the menu bar"), { ok: true });
+  assert.ok(desk.logs.includes("agents' messages: turned off from the menu bar"));
   assert.deepEqual(laptop.link.setAgentSends(false), { ok: false, error: "That can't be changed here." }, "no way to save: refused");
   // Off on the sending Mac: its own command is told so by the app (exit 1, not "did not answer"), and nothing leaves.
   flag.desk = true; flag.laptop = false;

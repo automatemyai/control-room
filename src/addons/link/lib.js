@@ -1,13 +1,13 @@
 "use strict";
 // Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the reads and
-// the three writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update), and the words. No file, no network, no clock of its own.
+// the four writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update, the user's Run), and the words. No file, no network, no clock of its own.
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
 
 const crypto = require("crypto");
 const net = require("net");
 const State = require("../../lib/state.js");
 
-const PROTO = 3;                     // the link's protocol number, in every answer (2: a linked Mac's message is taken; 3: its card answer too)
+const PROTO = 4;                     // the link's protocol number, in every answer (2: a linked Mac's message is taken; 3: its card answer too; 4: its Run)
 const CODE_LEN = 6;                  // digits
 const PAIR_MS = 2 * 60 * 1000;       // the pairing window
 const MAX_BAD_CODES = 5;             // the 5th wrong code closes the window
@@ -98,6 +98,36 @@ const updateUnsure = (mac) => `${mac} stopped answering, so the update may not h
 const updateNotFrom = (mac) => `${mac} didn't take it: this Mac reached it from an address it doesn't know. Try again.`;
 const updateOld = (mac) => `${mac} runs an older Control Room. Update it at that Mac once.`;
 
+// The fourth write: the user's Run of a command block in a linked agent's chat (ruled 2026-12-12). The command runs
+// on the Mac that owns the agent, through that Mac's own run engine, in two calls as its own Run takes: a prepare
+// that stores the command and answers what will run, and a start that carries only the one-time token. The rest is
+// what the phone may do with a run: list, read output, Stop, Reply. Never Open in Terminal, never a clipboard.
+// Each call's arguments, exactly: anything else is refused.
+const RUN_MAX = 100000;              // one command, or a batch joined (main/run-actions.js MAX_COMMAND)
+const RUN_STEPS = 20;                // Run all's most (lib/runcard.js MAX_STEPS)
+const RUN_BODY_MAX = 512 << 10;      // a prepare's request, as JSON
+const RUN_REPLY_MAX = 200;
+const short = (v, max) => typeof v === "string" && v.length > 0 && v.length <= max;
+const commandOk = (t) => (short(t, RUN_MAX) && !!t.trim())
+  || (Array.isArray(t) && t.length >= 2 && t.length <= RUN_STEPS && t.every((c) => short(c, RUN_MAX) && !!c.trim()) && t.join("\n").length <= RUN_MAX);
+const RUN = {
+  runPrepare: (l) => (l.length === 2 && short(l[0], 80) && commandOk(l[1]) ? [l[0], Array.isArray(l[1]) ? [...l[1]] : l[1]] : null),
+  runStart: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
+  runCancel: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
+  runs: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
+  runOutput: (l) => (l.length === 1 && short(l[0], 40) ? [l[0]] : null),
+  runStop: (l) => (l.length === 1 && short(l[0], 40) ? [l[0]] : null),
+  runReply: (l) => ((l.length === 2 || (l.length === 3 && l[2] === true)) && short(l[0], 40) && short(l[1], RUN_REPLY_MAX) ? [...l] : null),
+};
+// [..] exactly as that call takes it, or null (an unknown call, or arguments it does not take).
+const runArgs = (name, list) => (Object.prototype.hasOwnProperty.call(RUN, name) && Array.isArray(list) ? RUN[name](list) : null);
+const isRun = (name) => Object.prototype.hasOwnProperty.call(RUN, name);
+const runOffline = (mac) => `Nothing ran: ${mac} is offline.`;
+const runUpdate = (mac) => `Nothing ran: update Control Room on ${mac} first.`;
+// The start went out and no answer came back: it may be running there.
+const runUnsure = (mac) => `${mac} stopped answering, so the command may have started. Check its chat before running it again.`;
+const runNoTouch = (mac) => `This Mac has no Touch ID to confirm with. Run it at ${mac}, or from your phone.`;
+
 const newKey = () => crypto.randomBytes(32).toString("base64url");
 function newCode() {
   let c = "";
@@ -159,7 +189,7 @@ function callerOf(headers) {
   return typeof v === "string" && net.isIP(v) !== 0 ? v : "";
 }
 
-const notOverLink = (mac) => `${mac} takes only messages and card answers over the link.`;
+const notOverLink = (mac) => `${mac} takes only messages, card answers and runs over the link.`;
 const answerOffline = (mac) => `Not answered: ${mac} is offline.`;
 const answerUpdate = (mac) => `Not answered: update Control Room on ${mac} first.`;
 const answerUnsure = (mac) => `${mac} stopped answering, so this may not have gone through. Check its chat before answering again.`;
@@ -230,5 +260,6 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
+  RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };

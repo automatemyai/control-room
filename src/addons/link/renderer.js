@@ -41,7 +41,7 @@ if (typeof settingsSection === "function") settingsSection({ id: "devices", labe
       smRow('data-lk="show"', "Link a Mac…") + smRow('data-lk="enter"', "Enter a code…") +
       // The user's switch for agents' messages across Macs (SPEC "Agents' messages across Macs" › The switch): shown
       // once a Mac is linked, on a Mac that can have them. Saved by main; the next push draws what was saved.
-      (D.sendsRow(lkLink()) ? smToggle("data-lk-sends", "Agents can message agents on your other Macs", lkLink().agentSends === true, "Turn on at both Macs") : "");
+      (D.sendsRow(lkLink()) ? smToggle("data-lk-sends", "Agents can message agents on your other Macs", lkLink().agentSends === true, "Has to be on at both Macs") : "");
   },
   click(e) { // each opens a screen inside Settings
     const un = e.target.closest("[data-lk-unlink]"), b = e.target.closest("[data-lk]"), sw = e.target.closest("[data-lk-sends]");
@@ -161,6 +161,7 @@ function lkShowUnlink(name) {
 
 const LK_PAGE = 80;          // a chat comes by pages over the link, as the phone's does
 const LK_RETRY_MS = 3000;    // a chat that would not load is asked again at most this often
+const LK_FRESH_MS = window.CR_PHONE ? 2000 : 1000; // a chat that did load: its newest page at most this often (the phone pays for each over its own connection)
 const lkLay = {};            // view ("" = This Mac) -> { panes, focused }: each view keeps its own open chats
 let lkData = null;           // the Mac in view as last read (lib.js viewOf); null until it answers
 let lkSig = "";              // lkData as text: a read that says the same draws nothing
@@ -169,6 +170,7 @@ let lkHereGroups = null;     // This Mac's two headings, put back on return
 let lkTurn = 0;              // counts picks: an answer for an earlier pick is dropped
 const lkOlderAt = {};        // linked key -> the cursor of the page before the oldest item held (null: none)
 const lkAsked = {};          // linked key -> when its newest page was last asked for
+const lkMissed = {};         // linked key -> its last ask brought no page (that Mac away, or the read failed)
 const lkAsking = new Set();
 const lkLater = {};          // linked key -> the timer of one more ask (lkAskLater)
 const LK_CHEV = '<svg class="lk-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -215,7 +217,7 @@ async function lkPick(mac, open) {
     if (typeof closeMenu === "function") closeMenu();
     lkLay[linkView || ""] = { panes: panes.slice(), focused: focusedId, top: paneTop };
     if (!linkView) lkHereGroups = groupNames;
-    for (const k of Object.keys(items)) if (isLinked(k)) { delete items[k]; delete lkOlderAt[k]; delete lkAsked[k]; } // read again on return
+    for (const k of Object.keys(items)) if (isLinked(k)) { delete items[k]; delete lkOlderAt[k]; delete lkAsked[k]; delete lkMissed[k]; } // read again on return
     linkView = mac; lkData = null; lkSig = ""; lkErr = "";
     if (mac) lkTakeRead(r); else groupNames = lkHereGroups || groupNames;
     takeState(crAddonSnap);
@@ -277,11 +279,13 @@ function lkAskLater(k, ms) {
 
 // The newest page of a linked chat, merged into what is held (lib-devices.js mergeNewest). Also how a chat opens.
 async function lkNewest(k) {
-  const wait = lkAsking.has(k) ? LK_RETRY_MS : LK_RETRY_MS - (Date.now() - (lkAsked[k] || 0));
+  const pause = lkMissed[k] ? LK_RETRY_MS : LK_FRESH_MS;
+  const wait = lkAsking.has(k) ? pause : pause - (Date.now() - (lkAsked[k] || 0));
   if (wait > 0) { lkAskLater(k, wait); return; } // asked a moment ago: once more when the pause is over, so no item is left behind
   lkAsking.add(k); lkAsked[k] = Date.now();
   let p = null;
   try { p = await window.cr.linkPage(k, null, LK_PAGE); } catch { /* the next push asks again */ } finally { lkAsking.delete(k); }
+  if (!p || p.error) lkMissed[k] = true; else delete lkMissed[k];
   if (!isLinked(k)) return; // another Mac is in view by now
   const first = !items[k], m = CRLinkDevices.mergeNewest(items[k], p && p.items);
   if (m.reset || first) lkOlderAt[k] = p && p.more && Number.isFinite(p.before) ? p.before : null;
@@ -325,7 +329,7 @@ function lkFootInner(k) {
   const d = lkDraft(k), a = byKey[k];
   return `<div class="ask-slot" data-ask="${esc(k)}">${typeof askHtml === "function" ? askHtml(k) : ""}</div><div class="composer lk-comp">
     <div class="comp-msg" data-lkmsg="${esc(k)}" role="status">${esc(d.msg)}</div>
-    <textarea data-lkta="${esc(k)}" placeholder="Message ${esc((a && a.name) || "")}" rows="${window.CR_PHONE ? 1 : 2}"${d.sending ? " readonly" : ""}>${esc(d.text)}</textarea>
+    <textarea data-lkta="${esc(k)}" placeholder="Message ${esc((a && a.name) || "")}" rows="${window.CR_PHONE ? 1 : 2}">${esc(d.text)}</textarea>
     <div class="comp-row"><span class="lk-on">On ${esc(linkView)}</span>${lkSendBtn(k)}</div>
   </div>`;
 }
@@ -341,7 +345,7 @@ function lkFit(k) { const ta = lkBoxOf(k, "ta"); if (ta && window.CR_PHONE && ty
 function lkDrawBox(k) {
   const d = lkDraft(k), m = lkBoxOf(k, "msg"), b = lkBoxOf(k, "send"), ta = lkBoxOf(k, "ta");
   if (m && m.textContent !== d.msg) m.textContent = d.msg;
-  if (ta) { ta.readOnly = d.sending; if (ta.value !== d.text) ta.value = d.text; }
+  if (ta && ta.value !== d.text) ta.value = d.text;
   if (b && (b.dataset.act === "wait") !== d.sending) b.outerHTML = lkSendBtn(k);
   else if (b) b.disabled = d.sending || !d.text.trim();
   lkFit(k);
@@ -352,22 +356,39 @@ function lkSendError(r) {
   if (!r || r.offline) return "No answer, so this may not have been sent. Check the chat before sending again.";
   return r.unsure ? r.error : CRUi.sendRefusal(r.error, "");
 }
+// The message is drawn the instant it is sent, as this Mac's own chat draws it (ruled 2026-12-12: over the link nothing
+// showed for a second or two): chat.js's own waiting bubble (addPending), which leaves when that Mac's transcript
+// holds the words. The box empties at once and stays open for the next message; Send spins until that Mac answers.
+// Not sent, or no answer: the bubble comes down and the words go back in the box, ahead of anything typed meanwhile.
 async function lkSend(k) {
   const d = lkDraft(k), text = d.text.trim();
   if (d.sending || !text || !isLinked(k) || !lkTakes()) return;
-  d.sending = true; d.msg = ""; lkDrawBox(k);
+  const entry = typeof addPending === "function" ? addPending(k, text) : null;
+  d.sending = true; d.text = ""; d.msg = ""; lkDrawBox(k);
+  if (entry) renderLog(k, { forceBottom: true });
   let r = null;
   try { r = await window.cr.linkSend(k, text); } catch { /* no answer: said below */ }
   d.sending = false;
-  if (r && r.ok) { d.text = ""; lkAsked[k] = 0; if (isLinked(k) && panes.includes(k)) lkNewest(k); }
-  else d.msg = lkSendError(r);
+  if (r && r.ok) lkChase(k);
+  else {
+    if (entry) { removePending(k, entry); renderLog(k); }
+    d.text = d.text.trim() ? text + "\n\n" + d.text : text;
+    d.msg = lkSendError(r);
+  }
   lkDrawBox(k);
+}
+// After a send: that Mac's newest page is read at once and three more times in the next seconds, so the message and
+// the first of the answer are not left waiting on the next state push. A fixed few reads, then the pushes carry on.
+const LK_CHASE_MS = [400, 1000, 2000];
+function lkChase(k, i = 0) {
+  if (!isLinked(k) || !panes.includes(k)) return;
+  lkAsked[k] = 0; lkNewest(k);
+  if (i < LK_CHASE_MS.length) setTimeout(() => lkChase(k, i + 1), LK_CHASE_MS[i]);
 }
 if (typeof document.addEventListener === "function") {
   document.addEventListener("input", (e) => {
     const ta = e.target.closest && e.target.closest("textarea[data-lkta]"); if (!ta) return;
     const k = ta.dataset.lkta, d = lkDraft(k);
-    if (d.sending) return;
     d.text = ta.value; d.msg = ""; lkDrawBox(k);
   });
   // Return sends on the Mac (Shift+Return: a new line); on the phone Return types a new line and the button sends.

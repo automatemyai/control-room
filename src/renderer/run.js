@@ -171,17 +171,38 @@ document.addEventListener("click", (e) => {
 
 // ---------- the Run confirm ----------
 
+// Run's calls for this chat: This Mac's own, or, for a linked Mac's chat, the same calls over the link (SPEC "Run
+// over the link": the command runs on the Mac that owns the agent, after Touch ID here or Face ID on the phone).
+const runLinked = (k) => typeof isLinked === "function" && isLinked(k);
+const runDoor = (k) => (runLinked(k) ? {
+  prepare: (text) => window.cr.linkRunPrepare(k, text), start: (token) => window.cr.linkRunStart(token), cancel: (token) => window.cr.linkRunCancel(token),
+  runs: () => window.cr.linkRuns(k), output: (id) => window.cr.linkRunOutput(k, id), stop: (id) => window.cr.linkRunStop(k, id),
+  reply: (id, text, secret) => window.cr.linkRunReply(k, id, text, secret),
+} : {
+  prepare: (text) => window.cr.runPrepare(k, text), start: (token) => window.cr.runStart(token), cancel: (token) => window.cr.runCancel(token),
+  runs: () => window.cr.runs(k), output: (id) => window.cr.runOutput(id), stop: (id) => window.cr.runStop(id),
+  reply: (id, text, secret) => window.cr.runReply(id, text, secret),
+});
+// Why a Run could not be offered: under the chat's text box, or (a linked chat with no box: view only) in a small dialog.
+function runRefused(k, error) {
+  if (!runLinked(k)) { say(k, error); return; }
+  if (typeof lkBoxOf === "function" && lkBoxOf(k, "msg")) { lkDraft(k).msg = error; lkDrawBox(k); return; }
+  const el = openOverlay(`<div class="run-title run-ask">Can't run this here</div><div class="run-msg" role="alert">${esc(error)}</div>
+    <div class="confirm-actions"><button class="btn" data-run-cancel>Close</button></div>`, null, "Run command");
+  el.onclick = (e) => { if (e.target.closest("[data-run-cancel]")) cancelOverlay(); };
+}
+
 // block: the code block's raw text, to find its turn (lib/turns.js) for the refused-step banner.
 async function askRun(k, text, block) {
-  const r = await window.cr.runPrepare(k, text);
-  if (!r.ok) { say(k, r.error); return; }
+  const r = await Promise.resolve(runDoor(k).prepare(text)).catch(() => null) || { ok: false, error: "Could not ask. Press Run again." };
+  if (!r.ok) { runRefused(k, r.error); return; }
   showRunConfirm(k, { ...r, refused: CRTurns.refusalInTurn(items[k], block || text) });
 }
 
 // Run all: one confirm for the group; the commands run in order in one window and stop at the first failure.
 async function askRunAll(k, blocks) {
-  const r = await window.cr.runPrepare(k, blocks.map((b) => CRShell.commandFromBlock(b)));
-  if (!r.ok) { say(k, r.error); return; }
+  const r = await Promise.resolve(runDoor(k).prepare(blocks.map((b) => CRShell.commandFromBlock(b)))).catch(() => null) || { ok: false, error: "Could not ask. Press Run again." };
+  if (!r.ok) { runRefused(k, r.error); return; }
   showRunConfirm(k, { ...r, refused: CRTurns.refusalInTurn(items[k], blocks[0]) });
 }
 
@@ -200,12 +221,14 @@ function runConfirmHtml(p) {
     ${steps ? `<div class="run-quiet">Runs in order; stops at the first failure.</div>
     ${steps.map((c, i) => `<div class="run-step">${i + 1}.</div><pre class="run-cmd">${esc(c)}</pre>`).join("")}` : `<pre class="run-cmd">${esc(p.command)}</pre>`}
     <code class="run-cwd">${esc(p.cwd)}</code>
+    ${p.mac ? `<div class="run-quiet">Runs on ${esc(p.mac)}</div>` : ""}
     <div class="run-msg" data-run-msg></div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn ${risky ? "danger" : "primary"}" data-run-go>${steps ? `Run all ${steps.length}` : "Run"}</button></div>`;
 }
 
 function showRunConfirm(k, p) {
-  const el = openOverlay(runConfirmHtml(p), () => window.cr.runCancel(p.token), "Run command");
+  const door = runDoor(k), linked = runLinked(k);
+  const el = openOverlay(runConfirmHtml(p), () => door.cancel(p.token), "Run command");
   el.querySelector("[data-run-cancel]").focus({ preventScroll: true });
   el.onclick = async (e) => {
     if (e.target.closest("[data-run-cancel]")) { cancelOverlay(); return; }
@@ -223,9 +246,9 @@ function showRunConfirm(k, p) {
       back.disabled = true;
       const text = CRShell.blankMessage(p.blanks);
       const button = CRButton.of("sendBack");
-      const r = await window.cr.send(k, text, { button });
+      const r = await (linked ? window.cr.linkSend(k, text) : window.cr.send(k, text, { button }));
       if (!r.ok) { runSendRefused(el, k, r); back.disabled = false; return; }
-      window.cr.runCancel(p.token);
+      door.cancel(p.token);
       closeOverlay();
       addPending(k, text, Date.now(), button);
       renderLog(k, { forceBottom: true });
@@ -234,10 +257,11 @@ function showRunConfirm(k, p) {
     const go = e.target.closest("[data-run-go]");
     if (!go || go.disabled || e.detail < 1) return; // a pointer click only, never a key
     el.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    const msg = el.querySelector("[data-run-msg]"); msg.textContent = window.CR_PHONE ? "Confirm with Face ID…" : "Starting…";
-    const r = await window.cr.runStart(p.token);
+    const msg = el.querySelector("[data-run-msg]"); msg.textContent = window.CR_PHONE ? "Confirm with Face ID…" : linked ? "Confirm with Touch ID…" : "Starting…";
+    const r = await Promise.resolve(door.start(p.token)).catch(() => null) || { ok: false, error: "No answer." };
     if (!r.ok) {
-      msg.textContent = r.error + " Nothing ran. Press Run on the block again.";
+      // Over the link the refusal says itself whether anything ran; "may have started" never gets "Nothing ran".
+      msg.textContent = linked ? (r.unsure || /nothing ran/i.test(r.error) ? r.error : r.error + " Nothing ran.") : r.error + " Nothing ran. Press Run on the block again.";
       const c = el.querySelector("[data-run-cancel]"); c.disabled = false; c.textContent = "Close"; ovl.onCancel = null;
       return;
     }

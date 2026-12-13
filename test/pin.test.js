@@ -28,6 +28,23 @@ test("pinned to the end: within 40px pins, his finger moving up unpins at once, 
   assert.equal(P({ pinned: false, fromEnd: 300, dy: 40 }), false, "a move down short of the end stays where he is");
   assert.equal(P({ pinned: false, fromEnd: 300, dy: 40, touching: true }), false);
   assert.equal(P({ pinned: false, fromEnd: -30, dy: -10 }), true, "a bounce past the end settling back counts as the end");
+  // 2026-12-12 11:08 PM: a phone chat reopened at its end dropped by the pill's room with no tap, and stayed there.
+  const phone = { handsOnly: true };
+  assert.equal(P({ ...phone, pinned: true, fromEnd: 64, dy: -64 }), true, "touch alone: a move up with no finger on it is not the user's");
+  assert.equal(P({ ...phone, pinned: true, fromEnd: 64, dy: -64, busy: true }), false, "a fling still moving it is");
+  assert.equal(P({ ...phone, pinned: true, fromEnd: 10, dy: -8, touching: true, busy: true }), false, "a finger is");
+  assert.equal(P({ ...phone, pinned: false, fromEnd: 300, dy: -64 }), false, "a reader above stays above");
+  assert.equal(P({ pinned: true, fromEnd: 64, dy: -64 }), false, "a Mac's wheel still unpins");
+});
+
+test("chat.js: on a touch-only screen a pinned log moved up by no finger goes back to its end", () => {
+  const chat = read("renderer/chat.js");
+  assert.match(chat, /const HANDS_ONLY = typeof matchMedia === "function" && matchMedia\("\(pointer: coarse\)"\)\.matches && !matchMedia\("\(any-pointer: fine\)"\)\.matches;/);
+  assert.match(chat, /if \(HANDS_ONLY && was && pinned\[k\] && !own && !busy && !jumping\.has\(k\) && dy < -2 && fromEnd\(el\) > 1\) strayBack\(el, k, dy\);/);
+  const i = chat.indexOf("function strayBack("), sb = chat.slice(i, chat.indexOf("\n}\n", i));
+  assert.match(sb, /if \(s\.n > STRAY_MAX\) \{ delete strays\[k\]; pinned\[k\] = false; return; \}/, "a scroll the phone animates is the user's");
+  assert.match(sb, /if \(el\.isConnected && pinned\[k\] !== false && !scrollBusy\(k\) && !youGoing\[k\] && fromEnd\(el\) > 1\) toEnd\(el, k\);/);
+  assert.match(read("renderer/runpanel.js"), /if \(d\.cbrJump\) \{ pinned\[d\.cbrJump\] = false; /, "the jump to a hidden question is the user's own move");
 });
 
 test("new content or a resize: follow only when pinned, and never under his finger", () => {
@@ -86,7 +103,7 @@ test("chat.js: no write to the log's scrollTop under his finger, none at all for
   assert.match(rl, /const stick = forceBottom \|\| \(!youGoing\[k\] && /);
   assert.match(body("holdAnchor"), /if \(d\) writeTop\(/, "the anchor writes only when the block moved");
   assert.match(chat, /touchstart", \(e\) => \{\n  const k = e\.target\.closest\?\.\("\[data-log\]"\)\?\.dataset\.log; if \(!k\) return;\n  touching\[k\] = true;/);
-  assert.match(chat, /was = pinned\[k\] !== false, dy = top - \(lastTop\[k\] \?\? top\);\n  pinned\[k\] = youGoing\[k\] \? false : CRUi\.pinAfterScroll\(\{ pinned: was, fromEnd: fromEnd\(el\), dy, own, touching: !!touching\[k\], top, view: el\.clientHeight \}\);/);
+  assert.match(chat, /was = pinned\[k\] !== false, dy = top - \(lastTop\[k\] \?\? top\);\n  const busy = scrollBusy\(k\);\n  pinned\[k\] = youGoing\[k\] \? false : CRUi\.pinAfterScroll\(\{ pinned: was, fromEnd: fromEnd\(el\), dy, own, touching: !!touching\[k\], top, view: el\.clientHeight, handsOnly: HANDS_ONLY, busy \}\);/);
   // A freshly drawn log never measures its first scroll against the torn-down log's numbers (2026-11-21: reopened way up).
   assert.match(body("watchLogs"), /pinned\[k\] = true; delete lastTop\[k\]; ownTop\[k\] = el\.scrollTop;/);
   assert.match(read("renderer/app.js"), /writeTop\(el, k, el\.scrollHeight, "open-end"\)/);

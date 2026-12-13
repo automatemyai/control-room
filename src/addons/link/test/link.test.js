@@ -328,7 +328,7 @@ test("the door's calls: the three reads answer with the protocol number; with no
   assert.deepEqual((await b.link.call("Desk", "transcriptPage", ["A", 5, 20])).result, { items: [], more: false, k: "A", before: 5, n: 20 });
   for (const name of ["send", "answer", "setSetting", "phoneRunStart", "clearLane", "noSuchCall"]) {
     const r = await b.link.call("Desk", name, ["A", "hello"]);
-    assert.deepEqual(r, { ok: false, error: "Desk takes only messages and card answers over the link." }, name);
+    assert.deepEqual(r, { ok: false, error: "Desk takes only messages, card answers and runs over the link." }, name);
   }
   assert.deepEqual(calls, ["A"]);
   assert.deepEqual(await b.link.call("Church", "snapshot"), { ok: false, error: "That Mac isn't linked." });
@@ -467,7 +467,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
     transcriptPage: (k, before, n) => { asked.push(["page", k, before, n]); return { items: [{ seq: 4 }], more: true, before: 4 }; } });
   const R = b.link.reads;
   assert.deepEqual(Object.keys(R).sort(), ["linkItems", "linkPage", "linkSnapshot"]);
-  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkUpdate", "linkUpdateAll"]);
+  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkUpdate", "linkUpdateAll", "linkRunPrepare", "linkRunStart", "phoneLinkRunPrepare", "phoneLinkRunStart", "linkRunCancel", "linkRuns", "linkRunOutput", "linkRunStop", "linkRunReply"]);
   assert.ok(await until(() => R.linkSnapshot("Desk").ok));
   const s = R.linkSnapshot("desk");
   assert.deepEqual(s, { ok: true, view: { mac: "Desk", roster: [{ key: "K0@Desk", name: "Agent 0" }, { key: "K1@Desk", name: "Agent 1" }],
@@ -491,8 +491,8 @@ test("the app window's door: the reads join the phone's table and run from there
   const { a, b } = await pair(t);
   const handlers = {}, into = {};
   a.link.registerIpc({ handle: (ch, fn) => { handlers[ch] = fn; } }, (e) => !!(e && e.fromApp), into);
-  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-close-pairing", "cr:link-items", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-send", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
-  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkItems", "linkPage", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
+  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-close-pairing", "cr:link-items", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
+  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkItems", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
   const ran = [];
   for (const n of Object.keys(into)) into[n] = (...args) => { ran.push([n, ...args]); return n; };
   assert.equal(await handlers["cr:link-snapshot"]({}, "Laptop"), "linkSnapshot");
@@ -518,7 +518,7 @@ test("the app window's door: the reads join the phone's table and run from there
 });
 
 test("the phone's routes: three reads, the one send and the one card answer with checked args, the rows passive; no pairing or unlink route", () => {
-  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkItems", "linkPage", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
+  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkItems", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunReply", "linkRunStop", "linkRuns", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
   assert.ok(!ROUTES.linkAnswer.passive && !ROUTES.linkAnswer.oneWay && ROUTES.linkAnswer.channel === "cr:link-answer");
   assert.deepEqual(ROUTES.linkAnswer.args(["A@Desk", "fp1", { option: 1 }]), ["A@Desk", "fp1", { option: 1 }]);
   for (const bad of [[], ["A@Desk", "fp1"], ["A@Desk", "fp1", 1], ["A@Desk", "fp1", [1]], ["A@Desk", "fp1", null], [5, "fp1", {}], ["A@Desk", 5, {}], ["A@Desk", "fp1", {}, "x"], ["x".repeat(201), "fp1", {}]]) assert.equal(ROUTES.linkAnswer.args(bad), null, JSON.stringify(bad).slice(0, 60));
@@ -547,7 +547,7 @@ test("the phone's routes: three reads, the one send and the one card answer with
 const sha = (s) => crypto.createHash("sha256").update(s, "utf8").digest("hex");
 
 test("lib: a send is a key and words, exactly two values; its log mark is size and hash, never a word", () => {
-  assert.equal(L.PROTO, 3);
+  assert.equal(L.PROTO, 4);
   assert.deepEqual(L.SEND, ["send"]);
   assert.deepEqual(L.sendArgs(["A", "hello"]), ["A", "hello"]);
   assert.deepEqual(L.sendArgs(["A", " /clear "]), ["A", " /clear "], "the words go as typed");
@@ -592,18 +592,18 @@ test("the door's send: only [key, text]; a third value, an option, a blank or an
   for (const args of [["A", "hello", { button: "Approve" }], ["A", "hello", null], ["A"], [], ["A", ""], ["A", "   "], [{ key: "A" }, "hello"], ["A", ["hello"]], "A"]) {
     const r = await req(a.url + "/link/call/send", { key, body: { args } });
     assert.equal(r.status, 400, JSON.stringify(args));
-    assert.deepEqual(r.json, { proto: 3, ok: false, error: "Not allowed over the link." });
+    assert.deepEqual(r.json, { proto: 4, ok: false, error: "Not allowed over the link." });
   }
   assert.equal((await req(a.url + "/link/call/send", { key, body: { args: ["A", "x".repeat(300 * 1024)] } })).status, 413);
   assert.equal((await req(a.url + "/link/call/send", { key: L.newKey(), body: { args: ["A", "hello"] } })).status, 401);
   assert.equal((await req(a.url + "/link/call/send", { key, body: { args: ["A", "hello"] }, from: IPS["church.example.ts.net"] })).status, 403, "a right key from another address sends nothing");
   assert.deepEqual(got, []);
   const ok = await req(a.url + "/link/call/send", { key, body: { args: ["A", "hello"] } });
-  assert.deepEqual(ok, { status: 200, json: { proto: 3, ok: true, result: { ok: true } } });
+  assert.deepEqual(ok, { status: 200, json: { proto: 4, ok: true, result: { ok: true } } });
   assert.deepEqual(got, [["A", "hello"]]);
   // Still everything else is refused by name: no Stop, no mute, no Run (and no card answer on a Mac handed no answer of its own).
   for (const name of ["answer", "interrupt", "setMuted", "clearBox", "clearLane", "broadcast", "phoneRunStart"]) {
-    assert.deepEqual(await b.link.call("Desk", name, ["A", "hello"]), { ok: false, error: "Desk takes only messages and card answers over the link." }, name);
+    assert.deepEqual(await b.link.call("Desk", name, ["A", "hello"]), { ok: false, error: "Desk takes only messages, card answers and runs over the link." }, name);
   }
 });
 
@@ -729,14 +729,14 @@ test("the door's card answer: only [key, fp, one answer]; anything else, a wrong
   for (const args of [["A", "fp1"], ["A", "fp1", { option: 1 }, "x"], ["A", "fp1", { option: 1, keys: "y" }], ["A", "fp1", { keys: "y\n" }], ["A", "fp1", "1"], ["A", "", { option: 1 }], [{ key: "A" }, "fp1", { option: 1 }], [], "A"]) {
     const r = await req(a.url + "/link/call/answer", { key, body: { args } });
     assert.equal(r.status, 400, JSON.stringify(args));
-    assert.deepEqual(r.json, { proto: 3, ok: false, error: "Not allowed over the link." });
+    assert.deepEqual(r.json, { proto: 4, ok: false, error: "Not allowed over the link." });
   }
   assert.equal((await req(a.url + "/link/call/answer", { key, body: { args: ["A", "fp1", { answers: [{ other: "x".repeat(500) }], pad: "x".repeat(80 * 1024) }] } })).status, 413);
   assert.equal((await req(a.url + "/link/call/answer", { key: L.newKey(), body: { args: ["A", "fp1", { option: 1 }] } })).status, 401);
   assert.equal((await req(a.url + "/link/call/answer", { key, body: { args: ["A", "fp1", { option: 1 }] }, from: IPS["church.example.ts.net"] })).status, 403, "a right key from another address answers nothing");
   assert.deepEqual(got, []);
   const ok = await req(a.url + "/link/call/answer", { key, body: { args: ["A", "fp1", { option: 1 }] } });
-  assert.deepEqual(ok, { status: 200, json: { proto: 3, ok: true, result: { ok: true, moved: true } } });
+  assert.deepEqual(ok, { status: 200, json: { proto: 4, ok: true, result: { ok: true, moved: true } } });
   assert.deepEqual(got, [["A", "fp1", { option: 1 }]]);
 });
 
@@ -1038,6 +1038,8 @@ function viewPage({ phone = false, peers = [{ name: "Laptop", online: true, last
     function takeState(s) { roster = s.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a])); agents = s.agents; muted = s.muted || {}; leadKey = s.lead || null; flush = s.flush || null; mailCounts = s.mail || null; groupNames = s.groups || groupNames; lkApply(); }
     function render() { rec("render"); } function renderRail() { rec("renderRail"); lkRailDraw(); } function refreshPanes() { rec("refreshPanes"); }
     function renderLog(k, o) { rec("renderLog", k, o); } function loadOlder(k) { rec("loadOlder", k); }
+    const sentPending = {}; function addPending(k, text) { const e = { text, at: 1 }; (sentPending[k] ||= []).push(e); rec("addPending", k, text); return e; }
+    function removePending(k, e) { sentPending[k] = (sentPending[k] || []).filter((x) => x !== e); rec("removePending", k, e.text); }
     function loadItems(k) { rec("loadItems", k); if (isLinked(k)) lkNewest(k); }
     function openHere(k) { rec("openHere", k); if (!panes.includes(k)) panes.push(k); focusedId = k; loadItems(k); }
     function closeMenu() { rec("closeMenu"); menuEl = null; } function placeMenu(x, y) { rec("placeMenu", x, y); }`, ctx);
@@ -1126,6 +1128,32 @@ test("a linked Mac in view: a push that moved none of its rows draws nothing, on
   await settle();
   assert.equal(p.get("linkView"), null, "unlinked while in view: back to This Mac");
   assert.deepEqual(p.val("roster.map((a) => a.key)"), ["x"]);
+});
+
+test("a linked chat's newest page: asked again after 1 s once it loaded, after 3 s when the read failed", async () => {
+  const p = viewPage();
+  await p.get('lkPick("Laptop", "a@Laptop")');
+  await settle();
+  const K = "a@Laptop";
+  assert.equal(p.asked("linkPage").length, 1);
+  await p.get(`lkNewest("${K}")`);
+  assert.equal(p.asked("linkPage").length, 1, "asked a moment ago");
+  assert.equal(p.timers.at(-1).ms, 1000, "once more when the short pause is over");
+  p.clock.t += 1000;
+  p.answers.linkPage = () => ({ items: [], more: false, before: null, error: "Laptop is offline." });
+  await p.get(`lkNewest("${K}")`);
+  assert.equal(p.asked("linkPage").length, 2);
+  assert.deepEqual(p.val(`items["${K}"].map((i) => i.seq)`), [2, 3], "a failed read keeps what is held");
+  p.clock.t += 1500;
+  await p.get(`lkNewest("${K}")`);
+  assert.equal(p.asked("linkPage").length, 2, "a read that failed is not asked again for 3 s");
+  p.clock.t += 1500;
+  p.answers.linkPage = () => ({ items: [{ seq: 3 }, { seq: 4 }], more: true, before: 3 });
+  await p.get(`lkNewest("${K}")`);
+  assert.equal(p.asked("linkPage").length, 3);
+  p.clock.t += 1000;
+  await p.get(`lkNewest("${K}")`);
+  assert.equal(p.asked("linkPage").length, 4, "it loaded: the short pause again");
 });
 
 test("a linked chat: it opens on its newest page, catches up when its row's lastSeq moves, and pages older at the top", async () => {
@@ -1253,13 +1281,27 @@ test("a message to a linked agent: text only through linkSend, the box empties w
   p.get(`lkDraft("${k}").text = "  hello <there>  "`);
   const pages = p.asked("linkPage").length, sent = p.get(`lkSend("${k}")`);
   assert.deepEqual(p.asked("linkSend").at(-1), ["linkSend", k, "hello <there>"]);
-  assert.equal(ta.readOnly, true);
+  assert.deepEqual([ta.readOnly, ta.value, p.get(`lkDraft("${k}").text`)], [false, "", ""], "the box empties at once and stays open");
+  assert.deepEqual(p.val(`sentPending["${k}"].map((e) => e.text)`), ["hello <there>"], "his bubble is up before that Mac answers");
+  assert.deepEqual(p.did("renderLog").at(-1), ["renderLog", k, { forceBottom: true }]);
   assert.match(btn.outerHTML, /class="send is-wait" data-lksend="a@Laptop" data-act="wait" aria-label="Sending" aria-busy="true"[^>]*disabled><span class="spin"/);
   await p.get(`lkSend("${k}")`);
   assert.equal(p.asked("linkSend").length, 1, "a second press while it goes sends nothing");
   btn.dataset.act = "wait"; go({ ok: true }); await sent;
   assert.deepEqual([p.get(`lkDraft("${k}").text`), ta.value, ta.readOnly, msg.textContent], ["", "", false, ""]);
   assert.equal(p.asked("linkPage").length, pages + 1, "the chat's newest page is read at once");
+  assert.equal(p.val(`sentPending["${k}"].length`), 1, "the bubble stays until that Mac's transcript holds it (chat.js)");
+  const chase = p.timers.filter((t) => /lkChase/.test(String(t.fn)));
+  assert.deepEqual(chase.map((t) => t.ms), [400], "one more read is set, and each sets the next: 400, 1000, 2000 ms");
+  p.get(`sentPending["${k}"] = []`);
+
+  // Typed while one goes out and it is refused: the refused words come back ahead of the new typing.
+  { let stop; p.answers.linkSend = () => new Promise((r) => { stop = r; });
+    p.get(`lkDraft("${k}").text = "first"`); const going = p.get(`lkSend("${k}")`);
+    p.get(`lkDraft("${k}").text = "second"`);
+    stop({ ok: false, error: "busy." }); await going;
+    assert.equal(p.get(`lkDraft("${k}").text`), "first\n\nsecond");
+    assert.deepEqual(p.val(`sentPending["${k}"]`), [], "the bubble comes down"); }
 
   // Refused, offline, unsure, no answer: the text stays, the reason shows, nothing goes again by itself.
   const tryIt = async (answer) => {
@@ -1267,6 +1309,7 @@ test("a message to a linked agent: text only through linkSend, the box empties w
     const n = p.asked("linkSend").length; await p.get(`lkSend("${k}")`);
     assert.equal(p.asked("linkSend").length, n + 1);
     assert.deepEqual([p.get(`lkDraft("${k}").text`), ta.value, ta.readOnly], ["again", "again", false]);
+    assert.deepEqual(p.val(`sentPending["${k}"]`), [], "no bubble is left for a message that did not go");
     return msg.textContent;
   };
   assert.equal(await tryIt({ ok: false, error: "Waiting on your answer to a prompt." }), "Not sent: Waiting on your answer to a prompt.");
@@ -1341,7 +1384,7 @@ test("a linked chat in the page: the link's own text box, and no mute, mode or r
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
   const app = read("renderer/app.js"), chat = read("renderer/chat.js");
   assert.match(app, /const isLinked = \(k\) => !!linkView && typeof k === "string" && k\.length > linkView\.length \+ 1 && k\.endsWith\("@" \+ linkView\);/);
-  assert.match(app, /\$\{isLinked\(k\) \? \(typeof lkFoot === "function" \? lkFoot\(k\) : ""\) : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/, "the link's foot where the five slots and the composer would be");
+  assert.match(app, /\$\{isLinked\(k\) \? `<div class="runp-slot" data-runp="\$\{esc\(k\)\}">\$\{runPanelHtml\(k\)\}<\/div>\$\{typeof lkFoot === "function" \? lkFoot\(k\) : ""\}` : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/, "a linked chat keeps the run slot, then the link's foot where the other slots and the composer would be");
   assert.match(app, /if \(isLinked\(k\)\) \{ if \(typeof lkDrawFoot === "function"\) lkDrawFoot\(k\); \}[^\n]*\n\s*else \{\n\s*refreshComposerLabels\(k\);\n\s*drawAsk\(k\);\n\s*drawConn\(k\);[^\n]*\n\s*drawStart\(k\);[^\n]*\n\s*drawBgt\(k\);[^\n]*\n\s*\}/);
   assert.match(app, /function saveLayout\(\) \{\n  if \(linkView\) return;/);
   assert.match(app, /function focus\(k\) \{\n  focusedId = k;\n  if \(isLinked\(k\)\) return void window\.cr\.focus\(null\);/);
@@ -1351,7 +1394,7 @@ test("a linked chat in the page: the link's own text box, and no mute, mode or r
   assert.match(app, /\$\{isLinked\(k\) \? "" : `<hr>\n\s*\$\{S\.canMarkUnread/, "the row menu ends after Open, Open in split, Close split");
   assert.match(app, /function openHere\(k\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
   assert.match(app, /function openSplit\(k[^)]*\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
-  assert.match(app, /chats\.filter\(\(k\) => !isLinked\(k\)\)\.forEach\(loadRuns\);/);
+  assert.match(app, /\n  chats\.forEach\(loadRuns\);/, "a linked chat loads its runs too, from the Mac that owns it");
   assert.match(app, /if \(typeof lkApply === "function"\) lkApply\(\);[^\n]*\n\}\n/, "takeState's last step");
   assert.match(app, /if \(typeof lkAfterState === "function"\) lkAfterState\(\);/);
   assert.match(app, /if \(typeof lkRailDraw === "function"\) lkRailDraw\(\);/);
@@ -1436,7 +1479,7 @@ test("a linked chat on the phone: the link's own text box; a linked row and chat
   assert.match(phone, /if \(linkView && !roster\.length && typeof lkEmpty === "function"\) list\.push\(\{ id: "lk:none"/);
   // The chat: the header ends after the status line; one foot line where the slots and the composer would be.
   assert.match(phone, /\$\{linked \? "" : `\$\{ringBtn\(k\)\}\n\s*<button type="button" class="pmute"[^\n]*<\/button>`\}\n\s*<\/header>/);
-  assert.match(phone, /\$\{linked \? \(typeof lkFoot === "function" \? lkFoot\(k\) : ""\) : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/);
+  assert.match(phone, /\$\{linked \? `<div class="runp-slot" data-runp="\$\{esc\(k\)\}">\$\{runPanelHtml\(k\)\}<\/div>\$\{typeof lkFoot === "function" \? lkFoot\(k\) : ""\}` : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/);
   // Opening: This Mac's chat while away returns to This Mac; a linked one tells main no chat is in view and marks nothing.
   assert.match(phone, /openHere = function \(k, fromHistory = false\) \{\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
   assert.match(phone, /if \(isLinked\(k\)\) window\.cr\.focus\(null\);[^\n]*\n  else \{\n\s*window\.cr\.focus\(k\);[^\n]*\n\s*window\.cr\.markRead\(k\);\n  \}/);
@@ -1719,4 +1762,264 @@ test("update, the page: Devices shows Update beside Unlink only for a Mac with o
   for (const bad of [[], ["Laptop", "0.1.28"], [5], ["x".repeat(41)]]) assert.equal(ROUTES.linkUpdate.args(bad), null, JSON.stringify(bad));
   assert.deepEqual([ROUTES.linkUpdateAll.args([]), ROUTES.linkUpdateAll.args(["Laptop"])], [[], null]);
   assert.ok(!ROUTES.linkUpdate.passive && !ROUTES.linkUpdateAll.passive && ROUTES.linkUpdate.channel === "cr:link-update" && ROUTES.linkUpdateAll.channel === "cr:link-update-all");
+});
+
+test("a linked Mac's change is read at once after a quiet spell, and at most once per refreshMs while it keeps changing", async () => {
+  const { createLinkClient } = require("../client");
+  let push, reads = 0, t = 1000;
+  const body = new ReadableStream({ start(c) { push = (x) => c.enqueue(new TextEncoder().encode(x)); } });
+  const fetch = async (url) => {
+    if (url.endsWith("/link/events")) return { status: 200, body };
+    if (url.endsWith("/link/call/snapshot")) { reads++; return { status: 200, json: async () => ({ ok: true, result: { roster: [], agents: {}, n: reads } }) }; }
+    return { status: 403, json: async () => ({ ok: false, error: "no." }) };
+  };
+  const c = createLinkClient({ store: { peers: () => [{ name: "Desk", host: "desk.example", key: "k" }] }, me: () => ({ name: "Laptop", host: "laptop.example" }), fetch, now: () => t, refreshMs: 300, log: () => {} });
+  c.start();
+  try {
+    await wait(40); assert.equal(reads, 1, "read whole when its stream opens");
+    t += 5000; push("event: changed\ndata: {}\n\n");
+    await wait(40); assert.equal(reads, 2, "the first change after a quiet spell is read at once");
+    push("event: changed\ndata: {}\n\n");
+    await wait(40); assert.equal(reads, 2, "the next waits out the pause");
+    await wait(330); assert.equal(reads, 3);
+  } finally { c.stop(); }
+});
+
+test("a linked Mac the user looks at is read once per fastMs while it changes, its update status once per statusMs", async () => {
+  const { createLinkClient } = require("../client");
+  let push, reads = 0, status = 0, t = 1000;
+  const body = new ReadableStream({ start(c) { push = (x) => c.enqueue(new TextEncoder().encode(x)); } });
+  const fetch = async (url) => {
+    if (url.endsWith("/link/events")) return { status: 200, body };
+    if (url.endsWith("/link/call/snapshot")) { reads++; return { status: 200, json: async () => ({ ok: true, result: { roster: [], agents: {}, n: reads } }) }; }
+    if (url.endsWith("/link/call/updateStatus")) { status++; return { status: 200, json: async () => ({ ok: true, result: { release: true, version: "0.1.33", state: "current" } }) }; }
+    return { status: 403, json: async () => ({ ok: false, error: "no." }) };
+  };
+  const c = createLinkClient({ store: { peers: () => [{ name: "Desk", host: "desk.example", key: "k" }] }, me: () => ({ name: "Laptop", host: "laptop.example" }), fetch, now: () => t, refreshMs: 5000, fastMs: 300, lookMs: 2000, log: () => {} });
+  c.start();
+  try {
+    await wait(40); assert.equal(reads, 1); assert.equal(status, 1, "its status is read with the first read");
+    c.looked("Nobody"); // a Mac that is not linked: nothing
+    t += 400; push("event: changed\ndata: {}\n\n");
+    await wait(40); assert.equal(reads, 1, "nobody looks: the long pause holds");
+    c.looked("desk");
+    await wait(40); assert.equal(reads, 2, "looked at: the read owed at the long pause is brought forward");
+    assert.equal(status, 1, "the status is not read again inside statusMs");
+    push("event: changed\ndata: {}\n\n");
+    await wait(40); assert.equal(reads, 2, "the next waits out the short pause");
+    t += 300; await wait(340); assert.equal(reads, 3);
+    t += 3000; push("event: changed\ndata: {}\n\n");
+    await wait(40); assert.equal(reads, 3, "not looked at for lookMs: the long pause again");
+  } finally { c.stop(); }
+});
+
+// ---------- Run over the link: the user's Run of a block in a linked agent's chat (ruled 2026-12-12) ----------
+
+const { registerRunActions } = require("../../../main/run-actions");
+const { createLinkRuns } = require("../runs");
+
+// The owning Mac's real run calls (run-actions.js) over a runner that starts nothing.
+function ownRuns() {
+  const started = [], replies = [], stops = [];
+  const runner = {
+    start: async (o) => { const run = { id: "r" + (started.length + 1), key: o.key, command: o.command, cwd: o.cwd, status: "running", startedAt: 1 }; started.push({ ...o, id: run.id }); return run; },
+    list: async (key) => started.filter((s) => s.key === key).map((s) => ({ id: s.id, key: s.key, command: s.command, status: "running" })),
+    output: async (id) => ({ id, key: started.find((s) => s.id === id).key, status: "running", text: "out of " + id }),
+    get: () => ({}), stop: async (id) => { stops.push(id); return {}; }, reply: async (id, text, secret) => { replies.push([id, text, secret]); return {}; },
+  };
+  const { api, pending } = registerRunActions({ ipc: { handle() {} }, runner, fromApp: () => false, validKey: (k) => k === "A", cwdOf: () => "/work/a", nameOf: () => "Agent A", clipboard: {} });
+  const runs = { prepare: api.peerRunPrepare, start: api.peerRunStart, cancel: api.runCancel, list: api.runs, output: api.runOutput, stop: api.runStop, reply: api.runReply };
+  return { runs, api, pending, started, replies, stops };
+}
+const touchOk = (asked = []) => ({ can: () => true, prompt: async (reason) => { asked.push(reason); } });
+
+test("lib: each run call takes exactly its own arguments", () => {
+  assert.deepEqual(L.runArgs("runPrepare", ["A", "echo hi"]), ["A", "echo hi"]);
+  assert.deepEqual(L.runArgs("runPrepare", ["A", ["cd x", "make"]]), ["A", ["cd x", "make"]]);
+  for (const bad of [["A"], ["A", ""], ["A", "  "], ["A", "x", 1], ["A", ["one"]], ["A", ["a", ""]], ["A", Array(21).fill("x")], ["A", "x".repeat(L.RUN_MAX + 1)], [5, "x"], ["A", { c: "x" }]]) assert.equal(L.runArgs("runPrepare", bad), null, JSON.stringify(bad).slice(0, 60));
+  assert.deepEqual(L.runArgs("runStart", ["tok"]), ["tok"]);
+  for (const bad of [[], ["tok", "echo hi"], [""], [{}], "tok"]) assert.equal(L.runArgs("runStart", bad), null);
+  assert.deepEqual(L.runArgs("runReply", ["r1", "y"]), ["r1", "y"]);
+  assert.deepEqual(L.runArgs("runReply", ["r1", "pw", true]), ["r1", "pw", true]);
+  for (const bad of [["r1"], ["r1", "y", false], ["r1", "y", "true"], ["r1", "x".repeat(201)], ["r1", ""]]) assert.equal(L.runArgs("runReply", bad), null);
+  for (const name of ["runCancel", "runs", "runOutput", "runStop"]) { assert.deepEqual(L.runArgs(name, ["x"]), ["x"]); assert.equal(L.runArgs(name, ["x", "y"]), null); assert.equal(L.runArgs(name, []), null); }
+  for (const name of ["runOpen", "laneOpen", "copy", "runSentFull", "phoneRunStart", "peerRunStart", "constructor", "toString"]) { assert.equal(L.isRun(name), false, name); assert.equal(L.runArgs(name, ["x"]), null, name); }
+});
+
+test("a run over the link: Touch ID on the asking Mac first, then the owning Mac's own run starts it, once, logged on both by size and hash", async (t) => {
+  const own = ownRuns(), asked = [];
+  const { a, b } = await pair(t, {}, {}, { touchId: touchOk(asked) }, { runs: own.runs, sessionOf: () => "sess-1" });
+  const p = await b.link.sends.linkRunPrepare("A@Desk", "echo secret-words");
+  assert.equal(p.ok, true);
+  assert.deepEqual({ command: p.command, cwd: p.cwd, lane: p.lane, mac: p.mac }, { command: "echo secret-words", cwd: "/work/a", lane: "Agent A", mac: "Desk" });
+  const [theirs] = [...own.pending.keys()];
+  assert.notEqual(p.token, theirs, "the page never holds the owning Mac's token");
+  assert.deepEqual(asked, [], "preparing asks nobody to confirm");
+  assert.deepEqual(own.started, []);
+  // The owning Mac's token opens neither of its other doors.
+  assert.equal((await own.api.runStart(theirs)).ok, false);
+  const p2 = await b.link.sends.linkRunPrepare("A@Desk", "echo secret-words");
+  const r = await b.link.sends.linkRunStart(p2.token);
+  assert.deepEqual(asked, ["run a command on Desk"]);
+  assert.equal(r.ok, true);
+  assert.equal(r.run.key, "A@Desk", "the run is drawn under the linked key");
+  assert.equal(own.started.length, 1);
+  assert.deepEqual({ key: own.started[0].key, command: own.started[0].command, cwd: own.started[0].cwd, hand: own.started[0].hand }, { key: "A", command: "echo secret-words", cwd: "/work/a", hand: true });
+  // Spent: the same token starts nothing again, and the first (its owning token was used up by the other door's try) is gone too.
+  assert.deepEqual(await b.link.sends.linkRunStart(p2.token), { ok: false, error: "That confirm expired. Press Run on the block again." });
+  assert.equal((await b.link.sends.linkRunStart(p.token)).ok, false);
+  assert.equal(own.started.length, 1);
+  assert.ok(a.logs.some((l) => l.startsWith("run from Laptop: started, 17 bytes, sha256 ") && l.endsWith(", run r1, session sess-1, for A")), a.logs.join("\n"));
+  assert.ok(b.logs.some((l) => l.startsWith("run on Desk: started, 17 bytes, sha256 ") && l.endsWith(", for A")));
+  assert.ok(![...a.logs, ...b.logs].some((l) => /secret-words/.test(l)), "no log holds a word of a command");
+  // Its list, its output, Stop and an answer, each through the owning Mac's own call.
+  const list = await b.link.sends.linkRuns("A@Desk");
+  assert.deepEqual(list.runs.map((x) => [x.id, x.key]), [["r1", "A@Desk"]]);
+  assert.equal((await b.link.sends.linkRunOutput("A@Desk", "r1")).run.text, "out of r1");
+  assert.equal((await b.link.sends.linkRunOutput("A@Desk", "r1")).run.key, "A@Desk");
+  assert.equal((await b.link.sends.linkRunStop("A@Desk", "r1")).ok, true);
+  assert.equal((await b.link.sends.linkRunReply("A@Desk", "r1", "hunter2", true)).ok, true);
+  assert.deepEqual([own.stops, own.replies], [["r1"], [["r1", "hunter2", true]]]);
+  assert.ok(a.logs.includes("run stop from Laptop: run r1") && a.logs.includes("run answer from Laptop: run r1"));
+  assert.ok(!a.logs.some((l) => /hunter2/.test(l)));
+  // Run all: a list of commands is one run.
+  const all = await b.link.sends.linkRunPrepare("A@Desk", ["cd x", "make"]);
+  assert.deepEqual(all.steps, ["cd x", "make"]);
+  assert.equal((await b.link.sends.linkRunStart(all.token)).ok, true);
+  assert.deepEqual(own.started[1].steps, ["cd x", "make"]);
+  // Not a linked key, a Mac that is not linked, an agent that Mac does not have: nothing starts.
+  for (const k of ["A", null, "A@"]) assert.deepEqual(await b.link.sends.linkRunPrepare(k, "ls"), { ok: false, error: "That can't be run over the link." });
+  assert.deepEqual(await b.link.sends.linkRunPrepare("A@Church", "ls"), { ok: false, error: "That Mac isn't linked." });
+  assert.deepEqual(await b.link.sends.linkRunPrepare("Z@Desk", "ls"), { ok: false, error: "Unknown agent." });
+  assert.equal(own.started.length, 2);
+});
+
+test("a run over the link is never started without the confirm: no Touch ID refuses in words before anything is asked; a refused Touch ID gives the token back", async (t) => {
+  const own = ownRuns();
+  let touch = { can: () => false, prompt: async () => { throw new Error("must not be asked"); } };
+  const { b } = await pair(t, {}, {}, { touchId: { can: () => touch.can(), prompt: (r) => touch.prompt(r) } }, { runs: own.runs });
+  assert.deepEqual(await b.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, error: "This Mac has no Touch ID to confirm with. Run it at Desk, or from your phone." });
+  assert.equal(own.pending.size, 0, "the owning Mac was asked nothing");
+  touch = { can: () => true, prompt: async () => { throw new Error("cancelled"); } };
+  const p = await b.link.sends.linkRunPrepare("A@Desk", "ls");
+  assert.equal(own.pending.size, 1);
+  assert.deepEqual(await b.link.sends.linkRunStart(p.token), { ok: false, error: "Touch ID did not confirm this run, so nothing ran. Press Run on the block again." });
+  assert.ok(await until(() => own.pending.size === 0), "the unused token is given back");
+  assert.deepEqual(own.started, []);
+  // Cancel gives it back too; the window's token never works at the phone's door.
+  touch = touchOk();
+  const c = await b.link.sends.linkRunPrepare("A@Desk", "ls");
+  assert.deepEqual(await b.link.sends.linkRunCancel(c.token), { ok: true });
+  assert.ok(await until(() => own.pending.size === 0));
+  assert.equal((await b.link.sends.linkRunStart(c.token)).ok, false);
+  const d = await b.link.sends.linkRunPrepare("A@Desk", "ls");
+  assert.deepEqual(await b.link.sends.phoneLinkRunStart(d.token, { id: "x" }), { ok: false, error: "That confirm expired. Press Run on the block again." });
+  assert.deepEqual(own.started, []);
+});
+
+test("the phone's run over the link: Face ID bound to this side's token, or nothing starts", async (t) => {
+  const own = ownRuns(), verified = [];
+  let on = true;
+  const auth = { runOptions: async (token) => ({ challenge: "for-" + token }), runVerify: async (token, a) => { verified.push(token); return a.good === true; } };
+  const { b } = await pair(t, {}, {}, { phoneAuth: () => (on ? auth : null) }, { runs: own.runs });
+  const p = await b.link.sends.phoneLinkRunPrepare("A@Desk", "ls");
+  assert.equal(p.ok, true);
+  assert.deepEqual(p.webauthn, { challenge: "for-" + p.token });
+  assert.deepEqual(await b.link.sends.phoneLinkRunStart(p.token, { good: false }), { ok: false, error: "Face ID did not confirm this run, so nothing ran. Press Run on the block again." });
+  assert.deepEqual(own.started, []);
+  assert.deepEqual(await b.link.sends.phoneLinkRunStart(p.token, { good: true }), { ok: false, error: "That confirm expired. Press Run on the block again." }, "a token is spent on its first try");
+  const q = await b.link.sends.phoneLinkRunPrepare("A@Desk", "ls");
+  for (const bad of [null, undefined, "yes"]) assert.equal((await b.link.sends.phoneLinkRunStart((await b.link.sends.phoneLinkRunPrepare("A@Desk", "ls")).token, bad)).ok, false);
+  // The phone's token never works at the window's door (no Touch ID is even asked).
+  assert.deepEqual(await b.link.sends.linkRunStart(q.token), { ok: false, error: "That confirm expired. Press Run on the block again." });
+  const ok = await b.link.sends.phoneLinkRunPrepare("A@Desk", "ls");
+  const r = await b.link.sends.phoneLinkRunStart(ok.token, { good: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.run.key, "A@Desk");
+  assert.equal(verified.at(-1), ok.token);
+  assert.equal(own.started.length, 1);
+  on = false;
+  assert.deepEqual(await b.link.sends.phoneLinkRunPrepare("A@Desk", "ls"), { ok: false, error: "Phone access is off." });
+});
+
+test("the door's run: exact arguments only; a start needs a token this Mac's prepare made for that Mac; a Mac handed no runs takes none", async (t) => {
+  const own = ownRuns();
+  let key = "";
+  const viaLaptop = served(() => IPS["laptop.example.ts.net"]);
+  const { a, b } = await pair(t, {}, {}, { fetch: (url, o = {}) => { const h = (o.headers || {}).Authorization; if (h) key = h.slice(7); return viaLaptop(url, o); } }, { runs: own.runs });
+  assert.ok(await until(() => L.KEY_RE.test(key)));
+  for (const [name, args] of [["runPrepare", ["A"]], ["runPrepare", ["A", "ls", { hand: true }]], ["runPrepare", "A"], ["runStart", ["t", "ls"]], ["runStart", []], ["runReply", ["r1", "y", false]], ["runStop", ["r1", "x"]]]) {
+    const r = await req(a.url + "/link/call/" + name, { key, body: { args } });
+    assert.deepEqual(r, { status: 400, json: { proto: 4, ok: false, error: "Not allowed over the link." } }, name);
+  }
+  assert.equal((await req(a.url + "/link/call/runPrepare", { key: L.newKey(), body: { args: ["A", "ls"] } })).status, 401);
+  assert.equal((await req(a.url + "/link/call/runPrepare", { key, body: { args: ["A", "ls"] }, from: IPS["church.example.ts.net"] })).status, 403, "a right key from another address prepares nothing");
+  assert.equal(own.pending.size, 0);
+  // A token this door never handed out (a guess, or one made at the Mac's own window) starts nothing.
+  const local = await own.api.runPrepare("A", "ls");
+  for (const tok of ["nope", local.token]) {
+    assert.deepEqual((await req(a.url + "/link/call/runStart", { key, body: { args: [tok] } })).json, { proto: 4, ok: true, result: { ok: false, error: "That confirm expired. Press Run on the block again." } });
+  }
+  assert.ok(a.logs.includes("run from Laptop: refused (no such confirm)"));
+  assert.deepEqual(own.started, []);
+  const p = (await req(a.url + "/link/call/runPrepare", { key, body: { args: ["A", "ls"] } })).json.result;
+  assert.equal(p.ok, true);
+  assert.equal((await req(a.url + "/link/call/runStart", { key, body: { args: [p.token] } })).json.result.ok, true);
+  assert.equal((await req(a.url + "/link/call/runStart", { key, body: { args: [p.token] } })).json.result.ok, false, "once");
+  assert.equal(own.started.length, 1);
+  // Never Open in Terminal, the clipboard, or the Mac's own doors by name.
+  for (const name of ["runOpen", "laneOpen", "copy", "runSentFull", "peerRunStart", "phoneRunStart", "linkRunStart"]) assert.deepEqual(await b.link.call("Desk", name, ["r1"]), { ok: false, error: "Desk takes only messages, card answers and runs over the link." }, name);
+  // A Mac handed no run calls of its own refuses each by name.
+  const { a: a2, b: b2 } = await pair(t, {}, {}, { touchId: touchOk() });
+  assert.deepEqual(await b2.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, error: "Desk takes only messages, card answers and runs over the link." });
+  assert.ok(a2);
+});
+
+test("a run to a Mac that is away: no answer to a start is 'may have started', never offline; an older Mac is never asked", async (t) => {
+  const own = ownRuns(), seen = [];
+  let hang = false, oldProto = false;
+  const viaLaptop = served(() => IPS["laptop.example.ts.net"]);
+  const fetchB = async (url, o = {}) => {
+    seen.push(String(url).split("/link/")[1]);
+    if (hang && String(url).endsWith("/link/call/runStart")) return new Promise((_, rej) => { o.signal.addEventListener("abort", () => rej(o.signal.reason)); });
+    const res = await viaLaptop(url, o);
+    if (oldProto && String(url).endsWith("/link/call/snapshot")) return Response.json({ ...(await res.json()), proto: 3 });
+    return res;
+  };
+  const { a, b } = await pair(t, {}, {}, { fetch: fetchB, touchId: touchOk(), runStartMs: 80 }, { runs: own.runs });
+  const p = await b.link.sends.linkRunPrepare("A@Desk", "ls");
+  hang = true;
+  assert.deepEqual(await b.link.sends.linkRunStart(p.token), { ok: false, unsure: true, error: "Desk stopped answering, so the command may have started. Check its chat before running it again." });
+  assert.ok(b.logs.some((l) => l.startsWith("run on Desk: no answer, ")));
+  hang = false;
+  // An older Mac: told to update, and no run call is made to it.
+  oldProto = true;
+  a.link.changed();
+  assert.ok(await until(() => b.link.view()[0].update === true));
+  const n = seen.filter((s) => s.startsWith("call/run")).length;
+  assert.deepEqual(await b.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, update: true, error: "Nothing ran: update Control Room on Desk first." });
+  assert.equal(seen.filter((s) => s.startsWith("call/run")).length, n);
+  // Offline (heard from before, quiet now): not tried.
+  oldProto = false;
+  a.link.stop(); a.server.close(); a.server.closeAllConnections();
+  assert.ok(await until(() => b.link.view()[0].online === false));
+  const r = await b.link.sends.linkRunPrepare("A@Desk", "ls");
+  assert.equal(r.ok, false);
+  assert.match(r.error, /^Nothing ran: (Desk is offline|update Control Room on Desk first)\.$/);
+});
+
+test("the phone's routes for a run over the link: the phone's own pair only, each with its exact arguments", () => {
+  assert.equal(ROUTES.linkRunPrepare, undefined, "the window's pair (Touch ID on the Mac) is not on the phone");
+  assert.equal(ROUTES.linkRunStart, undefined);
+  for (const n of ["peerRunPrepare", "peerRunStart"]) assert.equal(ROUTES[n], undefined, n);
+  assert.equal(ROUTES.phoneLinkRunPrepare.phoneOnly, true);
+  assert.equal(ROUTES.phoneLinkRunStart.phoneOnly, true);
+  assert.deepEqual(ROUTES.phoneLinkRunPrepare.args(["A@Desk", "ls"]), ["A@Desk", "ls"]);
+  assert.equal(ROUTES.phoneLinkRunPrepare.args(["A@Desk", "ls", 1]), null);
+  assert.deepEqual(ROUTES.phoneLinkRunStart.args(["tok", { id: "x" }]), ["tok", { id: "x" }]);
+  assert.equal(ROUTES.phoneLinkRunStart.args(["tok"]), null);
+  assert.deepEqual(ROUTES.linkRunReply.args(["A@Desk", "r1", "y", true]), ["A@Desk", "r1", "y", true]);
+  assert.equal(ROUTES.linkRunReply.args(["A@Desk", "r1", "y", false]), null);
+  assert.equal(ROUTES.linkRuns.passive && ROUTES.linkRunOutput.passive, true);
+  assert.ok(!ROUTES.linkRunStop.passive && !ROUTES.linkRunCancel.passive && !ROUTES.linkRunReply.passive);
 });
