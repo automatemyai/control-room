@@ -170,6 +170,53 @@ test("the pairing command: a line that is not { pid }, or no line, gets no answe
   assert.equal(s.shown.length, 0);
 });
 
+test("a phone's code from Terminal: the phone door's own code on that terminal only; a paired phone ends it; Ctrl-C closes its own code", async (t) => {
+  const dir = tmp(t), shown = [], sock = path.join(dir, "p.sock");
+  let open = null, ids = ["old"];
+  const closed = [];
+  const phone = { open: () => { open = "ABCDEFGH"; return { code: open, expiresAt: 9 }; }, holds: (c) => open === c, close: (c) => { closed.push(c); if (open === c) open = null; }, ids: () => ids };
+  const pairing = createPairing({});
+  const pd = createPairDoor({ pairing, store: { peers: () => [] }, me: () => ({ name: "Church Mac", host: "church.example.ts.net" }), phone,
+    procs: async () => PS, agentPids: () => NONE, writeTty: (tty, text) => shown.push({ tty, text }), log: () => {} });
+  const srv = pd.serve(sock);
+  t.after(() => srv.close());
+  const run = (pid, argv) => { const out = []; let code = null;
+    const c = CLI.main({ sock, out: (x) => out.push(x), exit: (n) => { code = n; }, tty: true, pid, what: argv });
+    return { out, c, code: () => code }; };
+  const a = run(510, "phone");
+  assert.ok(await until(() => a.out.length === 1));
+  assert.match(shown[0].text, /Code {6}ABCD EFGH/);
+  assert.match(shown[0].text, /Address {3}church\.example\.ts\.net/);
+  assert.match(a.out[0], /Settings › Macs › Add a Mac…/);
+  assert.ok(!a.out.join("").includes("ABCD"), "the code never crosses the socket");
+  assert.equal(pairing.isOpen(), false, "a phone's code opens no Mac linking");
+  ids = ["old", "new"]; open = null; // the phone used it
+  assert.ok(await until(() => a.code() !== null));
+  assert.deepEqual([a.out.at(-1), a.code()], ["Phone paired.", 0]);
+  // Ctrl-C: the command's own code is closed.
+  const b = run(510, "phone");
+  assert.ok(await until(() => b.out.length === 1));
+  b.c.destroy();
+  assert.ok(await until(() => open === null));
+  assert.equal(closed.at(-1), "ABCDEFGH");
+  // An agent's shell is refused in the phone's words, and nothing opens.
+  const n = shown.length, c = run(710, "phone");
+  assert.ok(await until(() => c.code() !== null));
+  assert.match(c.out[0], /An agent can't pair a phone\. Run this in a Terminal window on Church Mac itself\./);
+  assert.equal(shown.length, n);
+});
+
+test("a phone's code from Terminal on a Mac with no phone door is refused in words", async (t) => {
+  const dir = tmp(t), sock = path.join(dir, "p.sock");
+  const pd = createPairDoor({ pairing: createPairing({}), store: { peers: () => [] }, me: () => ({ name: "Church Mac", host: "h" }), procs: async () => PS, agentPids: () => NONE, writeTty: () => { throw new Error("never"); }, log: () => {} });
+  const srv = pd.serve(sock);
+  t.after(() => srv.close());
+  const out = []; let code = null;
+  CLI.main({ sock, out: (x) => out.push(x), exit: (n) => { code = n; }, tty: true, pid: 510, what: "phone" });
+  assert.ok(await until(() => code !== null));
+  assert.deepEqual([out[0], code], ["Phone access isn't set up on this Mac.", 1]);
+});
+
 test("the link add-on serves it over its own pairing window and saved Macs", async (t) => {
   const dir = tmp(t), shown = [];
   const link = createLink({ dir, api: {}, macName: "Church Mac", host: "church.example.ts.net", log: () => {}, addressesOf: async () => [] });

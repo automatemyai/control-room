@@ -3,7 +3,9 @@
 // window that only the user's click in the desktop window opens. Sign-in replaces "only the user's window" for this door.
 // - Pairing: a one-time 8-character code, 5 minutes, memory only (never logged, never written). A wrong code
 //   counts; the 5th wrong one closes the window until the user clicks "Pair phone" again. Compared in constant time.
-// - Credentials: public key + counter in the store (`phoneCredentials`); "Forget phones" removes them all.
+// - Credentials: public key + counter in the store (`phoneCredentials`), each with the kind of device that made it
+//   (`device`: "iPhone", from the pairing request; a word, never the whole user agent). "Forget phones" removes them
+//   all; forget(id) removes one and ends its sessions (the menu bar's Paired Devices › Remove…).
 // - Sessions: a random 256-bit id handed to the phone in its cookie (set by server.js: HttpOnly, Secure,
 //   SameSite=Strict). Ends at the next 3:00 AM on the Mac's clock after sign-in (lib/central.js TZ, DST-correct; never
 //   refreshed; ruled 2026-11-04), or after 2 hours with no request the user made
@@ -62,6 +64,16 @@ function nextCutoff(t) {
   return t + 24 * 3600000; // never reached
 }
 
+// The kind of device a pairing came from, for the list of paired devices: one fixed word, never the header itself.
+function deviceWord(ua) {
+  const s = String(ua || "");
+  if (/iPhone/.test(s)) return "iPhone";
+  if (/iPad/.test(s)) return "iPad";
+  if (/Android/.test(s)) return "Android phone";
+  if (/Macintosh/.test(s)) return "Mac browser";
+  return "Phone";
+}
+
 const hashOf = (id) => crypto.createHash("sha256").update(String(id)).digest("hex");
 
 // The session table on disk: [{ h (sha256 of the id), exp, seenAt, cred }], file 0600, temp file + rename.
@@ -105,6 +117,8 @@ function createAuth(deps) {
   const save = () => writeSessions(file, sessions);
   const challenges = new Map(); // challenge -> { kind, exp }
   const signOutListeners = new Set();
+  const phoneListeners = new Set(); // told when the list of paired phones moved (a pairing, a removal)
+  const phonesMoved = () => { for (const fn of phoneListeners) { try { fn(); } catch { /* a listener never breaks a pairing */ } } };
   const MAX_CHALLENGES = 64;
   let pairing = null;           // { code, until, bad }
   const direct = deps.direct && deps.direct.tailnet && typeof deps.direct.others === "function" ? deps.direct : null;
@@ -130,6 +144,13 @@ function createAuth(deps) {
     return { code, url: origin + "/", expiresAt: pairing.until };
   }
   const pairingOpen = () => !!pairing && now() < pairing.until;
+  // One opener's own code (the pairing panel, the Terminal command): is it still the open one; close it and no other.
+  const pairingHolds = (code) => pairingOpen() && typeof code === "string" && pairing.code === code;
+  function closePairing(code) {
+    if (!pairing || (code !== undefined && pairing.code !== code)) return;
+    pairing = null;
+    for (const [c, v] of challenges) if (v.kind === "register") challenges.delete(c);
+  }
 
   // Constant time over equal lengths; a wrong length still does one compare. The 5th miss closes the window.
   function codeMatches(input) {
@@ -178,7 +199,7 @@ function createAuth(deps) {
     return opts;
   }
 
-  async function registerVerify(body) {
+  async function registerVerify(body, { device = null } = {}) {
     if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
     let v;
     try {
@@ -188,9 +209,11 @@ function createAuth(deps) {
     if (!v || !v.verified || !v.registrationInfo) throw new AuthError(403, "The passkey could not be checked. Try again.");
     const c = v.registrationInfo.credential;
     saveCreds([...creds().filter((x) => x.id !== c.id),
-      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now(), ...(direct ? { rp: "tailnet" } : {}) }]);
+      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now(), ...(direct ? { rp: "tailnet" } : {}),
+        ...(typeof device === "string" && device ? { device: device.slice(0, 24) } : {}) }]);
     pairing = null; // one phone per click
     log("a phone was paired");
+    phonesMoved();
     return newSession(c.id);
   }
 
@@ -321,13 +344,36 @@ function createAuth(deps) {
     challenges.clear();
     signOutAll();
     if (n) log(`forgot ${n} phone${n > 1 ? "s" : ""}`);
+    if (n) phonesMoved();
     return n;
   }
 
+  // The paired phones, oldest first: what the list of paired devices shows. Never a key.
+  const phones = () => creds().map((c) => ({ id: c.id, device: typeof c.device === "string" && c.device ? c.device : "Phone",
+    addedAt: Number.isFinite(c.addedAt) ? c.addedAt : null, usedAt: Number.isFinite(c.usedAt) ? c.usedAt : null }));
+
+  // One phone removed: its passkey, its sessions, its open streams and its lock-screen alerts (the sign-out listeners
+  // are handed its id). Every other phone stays signed in. → was it there
+  function forget(id) {
+    const list = creds();
+    if (typeof id !== "string" || !list.some((c) => c.id === id)) return false;
+    saveCreds(list.filter((c) => c.id !== id));
+    for (const [h, s] of sessions) if (s.cred === id) sessions.delete(h);
+    save();
+    challenges.clear(); // a sign-in or run check under way starts over
+    for (const fn of signOutListeners) { try { fn(id); } catch { /* a listener never breaks a removal */ } }
+    log("forgot 1 phone");
+    phonesMoved();
+    return true;
+  }
+  // The passkey the phone call being answered signed in with (during), or null.
+  const currentCred = () => (asking.getStore() || {}).cred || null;
+
   return {
     rpID, origin, trusted, during, direct: !!direct, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
+    pairingHolds, closePairing, phones, forget, currentCred, onPhones: (fn) => { phoneListeners.add(fn); return () => phoneListeners.delete(fn); },
     signOutAll, forgetAll, onSignOut: (fn) => { signOutListeners.add(fn); return () => signOutListeners.delete(fn); }, count: () => creds().length,
   };
 }
 
-module.exports = { createAuth, IDLE_MS, nextCutoff, PAIR_MS, hashOf };
+module.exports = { createAuth, IDLE_MS, nextCutoff, PAIR_MS, hashOf, deviceWord };

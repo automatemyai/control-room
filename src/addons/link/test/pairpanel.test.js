@@ -122,3 +122,59 @@ test("pairing.holds and close(code): one opener never ends another's code", () =
   p.open(); p.close();
   assert.equal(p.isOpen(), false);
 });
+
+// ---- the same panel pairs a phone (the menu's Pair a Phone…) ----
+test("a phone: the panel shows the phone door's code, tells the page when a phone used it, and closes only its own code", () => {
+  let t = 1000, open = null, ids = ["old"];
+  const closed = [];
+  const ticks = new Set();
+  const timers = { setInterval: (fn) => { const h = { fn }; ticks.add(h); return h; }, clearInterval: (h) => ticks.delete(h) };
+  const step = () => { t += WATCH_MS; for (const h of [...ticks]) h.fn(); };
+  const phone = { open: () => { open = "ABCDEFGH"; return { code: open, expiresAt: t + 300000 }; }, holds: (c) => open === c, close: (c) => { closed.push(c); if (open === c) open = null; }, ids: () => ids, direct: true };
+  const pairing = createPairing({ now: () => t });
+  const link = { openPairing: pairing.open, closePairing: pairing.close, pairingHolds: pairing.holds, peerNames: () => [] };
+  const wins = [], handlers = {};
+  class BrowserWindow {
+    constructor(o) { this.o = o; this.sent = []; this.files = []; this.ev = {}; this.dead = false; wins.push(this);
+      this.webContents = { mainFrame: {}, send: (c, p) => this.sent.push([c, p]), setWindowOpenHandler: () => {}, on: () => {} }; }
+    once(n, f) { this.ev[n] = f; } on(n, f) { this.ev[n] = f; }
+    loadFile(f) { this.files.push(f); } show() {} isDestroyed() { return this.dead; }
+    close() { this.dead = true; this.ev.closed(); }
+  }
+  const panel = createPairPanel({ BrowserWindow, ipcMain: { handle: (c, f) => { handlers[c] = f; }, on: () => {} }, app: { focus: () => {} }, nativeTheme: { shouldUseDarkColors: false },
+    link, phone, me: () => ({ name: "Church Mac", host: "church.example.ts.net" }), timers, now: () => t });
+  const w = panel.show("phone");
+  assert.equal(w.o.title, "Pair a Phone");
+  const from = { sender: w.webContents, senderFrame: w.webContents.mainFrame };
+  const r = handlers["pp:open"](from);
+  assert.deepEqual([r.ok, r.kind, r.code, r.host, r.direct], [true, "phone", "ABCDEFGH", "church.example.ts.net", true]);
+  assert.equal(pairing.isOpen(), false, "no Mac linking is opened for a phone");
+  ids = ["old", "new"]; open = null;
+  step();
+  assert.deepEqual(w.sent, [["pp:linked", ""]], "paired: told with no name");
+  // Asked for the other kind while open: its own code is closed and the page starts over as a Mac's.
+  handlers["pp:open"](from);
+  panel.show("mac");
+  assert.equal(closed.at(-1), "ABCDEFGH");
+  assert.equal(w.files.length, 2);
+  assert.equal(handlers["pp:open"](from).kind, "mac");
+  assert.equal(pairing.isOpen(), true);
+  w.close();
+  assert.equal(pairing.isOpen(), false);
+});
+
+test("a phone asked for on a Mac with no phone door: words, and nothing opens", () => {
+  const r = rig();
+  const w = r.panel.show("phone");
+  const a = r.handlers["pp:open"](r.from(w));
+  assert.deepEqual([a.ok, a.error], [false, "Phone access isn't set up on this Mac."]);
+  assert.equal(r.pairing.isOpen(), false);
+});
+
+test("the page's words by kind: a Mac's 6 digits, a phone's 8 characters and where each is typed", () => {
+  const page = fs.readFileSync(path.join(__dirname, "../pairpanel-page.js"), "utf8");
+  assert.match(page, /phone: \{ title: "Pair a Phone"/);
+  assert.match(page, /Settings › Macs › Add a Mac…/);
+  assert.match(page, /open this address in Safari, then tap Pair this phone\./);
+  assert.match(page, /"Phone Paired"/);
+});

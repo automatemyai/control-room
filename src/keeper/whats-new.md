@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.36
+- [addon:link] A Mac with no window: its menu bar icon now has one devices row. "Pair a Device" until something is paired, then "Paired Devices" listing each linked Mac and paired phone. "Show Pairing Code…" is now "Link a Mac…" inside it.
+- [addon:link] Pair a Phone… in that menu shows the phone's pairing code on a Mac with no window. The phone types it under Settings › Macs › Add a Mac….
+- [addon:link] Each device in that menu can be removed by itself: Unlink… for a Mac, Remove… for a phone. A removed phone is signed out at once; the others stay.
+
 ## 0.1.35
 - [phone] The text box no longer slides under the keyboard when the phone misreports its screen size.
 - [phone] A chat at its end no longer shakes: 0.1.34's return to the end could repeat without stopping.

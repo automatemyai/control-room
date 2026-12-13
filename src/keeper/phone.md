@@ -13,7 +13,7 @@ measured with Tailscale doing that (`tailscale serve`), so this guide uses it.
   in a public certificate log; tell them before they click.
 - Running `tailscale serve` (it changes what this Mac offers their other devices).
 - Restarting Control Room (the config is read once, at start).
-- Pairing: only their click in the Mac window opens it, and only their face makes the passkey.
+- Pairing: only their click on the Mac (its window, or the menu bar icon on a Mac with no window) opens it, and only their face makes the passkey.
 
 ⛔ Never `tailscale funnel`, a router port forward, or any public or LAN address. A session cookie and Face ID guard
 the door, but the door is built to be reachable from the user's own devices only.
@@ -31,7 +31,8 @@ the door, but the door is built to be reachable from the user's own devices only
 - **Phone access** (Settings › Phone on the Mac) is on by default. Off stops the server and signs every phone out.
 - **Pairing** (`src/main/phone/auth.js`): "Pair phone…" in Settings › Phone shows a one-time 8-character code for 5
   minutes. It is held in memory only. Five wrong codes close the window until the next click. One click pairs one
-  phone. "Forget phones…" removes every phone's passkey and signs them all out.
+  phone. "Forget phones…" removes every phone's passkey and signs them all out. A Mac with no window: its menu bar
+  icon › Pair a Phone… shows the same code, and each paired phone there has its own Remove… (`link.md`).
 - **A sign-in lasts** until the next 3:00 AM on the Mac's clock, or 2 hours with no tap from the user, whichever comes
   first. Every time the phone shows is on the Mac's clock too, wherever the phone is.
   Sign-ins survive a restart of Control Room.

@@ -1,11 +1,18 @@
 "use strict";
 // The pairing panel's page (pairpanel.html): this Mac's address and its code, the time left, then "Linked to <Mac>".
+// Main's answer says which kind it is: a Mac to link (6 digits) or a phone to pair (8 characters, "Phone Paired").
 // Words shared with Settings › Macs come from lib-devices.js (CRLinkDevices).
 {
 const D = globalThis.CRLinkDevices;
 const root = document.getElementById("pp");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let timer = null, primary = null;
+// The words of each kind. sub(r): the one line saying where the code is typed.
+const WORDS = {
+  mac: { title: "Link a Mac", sub: () => "On your other Mac: Settings › Macs › Enter a code…", label: "Linking code", fail: "Couldn't open linking.", code: (c) => D.shownCode(c) },
+  phone: { title: "Pair a Phone", sub: (r) => (r.direct ? "On your phone, in Control Room: Settings › Macs › Add a Mac…" : "On your phone, open this address in Safari, then tap Pair this phone."),
+    label: "Pairing code", fail: "Couldn't open pairing.", code: (c) => { const s = String(c ?? ""); return s.length > 4 ? `${s.slice(0, 4)} ${s.slice(4)}` : s; } },
+};
 
 function draw(html) {
   clearInterval(timer); timer = null;
@@ -25,13 +32,15 @@ function ended(why) {
 
 async function open() {
   const r = await window.pp.open().catch(() => null);
+  const W = WORDS[r && r.kind === "phone" ? "phone" : "mac"];
+  document.title = W.title;
   if (!r || !r.ok) {
-    draw(`<h1>Link a Mac</h1><p class="err">${esc((r && r.error) || "Couldn't open linking.")}</p><div class="foot end"><button class="btn" data-act="close" data-primary>Close</button></div>`);
+    draw(`<h1>${W.title}</h1><p class="err">${esc((r && r.error) || W.fail)}</p><div class="foot end"><button class="btn" data-act="close" data-primary>Close</button></div>`);
     return;
   }
-  draw(`<h1>Link a Mac</h1><p class="sub">On your other Mac: Settings › Macs › Enter a code…</p>
+  draw(`<h1>${W.title}</h1><p class="sub">${esc(W.sub(r))}</p>
     <div class="label">This Mac's address</div><div class="host">${esc(r.host || "")}</div>
-    <div class="code" aria-label="Linking code">${esc(D.shownCode(r.code))}</div>
+    <div class="code" aria-label="${W.label}">${esc(W.code(r.code))}</div>
     <div class="foot"><span class="left" aria-live="polite"></span><button class="btn" data-act="close" data-primary>Done</button></div>`);
   const left = root.querySelector(".left");
   const tick = () => {
@@ -43,7 +52,7 @@ async function open() {
 }
 
 window.pp.onLinked((name) => draw(`<div class="done"><div class="tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-  <h1>Linked to ${esc(name)}</h1><p class="sub">This Mac's agents now show there.</p></div>
+  <h1>${name ? `Linked to ${esc(name)}` : "Phone Paired"}</h1><p class="sub">${name ? "This Mac's agents now show there." : "It can reach this Mac now."}</p></div>
   <div class="foot end"><button class="btn primary" data-act="close" data-primary>Done</button></div>`));
 window.pp.onEnded(() => ended("This code was closed."));
 

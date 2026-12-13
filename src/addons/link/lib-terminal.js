@@ -24,7 +24,8 @@ function parsePs(text) {
 
 // → { tty } when `pid` may be shown the code, else { error } in words for its terminal.
 // agentPids: every process id main knows as an agent or an agent's pane (a Set).
-function terminalCaller(pid, procs, agentPids, mac) {
+// deed: what the refusal names ("link a Mac", "pair a phone").
+function terminalCaller(pid, procs, agentPids, mac, deed = "link a Mac") {
   const here = `Run this in a Terminal window on ${mac} itself.`;
   const me = Number.isInteger(pid) && pid > 1 ? procs.get(pid) : null;
   if (!me || !me.tty) return { error: here };
@@ -34,11 +35,11 @@ function terminalCaller(pid, procs, agentPids, mac) {
     if (!p || ++hops > MAX_HOPS) return { error: here };
     const name = base(p.comm);
     if (cur !== pid) {
-      if (agentPids.has(cur) || looksLikeClaude(name)) return { error: `An agent can't link a Mac. ${here}` };
+      if (agentPids.has(cur) || looksLikeClaude(name)) return { error: `An agent can't ${deed}. ${here}` };
       if (/^(tmux|screen)/i.test(name)) return { error: `Not from tmux. ${here}` };
       if (/^(sshd|mosh-server)/i.test(name)) return { error: `Not over ssh. ${here}` };
       if (name === "login") login = true;
-    } else if (agentPids.has(cur)) return { error: `An agent can't link a Mac. ${here}` };
+    } else if (agentPids.has(cur)) return { error: `An agent can't ${deed}. ${here}` };
     cur = p.ppid;
   }
   return login ? { tty: me.tty } : { error: here };
@@ -50,4 +51,10 @@ function codeLines(code, host) {
   return `\r\n    Code      ${c.slice(0, 3)} ${c.slice(3)}\r\n    Address   ${host}\r\n\r\n`;
 }
 
-module.exports = { parsePs, terminalCaller, codeLines, base };
+// A phone's pairing code (8 characters) as "ABCD EFGH", and this Mac's address.
+function phoneCodeLines(code, host) {
+  const c = String(code);
+  return `\r\n    Code      ${c.slice(0, 4)} ${c.slice(4)}\r\n    Address   ${host}\r\n\r\n`;
+}
+
+module.exports = { parsePs, terminalCaller, codeLines, phoneCodeLines, base };

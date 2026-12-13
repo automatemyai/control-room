@@ -53,10 +53,11 @@ function createPush({ dir, subject, webpush, log = (m) => console.log("alerts: "
   const subs = () => { const l = readJson(subFile); return Array.isArray(l) ? l.filter(cleanSub) : []; };
   const saveSubs = (list) => writeSecret(subFile, list);
 
-  function subscribe(raw) {
+  // cred: the passkey of the phone that asked (door.js), so removing that one phone drops its alerts.
+  function subscribe(raw, cred = null) {
     const s = cleanSub(raw);
     if (!s) return { ok: false, error: "That alert subscription was not accepted." };
-    const list = [{ ...s, addedAt: now() }, ...subs().filter((x) => x.endpoint !== s.endpoint)].slice(0, MAX_SUBS);
+    const list = [{ ...s, addedAt: now(), ...(typeof cred === "string" && cred ? { cred } : {}) }, ...subs().filter((x) => x.endpoint !== s.endpoint)].slice(0, MAX_SUBS);
     saveSubs(list);
     return { ok: true, count: list.length };
   }
@@ -64,6 +65,12 @@ function createPush({ dir, subject, webpush, log = (m) => console.log("alerts: "
     const list = subs(), next = list.filter((x) => x.endpoint !== endpoint);
     if (next.length !== list.length) saveSubs(next);
     return { ok: true, count: next.length };
+  }
+  // One phone was removed: its subscriptions go, and any with no owner written down (made before owners were kept),
+  // since one of those may be its own.
+  function dropFor(cred) {
+    const list = subs(), next = list.filter((x) => typeof x.cred === "string" && x.cred !== cred);
+    if (next.length !== list.length) { saveSubs(next); log("alert subscriptions dropped for a removed phone"); }
   }
   function clear() { if (subs().length) { saveSubs([]); log("alert subscriptions dropped"); } }
 
@@ -89,7 +96,7 @@ function createPush({ dir, subject, webpush, log = (m) => console.log("alerts: "
     return { sent, dropped: gone.size };
   }
 
-  return { publicKey: () => keys().publicKey, subscribe, unsubscribe, clear, send, count: () => subs().length,
+  return { publicKey: () => keys().publicKey, subscribe, unsubscribe, clear, dropFor, send, count: () => subs().length,
     has: (endpoint) => subs().some((x) => x.endpoint === endpoint) };
 }
 

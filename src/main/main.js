@@ -1987,10 +1987,14 @@ app.whenReady().then(async () => {
       if (as) app.on("will-quit", () => as.close());
     } catch (e) { console.error("link: agents' message socket:", e && e.message); }
   }
+  // The phone door's pairing, as the no-window Mac's two doors take it (the pairing panel, the Terminal command): each
+  // closes only the code it opened. null: this Mac has no phone door.
+  const phonePairing = () => (phone && phone.auth ? { open: () => phone.auth.openPairing(), holds: phone.auth.pairingHolds, close: phone.auth.closePairing,
+    ids: () => phone.auth.phones().map((p) => p.id), direct: phone.auth.direct } : null);
   // Device-only: the pairing code is asked for from this Mac's own Terminal (addons/link/pairdoor.js), never an agent's shell.
   if (link && DEVICE_ONLY) {
     try {
-      const pd = link.servePairing({ procs: () => exec("/bin/ps", ["-A", "-o", "pid=,ppid=,tty=,comm="]),
+      const pd = link.servePairing({ phone: phonePairing(), procs: () => exec("/bin/ps", ["-A", "-o", "pid=,ppid=,tty=,comm="]),
         agentPids: () => new Set([...sockMap.keys(), ...[...tmuxAgents.values()].map((a) => Number(a.panePid)).filter(Boolean)]) });
       app.on("will-quit", () => pd.close());
     } catch (e) { console.error("link: pairing socket:", e && e.message); }
@@ -2000,11 +2004,30 @@ app.whenReady().then(async () => {
   // and gone when closed, so nothing draws while the menu is shut.
   if (link && DEVICE_ONLY) {
     const { Tray, Menu, nativeImage, dialog, nativeTheme } = require("electron");
-    const pairPanel = require("../addons/link/pairpanel").createPairPanel({ BrowserWindow, ipcMain, app, nativeTheme, link,
+    const pairPanel = require("../addons/link/pairpanel").createPairPanel({ BrowserWindow, ipcMain, app, nativeTheme, link, phone: phonePairing(),
       me: () => ({ name: CONFIG.macName(), host: CONFIG.phoneHost() }) });
     const say = (a) => { if (!a) return; app.focus({ steal: true }); dialog.showMessageBox({ type: "none", message: a.message, detail: a.detail || "", buttons: ["OK"] }).catch(() => {}); };
     const failed = (r) => { if (r && r.ok === false) say({ message: "Couldn't update Control Room", detail: r.error || "" }); };
     let checking = false, asking = false;
+    const phonesNow = () => (phone && phone.auth ? phone.auth.phones() : null);
+    // Paired Devices › a device › Unlink… / Remove…: the user's yes in a native dialog, one at a time, then the removal.
+    const confirmThen = (q, go) => {
+      if (asking) return;
+      asking = true;
+      app.focus({ steal: true });
+      dialog.showMessageBox({ type: "none", message: q.message, detail: q.detail, buttons: q.buttons, defaultId: 0, cancelId: 1 }).then((r) => {
+        asking = false;
+        if (r && r.response === 0) go();
+      }, () => { asking = false; });
+    };
+    const MBW = require("../lib/menubar");
+    const unlinkMac = (name) => confirmThen(MBW.unlinkConfirm(name), () => {
+      Promise.resolve(link.unlink(name)).then((r) => r, () => null).then((r) => { if (!r || r.ok !== true) say({ message: `Couldn't unlink ${name}`, detail: (r && r.error) || "" }); schedulePush(); });
+    });
+    const removePhone = (row) => confirmThen(MBW.forgetPhoneConfirm(row.device), () => {
+      if (!phone || !phone.auth || !phone.auth.forget(row.cred)) say({ message: "Couldn't remove that phone", detail: "It is no longer paired with this Mac." });
+      bar.refresh({ phones: phonesNow() });
+    });
     // "Set Up the Full App…": the user's yes in a dialog, then config deviceOnly off (a backup first, read back) and the
     // same relaunch as Restart. The new start has a window, and with no keeper named it opens on first-open.
     const setUpFullApp = () => {
@@ -2023,7 +2046,10 @@ app.whenReady().then(async () => {
     };
     const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
       onClick: (id, row) => {
-        if (id === "pair") pairPanel.show();
+        if (id === "pair") pairPanel.show("mac");
+        else if (id === "pairPhone") pairPanel.show("phone");
+        else if (id === "unlink") unlinkMac(row.name);
+        else if (id === "forgetPhone") removePhone(row);
         // The user's click on the agents' messages checkbox (this Mac has no Settings). macOS has already flipped the
         // row; a save that failed draws it back and says so. A good save shows on the config watch's push.
         else if (id === "sends") { const r = link.setAgentSends(row.checked !== true, "from the menu bar"); if (!r || r.ok !== true) { bar.refresh(null, true); say({ message: "Couldn't change that", detail: (r && r.error) || "" }); } }
@@ -2039,7 +2065,8 @@ app.whenReady().then(async () => {
         }
       } });
     const s = snapshot();
-    if (bar.start({ agents: s.agents, link: s.link, update: s.update })) menuBar = bar;
+    if (bar.start({ agents: s.agents, link: s.link, update: s.update, phones: phonesNow() })) menuBar = bar;
+    if (phone && phone.auth) phone.auth.onPhones(() => bar.refresh({ phones: phonesNow() })); // a phone paired or removed: the list follows
     app.on("will-quit", () => { pairPanel.close(); bar.stop(); });
     // Set up from the first-open page ("This Mac only runs agents"): its last step is the code, shown once.
     if (store.get("pairOnStart")) { store.set("pairOnStart", null); pairPanel.show(); }

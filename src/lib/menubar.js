@@ -2,10 +2,12 @@
 // The menu bar icon's menu (SPEC "Menu bar icon"): what each row says, from main's snapshot. Two menus: a Mac with no
 // window (menuModel) and a Mac with one, whose window can be closed while Control Room keeps running (fullMenuModel).
 // Pure; required by main/menubar.js and the tests.
-// Rows: { id, label, enabled, checked? } | { sep: true }. Ids: status (never enabled), pair, sends (a checkbox: `checked`
-// is there), update, restart, full, open, quit.
+// Rows: { id, label, enabled, checked?, submenu? (rows) } | { sep: true }. Ids: status (never enabled), devices (a
+// submenu: pair, pairPhone, a device's own row with unlink { name } or forgetPhone { cred }), sends (a checkbox:
+// `checked` is there), update, restart, full, open, quit.
 
 const { badgeCount, badgeText } = require("./ui");
+const { TZ } = require("./central.js");
 
 const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -42,15 +44,37 @@ function sendsRow(link) {
   return link && typeof link.agentSends === "boolean" && peers.length ? { id: "sends", label: SENDS_LABEL, enabled: true, checked: link.agentSends } : null;
 }
 
-// → the rows, top to bottom. pairing: the link add-on can show a code (always, in device-only mode).
-function menuModel({ agents, link, update, checking = false } = {}) {
+// Devices (ruled 2026-12-13): this Mac's linked Macs and paired phones in one place. With none, "Pair a Device" opens
+// the two ways to add one; with one or more, "Paired Devices" lists each (its own submenu: Unlink… or Remove…) and
+// the two ways under them. phones: auth.phones() ([{ id, device, addedAt }]), or null when this Mac has no phone door.
+const LINK_MAC = "Link a Mac…", PAIR_PHONE = "Pair a Phone…";
+const pairedOn = (t) => (Number.isFinite(t) ? ` · Paired ${new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }).format(new Date(t))}` : "");
+function devicesRow({ link, phones } = {}) {
+  const macs = ((link && link.peers) || []).filter((p) => p && p.name);
+  const list = Array.isArray(phones) ? phones.filter((p) => p && typeof p.id === "string") : null;
+  const add = [{ id: "pair", label: LINK_MAC, enabled: true }, ...(list ? [{ id: "pairPhone", label: PAIR_PHONE, enabled: true }] : [])];
+  const have = [
+    ...macs.map((p) => ({ id: "mac", label: p.gone ? `${p.name} · No Longer Linked` : p.name, enabled: true,
+      submenu: [{ id: "unlink", label: p.gone ? "Remove…" : "Unlink…", enabled: true, name: p.name }] })),
+    ...(list || []).map((p) => ({ id: "phone", label: `${p.device || "Phone"}${pairedOn(p.addedAt)}`, enabled: true,
+      submenu: [{ id: "forgetPhone", label: "Remove…", enabled: true, cred: p.id, device: p.device || "Phone" }] })),
+  ];
+  if (!have.length) return { id: "devices", label: "Pair a Device", enabled: true, submenu: add };
+  return { id: "devices", label: "Paired Devices", enabled: true, submenu: [...have, { sep: true }, ...add] };
+}
+// The confirm before a device is removed: buttons in order, the first one the default, Cancel on Escape.
+const unlinkConfirm = (name) => ({ message: `Unlink ${name}?`, detail: "Its agents stop showing on your other Macs through this Mac, and this Mac's stop showing there. You can link it again with a new code.", buttons: ["Unlink", "Cancel"] });
+const forgetPhoneConfirm = (device) => ({ message: `Remove this ${device || "phone"}?`, detail: "It is signed out of this Mac at once and must be paired again to come back. Your other devices stay paired.", buttons: ["Remove", "Cancel"] });
+
+// → the rows, top to bottom.
+function menuModel({ agents, link, update, phones = null, checking = false } = {}) {
   const sends = sendsRow(link), up = updateRow(update, checking);
   // One restart row at a time: "Restart to Update" (or "Restarting…") is the restart, so the plain one is left out.
   const oneRestart = up.act === "apply" || !!(update && update.relaunching);
   return [
     { id: "status", label: statusLine({ agents, link }), enabled: false },
     { sep: true },
-    { id: "pair", label: "Show Pairing Code…", enabled: true },
+    devicesRow({ link, phones }),
     ...(sends ? [sends] : []),
     { sep: true },
     up,
@@ -116,4 +140,4 @@ function checkAnswer(r, version) {
   return { message: "Control Room is up to date", detail: version ? `Version ${version}` : "" };
 }
 
-module.exports = { statusLine, updateRow, sendsRow, SENDS_LABEL, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };
+module.exports = { statusLine, updateRow, sendsRow, SENDS_LABEL, devicesRow, LINK_MAC, PAIR_PHONE, unlinkConfirm, forgetPhoneConfirm, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };

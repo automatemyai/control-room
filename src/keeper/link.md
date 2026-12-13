@@ -80,7 +80,8 @@ user turns this off on that Mac.
 For a Mac that runs agents but that the user does not work at (a production Mac, a server in a closet). Control Room
 runs there with no window and no Dock icon; it keeps reporting its agents, and the phone and link doors stay open.
 Its one thing on screen is a small icon in the menu bar (three dots and lines). Its menu: how many agents run and
-which Mac it is linked to, Show Pairing Code…, the update row, Restart Control Room, Set Up the Full App…, Quit
+which Mac it is linked to, the devices row (Pair a Device, or Paired Devices once one exists: each linked Mac and
+paired phone with Unlink… or Remove…, then Link a Mac… and Pair a Phone…), the update row, Restart Control Room, Set Up the Full App…, Quit
 Control Room.
 
 **Set Up the Full App…** is for the day someone starts working at that Mac. It asks once, then Control Room restarts
@@ -120,8 +121,12 @@ Then on this Mac: Settings › Macs › Enter a code…, the address and the cod
 
 - **Run it again any time.** A step already done says "Already set." and asks nothing. To link a second Mac, or
   after "The code ran out.", they paste the same line again.
-- **To pair only**, with setup done: the menu bar icon › Show Pairing Code… on that Mac (a small panel with the
+- **To pair only**, with setup done: the menu bar icon › Paired Devices (Pair a Device with none yet) › Link a Mac… on that Mac (a small panel with the
   address and the code), or `pair-cli.js` in the add-on's folder (its first lines give the one command).
+- **To pair a phone with a Mac that has no window**: its menu bar icon › Paired Devices › Pair a Phone… (the code and
+  address in a small panel), or the `pair-cli.js` command with the word `phone` after it. The phone types the code
+  under its Settings › Macs › Add a Mac…, which needs `phoneDirect: true` on that Mac and on the phone's home Mac.
+  To remove one phone: Paired Devices › that phone › Remove….
 - **It needs macOS 26 or newer** and says so before it downloads or changes anything.
 - **It refuses** a Mac whose config names `watchdogDir` (it has its own program that restarts agents), a config or
   Claude settings file that is not valid JSON, and a Mac where Tailscale is off, signed out or has no https name. Each

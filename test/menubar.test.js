@@ -21,17 +21,17 @@ test("the status line: running agents and linked Macs, in words", () => {
 
 test("the rows, in order: status (never clickable), pairing, update, restart, quit", () => {
   const rows = M.menuModel({ agents: {}, link: null, update: null });
-  assert.deepEqual(rows.map((r) => (r.sep ? "-" : r.id)), ["status", "-", "pair", "-", "update", "restart", "-", "full", "-", "quit"]);
+  assert.deepEqual(rows.map((r) => (r.sep ? "-" : r.id)), ["status", "-", "devices", "-", "update", "restart", "-", "full", "-", "quit"]);
   assert.equal(rows.find((r) => r.id === "full").label, "Set Up the Full App…");
   assert.equal(rows[0].enabled, false);
-  assert.equal(rows.find((r) => r.id === "pair").label, "Show Pairing Code…");
+  assert.equal(rows.find((r) => r.id === "devices").label, "Pair a Device");
   for (const r of rows) if (!r.sep) assert.doesNotMatch(r.label, /open window|settings/i); // no door to the full app here
 });
 
 test("agents' messages: a checkbox row once a Mac is linked, never before and never where this Mac cannot have them", () => {
   const peers = [{ name: "Office Mac" }];
   const ids = (link) => M.menuModel({ link }).map((r) => (r.sep ? "-" : r.id));
-  assert.deepEqual(ids({ peers, agentSends: true }), ["status", "-", "pair", "sends", "-", "update", "restart", "-", "full", "-", "quit"]);
+  assert.deepEqual(ids({ peers, agentSends: true }), ["status", "-", "devices", "sends", "-", "update", "restart", "-", "full", "-", "quit"]);
   assert.deepEqual(M.sendsRow({ peers, agentSends: true }), { id: "sends", label: "Agents Can Message Your Other Macs", enabled: true, checked: true });
   assert.equal(M.sendsRow({ peers, agentSends: false }).checked, false);
   for (const link of [null, { peers: [], agentSends: true }, { peers: [{ name: "X", gone: true }], agentSends: true }, { peers, agentSends: null }, { peers }])
@@ -47,7 +47,7 @@ test("the tray draws a checkbox row, and a forced refresh sets the menu again wh
   assert.equal(bar.start({ link: { peers: [{ name: "Office Mac" }], agentSends: true } }), true);
   const item = built[0].find((r) => r.label === M.SENDS_LABEL);
   assert.deepEqual([item.type, item.checked, item.enabled], ["checkbox", true, true]);
-  assert.equal(built[0].find((r) => r.label === "Show Pairing Code…").type, undefined);
+  assert.equal(built[0].find((r) => r.label === "Paired Devices").type, undefined);
   item.click();
   assert.deepEqual(clicks, [["sends", true]]);
   bar.refresh({});
@@ -72,9 +72,9 @@ test("the update row follows the update's state, and only a real step is clickab
   assert.equal(M.updateRow(u(null, { kind: "relaunch", relaunching: true })).enabled, false);
   // One restart row at a time: with an update ready (or the restart under way) the plain Restart row is left out.
   const idsOf = (update) => M.menuModel({ update }).filter((r) => !r.sep).map((r) => r.id);
-  assert.deepEqual(idsOf(u({ state: "done" }, { kind: "relaunch" })), ["status", "pair", "update", "full", "quit"]);
-  assert.deepEqual(idsOf(u(null, { relaunching: true })), ["status", "pair", "update", "full", "quit"]);
-  assert.deepEqual(idsOf(u({ state: "available", id: "0.1.23" })), ["status", "pair", "update", "restart", "full", "quit"]);
+  assert.deepEqual(idsOf(u({ state: "done" }, { kind: "relaunch" })), ["status", "devices", "update", "full", "quit"]);
+  assert.deepEqual(idsOf(u(null, { relaunching: true })), ["status", "devices", "update", "full", "quit"]);
+  assert.deepEqual(idsOf(u({ state: "available", id: "0.1.23" })), ["status", "devices", "update", "restart", "full", "quit"]);
 });
 
 test("Check for Updates answers in a dialog only when the menu's own row has nothing to say", () => {
@@ -117,8 +117,9 @@ test("the tray: a template image, the menu set again only when its words moved, 
   bar.refresh({ link: { peers: [{ name: "Office Mac" }] } });
   assert.equal(menus.length, 2);
   assert.equal(menus[1][0].label, "1 agent running · Linked to Office Mac");
-  for (const item of menus[1]) if (item.click) item.click();
-  assert.deepEqual(clicks, [["status", null], ["pair", null], ["update", "check"], ["restart", null], ["full", null], ["quit", null]]);
+  const press = (item) => { if (item.submenu) item.submenu.forEach(press); else if (item.click) item.click(); };
+  menus[1].forEach(press);
+  assert.deepEqual(clicks, [["status", null], ["unlink", null], ["pair", null], ["update", "check"], ["restart", null], ["full", null], ["quit", null]]);
   assert.equal(bar.start(), true); // a second start makes no second icon
   assert.equal(made.length, 1);
   bar.stop();
@@ -189,4 +190,57 @@ test("Set Up the Full App: the confirm's words, and the config loses deviceOnly 
   const stuck = { read: () => JSON.stringify({ deviceOnly: true }), writeAtomic: () => {} };
   assert.deepEqual(M.saveFullApp({ files: stuck, configFile: "/c/x.json", now: () => 1 }), { ok: false, error: "the change didn't save" });
   assert.equal(M.menuModel({ update: { kind: "relaunch", relaunching: true } }).find((r) => r.id === "full").enabled, false);
+});
+
+// ---- Devices: linked Macs and paired phones in one submenu (ruled 2026-12-13) ----
+test("devices: 'Pair a Device' with none, 'Paired Devices' with one or more, each device with its own way out", () => {
+  const none = M.devicesRow({ link: { peers: [] }, phones: [] });
+  assert.equal(none.label, "Pair a Device");
+  assert.deepEqual(none.submenu.map((r) => [r.id, r.label]), [["pair", "Link a Mac…"], ["pairPhone", "Pair a Phone…"]]);
+  // No phone door on this Mac (phones null): no phone row to offer.
+  assert.deepEqual(M.devicesRow({ link: null, phones: null }).submenu.map((r) => r.id), ["pair"]);
+  const at = Date.parse("2026-12-13T13:00:00Z"); // 7:00 AM Central
+  const some = M.devicesRow({ link: { peers: [{ name: "Laptop" }, { name: "Old Mac", gone: true }] }, phones: [{ id: "c1", device: "iPhone", addedAt: at }, { id: "c2", device: "Phone", addedAt: null }] });
+  assert.equal(some.label, "Paired Devices");
+  assert.deepEqual(some.submenu.map((r) => (r.sep ? "-" : r.label)),
+    ["Laptop", "Old Mac · No Longer Linked", "iPhone · Paired Dec 13", "Phone", "-", "Link a Mac…", "Pair a Phone…"]);
+  assert.deepEqual(some.submenu[0].submenu, [{ id: "unlink", label: "Unlink…", enabled: true, name: "Laptop" }]);
+  assert.equal(some.submenu[1].submenu[0].label, "Remove…");
+  assert.deepEqual(some.submenu[2].submenu, [{ id: "forgetPhone", label: "Remove…", enabled: true, cred: "c1", device: "iPhone" }]);
+  // A phone alone is enough for "Paired Devices".
+  assert.equal(M.devicesRow({ link: null, phones: [{ id: "c1", device: "iPhone", addedAt: at }] }).label, "Paired Devices");
+  // The day is the Mac's own: 4:30 AM UTC on the 14th is still the 13th in Central.
+  assert.match(M.devicesRow({ phones: [{ id: "c", device: "iPad", addedAt: Date.parse("2026-12-14T04:30:00Z") }] }).submenu[0].label, /Paired Dec 13$/);
+});
+
+test("devices: each removal asks first, the removal the default and Cancel on Escape", () => {
+  for (const q of [M.unlinkConfirm("Laptop"), M.forgetPhoneConfirm("iPhone")]) { assert.equal(q.buttons[1], "Cancel"); assert.ok(q.detail); }
+  assert.equal(M.unlinkConfirm("Laptop").message, "Unlink Laptop?");
+  assert.equal(M.forgetPhoneConfirm("iPhone").message, "Remove this iPhone?");
+});
+
+test("devices: the tray draws the submenu, hands a device's click its row, and follows the list", () => {
+  const built = [], clicks = [];
+  const Tray = function () { this.setToolTip = () => {}; this.setTitle = () => {}; this.destroy = () => {}; this.setContextMenu = (m) => built.push(m); };
+  const bar = createMenuBar({ Tray, Menu: { buildFromTemplate: (t) => t }, onClick: (id, row) => clicks.push([id, row.cred || row.name || null]),
+    nativeImage: { createFromPath: () => ({ isEmpty: () => false, setTemplateImage: () => {} }) }, iconFile: "x" });
+  bar.start({ phones: [] });
+  const first = built[0].find((r) => r.label === "Pair a Device");
+  assert.equal(first.click, undefined, "a submenu's own row is not a click");
+  first.submenu.find((r) => r.label === "Pair a Phone…").click();
+  bar.refresh({ phones: [{ id: "c1", device: "iPhone", addedAt: null }] });
+  assert.equal(built.length, 2, "a phone paired: the menu is set again");
+  const dev = built[1].find((r) => r.label === "Paired Devices");
+  dev.submenu.find((r) => r.label === "iPhone").submenu[0].click();
+  assert.deepEqual(clicks, [["pairPhone", null], ["forgetPhone", "c1"]]);
+});
+
+test("main hands each Devices click on: the panel by kind, and a removal only after the user's yes", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../src/main/main.js"), "utf8");
+  assert.match(src, /if \(id === "pair"\) pairPanel\.show\("mac"\);/);
+  assert.match(src, /id === "pairPhone"\) pairPanel\.show\("phone"\)/);
+  assert.match(src, /const unlinkMac = \(name\) => confirmThen\(MBW\.unlinkConfirm\(name\)/);
+  assert.match(src, /const removePhone = \(row\) => confirmThen\(MBW\.forgetPhoneConfirm\(row\.device\)/);
+  assert.match(src, /if \(r && r\.response === 0\) go\(\);/);
+  assert.match(src, /phone\.auth\.onPhones\(\(\) => bar\.refresh\(\{ phones: phonesNow\(\) \}\)\)/);
 });

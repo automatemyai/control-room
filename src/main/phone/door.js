@@ -25,7 +25,11 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
     auth = require("./auth").createAuth({ store, rpID: host, userName: user, direct, sessionsFile: dir && !off ? require("path").join(dir, "phone-sessions.json") : null });
   } catch (e) { console.error("phone: off:", e.message); }
   try { if (auth && dir && !off) alerts = require("./push").createPush({ dir, subject: auth.origin }); } catch (e) { console.error("alerts: off:", e.message); }
-  if (auth && alerts) auth.onSignOut(() => alerts.clear());
+  if (auth && alerts) {
+    const subscribe = alerts.subscribe;
+    alerts.subscribe = (raw) => subscribe(raw, auth.currentCred()); // each subscription keeps the phone that made it
+    auth.onSignOut((one) => (typeof one === "string" ? alerts.dropFor(one) : alerts.clear()));
+  }
 
   function start() {
     if (server || !auth || off) return;

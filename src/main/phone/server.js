@@ -282,7 +282,8 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     if (event === "transcript" && payload) noteChat(`push key=${keyWord(payload.key)} reset=${payload.reset ? "yes" : "no"} ${chatSummary(payload.items)} phones=${clients.size} bytes=${data.length}`);
     for (const c of [...clients]) write(c, data);
   }
-  const offSignOut = auth.onSignOut(() => { for (const c of [...clients]) drop(c); });
+  // A sign-out ends every stream; one phone removed (auth.forget) ends only the streams whose session went with it.
+  const offSignOut = auth.onSignOut(() => { for (const c of [...clients]) if (!auth.session(c.sid)) drop(c, "cut by the Mac: signed out"); });
 
   // ---------- requests ----------
 
@@ -303,7 +304,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     }
     if (step !== "verify") { fail(res, 400, "Unknown step."); return; }
     let s;
-    try { s = kind === "register" ? await auth.registerVerify(body) : await auth.loginVerify(body, direct ? { cross: crossOf(req) } : undefined); }
+    try { s = kind === "register" ? await auth.registerVerify(body, { device: require("./auth").deviceWord(req.headers["user-agent"]) }) : await auth.loginVerify(body, direct ? { cross: crossOf(req) } : undefined); }
     catch (e) { note(`${kind} verify refused ${e && e.status || "error"}`); throw e; }
     note(`${kind} verify ok`);
     json(res, 200, { ok: true, exp: s.exp }, { "Set-Cookie": cookie(s) });

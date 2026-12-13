@@ -198,7 +198,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     start() { store.warm(); client.start(); },
     stop() { clearInterval(allTimer); allTimer = null; all = null; client.stop(); door.close(); pairing.close(); },
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
-    servePairing: ({ procs, agentPids, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
+    servePairing: ({ procs, agentPids, phone, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, phone: phone || null, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
     // Agents' messages to other Macs: the socket hooks/cr-send.mjs and cr-agents.mjs talk to (agentsend.js). → { server,
     // close() }, or null on a Mac that cannot have them. Served on or off: off, it answers that they are off here.
     // procs() → ps text; owners() → Map pid → agent key.
