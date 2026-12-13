@@ -43,7 +43,10 @@ test("chat.js: on a touch-only screen a pinned log moved up by no finger goes ba
   assert.match(chat, /if \(HANDS_ONLY && was && pinned\[k\] && !own && !busy && !jumping\.has\(k\) && dy < -2 && fromEnd\(el\) > 1\) strayBack\(el, k, dy\);/);
   const i = chat.indexOf("function strayBack("), sb = chat.slice(i, chat.indexOf("\n}\n", i));
   assert.match(sb, /if \(s\.n > STRAY_MAX\) \{ delete strays\[k\]; pinned\[k\] = false; return; \}/, "a scroll the phone animates is the user's");
-  assert.match(sb, /if \(el\.isConnected && pinned\[k\] !== false && !scrollBusy\(k\) && !youGoing\[k\] && fromEnd\(el\) > 1\) toEnd\(el, k\);/);
+  assert.match(sb, /if \(!\(el\.isConnected && pinned\[k\] !== false && !scrollBusy\(k\) && !youGoing\[k\] && fromEnd\(el\) > 1\)\) return;/);
+  // 2026-12-12 11:26 PM: each return was strayed from again, twenty times a second. Two returns in five seconds, then it rests.
+  assert.match(chat, /STRAY_BACKS = 2, STRAY_SPAN = 5000;/);
+  assert.match(sb, /if \(now - b\.at > STRAY_SPAN\) \{ b\.n = 0; b\.at = now; \}\n    if \(\+\+b\.n > STRAY_BACKS\) return void scrollTrace\(k, `stray left [^`]*`\);\n    toEnd\(el, k\);/);
   assert.match(read("renderer/runpanel.js"), /if \(d\.cbrJump\) \{ pinned\[d\.cbrJump\] = false; /, "the jump to a hidden question is the user's own move");
 });
 

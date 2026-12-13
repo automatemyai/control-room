@@ -46,7 +46,12 @@
     const measured = t && sane && layoutHeight - vv.height > CRSpace.KB_GAP ? layoutHeight - vv.height
       : t && !sane && ih > 0 && ih < layoutHeight - CRSpace.KB_GAP ? layoutHeight - ih : 0;
     if (measured && Math.round(measured) !== kbH) { kbH = Math.round(measured); try { localStorage.setItem(KB_KEY, String(kbH)); } catch { /* private mode */ } }
-    const guessing = touch && t && Date.now() - focusAt < GUESS_MS;
+    // A visualViewport that has lied on this page (a negative height) can then sit at the full page with the keyboard
+    // up, innerHeight with it (2026-12-12 11:26 PM recording: "vv=-62", then "t=1 vv=894 ih=894", the text box under
+    // the keyboard once the guess lapsed). From a lie until the next keyboard it measures, a focused box on a touch
+    // screen keeps the last keyboard's height: a gap over no keyboard costs less than a box nobody can see.
+    if (!sane) lied = true; else if (measured) lied = false;
+    const guessing = touch && t && (lied || Date.now() - focusAt < GUESS_MS);
     const box = CRSpace.shellFit({ vvHeight: vv.height, vvTop: vv.offsetTop, typing: t, layoutHeight, kbGuess: guessing ? kbH || Math.round(layoutHeight * KB_SHARE) : 0, kbLast: kbH });
     app.style.top = box.top + "px";
     app.style.height = box.height + "px";
@@ -70,7 +75,7 @@
   // suggestion bar and the form bar above it was 415 of a 894 page; too high only lifts the box a little more until the
   // real one is measured, too low hides the box). A keyboard measured before, on this phone, comes first (KB_KEY).
   const GUESS_MS = 1000, KB_SHARE = CRSpace.KB_SHARE, KB_KEY = "cr-kb-height";
-  let wasKb = false, frame = 0, kbH = 0, focusAt = -Infinity, lastFit = "";
+  let wasKb = false, frame = 0, kbH = 0, focusAt = -Infinity, lastFit = "", lied = false;
   try { const k = Number(localStorage.getItem(KB_KEY)); if (k > CRSpace.KB_GAP && k < 2000) kbH = Math.round(k); } catch { /* none kept */ }
   const fitSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; fitViewport(); }) || 0; };
   window.fitViewport = fitViewport;

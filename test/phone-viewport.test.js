@@ -77,6 +77,40 @@ test("back from the background: a stale keyboard-sized visualViewport no longer 
   assert.equal(app.style.height, "844px");
 });
 
+test("a visualViewport that lied, then sits at the full page with the keyboard up: the text box keeps the last keyboard's room past the guess", () => {
+  // phone-chat.log 2026-12-12 11:25:54-11:26:13 PM: "t=0 vv=-62", then "t=1 vv=894 ih=894 kb=415 box=479" and, the guess over, "box=894".
+  const vvL = listeners(), docL = listeners(), winL = listeners();
+  const vv = { height: 894, offsetTop: 0, scale: 1, addEventListener: vvL.add };
+  const app = { style: {} }, body = { classList: classList(), appendChild() {} };
+  let focused = null, now = 1e6;
+  const store = { "cr-kb-height": "415" };
+  const win = { visualViewport: vv, innerHeight: 894, scrollY: 0, scrollX: 0, addEventListener: winL.add, scrollTo() {}, matchMedia: () => ({ matches: true }),
+    requestAnimationFrame: (f) => f(), setTimeout: () => 0 };
+  const document = { body, visibilityState: "visible", documentElement: { clientHeight: 894 }, getElementById: () => app, addEventListener: docL.add,
+    createElement: () => ({ setAttribute() {}, style: {}, get offsetHeight() { return 956; } }),
+    get activeElement() { return focused; }, querySelectorAll: () => [] };
+  const sb = { window: win, document, matchMedia: win.matchMedia, requestAnimationFrame: win.requestAnimationFrame, setTimeout: win.setTimeout,
+    localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, Date: { now: () => now }, Number, String };
+  Object.setPrototypeOf(sb, null);
+  vm.runInNewContext(read("phone/viewport.js"), Object.assign(sb, { Math, Object, CRSpace }));
+  const typingBox = { matches: () => true };
+  // No lie yet: a focused box with no keyboard reported goes back to the full page once the guess is over (a hardware keyboard).
+  focused = typingBox; docL.fire("focusin"); assert.equal(app.style.height, "479px");
+  now += 2000; vvL.fire("resize"); assert.equal(app.style.height, "894px");
+  focused = null; vvL.fire("resize");
+  // The lie, with no box focused: the page's own height.
+  vv.height = -62; vvL.fire("resize"); assert.equal(app.style.height, "894px");
+  // Then the keyboard comes up and iOS reports nothing.
+  vv.height = 894; focused = typingBox; docL.fire("focusin"); assert.equal(app.style.height, "479px");
+  now += 5000; vvL.fire("resize");
+  assert.equal(app.style.height, "479px", "the box stays above the keyboard after the guess");
+  assert.equal(body.classList.contains("kb"), true);
+  focused = null; vvL.fire("resize"); assert.equal(app.style.height, "894px", "no box focused: the full page again");
+  // A keyboard it measures ends the distrust.
+  focused = typingBox; vv.height = 500; vvL.fire("resize"); assert.equal(app.style.height, "500px"); assert.equal(store["cr-kb-height"], "394");
+  vv.height = 894; now += 5000; vvL.fire("resize"); assert.equal(app.style.height, "894px", "trusted again: the keyboard left with the box focused");
+});
+
 test("tapping Send / + / a dialog answer while typing keeps the box focused (pointerdown and mousedown cancelled); only the click acts", () => {
   const docL = listeners();
   const app = { style: {} }, body = { classList: classList(), appendChild() {} };

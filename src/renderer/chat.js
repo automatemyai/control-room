@@ -632,8 +632,11 @@ const HANDS_ONLY = typeof matchMedia === "function" && matchMedia("(pointer: coa
 // A pinned log that moved up with no finger on it (iOS clamped one of our writes, or took the room under the last lines
 // away for a frame) goes back to its end once the move has been still for STRAY_MS. More than STRAY_MAX such events
 // in a row is a scroll the phone itself is animating (a tap on the status bar): that one is the user's, and unpins.
-const STRAY_MS = 50, STRAY_MAX = 3;
-const strays = {};
+// A return that the log strays from again is a fight, not a fix (2026-12-12 11:26 PM recording: twenty returns a
+// second, the chat shaking): at most STRAY_BACKS returns in STRAY_SPAN ms, then the log is left where it sits, still
+// pinned, until the next line or the user's finger moves it.
+const STRAY_MS = 50, STRAY_MAX = 3, STRAY_BACKS = 2, STRAY_SPAN = 5000;
+const strays = {}, strayBacks = {};
 function strayBack(el, k, dy) {
   const s = strays[k] || (strays[k] = { n: 0, t: 0 });
   s.n++; clearTimeout(s.t);
@@ -641,7 +644,11 @@ function strayBack(el, k, dy) {
   if (s.n > STRAY_MAX) { delete strays[k]; pinned[k] = false; return; }
   s.t = setTimeout(() => {
     delete strays[k];
-    if (el.isConnected && pinned[k] !== false && !scrollBusy(k) && !youGoing[k] && fromEnd(el) > 1) toEnd(el, k);
+    if (!(el.isConnected && pinned[k] !== false && !scrollBusy(k) && !youGoing[k] && fromEnd(el) > 1)) return;
+    const b = strayBacks[k] || (strayBacks[k] = { n: 0, at: 0 }), now = Date.now();
+    if (now - b.at > STRAY_SPAN) { b.n = 0; b.at = now; }
+    if (++b.n > STRAY_BACKS) return void scrollTrace(k, `stray left fromEnd=${Math.round(fromEnd(el))} n=${b.n}`);
+    toEnd(el, k);
   }, STRAY_MS);
 }
 document.addEventListener("scroll", (e) => {

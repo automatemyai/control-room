@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.35
+- [phone] The text box no longer slides under the keyboard when the phone misreports its screen size.
+- [phone] A chat at its end no longer shakes: 0.1.34's return to the end could repeat without stopping.
+
 ## 0.1.34
 - [addon:link] A linked Mac's chat you are looking at now updates about every second instead of every 3.
 - [everyone] A chat's runs are read again when you come back to the app.
