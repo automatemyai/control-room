@@ -442,3 +442,25 @@ test("direct: ask, show, add and remove", async () => {
   assert.equal(prefs["cr.phone.mac"], undefined);
   assert.equal(replaced.length, 2);
 });
+
+test("a file over the Mac's limit is refused on the phone with its size, unread and unsent; a bare 413 reads as too large", async () => {
+  const { MAX_BLOB } = require("../src/main/uploads");
+  assert.match(read("phone/shim.js"), /const MAX_ATTACH = 50 << 20,/);
+  if (MAX_BLOB) assert.equal(MAX_BLOB, 50 << 20, "the phone's limit is the Mac's (uploads.js)");
+  const big = loadShim({ extra: { FileReader: class { readAsDataURL() { throw new Error("never read"); } } } });
+  assert.deepEqual(plain(await big.cr.attachFile({ name: "clip.mov", size: (50 << 20) + 1 })), { ok: false, error: "clip.mov is 50 MB. The phone sends files up to 50 MB." });
+  assert.deepEqual(plain(await big.cr.attachFile({ name: "", size: 80 << 20 })), { ok: false, error: "That file is 80 MB. The phone sends files up to 50 MB." });
+  assert.equal(big.fetches.length, 0, "nothing was sent");
+  const FR = class { readAsDataURL() { this.result = "data:video/quicktime;base64,QUJD"; setTimeout(() => this.onload(), 0); } };
+  const cut = loadShim({ respond: () => ({ status: 413, body: null }), extra: { FileReader: FR } });
+  assert.deepEqual(plain(await cut.cr.attachFile({ name: "ok.mov", size: 3 })), { ok: false, error: "Too large to send from the phone." });
+  assert.deepEqual(cut.fetches[0].body, { args: ["ok.mov", "QUJD"] }, "a file under the limit goes as before");
+});
+
+test("the text box's attachment row is redrawn only when it changed, and a stray names what stood around the chat", () => {
+  const compose = read("renderer/compose.js"), chat = read("renderer/chat.js");
+  assert.match(compose, /if \(t && \(t\._html \?\? t\.innerHTML\) !== th\) t\.innerHTML = th;\n  if \(t\) t\._html = th;/);
+  assert.doesNotMatch(compose, /if \(t\) t\.innerHTML = d\.files\.map/);
+  assert.match(chat, /if \(s\.n === 1\) strayBox\(el, k\);/);
+  for (const w of ["stray-log sh=", "stray-pane ", "stray-box "]) assert.ok(chat.includes(w), w);
+});

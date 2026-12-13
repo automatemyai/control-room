@@ -1,6 +1,6 @@
 "use strict";
 // Linked Control Rooms, main's side (SPEC "Linked Control Rooms"): the saved peers (store.js), the door another Mac
-// calls (door.js: reads, the user's message, the user's card answer, the user's tap on Update and the user's Run) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
+// calls (door.js: reads, the user's message, the user's card answer, the user's tap on Update, the user's Run and the user's read mark) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
 // the window both reach the three reads (`reads`) and the writes (`sends`: a message, a card answer, Update for a linked Mac, and Run in a linked agent's chat: runs.js), nothing else.
 // deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
@@ -138,6 +138,16 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
       if (!k) return { ok: false, error: "That can't be answered over the link." };
       return client.answer(k.mac, k.key, fp, answer);
     },
+    // The user's read mark on a linked agent's row (opening its chat: "read"; its row menu: "unread", "snooze"), by the
+    // key this Mac draws it under. One try, nothing said back to the page: the row follows that Mac's next snapshot.
+    // A Mac from before this call refuses it (403) and nothing changes there. → { ok: true } · { ok: false, error }
+    linkMark: async (linked, what) => {
+      const k = L.splitKey(linked);
+      if (!k || !L.markArgs([k.key, what])) return { ok: false, error: "That can't be marked over the link." };
+      const r = await client.call(k.mac, L.MARK[0], [k.key, what]);
+      if (!r.ok) return { ok: false, error: r.error };
+      return r.result && r.result.ok === true ? { ok: true } : { ok: false, error: (r.result && typeof r.result.error === "string" && r.result.error) || "no answer." };
+    },
     // The user's tap on Update for a linked Mac, by its name. → { ok: true, state, version } · { ok: false, error, … }
     // Refused while Update all runs: one Mac at a time is its whole point.
     linkUpdate: async (mac) => {
@@ -172,6 +182,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-items", (_e, key) => into.linkItems(key));
     ipc.handle("cr:link-page", (_e, key, before, count) => into.linkPage(key, before ?? null, count));
     ipc.handle("cr:link-send", (_e, key, text) => into.linkSend(key, text));
+    ipc.handle("cr:link-mark", (_e, key, what) => into.linkMark(key, what));
     ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
     ipc.handle("cr:link-update", (e, mac) => (fromApp(e) ? into.linkUpdate(mac) : NOT_APP)); // the window's top frame only
     ipc.handle("cr:link-update-all", (e) => (fromApp(e) ? into.linkUpdateAll() : NOT_APP));

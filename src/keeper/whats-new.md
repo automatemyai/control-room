@@ -8,6 +8,12 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.39
+- [addon:link] Opening another Mac's chat now marks it read on that Mac, and a long-press (phone) or right-click (Mac) on its row offers Mark as unread and Snooze 1 h. Read marks cross only when both Macs are on 0.1.39.
+- [phone] A long-press on a row or a menu no longer selects its words.
+- [phone] A file over 50 MB is refused at once with its size, instead of uploading and failing with "The Mac answered 413".
+- [phone] The attachment row above the text box is no longer redrawn on every letter typed.
+
 ## 0.1.38
 - [addon:link] What an agent is told when messages to your other Macs are off now points to Settings › Devices.
 

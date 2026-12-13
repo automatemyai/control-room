@@ -41,6 +41,8 @@ const ROUTES = {
   linkUpdateAll: { channel: "cr:link-update-all", args: (l) => (l.length === 0 ? [] : null) },
   // The user's message to a linked agent (the user's tap, never passive): text only, through this Mac to the Mac that owns it.
   linkSend: { channel: "cr:link-send", maxBody: 256 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 100000) && l[1].trim() ? [l[0], l[1]] : null) },
+  // The user's read mark on a linked agent's row (opening its chat, or its long-press menu; never passive): main checks it again (link/lib.js markArgs).
+  linkMark: { channel: "cr:link-mark", args: (l) => (l.length === 2 && str(l[0], 200) && ["read", "unread", "snooze"].includes(l[1]) ? [l[0], l[1]] : null) },
   // Run in a linked agent's chat (addons/link/runs.js): the phone's own pair, as Run (prepare brings a Face ID
   // challenge bound to its token, the start carries the assertion); the window's pair (Touch ID on the Mac) is not here.
   // Listing and output are polled (passive); Stop, Reply and cancel are the user's taps. Main checks each again (link/lib.js runArgs).

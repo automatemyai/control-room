@@ -1,12 +1,12 @@
 "use strict";
 // The link door (SPEC "Linked Control Rooms"): the routes another of the user's Macs calls on this one, served by the
 // phone server under /link/ (server.js hands every request here first; this answers only its own paths).
-// 🚨 READS AND FOUR WRITES (the third, the user's tap on Update: see `takeUpdate`; the fourth, the user's Run: see `takeRun`). A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
+// 🚨 READS AND FIVE WRITES (the third, the user's tap on Update: see `takeUpdate`; the fourth, the user's Run: see `takeRun`; the fifth, the user's read mark: see `takeMark`). A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
 // may send the user's message to an agent (lib.js SEND: a key and the words, nothing else; ruled 2026-12-11), and may
 // answer a permission or question card (lib.js ANSWER: a key, the card's fingerprint and one answer; ruled 2026-12-11
 // 10:42 PM CST). Each goes through this Mac's own send or answer, so every hold and refusal of one made here applies,
 // and a card that changed on screen is refused as it is here. Every other call is refused 403 "<this Mac> takes only
-// messages, card answers and runs over the link." No Stop of an agent, no mute.
+// messages, card answers and runs over the link." No Stop of an agent, no mute, no Restart.
 // 🚨 A run that arrives here STARTS A COMMAND ON THIS MAC, in that agent's folder, through this Mac's own run engine
 // (main/run-actions.js peerRunPrepare / peerRunStart: a prepare, then a start carrying only its one-time token, good
 // for 2 minutes and only for the Mac that prepared it). The user's Touch ID or Face ID was asked on the Mac or phone
@@ -35,6 +35,7 @@
 // newest release; the request names nothing) · POST /link/call/updateStatus { args: [] } → { result: lib.js statusOf } ·
 // POST /link/call/runPrepare { args: [key, command | [commands]] } · runStart { args: [token] } · runCancel · runs ·
 // runOutput · runStop · runReply (lib.js RUN: each call's exact arguments) → { result: what this Mac's own run call answers } ·
+// POST /link/call/mark { args: [key, "read" | "unread" | "snooze"] } → { result: { ok } } (this Mac's own row mark) ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
 const L = require("./lib");
@@ -225,6 +226,19 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     json(res, 200, { ok: true, result: s || L.statusOf({}) });
   }
 
+  // The user's read mark from a linked Mac (lib.js MARK): this Mac's own markRead, markUnread or snooze, each with
+  // its own checks (an unknown key, or a row that mark is not offered on, changes nothing). Logged: who, which, where.
+  async function takeMark(req, res, peer) {
+    const body = await readJson(req, L.MARK_BODY_MAX);
+    const args = L.markArgs(body && body.args);
+    if (!args) { fail(res, 400, "Not allowed over the link."); return; }
+    const [key, what] = args, fn = what === "read" ? api.markRead : what === "unread" ? api.markUnread : api.snooze;
+    let ok = typeof fn === "function";
+    if (ok) { try { fn.call(api, key); } catch { ok = false; } }
+    log(`read mark from ${peer.name}: ${what}${ok ? "" : " (refused)"}, to ${key}`);
+    json(res, 200, { ok: true, result: ok ? { ok: true } : { ok: false, error: "no answer." } });
+  }
+
   // The user's Run from a linked Mac (lib.js RUN). A start or a cancel is taken only from the Mac whose prepare
   // made that token, once. The answer back is what this Mac's own run call answers.
   const asked = new Map(); // token → { peer (its key), key, mark, at }
@@ -266,6 +280,7 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     if (name === L.UPDATE_STATUS && typeof updateStatus === "function") { await takeUpdateStatus(req, res); return; }
     if (L.SEND.includes(name) && typeof send === "function") { await takeSend(req, res, peer); return; }
     if (L.ANSWER.includes(name) && typeof answer === "function") { await takeAnswer(req, res, peer); return; }
+    if (L.MARK.includes(name)) { await takeMark(req, res, peer); return; }
     const route = L.LOOK.includes(name) && Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;
     if (!route || typeof api[name] !== "function") { fail(res, 403, L.notOverLink(me().name)); return; }
     const body = await readJson(req);

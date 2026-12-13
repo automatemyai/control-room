@@ -325,7 +325,7 @@ function saveLayout() {
 
 function focus(k) {
   focusedId = k;
-  if (isLinked(k)) return void window.cr.focus(null); // a look at another Mac reads nothing here and marks nothing there
+  if (isLinked(k)) { window.cr.focus(null); if (typeof lkMark === "function") lkMark(k, "read"); return; } // no chat of this Mac's is in view; the look is marked read on the Mac that owns it (the link add-on)
   saveLayout();
   // The Inbox is no agent: main takes it as no chat in view and marks nothing read (validKey).
   window.cr.focus(k);
@@ -410,7 +410,7 @@ function showRowMenu(x, y, k) {
   menuEl.innerHTML = `<button data-m="open">Open<kbd>Click</kbd></button>
     <button data-m="split">Open in split<kbd>⌘ Click</kbd></button>
     ${otherWord ? `<button data-m="other">Open ${otherWord}</button>` : ""}
-    ${panes.includes(k) && panes.length > 1 ? `<button data-m="close">Close split</button>` : ""}${isLinked(k) ? "" : `<hr>
+    ${panes.includes(k) && panes.length > 1 ? `<button data-m="close">Close split</button>` : ""}${isLinked(k) ? (typeof lkMark === "function" ? lkMarkItems(k) : "") : `<hr>
     ${S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : ""}
     ${S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : ""}
     <button data-m="mute">${muted[k] ? "Unmute" : "Mute"}</button>
@@ -420,6 +420,7 @@ function showRowMenu(x, y, k) {
     const m = e.target.closest("[data-m]")?.dataset.m; closeMenu();
     if (m === "open") openHere(k); if (m === "split") openSplit(k); if (m === "other") openSplit(k, true);
     if (m === "close") closeSplit(k); if (m === "mute") toggleMute(k);
+    if (isLinked(k)) { if (m === "unread" || m === "snooze") lkMark(k, m); return; } // a linked row: the two marks only, on the Mac that owns it
     if (m === "unread") window.cr.markUnread(k); // stays until the user next opens it (lib/state.js markUnread)
     if (m === "snooze") window.cr.snooze(k); // read now, unread again in an hour (lib/state.js snooze)
     if (m === "restart") restartGo(k); // an idle agent exits and resumes its own chat (compact.js)

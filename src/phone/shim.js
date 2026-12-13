@@ -152,7 +152,7 @@
     let body = null;
     try { body = await r.json(); } catch { /* empty or not JSON */ }
     if (!r.ok) {
-      const error = (body && body.error) || `The Mac answered ${r.status}.`;
+      const error = (body && body.error) || (r.status === 413 ? TOO_LARGE : `The Mac answered ${r.status}.`); // a 413 from the path between (no words of ours) reads the same
       if (fail === "throw") throw new Error(error);
       return { ok: false, error };
     }
@@ -428,6 +428,7 @@
 
   // ---------- attachments ----------
 
+  const MAX_ATTACH = 50 << 20, TOO_LARGE = "Too large to send from the phone.";
   function base64Of(file) {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
@@ -541,6 +542,7 @@
     linkPage: (key, before, count) => call("linkPage", [key, before ?? null, count], "throw"),
     linkSend: (key, text) => call("linkSend", [key, text]),
     linkAnswer: (key, fp, answer) => call("linkAnswer", [key, fp, answer]),
+    linkMark: (key, what) => call("linkMark", [key, what]),
     // Run in a linked agent's chat: Face ID here, the command on the Mac that owns the agent.
     linkRunPrepare, linkRunStart,
     linkRunCancel: (token) => call("linkRunCancel", [token]),
@@ -677,6 +679,9 @@
     broadcastSeen: (id, key) => fire("broadcastSeen", [id, key]),
     pickFiles: notHere,
     attachFile: async (file) => {
+      // Over the Mac's limit (uploads.js MAX_BLOB): said at once with its size, never read and sent to be refused
+      // (report 2026-12-13 7:38 AM CST: a long screen recording uploaded whole, then "The Mac answered 413").
+      if (file && file.size > MAX_ATTACH) return { ok: false, error: `${file.name || "That file"} is ${Math.round(file.size / 1048576)} MB. The phone sends files up to ${MAX_ATTACH >> 20} MB.` };
       let b64;
       try { b64 = await base64Of(file); } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
       return call("attachBlob", [file.name || "photo", b64]);

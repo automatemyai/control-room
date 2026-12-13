@@ -637,10 +637,24 @@ const HANDS_ONLY = typeof matchMedia === "function" && matchMedia("(pointer: coa
 // pinned, until the next line or the user's finger moves it.
 const STRAY_MS = 50, STRAY_MAX = 3, STRAY_BACKS = 2, STRAY_SPAN = 5000;
 const strays = {}, strayBacks = {};
+// What stood around a log the moment it strayed (report 2026-12-13 7:37 AM CST: with the keyboard up the chat sat 64 px
+// short of its end and every return was undone; no write of ours made the 64): the log's own numbers and marks, then
+// the height of each row of its pane and of its text box's rows, so the phone log names what is 64 px tall.
+function strayBox(el, k) {
+  try {
+    const h = (x) => Math.round(x.offsetHeight || 0), name = (x) => String(x.className || x.tagName).split(" ")[0].toLowerCase();
+    const rows = (p) => (p ? [...p.children].filter((x) => h(x)).map((x) => `${name(x)}:${h(x)}`).join(",") : "");
+    const last = el.lastElementChild, pane = el.closest(".pane");
+    scrollTrace(k, `stray-log sh=${el.scrollHeight} ch=${el.clientHeight} room=${el.classList.contains("you-room") ? 1 : 0} lift=${el.classList.contains("you-lift") ? 1 : 0} pill=${el.querySelector(":scope > .you-in") ? 1 : 0} last=${last ? `${name(last)}:${h(last)}` : "none"}`);
+    scrollTrace(k, `stray-pane ${rows(pane)}`);
+    scrollTrace(k, `stray-box ${rows(pane && pane.querySelector(".composer"))}`);
+  } catch { /* a trace never breaks a scroll */ }
+}
 function strayBack(el, k, dy) {
   const s = strays[k] || (strays[k] = { n: 0, t: 0 });
   s.n++; clearTimeout(s.t);
   scrollTrace(k, `stray top=${Math.round(el.scrollTop)} dy=${Math.round(dy)} fromEnd=${Math.round(fromEnd(el))} n=${s.n}`);
+  if (s.n === 1) strayBox(el, k);
   if (s.n > STRAY_MAX) { delete strays[k]; pinned[k] = false; return; }
   s.t = setTimeout(() => {
     delete strays[k];

@@ -200,7 +200,7 @@ openHere = function (k, fromHistory = false) {
   if (typeof closeSlash === "function") closeSlash();
   const was = PV.view;
   panes = [k]; focusedId = k;
-  if (isLinked(k)) window.cr.focus(null); // a look at another Mac: no chat of this Mac's is in view, nothing is marked read
+  if (isLinked(k)) { window.cr.focus(null); if (typeof lkMark === "function") lkMark(k, "read"); } // a look at another Mac: no chat of this Mac's is in view; it is marked read on the Mac that owns it
   else {
     window.cr.focus(k); // looking at it while the page is visible (shim.js reportFocus); the Inbox: main takes it as none
     window.cr.markRead(k);
@@ -219,9 +219,10 @@ openSplit = (k) => openHere(k);
 
 // Coming back to the app with a chat open reads it: the chat fills the screen, so a reply that ended while the phone
 // was locked or away is on screen the moment the page shows (his report 2026-12-12: swiping back showed it unread).
-// A linked Mac's chat is not this Mac's to read (openHere).
+// A linked Mac's chat is read on the Mac that owns it (openHere).
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || PV.view !== "chat" || !focusedId || isLinked(focusedId)) return;
+  if (document.visibilityState !== "visible" || PV.view !== "chat" || !focusedId) return;
+  if (isLinked(focusedId)) { if (typeof lkMark === "function") lkMark(focusedId, "read"); return; }
   window.cr.markRead(focusedId);
 });
 
@@ -401,13 +402,13 @@ showPlusMenu = function (btn, k) {
   document.addEventListener("pointerdown", (e) => {
     clearTimeout(timer);
     const row = e.pointerType === "touch" && e.target.closest?.("[data-ag]");
-    if (!row || isLinked(row.dataset.ag)) return; // a linked Mac's row is look-only: the tap opens, nothing else
-    const k = row.dataset.ag, p = at = { x: e.clientX, y: e.clientY };
+    if (!row) return;
+    const k = row.dataset.ag, p = at = { x: e.clientX, y: e.clientY }, linked = isLinked(k); // a linked Mac's row: the two marks only, never Restart
     timer = setTimeout(() => {
       const items = (S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : "") +
         (S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : "") +
-        (restartOffered(k) ? `<button data-m="restart">Restart agent</button>` : "");
-      if (!items) return;
+        (!linked && restartOffered(k) ? `<button data-m="restart">Restart agent</button>` : "");
+      if (!items || (linked && typeof lkMark !== "function")) return;
       swallow = k; // by key: the list may redraw the row before the tap ends
       closeMenu();
       menuEl = document.createElement("div"); menuEl.className = "menu"; menuEl.setAttribute("role", "menu");
@@ -415,7 +416,9 @@ showPlusMenu = function (btn, k) {
       placeMenu(p.x, p.y);
       menuEl.onclick = (ev) => {
         const m = ev.target.closest("[data-m]")?.dataset.m; if (!m) return;
-        closeMenu(); if (m === "restart") restartGo(k); else if (m === "snooze") window.cr.snooze(k); else window.cr.markUnread(k);
+        closeMenu();
+        if (linked) { if (m === "snooze" || m === "unread") lkMark(k, m); return; }
+        if (m === "restart") restartGo(k); else if (m === "snooze") window.cr.snooze(k); else window.cr.markUnread(k);
       };
     }, 500);
   }, true);

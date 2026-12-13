@@ -1,6 +1,6 @@
 "use strict";
 // Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the reads and
-// the four writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update, the user's Run), and the words. No file, no network, no clock of its own.
+// the five writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update, the user's Run, the user's read mark), and the words. No file, no network, no clock of its own.
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
 
 const crypto = require("crypto");
@@ -127,6 +127,19 @@ const runUpdate = (mac) => `Nothing ran: update Control Room on ${mac} first.`;
 // The start went out and no answer came back: it may be running there.
 const runUnsure = (mac) => `${mac} stopped answering, so the command may have started. Check its chat before running it again.`;
 const runNoTouch = (mac) => `This Mac has no Touch ID to confirm with. Run it at ${mac}, or from your phone.`;
+
+// The fifth write: the user's read mark on a linked agent's row (their report 2026-12-13): opening its chat reads it,
+// and the row's menu marks it unread or snoozes it, as on the Mac that owns it. Exactly [key, what]. Nothing else of
+// a row's menu crosses: no Restart, no mute, no Stop. 🚨 No protocol bump for it (a bump would stop messages to a Mac
+// not yet updated): a Mac from before this call answers its usual 403 and the mark is dropped there.
+const MARK = ["mark"];
+const MARKS = ["read", "unread", "snooze"];
+const MARK_BODY_MAX = 1 << 10;
+function markArgs(list) {
+  if (!Array.isArray(list) || list.length !== 2) return null;
+  const [key, what] = list;
+  return typeof key === "string" && key && key.length <= 80 && MARKS.includes(what) ? [key, what] : null;
+}
 
 const newKey = () => crypto.randomBytes(32).toString("base64url");
 function newCode() {
@@ -260,6 +273,6 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
-  RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
+  MARK, MARKS, MARK_BODY_MAX, markArgs, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };

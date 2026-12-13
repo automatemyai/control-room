@@ -467,7 +467,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
     transcriptPage: (k, before, n) => { asked.push(["page", k, before, n]); return { items: [{ seq: 4 }], more: true, before: 4 }; } });
   const R = b.link.reads;
   assert.deepEqual(Object.keys(R).sort(), ["linkItems", "linkPage", "linkSnapshot"]);
-  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkUpdate", "linkUpdateAll", "linkRunPrepare", "linkRunStart", "phoneLinkRunPrepare", "phoneLinkRunStart", "linkRunCancel", "linkRuns", "linkRunOutput", "linkRunStop", "linkRunReply"]);
+  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkMark", "linkUpdate", "linkUpdateAll", "linkRunPrepare", "linkRunStart", "phoneLinkRunPrepare", "phoneLinkRunStart", "linkRunCancel", "linkRuns", "linkRunOutput", "linkRunStop", "linkRunReply"]);
   assert.ok(await until(() => R.linkSnapshot("Desk").ok));
   const s = R.linkSnapshot("desk");
   assert.deepEqual(s, { ok: true, view: { mac: "Desk", roster: [{ key: "K0@Desk", name: "Agent 0" }, { key: "K1@Desk", name: "Agent 1" }],
@@ -491,8 +491,8 @@ test("the app window's door: the reads join the phone's table and run from there
   const { a, b } = await pair(t);
   const handlers = {}, into = {};
   a.link.registerIpc({ handle: (ch, fn) => { handlers[ch] = fn; } }, (e) => !!(e && e.fromApp), into);
-  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-close-pairing", "cr:link-items", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
-  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkItems", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
+  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-close-pairing", "cr:link-items", "cr:link-mark", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
+  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkItems", "linkMark", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
   const ran = [];
   for (const n of Object.keys(into)) into[n] = (...args) => { ran.push([n, ...args]); return n; };
   assert.equal(await handlers["cr:link-snapshot"]({}, "Laptop"), "linkSnapshot");
@@ -518,7 +518,7 @@ test("the app window's door: the reads join the phone's table and run from there
 });
 
 test("the phone's routes: three reads, the one send and the one card answer with checked args, the rows passive; no pairing or unlink route", () => {
-  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkItems", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunReply", "linkRunStop", "linkRuns", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
+  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkItems", "linkMark", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunReply", "linkRunStop", "linkRuns", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
   assert.ok(!ROUTES.linkAnswer.passive && !ROUTES.linkAnswer.oneWay && ROUTES.linkAnswer.channel === "cr:link-answer");
   assert.deepEqual(ROUTES.linkAnswer.args(["A@Desk", "fp1", { option: 1 }]), ["A@Desk", "fp1", { option: 1 }]);
   for (const bad of [[], ["A@Desk", "fp1"], ["A@Desk", "fp1", 1], ["A@Desk", "fp1", [1]], ["A@Desk", "fp1", null], [5, "fp1", {}], ["A@Desk", 5, {}], ["A@Desk", "fp1", {}, "x"], ["x".repeat(201), "fp1", {}]]) assert.equal(ROUTES.linkAnswer.args(bad), null, JSON.stringify(bad).slice(0, 60));
@@ -1380,18 +1380,18 @@ test("a linked agent's card: the core's own card in a slot above the box, drawn 
   assert.match(card, /const termButton = \(k\) => \(!window\.CR_PHONE && window\.cr && window\.cr\.laneOpen && !\(typeof isLinked === "function" && isLinked\(k\)\) \?/);
 });
 
-test("a linked chat in the page: the link's own text box, and no mute, mode or read mark; its layout is never saved", () => {
+test("a linked chat in the page: the link's own text box, its read mark sent over the link, and no mute or mode; its layout is never saved", () => {
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
   const app = read("renderer/app.js"), chat = read("renderer/chat.js");
   assert.match(app, /const isLinked = \(k\) => !!linkView && typeof k === "string" && k\.length > linkView\.length \+ 1 && k\.endsWith\("@" \+ linkView\);/);
   assert.match(app, /\$\{isLinked\(k\) \? `<div class="runp-slot" data-runp="\$\{esc\(k\)\}">\$\{runPanelHtml\(k\)\}<\/div>\$\{typeof lkFoot === "function" \? lkFoot\(k\) : ""\}` : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/, "a linked chat keeps the run slot, then the link's foot where the other slots and the composer would be");
   assert.match(app, /if \(isLinked\(k\)\) \{ if \(typeof lkDrawFoot === "function"\) lkDrawFoot\(k\); \}[^\n]*\n\s*else \{\n\s*refreshComposerLabels\(k\);\n\s*drawAsk\(k\);\n\s*drawConn\(k\);[^\n]*\n\s*drawStart\(k\);[^\n]*\n\s*drawBgt\(k\);[^\n]*\n\s*\}/);
   assert.match(app, /function saveLayout\(\) \{\n  if \(linkView\) return;/);
-  assert.match(app, /function focus\(k\) \{\n  focusedId = k;\n  if \(isLinked\(k\)\) return void window\.cr\.focus\(null\);/);
+  assert.match(app, /function focus\(k\) \{\n  focusedId = k;\n  if \(isLinked\(k\)\) \{ window\.cr\.focus\(null\); if \(typeof lkMark === "function"\) lkMark\(k, "read"\); return; \}/);
   assert.match(app, /async function loadItems\(k\) \{\n  if \(isLinked\(k\)\) \{ if \(typeof lkNewest === "function"\) lkNewest\(k\); return; \}/);
   assert.match(app, /function toggleMute\(k\) \{ if \(isLinked\(k\)\) return;/);
   assert.match(app, /<span class="side">\$\{isLinked\(a\.key\) \? ctxHtml\(r\.ctx, true\) : `\$\{bcMarkHtml\(a\.key\)\}\$\{rowModeHtml\(a\.key\)\}/);
-  assert.match(app, /\$\{isLinked\(k\) \? "" : `<hr>\n\s*\$\{S\.canMarkUnread/, "the row menu ends after Open, Open in split, Close split");
+  assert.match(app, /\$\{isLinked\(k\) \? \(typeof lkMark === "function" \? lkMarkItems\(k\) : ""\) : `<hr>\n\s*\$\{S\.canMarkUnread/, "a linked row's menu: Open, Open in split, Close split, then the link's two marks");
   assert.match(app, /function openHere\(k\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
   assert.match(app, /function openSplit\(k[^)]*\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
   assert.match(app, /\n  chats\.forEach\(loadRuns\);/, "a linked chat loads its runs too, from the Mac that owns it");
@@ -1400,10 +1400,10 @@ test("a linked chat in the page: the link's own text box, and no mute, mode or r
   assert.match(app, /if \(typeof lkRailDraw === "function"\) lkRailDraw\(\);/);
   assert.match(chat, /\(!isLinked\(k\) && typeof acctView === "object" && acctView && acctView\.switches\)/);
   assert.match(chat, /r = await \(isLinked\(k\) \? lkOlder\(k\) : window\.cr\.olderHistory\(k\)\);/);
-  // The page asks a linked Mac for three reads and the one send, nothing else.
+  // The page asks a linked Mac for three reads, the one send and the one read mark, nothing else.
   const page = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
   const piece = page.slice(page.indexOf("Stage 2 piece C"));
-  assert.deepEqual([...new Set([...piece.matchAll(/window\.cr\.(\w+)/g)].map((m) => m[1]))].sort(), ["focus", "linkPage", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
+  assert.deepEqual([...new Set([...piece.matchAll(/window\.cr\.(\w+)/g)].map((m) => m[1]))].sort(), ["focus", "linkMark", "linkPage", "linkSend", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
 });
 
 // ---------- Stage 2 piece D: the phone ----------
@@ -1480,11 +1480,19 @@ test("a linked chat on the phone: the link's own text box; a linked row and chat
   // The chat: the header ends after the status line; one foot line where the slots and the composer would be.
   assert.match(phone, /\$\{linked \? "" : `\$\{ringBtn\(k\)\}\n\s*<button type="button" class="pmute"[^\n]*<\/button>`\}\n\s*<\/header>/);
   assert.match(phone, /\$\{linked \? `<div class="runp-slot" data-runp="\$\{esc\(k\)\}">\$\{runPanelHtml\(k\)\}<\/div>\$\{typeof lkFoot === "function" \? lkFoot\(k\) : ""\}` : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/);
-  // Opening: This Mac's chat while away returns to This Mac; a linked one tells main no chat is in view and marks nothing.
+  // Opening: This Mac's chat while away returns to This Mac; a linked one tells main no chat is in view and is marked read on the Mac that owns it.
   assert.match(phone, /openHere = function \(k, fromHistory = false\) \{\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
-  assert.match(phone, /if \(isLinked\(k\)\) window\.cr\.focus\(null\);[^\n]*\n  else \{\n\s*window\.cr\.focus\(k\);[^\n]*\n\s*window\.cr\.markRead\(k\);\n  \}/);
-  // No long-press menu (Mark as unread, Snooze, Restart) and no swipe (Read, Unread, the row tray).
-  assert.match(phone, /if \(!row \|\| isLinked\(row\.dataset\.ag\)\) return;/);
+  assert.match(phone, /if \(isLinked\(k\)\) \{ window\.cr\.focus\(null\); if \(typeof lkMark === "function"\) lkMark\(k, "read"\); \}[^\n]*\n  else \{\n\s*window\.cr\.focus\(k\);[^\n]*\n\s*window\.cr\.markRead\(k\);\n  \}/);
+  assert.match(phone, /if \(isLinked\(focusedId\)\) \{ if \(typeof lkMark === "function"\) lkMark\(focusedId, "read"\); return; \}\n  window\.cr\.markRead\(focusedId\);/);
+  // The long-press menu on a linked row: the two marks only, sent over the link, never Restart. No swipe (Read, Unread, the row tray).
+  assert.match(phone, /\(!linked && restartOffered\(k\) \? `<button data-m="restart">Restart agent<\/button>` : ""\);/);
+  assert.match(phone, /if \(linked\) \{ if \(m === "snooze" \|\| m === "unread"\) lkMark\(k, m\); return; \}/);
+  const appJs = read("renderer/app.js");
+  assert.match(appJs, /if \(isLinked\(k\)\) \{ window\.cr\.focus\(null\); if \(typeof lkMark === "function"\) lkMark\(k, "read"\); return; \}/);
+  assert.match(appJs, /if \(isLinked\(k\)\) \{ if \(m === "unread" \|\| m === "snooze"\) lkMark\(k, m\); return; \}/);
+  // A row, a menu item and the picker are pressed, never selected: iOS reads only the prefixed property.
+  assert.match(read("phone/phone.css"), /\.phone \[data-ag\], \.phone \[data-ag\] \*, \.phone \.menu button, \.phone \.menu button \*, \.phone \.lk-btn, \.phone \.lk-btn \* \{ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; \}/);
+  assert.doesNotMatch(read("phone/phone.css"), /body\.phone \{[^}]*-webkit-user-select/, "never on body: a box that takes text would stop taking it");
   assert.match(swipe, /if \(!row \|\| \(typeof isLinked === "function" && isLinked\(row\.dataset\.ag\)\) \|\|[^\n]*\{ g = null; return; \}/);
   // Older pages come over the link, never through this Mac's own transcript routes.
   assert.match(paging, /const hasOlder = \(k\) => \(isLinked\(k\) \? typeof lkHasOlder === "function" && lkHasOlder\(k\) : /);
@@ -2022,4 +2030,36 @@ test("the phone's routes for a run over the link: the phone's own pair only, eac
   assert.equal(ROUTES.linkRunReply.args(["A@Desk", "r1", "y", false]), null);
   assert.equal(ROUTES.linkRuns.passive && ROUTES.linkRunOutput.passive, true);
   assert.ok(!ROUTES.linkRunStop.passive && !ROUTES.linkRunCancel.passive && !ROUTES.linkRunReply.passive);
+});
+
+test("lib: a read mark is a key and one of three words, exactly two values", () => {
+  for (const w of ["read", "unread", "snooze"]) assert.deepEqual(L.markArgs(["A", w]), ["A", w]);
+  for (const bad of [null, [], ["A"], ["A", "mute"], ["A", "restart"], ["A", "read", 1], ["", "read"], [5, "read"], ["x".repeat(81), "read"], ["A", ["read"]]]) assert.equal(L.markArgs(bad), null, JSON.stringify(bad));
+  assert.equal(L.PROTO, 4, "no protocol bump for the mark: a bump would stop messages to a Mac not yet updated");
+});
+
+test("a read mark over the link: the owning Mac's own markRead, markUnread or snooze takes the agent's own key, and it is logged; nothing else of a row's menu crosses", async (t) => {
+  const got = [];
+  const { a, b } = await pair(t, { markRead: (k) => got.push(["markRead", k]), markUnread: (k) => got.push(["markUnread", k]), snooze: (k) => got.push(["snooze", k]),
+    setMuted: () => got.push(["setMuted"]), restart: () => got.push(["restart"]), interrupt: () => got.push(["interrupt"]) });
+  assert.deepEqual(await b.link.sends.linkMark("A@Desk", "read"), { ok: true });
+  assert.deepEqual(await b.link.sends.linkMark("A@Desk", "unread"), { ok: true });
+  assert.deepEqual(await b.link.sends.linkMark("B@Desk", "snooze"), { ok: true });
+  assert.deepEqual(got, [["markRead", "A"], ["markUnread", "A"], ["snooze", "B"]]);
+  assert.ok(a.logs.includes("read mark from Laptop: unread, to A"), a.logs.join("\n"));
+  // Not a linked key, not one of the three words, or a Mac that is not linked: nothing is asked of anyone.
+  for (const [k, w] of [["A", "read"], ["A@Desk", "mute"], ["A@Desk", "restart"], ["A@Desk", undefined], [null, "read"]]) assert.deepEqual(await b.link.sends.linkMark(k, w), { ok: false, error: "That can't be marked over the link." });
+  assert.deepEqual(await b.link.sends.linkMark("A@Church", "read"), { ok: false, error: "That Mac isn't linked." });
+  // The door itself: exactly [key, what]; the row menu's other calls stay refused by name.
+  for (const name of ["markRead", "markUnread", "snooze", "setMuted", "restart", "interrupt"]) assert.deepEqual(await b.link.call("Desk", name, ["A"]), { ok: false, error: "Desk takes only messages, card answers and runs over the link." }, name);
+  for (const args of [["A"], ["A", "mute"], ["A", "read", true], []]) assert.deepEqual(await b.link.call("Desk", "mark", args), { ok: false, error: "Not allowed over the link." }, JSON.stringify(args));
+  assert.equal(got.length, 3);
+});
+
+test("a read mark to a Mac that cannot take it: the refusal comes back and the page says nothing of it", async (t) => {
+  const { a, b } = await pair(t); // Desk's api holds no markRead here
+  assert.deepEqual(await b.link.sends.linkMark("A@Desk", "read"), { ok: false, error: "no answer." });
+  assert.ok(a.logs.includes("read mark from Laptop: read (refused), to A"));
+  const page = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
+  assert.match(page, /try \{ Promise\.resolve\(window\.cr\.linkMark\(k, what\)\)\.catch\(\(\) => \{\}\); \} catch \{/);
 });

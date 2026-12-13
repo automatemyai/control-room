@@ -449,7 +449,7 @@ const SAMPLE = {
   phoneProposalConfirm: ["0123abcd", { id: "cred-1", challenge: "x" }], phoneProposalDecline: ["0a1b2c3d-1111-4222-8333-444455556666", "a".repeat(64)],
   phoneUpdateApply: [], phoneUpdateStatus: [], phoneUpdateFetch: [], phoneUpdateCheck: [], laptopOpen: ["https://acme.ledgerly.example/x"],
   phoneShots: [], phoneShotAct: ["keep", "Screenshot 1.png", false],
-  linkSnapshot: ["Laptop"], linkItems: ["A@Laptop"], linkPage: ["A@Laptop", 5, 80], linkSend: ["A@Laptop", "hello"], linkAnswer: ["A@Laptop", "fp1", { option: 2 }], linkUpdate: ["Laptop"], linkUpdateAll: [],
+  linkSnapshot: ["Laptop"], linkItems: ["A@Laptop"], linkPage: ["A@Laptop", 5, 80], linkSend: ["A@Laptop", "hello"], linkAnswer: ["A@Laptop", "fp1", { option: 2 }], linkMark: ["A@Laptop", "read"], linkUpdate: ["Laptop"], linkUpdateAll: [],
   phoneLinkRunPrepare: ["A@Laptop", "ls"], phoneLinkRunStart: ["0123abcd", { id: "cred-1", challenge: "x" }], linkRunCancel: ["0123abcd"], linkRuns: ["A@Laptop"],
   linkRunOutput: ["A@Laptop", "abcd1234ef"], linkRunStop: ["A@Laptop", "abcd1234ef"], linkRunReply: ["A@Laptop", "abcd1234ef", "y"],
   pushKey: [], pushSubscribe: [{ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "a", auth: "b" } }], pushUnsubscribe: ["https://web.push.apple.com/x"],

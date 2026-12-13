@@ -134,7 +134,10 @@ function syncComposer(k) {
   const d = draft(k);
   drawLock(k);
   const m = document.querySelector(`[data-msg="${CSS.escape(k)}"]`), mh = compMsgHtml(k); if (m && m.innerHTML !== mh) m.innerHTML = mh;
-  const t = document.querySelector(`[data-thumbs="${CSS.escape(k)}"]`); if (t) t.innerHTML = d.files.map((f, i) => attItem(f, k, i)).join("");
+  // Redrawn only when it changed: this runs on every keystroke, and a rebuilt row made each chip's picture anew per letter.
+  const t = document.querySelector(`[data-thumbs="${CSS.escape(k)}"]`), th = d.files.map((f, i) => attItem(f, k, i)).join("");
+  if (t && (t._html ?? t.innerHTML) !== th) t.innerHTML = th;
+  if (t) t._html = th;
   drawSuggest(k);
 }
 

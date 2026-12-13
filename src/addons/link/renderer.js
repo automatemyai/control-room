@@ -155,9 +155,10 @@ function lkShowUnlink(name) {
 // ---------- The picker and a linked Mac's view (SPEC "Linked Control Rooms" › Stage 2 piece C; the phone: piece D) ----------
 // app.js holds `linkView` (null = This Mac) and asks here by name: lkApply (takeState's last step), lkAfterState (after
 // each push is drawn), lkRailDraw (after the sidebar), lkEmpty, lkNewest (a chat opening), lkHasOlder / lkOlder (a
-// scroll to its top), lkPick. Nothing here mutes or marks read; main would refuse a linked key anyway (it is none of
-// this Mac's agents). The two writes are the user's message ("A message to a linked agent" below) and the user's
-// click on a linked agent's card (card.js draws it in lkFoot's slot and sends it through linkAnswer).
+// scroll to its top), lkPick, lkMark. Nothing here mutes; main would refuse a linked key anyway (it is none of
+// this Mac's agents). The writes are the user's message ("A message to a linked agent" below), the user's
+// click on a linked agent's card (card.js draws it in lkFoot's slot and sends it through linkAnswer) and the user's
+// read mark (lkMark: opening a linked chat reads it on the Mac that owns it; the row menu marks it unread or snoozes it).
 
 const LK_PAGE = 80;          // a chat comes by pages over the link, as the phone's does
 const LK_RETRY_MS = 3000;    // a chat that would not load is asked again at most this often
@@ -173,6 +174,8 @@ const lkAsked = {};          // linked key -> when its newest page was last aske
 const lkMissed = {};         // linked key -> its last ask brought no page (that Mac away, or the read failed)
 const lkAsking = new Set();
 const lkLater = {};          // linked key -> the timer of one more ask (lkAskLater)
+const LK_READ_MS = 2000;     // a chat being looked at is marked read again at most this often
+const lkReadAt = {};         // linked key -> when "read" was last sent for it
 const LK_CHEV = '<svg class="lk-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const LK_CHECK = '<svg class="lk-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
@@ -253,7 +256,29 @@ async function lkAfterState() {
       lkPhoneHome();
     } else { renderRail(); refreshPanes(); }
   }
+  lkReadLooked();
   lkCatchUp();
+}
+
+// The user's read mark on a linked agent's row, sent to the Mac that owns it (main linkMark): "read" as its chat is
+// opened or looked at, "unread" and "snooze" from the row's menu. Fired and forgotten: the row follows that Mac's
+// next snapshot, and a Mac from before this call changes nothing.
+function lkMark(k, what) {
+  if (!isLinked(k) || !window.cr || typeof window.cr.linkMark !== "function") return;
+  if (what === "read") lkReadAt[k] = Date.now(); else delete lkReadAt[k];
+  try { Promise.resolve(window.cr.linkMark(k, what)).catch(() => {}); } catch { /* the next look sends it again */ }
+}
+// A linked row's own menu items (Mac right-click): the two marks, by the same rule as this Mac's rows. Never Mute or Restart.
+const lkMarkItems = (k) => { const h = (CRState.canMarkUnread(agents[k], !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : "") + (CRState.canSnooze(agents[k], !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : ""); return h ? "<hr>" + h : ""; };
+// The chat the user is looking at now (the focused one, its page visible; on the phone, the chat screen) whose row
+// turned unread by itself (a turn ended while it was on screen): read again, as this Mac's own open chat stays read.
+// Never one the user marked unread.
+function lkReadLooked() {
+  const k = focusedId, r = k && agents[k];
+  if (!r || !isLinked(k) || !panes.includes(k) || r.markedUnread || document.visibilityState !== "visible") return;
+  if (window.CR_PHONE ? typeof PV === "undefined" || PV.view !== "chat" : typeof document.hasFocus === "function" && !document.hasFocus()) return;
+  if (CRState.look(r, !!muted[k]) !== "unread" || Date.now() - (lkReadAt[k] || 0) < LK_READ_MS) return;
+  lkMark(k, "read");
 }
 
 // The phone shows one screen: a chat that closed under the user (its agent left, its Mac was unlinked, another Mac
