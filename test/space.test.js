@@ -291,3 +291,20 @@ test("phone CSS: the Broadcast sheet takes the shell's visible box and keeps Sen
   assert.match(foot[1], /position: sticky; bottom: 0;/); assert.match(foot[1], /background: var\(--panel\)/);
   assert.match(css, /^\.phone\.kb \.bc-sheet \{ padding-bottom: 0; \}/m);
 });
+
+test("the card's answer box under the keyboard: the card gets the room, and its scrolling part shows the box", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.css"), "utf8");
+  const when = String.raw`\.phone\.kb \.pane\.ans-typing`;
+  assert.match(css, new RegExp(when + String.raw` \.composer \{ display: none; \}`));
+  assert.match(css, new RegExp(when + String.raw` \.log-wrap \{ min-height: 0; \}`));
+  assert.match(css, new RegExp(when + String.raw` \.ask \{ max-height: none; margin-bottom: 8px; \}`));
+  const S = require("../src/phone/space.js");
+  assert.equal(S.scrollToShow({ top: 300, bottom: 344 }, { top: 100, bottom: 250 }), 102, "below: down to its bottom edge plus the pad");
+  assert.equal(S.scrollToShow({ top: 60, bottom: 104 }, { top: 100, bottom: 250 }), -48, "above: up to its top edge less the pad");
+  assert.equal(S.scrollToShow({ top: 120, bottom: 164 }, { top: 100, bottom: 250 }), 0, "in sight: nothing moves");
+  const phone = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.js"), "utf8");
+  assert.match(phone, /closest\("\.pane"\)\?\.classList\.add\("ans-typing"\)/);
+  assert.match(phone, /closest\("\.pane"\)\?\.classList\.remove\("ans-typing"\)/);
+  assert.match(phone, /const part = inp\.closest\("\.ask-stack"\) \|\| inp\.closest\("\.ask"\)/);
+  assert.match(phone, /classList\.remove\("full"\)\);\n  showAnswerBoxSoon\(\);\n\}/, "the keyboard arriving or leaving looks again");
+});

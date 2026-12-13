@@ -654,7 +654,24 @@ new MutationObserver(() => {
 // The keyboard going down puts a lock note opened to its full text back to one line.
 function onKeyboard(kb) {
   if (!kb) document.querySelectorAll(".lock-slot.full").forEach((el) => el.classList.remove("full"));
+  showAnswerBoxSoon();
 }
+
+// The card's own answer box stays in sight while it is typed in (ruled 2026-12-13; phone.css gives the card the room).
+// Only the card's scrolling part moves (the stepped card's question area, else the card), never the page.
+function showAnswerBox() {
+  const inp = document.activeElement;
+  if (!inp || !inp.matches?.("[data-ans-other]")) return;
+  const part = inp.closest(".ask-stack") || inp.closest(".ask"); if (!part) return;
+  const by = CRSpace.scrollToShow(inp.getBoundingClientRect(), part.getBoundingClientRect());
+  if (by) part.scrollTop += by;
+}
+// Now, once the keyboard's guessed height is in the layout, and once its measured height is.
+function showAnswerBoxSoon() { requestAnimationFrame(showAnswerBox); setTimeout(showAnswerBox, 350); setTimeout(showAnswerBox, 1150); }
+// The pane says so while that box has focus (a class, not :focus, which a page that is not the focused window never
+// matches); a redraw of the card that puts the focus back fires focusin again.
+document.addEventListener("focusin", (e) => { if (!e.target.matches?.("[data-ans-other]")) return; e.target.closest(".pane")?.classList.add("ans-typing"); showAnswerBoxSoon(); });
+document.addEventListener("focusout", (e) => { if (e.target.matches?.("[data-ans-other]")) e.target.closest(".pane")?.classList.remove("ans-typing"); });
 
 // The status bar's tint (SPEC "Phone layout rules", top edge): the home-screen app's opaque status bar takes
 // theme-color, so both theme-color metas follow the page's own background (the theme's --bg, light or dark) whenever

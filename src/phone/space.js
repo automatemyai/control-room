@@ -77,7 +77,17 @@ function shellFit({ vvHeight, vvTop = 0, layoutHeight = 0, typing = false, kbGue
   return { top: 0, height: Math.max(h, lh) };
 }
 
-const api = { SHARE, phoneBudget, composerFit, shellFit, vvSane, KB_GAP, KB_SHARE, DRAFT_MIN, DRAFT_ONE };
+// How far a scrolling part must move to show a box inside it (the card's answer box under the keyboard): positive
+// scrolls down, negative up, 0 when it is already in sight. A box taller than the part shows its bottom edge.
+// ({ top, bottom } of the box, { top, bottom } of the part, pad) -> px to add to scrollTop.
+function scrollToShow(box, part, pad = 8) {
+  const n = (v) => Number(v) || 0;
+  if (n(box.bottom) > n(part.bottom) - 1) return Math.round(n(box.bottom) - n(part.bottom) + pad);
+  if (n(box.top) < n(part.top)) return Math.round(n(box.top) - n(part.top) - pad);
+  return 0;
+}
+
+const api = { SHARE, phoneBudget, composerFit, shellFit, vvSane, scrollToShow, KB_GAP, KB_SHARE, DRAFT_MIN, DRAFT_ONE };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSpace = api;
 }

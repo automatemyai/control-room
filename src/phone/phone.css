@@ -300,6 +300,13 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 /* The ask card keeps a fifth of the visible height (it scrolls inside), so a question waiting on the user never vanishes
    behind the keyboard. */
 .phone .ask-slot:not(:empty) { min-height: calc(var(--vvh) * .2); }
+/* Typing an answer in the card (ruled 2026-12-13, a screen recording: the keyboard squeezed the card until its own
+   answer box was out of sight and the letters went in unseen). While that box has focus (phone.js marks its pane ans-typing) under the keyboard, the
+   composer leaves and the chat gives up its share, so the card has the visible height; phone.js showAnswerBox keeps
+   the box in the card's scrolling part in view. */
+.phone.kb .pane.ans-typing .composer { display: none; }
+.phone.kb .pane.ans-typing .log-wrap { min-height: 0; }
+.phone.kb .pane.ans-typing .ask { max-height: none; margin-bottom: 8px; }
 .phead { display: flex; align-items: center; gap: 10px; flex: none; padding: calc(var(--top-safe) + 6px) 12px 8px; border-bottom: .5px solid var(--line); }
 .phead-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .phead-t b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
