@@ -14,6 +14,8 @@
 // The user's Run in a linked agent's chat (run): each of its calls is one POST, never retried, and not tried at all
 // while that Mac is known to be offline or on an older protocol. A start that got no answer is said as "may have
 // started", never as offline, so the user looks before running twice.
+// The message box of a linked agent's chat (box): its commands, a file, Mode and Model, each one POST, never retried,
+// not tried while that Mac is known to be offline. A Mac from before these calls refuses them (403): "update it first".
 // 🚨 The pair key goes out only in the Authorization header to that peer's own https address. Never logged, never in view().
 // A door never redirects: a redirect is an error here, so a code or a key is never sent on to another address.
 // deps: { store (store.js), me() → { name, host }, fetch?, now?, onChange?(), base?(peer) → its address (tests),
@@ -199,6 +201,40 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     return out;
   }
 
+  // One call of the message box on a linked Mac (lib.js BOX: commands, attach, setMode, setModel). One POST, never
+  // retried, and not tried at all while that Mac is known to be offline or on an older protocol. → { ok: true, result }
+  // (result: what that Mac's door answered) · { ok: false, error, away?, unsure?, update?, gone? }.
+  // A Mac from before these calls answers its usual 403: said as "update it first". `wait`: which timeout
+  // ("call", "send" for a file, "answer"); `unsure(mac)`: the words when no answer came after the request went out.
+  async function box(name, method, args, { wait = "call", unsure = L.boxUnsure } = {}) {
+    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    if (!peer) return { ok: false, error: "That Mac isn't linked." };
+    const list = L.boxArgs(method, args);
+    if (!list) return { ok: false, error: "That can't be sent over the link." };
+    const w = watchers.get(peer.key);
+    const old = (p) => Number.isFinite(p) && p < L.PROTO;
+    const noted = method === "setMode" || method === "setModel";
+    const done = (how, out) => { if (noted) log(`${method === "setMode" ? "mode" : "model"} to ${peer.name}: ${how}, ${list[1]}, to ${list[0]}`); return out; };
+    if (w && old(w.proto)) return done("not tried (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
+    const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    // Heard from before and quiet now: no try. A pick left waiting on a sleeping Mac could land when it wakes.
+    if (w && !w.gone && Number.isFinite(w.seenAt) && !wasOn) return done("offline", { ok: false, away: true, error: L.boxOffline(peer.name) });
+    let r;
+    try { r = await post(`${base(peer)}/link/call/${method}`, peer, { args: list }, wait === "send" ? sendMs : wait === "answer" ? answerMs : callMs); } catch (e) {
+      if ((e && e.name === "TimeoutError") || wasOn) return done("no answer", { ok: false, unsure: true, error: unsure(peer.name) });
+      return done("offline", { ok: false, away: true, error: L.boxOffline(peer.name) });
+    }
+    const b = r.body;
+    if (w && b && Number.isFinite(b.proto)) w.proto = b.proto;
+    if (r.status === 401) { if (w) gone(w); return done("refused (unlinked)", { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }); }
+    if (b && old(b.proto)) return done("refused (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
+    const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
+    // A 403 for where the request came from (door.js notFrom) says nothing of that Mac's age: its own words.
+    if (r.status === 403 && !/^Not from /.test(String((b && b.error) || ""))) return done("refused (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
+    if (r.status !== 200 || !b || b.ok !== true) return done(`refused (${r.status})`, { ok: false, error: said(b) });
+    return done(b.result && b.result.ok === true ? "taken" : "refused", { ok: true, result: b.result });
+  }
+
   function gone(w) {
     if (w.gone) return;
     w.gone = true;
@@ -358,7 +394,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   function start() { stopped = false; sync(); }
   function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }
-  return { start, stop, sync, call, send, answer, agentSend, update, run: runCall, pairWith, unlink, view, snapshotOf, looked };
+  return { start, stop, sync, call, send, answer, agentSend, update, run: runCall, box, pairWith, unlink, view, snapshotOf, looked };
 }
 
 module.exports = { createLinkClient };

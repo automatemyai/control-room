@@ -543,6 +543,11 @@
     linkSend: (key, text) => call("linkSend", [key, text]),
     linkAnswer: (key, fp, answer) => call("linkAnswer", [key, fp, answer]),
     linkMark: (key, what) => call("linkMark", [key, what]),
+    // The message box of a linked agent's chat: the file is already on the home Mac (attachFile); its path goes on.
+    linkCommands: (key) => call("linkCommands", [key], "throw"),
+    linkAttach: (key, path) => call("linkAttach", [key, path]),
+    linkSetMode: (key, mode) => call("linkSetMode", [key, mode]),
+    linkSetModel: (key, alias) => call("linkSetModel", [key, alias]),
     // Run in a linked agent's chat: Face ID here, the command on the Mac that owns the agent.
     linkRunPrepare, linkRunStart,
     linkRunCancel: (token) => call("linkRunCancel", [token]),

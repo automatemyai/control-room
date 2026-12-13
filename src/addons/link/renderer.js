@@ -156,7 +156,7 @@ function lkShowUnlink(name) {
 // app.js holds `linkView` (null = This Mac) and asks here by name: lkApply (takeState's last step), lkAfterState (after
 // each push is drawn), lkRailDraw (after the sidebar), lkEmpty, lkNewest (a chat opening), lkHasOlder / lkOlder (a
 // scroll to its top), lkPick, lkMark. Nothing here mutes; main would refuse a linked key anyway (it is none of
-// this Mac's agents). The writes are the user's message ("A message to a linked agent" below), the user's
+// this Mac's agents). The writes are the user's message, files, mode and model picks ("A message to a linked agent" below), the user's
 // click on a linked agent's card (card.js draws it in lkFoot's slot and sends it through linkAnswer) and the user's
 // read mark (lkMark: opening a linked chat reads it on the Mac that owns it; the row menu marks it unread or snoozes it).
 
@@ -335,45 +335,53 @@ async function lkOlder(k, draw = true) {
 }
 
 // ---------- A message to a linked agent (both doors) ----------
-// Text only: no + menu, file, mode, model or slash menu. It goes through this Mac's main (linkSend) to the other Mac's
-// own send, so that Mac's holds and refusals apply. A refusal shows as the box's own line and the text stays; nothing
-// is ever sent again by itself. A Mac on another version of the link takes no message: its chat keeps the "View only" line.
+// The box is the chat composer's own (ruled 2026-12-13, over "text only" of 2026-12-11): its draft store, attachment
+// row, note, + menu, slash menu, mode and model (renderer/compose.js, picker.js: each asks isLinked and goes over the
+// link). A file goes to the Mac that owns the chat first (compose.js carryFile) and the message carries its path there;
+// the commands listed are that Mac's; a mode or model pick is carried out by that Mac. The send stays the link's
+// (lkSend): through this Mac's main (linkSend) to the other Mac's own send, so that Mac's holds and refusals apply. A
+// refusal shows as the box's own line and the words and files stay; nothing is ever sent again by itself. Never here:
+// Stop, held sends, a card answered by a bare number, a button's tag, the lock note, the compact ring, + › Notes.
+// A Mac on another version of the link takes no message: its chat keeps the "View only" line.
 // Above the box, the agent's permission or question card (ruled 2026-12-11): the core's own card (card.js), drawn from
 // the linked record's `dialog`; its click is linkAnswer. No card beside the "View only" line.
-const lkDrafts = {};         // linked key -> { text, sending, msg }
-const lkDraft = (k) => (lkDrafts[k] ||= { text: "", sending: false, msg: "" });
+const lkDraft = (k) => draft(k); // compose.js's own store: { text, files, sending, msg, sendWhenAdded }
 const lkTakes = () => { const p = lkPeerNow(linkView); return !!p && !p.update; };
 const lkBoxOf = (k, part) => document.querySelector(`[data-lk${part}="${CSS.escape(k)}"]`);
+// Send spins while the message goes, and while a Send pressed early waits for its file (compose.js sendWhenAdded).
+const lkWaits = (k) => { const d = draft(k); return d.sending || !!d.sendWhenAdded; };
 function lkSendBtn(k) {
-  const d = lkDraft(k);
-  return d.sending ? `<button class="send is-wait" data-lksend="${esc(k)}" data-act="wait" aria-label="Sending" aria-busy="true" title="Sending to ${esc(linkView)}" disabled><span class="spin" aria-hidden="true"></span></button>`
-    : `<button class="send" data-lksend="${esc(k)}" data-act="send" aria-label="Send" title="Send ⏎"${d.text.trim() ? "" : " disabled"}>${ICON.up}</button>`;
+  const d = draft(k);
+  return lkWaits(k) ? `<button class="send is-wait" data-lksend="${esc(k)}" data-act="wait" aria-label="Sending" aria-busy="true" title="${d.sending ? `Sending to ${esc(linkView)}` : "Sends as soon as your file is added"}" disabled><span class="spin" aria-hidden="true"></span></button>`
+    : `<button class="send" data-lksend="${esc(k)}" data-act="send" aria-label="Send" title="Send ⏎"${hasDraft(k) ? "" : " disabled"}>${ICON.up}</button>`;
 }
 function lkFootInner(k) {
   if (!lkTakes()) return `<div class="lk-foot">View only · ${esc(linkView)}</div>`;
-  const d = lkDraft(k), a = byKey[k];
+  const d = draft(k), a = byKey[k];
   return `<div class="ask-slot" data-ask="${esc(k)}">${typeof askHtml === "function" ? askHtml(k) : ""}</div><div class="composer lk-comp">
-    <div class="comp-msg" data-lkmsg="${esc(k)}" role="status">${esc(d.msg)}</div>
-    <textarea data-lkta="${esc(k)}" placeholder="Message ${esc((a && a.name) || "")}" rows="${window.CR_PHONE ? 1 : 2}">${esc(d.text)}</textarea>
-    <div class="comp-row"><span class="lk-on">On ${esc(linkView)}</span>${lkSendBtn(k)}</div>
+    <div class="thumbs" data-thumbs="${esc(k)}">${d.files.map((f, i) => attItem(f, k, i)).join("")}</div>
+    <div class="comp-msg" data-msg="${esc(k)}" role="status">${compMsgHtml(k)}</div>
+    <textarea data-ta="${esc(k)}" data-lkta="${esc(k)}" placeholder="Message ${esc((a && a.name) || "")}" rows="${window.CR_PHONE ? 1 : 2}">${esc(d.text)}</textarea>
+    <div class="comp-row">
+      ${compTools(k)}
+      <span class="lk-on">On ${esc(linkView)}</span>${lkSendBtn(k)}</div>
   </div>`;
 }
 // app.js and phone.js paneHtml: where This Mac's chat has its cards and composer.
 const lkFoot = (k) => `<div class="lk-slot" data-lkfoot="${esc(k)}" data-lkmode="${lkTakes() ? "box" : "foot"}">${lkFootInner(k)}</div>`;
-// After a state push: the box and the line change places when that Mac is updated (or was, and is no longer).
+// After a state push: the box and the line change places when that Mac is updated (or was, and is no longer); the
+// mode and model labels follow that Mac's record.
 function lkDrawFoot(k) {
   const el = lkBoxOf(k, "foot"), mode = lkTakes() ? "box" : "foot";
-  if (el && el.dataset.lkmode !== mode) { el.dataset.lkmode = mode; el.innerHTML = lkFootInner(k); lkFit(k); if (typeof askDrawn !== "undefined") askDrawn[k] = undefined; }
+  if (el && el.dataset.lkmode !== mode) { el.dataset.lkmode = mode; el.innerHTML = lkFootInner(k); if (typeof syncComposer === "function") syncComposer(k); if (typeof askDrawn !== "undefined") askDrawn[k] = undefined; }
+  if (mode === "box" && typeof refreshComposerLabels === "function") refreshComposerLabels(k);
   if (typeof drawAsk === "function") drawAsk(k); // the card follows that Mac's record, as this Mac's own does
 }
-function lkFit(k) { const ta = lkBoxOf(k, "ta"); if (ta && window.CR_PHONE && typeof fitInboxDraft === "function") fitInboxDraft(ta); }
+// The Send button alone (compose.js drawSend hands a linked chat's here; its syncComposer draws the note and the files).
 function lkDrawBox(k) {
-  const d = lkDraft(k), m = lkBoxOf(k, "msg"), b = lkBoxOf(k, "send"), ta = lkBoxOf(k, "ta");
-  if (m && m.textContent !== d.msg) m.textContent = d.msg;
-  if (ta && ta.value !== d.text) ta.value = d.text;
-  if (b && (b.dataset.act === "wait") !== d.sending) b.outerHTML = lkSendBtn(k);
-  else if (b) b.disabled = d.sending || !d.text.trim();
-  lkFit(k);
+  const b = lkBoxOf(k, "send"), wait = lkWaits(k);
+  if (b && (b.dataset.act === "wait") !== wait) b.outerHTML = lkSendBtn(k);
+  else if (b) b.disabled = wait || !hasDraft(k);
 }
 // Why it did not go, as the box says it. No answer at all (the phone lost its own Mac as it went out): it may have
 // gone, so never "Not sent". `unsure`: main's own words for the same doubt on the other Mac's side.
@@ -384,23 +392,34 @@ function lkSendError(r) {
 // The message is drawn the instant it is sent, as this Mac's own chat draws it (ruled 2026-12-12: over the link nothing
 // showed for a second or two): chat.js's own waiting bubble (addPending), which leaves when that Mac's transcript
 // holds the words. The box empties at once and stays open for the next message; Send spins until that Mac answers.
-// Not sent, or no answer: the bubble comes down and the words go back in the box, ahead of anything typed meanwhile.
+// What goes: the words, then each file's path on that Mac, as compose.js sendDraft builds its own text.
+// Not sent, or no answer: the bubble comes down and the words and files go back in the box, ahead of anything typed
+// or attached meanwhile. Called by compose.js sendDraft, which has already waited for a file still on its way.
 async function lkSend(k) {
-  const d = lkDraft(k), text = d.text.trim();
-  if (d.sending || !text || !isLinked(k) || !lkTakes()) return;
+  const d = draft(k);
+  if (d.sending || !hasDraft(k) || !isLinked(k) || !lkTakes() || d.files.some((f) => f.uploading)) return;
+  const words = d.text.trim(), files = d.files;
+  const text = [words, files.map((f) => f.path).join("\n")].filter(Boolean).join("\n\n");
   const entry = typeof addPending === "function" ? addPending(k, text) : null;
-  d.sending = true; d.text = ""; d.msg = ""; lkDrawBox(k);
+  d.sending = true; d.text = ""; d.files = []; d.msg = ""; d.clear = false; d.fill = null;
+  const setBox = (v) => { const ta = lkBoxOf(k, "ta"); if (ta && ta.value !== v) ta.value = v; };
+  setBox("");
+  if (words) justSent[k] = { text: words, at: Date.now() }; // iOS putting the sent words back (compose.js sentEcho)
   if (entry) renderLog(k, { forceBottom: true });
+  syncComposer(k);
   let r = null;
   try { r = await window.cr.linkSend(k, text); } catch { /* no answer: said below */ }
   d.sending = false;
   if (r && r.ok) lkChase(k);
   else {
+    delete justSent[k];
     if (entry) { removePending(k, entry); renderLog(k); }
-    d.text = d.text.trim() ? text + "\n\n" + d.text : text;
+    d.text = [words, d.text.trim() ? d.text : ""].filter(Boolean).join("\n\n");
+    d.files = files.concat(d.files);
     d.msg = lkSendError(r);
+    setBox(d.text);
   }
-  lkDrawBox(k);
+  syncComposer(k);
 }
 // After a send: that Mac's newest page is read at once and three more times in the next seconds, so the message and
 // the first of the answer are not left waiting on the next state push. A fixed few reads, then the pushes carry on.
@@ -410,18 +429,10 @@ function lkChase(k, i = 0) {
   lkAsked[k] = 0; lkNewest(k);
   if (i < LK_CHASE_MS.length) setTimeout(() => lkChase(k, i + 1), LK_CHASE_MS[i]);
 }
+// Typing, Return (the Mac sends, the phone types a new line), paste, drop and the + are compose.js's and picker.js's
+// own listeners on the box's data-ta. Only the Send button is this file's: the same path as Return (sendDraft).
 if (typeof document.addEventListener === "function") {
-  document.addEventListener("input", (e) => {
-    const ta = e.target.closest && e.target.closest("textarea[data-lkta]"); if (!ta) return;
-    const k = ta.dataset.lkta, d = lkDraft(k);
-    d.text = ta.value; d.msg = ""; lkDrawBox(k);
-  });
-  // Return sends on the Mac (Shift+Return: a new line); on the phone Return types a new line and the button sends.
-  document.addEventListener("keydown", (e) => {
-    const ta = e.target.closest && e.target.closest("textarea[data-lkta]");
-    if (ta && !window.CR_PHONE && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); lkSend(ta.dataset.lkta); }
-  });
-  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lksend]"); if (b) { lkSend(b.dataset.lksend); if (!window.CR_PHONE) lkBoxOf(b.dataset.lksend, "ta")?.focus({ preventScroll: true }); } });
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lksend]"); if (b) { sendDraft(b.dataset.lksend); if (!window.CR_PHONE) lkBoxOf(b.dataset.lksend, "ta")?.focus({ preventScroll: true }); } });
 }
 
 // ---------- Update a linked Mac from here (both doors; SPEC "Linked Control Rooms" › Update a linked Mac) ----------

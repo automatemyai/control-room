@@ -197,6 +197,13 @@ contextBridge.exposeInMainWorld("cr", {
   linkSend: (key, text) => ipcRenderer.invoke("cr:link-send", key, text),
   // linkMark(key, "read" | "unread" | "snooze"): the user's read mark on a linked agent's row → { ok } | { ok: false, error }.
   linkMark: (key, what) => ipcRenderer.invoke("cr:link-mark", key, what),
+  // The message box of a linked agent's chat (SPEC "Sends over the link"): linkCommands(key) → that agent's slash
+  // commands or []; linkAttach(key, path) sends a file already in this Mac's uploads to the Mac that owns the agent →
+  // { ok, path (there) } | { ok: false, error, … }; linkSetMode(key, mode) → { ok, mode }; linkSetModel(key, alias) → { ok }.
+  linkCommands: (key) => ipcRenderer.invoke("cr:link-commands", key),
+  linkAttach: (key, path) => ipcRenderer.invoke("cr:link-attach", key, path),
+  linkSetMode: (key, mode) => ipcRenderer.invoke("cr:link-set-mode", key, mode),
+  linkSetModel: (key, alias) => ipcRenderer.invoke("cr:link-set-model", key, alias),
   // linkAnswer(key, fp, answer): the user's click on a linked agent's card → { ok, moved } | { ok: false, error, … }.
   linkAnswer: (key, fp, answer) => ipcRenderer.invoke("cr:link-answer", key, fp, answer),
   // Run in a linked agent's chat (SPEC "Run over the link"): Run's own calls, by the linked key. The command runs on

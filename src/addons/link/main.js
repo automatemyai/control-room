@@ -2,7 +2,8 @@
 // Linked Control Rooms, main's side (SPEC "Linked Control Rooms"): the saved peers (store.js), the door another Mac
 // calls (door.js: reads, the user's message, the user's card answer, the user's tap on Update, the user's Run and the user's read mark) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
-// the window both reach the three reads (`reads`) and the writes (`sends`: a message, a card answer, Update for a linked Mac, and Run in a linked agent's chat: runs.js), nothing else.
+// the window both reach the three reads (`reads`) and the writes (`sends`: a message, a card answer, Update for a linked Mac, Run in a linked agent's chat: runs.js,
+// and the message box's four calls: that agent's commands, a file, its Mode and its Model: lib.js BOX), nothing else.
 // deps: { dir (the app's data dir), api (the window.cr functions), macName, host (config phoneHost),
 //         send?(key, text) (this Mac's own send, for a linked Mac's message), answer?(key, fp, answer) (this Mac's
 //         own card answer, for a linked Mac's click), sessionOf?(key) (the log's session id),
@@ -11,6 +12,8 @@
 //         none: off both ways, and no socket),
 //         update?() (this Mac's own updates.js remote(), for a linked Mac's tap on Update), updateStatus?() (its
 //         status()), version? (this Mac's Control Room version, for the rows' "older than mine"),
+//         box? (this Mac's own attach, mode and model calls, for a linked Mac's message box: door.js `box`),
+//         uploadsRoot? (the one folder a file may leave this Mac from, for linkAttach; tests),
 //         runs? (this Mac's own run calls, for a linked Mac's Run: door.js `runs`), touchId? { can(), prompt(reason) }
 //         (this Mac's Touch ID, asked before its window runs anything on a linked Mac), phoneAuth?() (phone/auth.js,
 //         for the phone's Face ID over such a run),
@@ -24,12 +27,14 @@ const { createPairDoor } = require("./pairdoor");
 const { createLinkLog } = require("./linklog");
 const { createAgentInbox, createAgentOutbox } = require("./agentsend");
 const { createLinkRuns } = require("./runs");
+const fs = require("fs");
+const path = require("path");
 const A = require("./lib-agentsend");
 const D = require("./lib-devices");
 const ALL_WAIT_MS = 15 * 60 * 1000; // Update all: how long one Mac may take to come back on its new version
 const ALL_TICK_MS = 5000;
 
-function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", runs = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", runs = null, box = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
@@ -39,7 +44,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   const agentsOn = () => !!agents && (typeof agents.on !== "function" || agents.on() === true);
   const { on: _on, setOn: _setOn, ...inboxDeps } = agents || {};
   const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...inboxDeps }) : null;
-  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, runs, addressesOf, now, log, beatMs: timing.beatMs });
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, runs, box, addressesOf, now, log, beatMs: timing.beatMs });
   client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
   const clock = typeof now === "function" ? now : Date.now;
   const linkRuns = createLinkRuns({ client, log, now: clock, touchId, phoneAuth, ...(timing.runStartMs ? { startMs: timing.runStartMs } : {}) });
@@ -124,6 +129,15 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     linkItems: async (key) => { const r = await read("transcriptItems", key, [], []); return Array.isArray(r) ? r : []; },
     linkPage: (key, before, count) => read("transcriptPage", key, [before ?? null, count], { items: [], more: false, before: null }),
   };
+  async function boxSet(method, linked, want) {
+    const k = L.splitKey(linked);
+    if (!k || !L.boxArgs(method, [k.key, want])) return { ok: false, error: "That can't be changed over the link." };
+    const r = await client.box(k.mac, method, [k.key, want], { wait: "answer", unsure: L.boxUnsure });
+    if (!r.ok) return r;
+    const out = r.result;
+    if (!out || out.ok !== true) return { ok: false, error: (out && typeof out.error === "string" && out.error) || `${k.mac} could not answer.` };
+    return method === "setMode" ? { ok: true, mode: L.BOX_MODES.includes(out.mode) ? out.mode : want } : { ok: true };
+  }
   // The one write both doors reach: the user's message to a linked agent, by the key this Mac draws it under.
   // → { ok: true } · { ok: false, error, away?, unsure?, update?, gone? } (client.js send).
   const sends = {
@@ -148,6 +162,45 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
       if (!r.ok) return { ok: false, error: r.error };
       return r.result && r.result.ok === true ? { ok: true } : { ok: false, error: (r.result && typeof r.result.error === "string" && r.result.error) || "no answer." };
     },
+    // The message box of a linked agent's chat (lib.js BOX; ruled 2026-12-13), by the key this Mac draws it under.
+    // That agent's slash commands, read from the Mac that owns it. → the list, or [] (offline, an older Mac, no answer).
+    linkCommands: async (linked) => {
+      const k = L.splitKey(linked);
+      if (!k) return [];
+      const r = await client.box(k.mac, "commands", [k.key]);
+      return r.ok ? L.commandsOf(r.result) : [];
+    },
+    // A file for a linked agent's message: its bytes go to the Mac that owns the agent, which saves them in its own
+    // uploads and answers the path the message then names. → { ok: true, path } · { ok: false, error, … }
+    // 🚨 `file` must be a real file INSIDE this Mac's uploads folder (the copy the box made when the file was
+    // attached). The phone is a caller here: without this check a signed-in phone could send any file on this Mac
+    // to another one. A link out of the folder is followed first (realpath), so it is refused too.
+    linkAttach: async (linked, file) => {
+      const k = L.splitKey(linked);
+      if (!k || typeof file !== "string" || !file || file.length > 4096) return { ok: false, error: "That can't be sent over the link." };
+      const bare = /^".*"$/.test(file) ? file.slice(1, -1) : file; // uploads.promptPath quotes a path with a space
+      let bytes = null;
+      try {
+        const root = fs.realpathSync(uploadsRoot || require("../../main/uploads").ROOT), real = fs.realpathSync(bare);
+        if (!real.startsWith(root + path.sep) || !fs.statSync(real).isFile()) return { ok: false, error: L.attachNotHere(k.mac) };
+        if (fs.statSync(real).size > L.ATTACH_MAX) return { ok: false, error: L.attachTooBig(k.mac) };
+        bytes = await fs.promises.readFile(real);
+        if (!bytes.length || bytes.length > L.ATTACH_MAX) return { ok: false, error: bytes.length ? L.attachTooBig(k.mac) : L.attachNotHere(k.mac) };
+      } catch { return { ok: false, error: L.attachNotHere(k.mac) }; }
+      const mark = L.attachMark(bytes);
+      const name = path.basename(bare).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 200) || "file";
+      const r = await client.box(k.mac, "attach", [name, bytes.toString("base64")], { wait: "send", unsure: L.attachUnsure });
+      const out = r.ok ? r.result : null;
+      const ok = !!(out && out.ok === true && typeof out.path === "string" && out.path && out.path.length <= 2000);
+      log(`file to ${k.mac}: ${ok ? "saved there" : r.ok ? "refused there" : r.unsure ? "no answer" : "not sent"}, ${mark}`);
+      if (ok) return { ok: true, path: out.path };
+      if (!r.ok) return r;
+      return { ok: false, error: (out && typeof out.error === "string" && out.error) || `${k.mac} could not answer.` };
+    },
+    // Mode and Model of a linked agent, as its own Mac's composer sets them. A model pick restarts that agent on its
+    // own Mac once it is idle. → that Mac's answer ({ ok: true, mode? }) · { ok: false, error, … }
+    linkSetMode: async (linked, mode) => boxSet("setMode", linked, mode),
+    linkSetModel: async (linked, alias) => boxSet("setModel", linked, alias),
     // The user's tap on Update for a linked Mac, by its name. → { ok: true, state, version } · { ok: false, error, … }
     // Refused while Update all runs: one Mac at a time is its whole point.
     linkUpdate: async (mac) => {
@@ -183,6 +236,12 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-page", (_e, key, before, count) => into.linkPage(key, before ?? null, count));
     ipc.handle("cr:link-send", (_e, key, text) => into.linkSend(key, text));
     ipc.handle("cr:link-mark", (_e, key, what) => into.linkMark(key, what));
+    // The message box of a linked agent's chat: its command list is a read; a file, Mode and Model are the user's
+    // own acts, so the window's top frame only (the phone reaches the same functions through its signed-in door).
+    ipc.handle("cr:link-commands", (_e, key) => into.linkCommands(key));
+    ipc.handle("cr:link-attach", (e, key, file) => (fromApp(e) ? into.linkAttach(key, file) : NOT_APP));
+    ipc.handle("cr:link-set-mode", (e, key, mode) => (fromApp(e) ? into.linkSetMode(key, mode) : NOT_APP));
+    ipc.handle("cr:link-set-model", (e, key, alias) => (fromApp(e) ? into.linkSetModel(key, alias) : NOT_APP));
     ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
     ipc.handle("cr:link-update", (e, mac) => (fromApp(e) ? into.linkUpdate(mac) : NOT_APP)); // the window's top frame only
     ipc.handle("cr:link-update-all", (e) => (fromApp(e) ? into.linkUpdateAll() : NOT_APP));
@@ -227,6 +286,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     unlink: client.unlink,
     call: client.call,
     send: client.send,
+    box: client.box,
     answer: client.answer,
     update: client.update,
     updateAll, allStep,

@@ -186,7 +186,7 @@ const runDoor = (k) => (runLinked(k) ? {
 // Why a Run could not be offered: under the chat's text box, or (a linked chat with no box: view only) in a small dialog.
 function runRefused(k, error) {
   if (!runLinked(k)) { say(k, error); return; }
-  if (typeof lkBoxOf === "function" && lkBoxOf(k, "msg")) { lkDraft(k).msg = error; lkDrawBox(k); return; }
+  if (typeof lkBoxOf === "function" && lkBoxOf(k, "ta")) { say(k, error); return; }
   const el = openOverlay(`<div class="run-title run-ask">Can't run this here</div><div class="run-msg" role="alert">${esc(error)}</div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Close</button></div>`, null, "Run command");
   el.onclick = (e) => { if (e.target.closest("[data-run-cancel]")) cancelOverlay(); };

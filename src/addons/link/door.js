@@ -6,7 +6,12 @@
 // answer a permission or question card (lib.js ANSWER: a key, the card's fingerprint and one answer; ruled 2026-12-11
 // 10:42 PM CST). Each goes through this Mac's own send or answer, so every hold and refusal of one made here applies,
 // and a card that changed on screen is refused as it is here. Every other call is refused 403 "<this Mac> takes only
-// messages, card answers and runs over the link." No Stop of an agent, no mute, no Restart.
+// messages, attachments, card answers, runs and mode or model picks over the link." No Stop of an agent, no mute, no Restart button.
+// 🚨 THE MESSAGE BOX'S FOUR CALLS (lib.js BOX; ruled 2026-12-13; see `takeBox`): that agent's command list (a read), a
+// file's bytes saved by this Mac's own uploads (nothing in the request names a folder), its Mode, and its Model.
+// 🚨 A model pick that arrives here RESTARTS THAT AGENT on this Mac once it is idle (this Mac's own model switch):
+// the one restart a linked Mac can cause. Each attach, mode and model call is logged: the Mac it came from, the agent,
+// and a file's size and hash, never its name or a byte.
 // 🚨 A run that arrives here STARTS A COMMAND ON THIS MAC, in that agent's folder, through this Mac's own run engine
 // (main/run-actions.js peerRunPrepare / peerRunStart: a prepare, then a start carrying only its one-time token, good
 // for 2 minutes and only for the Mac that prepared it). The user's Touch ID or Face ID was asked on the Mac or phone
@@ -36,6 +41,9 @@
 // POST /link/call/runPrepare { args: [key, command | [commands]] } · runStart { args: [token] } · runCancel · runs ·
 // runOutput · runStop · runReply (lib.js RUN: each call's exact arguments) → { result: what this Mac's own run call answers } ·
 // POST /link/call/mark { args: [key, "read" | "unread" | "snooze"] } → { result: { ok } } (this Mac's own row mark) ·
+// POST /link/call/commands { args: [key] } → { result: [{ name, description, kind }] } · attach { args: [name, base64] } →
+// { result: { ok, path } | { ok: false, error } } · setMode { args: [key, "auto" | "acceptEdits"] } → { result: { ok, mode } |
+// { ok: false, error } } · setModel { args: [key, alias] } → { result: { ok } | { ok: false, error } } ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
 const L = require("./lib");
@@ -82,8 +90,11 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 //         updates.js remote(); none: no update is taken), updateStatus?() → where its update stands (updates.js status()),
 //         runs? { prepare(key, text), start(token), cancel(token), list(key), output(id), stop(id), reply(id, text, secret?) }
 //         (this Mac's own run calls, run-actions.js; none: no run is taken),
+//         box? { attach(name, bytes) → { ok, path } | { ok: false, error }, setMode(key, mode) → { ok, mode } | { ok: false, error },
+//         setModel(key, alias) → { ok } | { ok: false, error } } (this Mac's own attach, mode and model calls; none, or
+//         one missing: that call is not taken. The command list is api.commands),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, box = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -273,7 +284,38 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     json(res, 200, { ok: true, result: r && typeof r === "object" && typeof r.ok === "boolean" ? r : { ok: false, error: "no answer." } });
   }
 
+  // The message box's calls from a linked Mac (lib.js BOX). The answer back is made new: nothing else of what this
+  // Mac's own call returned goes on.
+  const boxHas = (name) => (name === "commands" ? typeof api.commands === "function" : !!box && typeof box[name] === "function");
+  async function takeBox(req, res, name, peer) {
+    const body = await readJson(req, name === "attach" ? L.ATTACH_BODY_MAX : L.BOX_BODY_MAX);
+    const args = L.boxArgs(name, body && body.args);
+    if (!args) { fail(res, 400, "Not allowed over the link."); return; }
+    const said = (r) => ({ ok: false, error: (r && typeof r.error === "string" && r.error) || "no answer." });
+    if (name === "commands") {
+      let list = [];
+      try { list = L.commandsOf(await api.commands(args[0])); } catch { list = []; }
+      json(res, 200, { ok: true, result: list }); return;
+    }
+    let r = null;
+    if (name === "attach") {
+      const bytes = Buffer.from(args[1], "base64");
+      const mark = L.attachMark(bytes);
+      if (!bytes.length || bytes.length > L.ATTACH_MAX) { log(`file from ${peer.name}: refused (size), ${mark}`); json(res, 200, { ok: true, result: { ok: false, error: "Too large." } }); return; }
+      try { r = await box.attach(args[0], bytes); } catch { r = null; }
+      const ok = !!(r && r.ok === true && typeof r.path === "string" && r.path && r.path.length <= 2000);
+      log(`file from ${peer.name}: ${ok ? "saved" : "refused"}, ${mark}`);
+      json(res, 200, { ok: true, result: ok ? { ok: true, path: r.path } : said(r) }); return;
+    }
+    const [key, want] = args;
+    try { r = await box[name](key, want); } catch { r = null; }
+    const ok = !!(r && r.ok === true);
+    log(`${name === "setMode" ? "mode" : "model"} from ${peer.name}: ${want}${ok ? "" : " (refused)"}, to ${key}`);
+    json(res, 200, { ok: true, result: !ok ? said(r) : name === "setMode" ? { ok: true, mode: L.BOX_MODES.includes(r.mode) ? r.mode : want } : { ok: true } });
+  }
+
   async function call(req, res, name, peer) {
+    if (L.isBox(name) && boxHas(name)) { await takeBox(req, res, name, peer); return; }
     if (L.isRun(name) && runs) { await takeRun(req, res, name, peer); return; }
     if (name === AS.CALL) { await takeAgentSend(req, res, peer); return; }
     if (L.UPDATE.includes(name) && typeof update === "function") { await takeUpdate(req, res, peer); return; }

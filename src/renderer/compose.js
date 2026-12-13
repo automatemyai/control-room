@@ -28,7 +28,9 @@ function modeButton(k) {
 const modelShown = (k) => CRUi.modelPickShown(rec(k).modelPick, rec(k).model);
 const modelText = (k) => { const v = modelShown(k); return v.switching ? `Switching to ${v.label}…` : modelLabel(rec(k).model); };
 // With no way to carry a pick out (snapshot modelSwitch false: still starting) the button only names the model: no menu.
-const modelBtnAttrs = () => modelSwitch ? `title="Model: pick one and the ${esc(CRUi.agentWords(groupNames).one)} restarts on it when idle" aria-haspopup="menu"`
+// A linked Mac's chat (the link add-on): that Mac says whether it can switch (its view's modelSwitch), never this Mac's own.
+const canSwitchModel = (k) => (isLinked(k) ? !!(typeof lkData !== "undefined" && lkData && lkData.modelSwitch) : modelSwitch);
+const modelBtnAttrs = (k) => canSwitchModel(k) ? `title="Model: pick one and the ${esc(CRUi.agentWords(groupNames).one)} restarts on it when idle" aria-haspopup="menu"`
   : `title="${esc(CRUi.MODEL_FIXED)}" data-model-fixed`;
 const pickErrSaid = {};
 function sayPickError(k) {
@@ -37,8 +39,10 @@ function sayPickError(k) {
   pickErrSaid[k] = p.requestedAt;
   say(k, `Still on ${modelLabel(rec(k).model)}: the switch to ${v.label} failed (${v.error}).`);
 }
+// What a linked Mac answered a mode or model pick, or the words for no answer at all (the phone lost its own Mac).
+const linkAsk = (k, call, what) => Promise.resolve().then(call).catch(() => null).then((r) => r || { ok: false, error: `No answer from ${k.slice(k.lastIndexOf("@") + 1)}, so ${what}.` });
 async function pickModel(k, alias) {
-  const r = await window.cr.setModel(k, alias);
+  const r = await (isLinked(k) ? linkAsk(k, () => window.cr.linkSetModel(k, alias), "the model may not have changed") : window.cr.setModel(k, alias));
   if (!r.ok) say(k, r.error);
   refreshComposerLabels(k);
 }
@@ -70,6 +74,14 @@ function lockbarHtml(k) {
   return why ? `<div class="lockbar" title="${esc(why.full)}">${why.wait ? '<span class="wait-dot" aria-hidden="true"></span>' : ICON.lock}<span>${esc(why.line)}</span></div>` : "";
 }
 
+// The row's left side: +, mode, model. Shared with a linked Mac's chat (addons/link/renderer.js lkFootInner).
+const modelBtnHtml = (k) => `<button class="mode model" data-model="${esc(k)}" ${modelBtnAttrs(k)}>${esc(modelText(k))}</button>`;
+function compTools(k) {
+  return `<button class="ghost" data-plus="${esc(k)}" title="Attach files, prompts and commands" aria-haspopup="menu">${ICON.plus}</button>
+      <button class="mode" data-mode="${esc(k)}" title="Switch between Auto and Accept edits (Shift+Tab in Claude Code)">${modeButton(k)}</button>
+      ${modelBtnHtml(k)}`;
+}
+
 function composerHtml(k) {
   const d = draft(k), a = byKey[k];
   return `<div class="composer">
@@ -79,9 +91,7 @@ function composerHtml(k) {
     <div class="comp-msg" data-msg="${esc(k)}" role="status">${compMsgHtml(k)}</div>
     <textarea data-ta="${esc(k)}" placeholder="Message ${esc(a.name)}" rows="2">${esc(d.text)}</textarea>
     <div class="comp-row">
-      <button class="ghost" data-plus="${esc(k)}" title="Attach files, prompts and commands" aria-haspopup="menu">${ICON.plus}</button>
-      <button class="mode" data-mode="${esc(k)}" title="Switch between Auto and Accept edits (Shift+Tab in Claude Code)">${modeButton(k)}</button>
-      <button class="mode model" data-model="${esc(k)}" ${modelBtnAttrs()}>${esc(modelText(k))}</button>
+      ${compTools(k)}
       <span class="ctx-slot" data-ctx="${esc(k)}">${ctxButton(k)}</span>
       ${sendButtonHtml(k)}
     </div>
@@ -114,6 +124,7 @@ function sendButtonHtml(k) {
   return `<button class="send${l.act === "stop" ? " is-stop" : ""}${l.after ? " is-after" : ""}${l.wait ? " is-wait" : ""}" data-send="${esc(k)}" data-act="${l.act}${l.after ? "-after" : ""}${l.wait ? "-wait" : ""}" aria-label="${l.label}" title="${esc(l.title)}"${busy ? ' aria-busy="true"' : ""}${l.off ? " disabled" : ""}${l.hide ? " hidden" : ""}>${l.icon}</button>`;
 }
 function drawSend(k) {
+  if (isLinked(k)) { if (typeof lkDrawBox === "function") lkDrawBox(k); return; } // a linked Mac's chat: its own Send, never Stop (the link add-on)
   const b = document.querySelector(`[data-send="${CSS.escape(k)}"]`); if (!b) return;
   const l = sendLook(k);
   const tag = l.act + (l.after ? "-after" : "") + (l.wait ? "-wait" : "");
@@ -180,8 +191,11 @@ function drawSuggest(k) {
 function refreshComposerLabels(k) {
   modeSw[k] = CRUi.modeSwitch(modeSw[k], { type: "state", mode: rec(k).mode, now: Date.now() });
   const mode = document.querySelector(`[data-mode="${CSS.escape(k)}"]`); if (mode) mode.innerHTML = modeButton(k);
-  const model = document.querySelector(`[data-model="${CSS.escape(k)}"]`); if (model) model.textContent = modelText(k);
+  const model = document.querySelector(`button[data-model="${CSS.escape(k)}"]`);
+  if (model && model.hasAttribute("data-model-fixed") === canSwitchModel(k)) model.outerHTML = modelBtnHtml(k); // it can switch now (or no longer can)
+  else if (model) model.textContent = modelText(k);
   sayPickError(k);
+  if (isLinked(k)) return; // a linked Mac's chat: no held sends, lock note, suggestion or compact ring
   flushHeld(k);
   drawSuggest(k);
   drawLock(k);
@@ -231,20 +245,23 @@ function fillDraft(k, text, id) {
 
 // anyway: the user's "Send now" past the flush friction (sendpop.js). Otherwise a locked lane's Enter and ⌘Enter hold it until free.
 async function sendDraft(k, afterTurn = false, anyway = false) {
-  const d = draft(k);
+  const d = draft(k), linked = isLinked(k);
   // /mcp opens Control Room's Connectors sheet (connectors.js), never Claude Code's menu, busy or not (SPEC § "/mcp in Control Room").
-  if (!d.files.length && /^\s*\/mcp\s*$/i.test(d.text)) {
+  if (!linked && !d.files.length && /^\s*\/mcp\s*$/i.test(d.text)) {
     d.text = ""; d.msg = "";
     const ta = document.querySelector(`[data-ta="${CSS.escape(k)}"]`); if (ta) ta.value = "";
     syncComposer(k); openConnSheet(k);
     return;
   }
   if (!canSend(k)) return;
-  ringSay(k, "");
+  if (!linked) ringSay(k, "");
   // A file still on its way: the Send waits for it and goes by itself (his 10:26 AM CST 12-05: no "send again"). A failed
   // file drops the wait (its error shows); removing the last waiting file sends at once (attachFiles, the × handler).
   if (d.files.some((f) => f.uploading)) { d.sendWhenAdded = { afterTurn, anyway }; drawSend(k); return; }
   delete d.sendWhenAdded;
+  // A linked Mac's chat: the words and the files' paths on that Mac go through the link's own send (never held, no
+  // card answer, no button tag; addons/link/renderer.js lkSend).
+  if (linked) { if (typeof lkSend === "function") lkSend(k); return; }
   // A bare number while a prompt is open answers it (card.js composerAnswer), never goes out or waits as a message.
   const offline = connOffline();
   const asAnswer = d.files.length || offline ? null : composerAnswer(k, d.text);
@@ -452,7 +469,8 @@ async function toggleMode(btn) {
   if (modeSw[k] && modeSw[k].want) return; // one switch at a time
   modeSw[k] = CRUi.modeSwitch(modeSw[k], { type: "pick", from: shownMode(k).mode });
   refreshComposerLabels(k); renderRail(); // the row's mode mark shows "Switching…" too
-  const r = await window.cr.setMode(k, modeSw[k].want);
+  const want = modeSw[k].want;
+  const r = await (isLinked(k) ? linkAsk(k, () => window.cr.linkSetMode(k, want), "the mode may not have changed") : window.cr.setMode(k, want));
   modeSw[k] = CRUi.modeSwitch(modeSw[k], { type: "done", r, now: Date.now() });
   say(k, r.ok ? "" : r.error);
   refreshComposerLabels(k); renderRail();
@@ -481,12 +499,26 @@ async function attachFiles(k, files) {
     const r = await window.cr.attachFile(f).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
     const d = draft(k), at = d.files.indexOf(entry);
     if (!r || !r.ok) { if (at >= 0) d.files.splice(at, 1); delete d.sendWhenAdded; say(k, (r && r.error) || `Couldn't add ${entry.name}.`); syncComposer(k); continue; }
-    entry.path = r.path; delete entry.uploading;
-    fcHisNote(r.path, r.id);
+    if (isLinked(k)) { if (!(await carryFile(k, entry, r.path))) continue; }
+    else { entry.path = r.path; delete entry.uploading; fcHisNote(r.path, r.id); }
     syncComposer(k);
     sendIfAdded(k);
   }
 }
+// A linked Mac's chat: the file this Mac has just saved goes on to the Mac that owns the chat (main linkAttach: only
+// a file in this Mac's own uploads folder), and the chip stays "uploading" until that Mac answers with its own path,
+// which is what the message carries. Refused or no answer: the chip leaves and the note says why. → true when it is there.
+async function carryFile(k, entry, localPath) {
+  const r = await linkAsk(k, () => window.cr.linkAttach(k, localPath), `${entry.name} was not added`);
+  if (r.ok && r.path) { entry.path = r.path; delete entry.uploading; return true; }
+  const d = draft(k), at = d.files.indexOf(entry);
+  if (at >= 0) d.files.splice(at, 1);
+  delete d.sendWhenAdded;
+  say(k, r.error || `Couldn't add ${entry.name}.`);
+  return false;
+}
+// May a file be attached to this chat now: any of this Mac's, and a linked Mac's while it takes messages (not "View only").
+const takesFiles = (k) => !isLinked(k) || (typeof lkTakes === "function" && lkTakes());
 // A Send pressed while a file was still on its way goes once none is (sendDraft's sendWhenAdded).
 function sendIfAdded(k) {
   const d = draft(k), w = d.sendWhenAdded;
@@ -498,8 +530,16 @@ function sendIfAdded(k) {
 async function pickFiles(k) {
   const r = await window.cr.pickFiles();
   if (!r.ok) { say(k, r.error); return; }
+  const named = r.paths.map((p) => ({ p, name: p.split("/").pop().replace(/"$/, "") }));
+  if (isLinked(k)) { // each goes on to the Mac that owns the chat (carryFile)
+    const list = named.map(({ p, name }) => { const entry = { name, path: "", uploading: true }; draft(k).files.push(entry); return { p, entry }; });
+    syncComposer(k);
+    if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(k);
+    for (const { p, entry } of list) { if (await carryFile(k, entry, p)) { syncComposer(k); sendIfAdded(k); } }
+    return;
+  }
   r.paths.forEach((p, n) => fcHisNote(p, r.ids && r.ids[n]));
-  for (const p of r.paths) draft(k).files.push({ name: p.split("/").pop().replace(/"$/, ""), path: p });
+  for (const { p, name } of named) draft(k).files.push({ name, path: p });
   syncComposer(k);
   if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(k); // back in the box to add words, as after any chat app's attach
 }
@@ -555,7 +595,7 @@ document.addEventListener("click", (e) => {
   // In a menu (the phone's + sheet) the click goes no further: redrawing the row detaches the tapped node, which the
   // outside-click check would read as a tap outside and close the sheet. Outside taps and Esc still close it.
   const mdl = e.target.closest?.("button[data-model]");
-  if (mdl) { e.stopPropagation(); if (!modelSwitch) return; menuEl && !menuEl.dataset.plusFor && menuEl.querySelector("[data-pick-model]") ? closeMenu() : showModelMenu(mdl, mdl.dataset.model); return; }
+  if (mdl) { e.stopPropagation(); if (!canSwitchModel(mdl.dataset.model)) return; menuEl && !menuEl.dataset.plusFor && menuEl.querySelector("[data-pick-model]") ? closeMenu() : showModelMenu(mdl, mdl.dataset.model); return; }
   // The row's mode mark (app.js rowModeHtml): flips the mode and never opens the lane under it.
   const rm = e.target.closest?.("[data-rowmode]"); if (rm) { e.stopPropagation(); e.preventDefault(); toggleMode(rm); return; }
   const mode = e.target.closest?.("[data-mode]"); if (mode) { if (mode.closest(".menu")) e.stopPropagation(); toggleMode(mode); return; }
@@ -580,11 +620,11 @@ document.addEventListener("paste", (e) => {
 // Files dropped anywhere on a pane attach to its composer (pane-header drags reorder splits instead).
 document.addEventListener("dragover", (e) => {
   const pane = e.target.closest?.(".pane");
-  if (pane && e.dataTransfer?.types?.includes("Files") && !isLinked(pane.dataset.pane)) { e.preventDefault(); pane.classList.add("drop-file"); } // a linked chat takes text only
+  if (pane && e.dataTransfer?.types?.includes("Files") && takesFiles(pane.dataset.pane)) { e.preventDefault(); pane.classList.add("drop-file"); }
 });
 document.addEventListener("dragleave", (e) => { const p = e.target.closest?.(".pane"); if (p && !p.contains(e.relatedTarget)) p.classList.remove("drop-file", "drop-note"); });
 document.addEventListener("drop", (e) => {
   document.querySelectorAll(".drop-file").forEach((p) => p.classList.remove("drop-file", "drop-note"));
   const pane = e.target.closest?.(".pane");
-  if (pane && e.dataTransfer?.files?.length && !isLinked(pane.dataset.pane)) { e.preventDefault(); attachFiles(pane.dataset.pane, e.dataTransfer.files); if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(pane.dataset.pane); }
+  if (pane && e.dataTransfer?.files?.length && takesFiles(pane.dataset.pane)) { e.preventDefault(); attachFiles(pane.dataset.pane, e.dataTransfer.files); if (!window.CR_PHONE && typeof focusComposer === "function") focusComposer(pane.dataset.pane); }
 });

@@ -10,7 +10,8 @@ const cmdCache = {}; // key -> { at, list }
 async function commandsFor(k) {
   const c = cmdCache[k];
   if (c && Date.now() - c.at < 10000) return c.list;
-  const list = await window.cr.commands(k).catch(() => []);
+  // A linked Mac's chat: the list of the Mac that owns it (main linkCommands; [] while it is away or not yet updated).
+  const list = await Promise.resolve().then(() => (typeof isLinked === "function" && isLinked(k) ? window.cr.linkCommands(k) : window.cr.commands(k))).catch(() => []);
   cmdCache[k] = { at: Date.now(), list: Array.isArray(list) ? list : [] };
   return cmdCache[k].list;
 }
@@ -44,8 +45,9 @@ const PLUS_ICON = {
   notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></svg>',
 };
 const PLUS_TITLE = { prompts: "Prompts", commands: "Commands", shots: "Screenshots", notes: "Notes" };
-// The lane this composer writes to, when it is one of the roster's: only those can be sent a note.
-const plusLane = (k) => (typeof roster !== "undefined" && Array.isArray(roster) ? roster.find((a) => a.key === k) || null : null);
+// The lane this composer writes to, when it is one of the roster's: only those can be sent a note. Never a linked
+// Mac's (a note's send is this Mac's own: state-api.js noteSend).
+const plusLane = (k) => (typeof isLinked === "function" && isLinked(k) ? null : typeof roster !== "undefined" && Array.isArray(roster) ? roster.find((a) => a.key === k) || null : null);
 // The first level: [{ attr, icon, label, hint, more }].
 function plusRoot(k) {
   const cmds = cmdCache[k] ? cmdCache[k].list.length : null;

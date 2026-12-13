@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.41
+- [addon:link] A chat on another Mac now has the whole message box: the + menu, files and pictures (50 MB each at most), the slash menu with that Mac's commands, Mode and Model. Both Macs need 0.1.41; until then the box says to update the other one.
+- [addon:link] Picking a model for an agent on another Mac restarts that agent there once it is idle, as it does on its own Mac.
+
 ## 0.1.40
 - [phone] Adding a picture to a message no longer makes the chat hop: its chip appears once, with its picture, and stays in place when the upload finishes.
 

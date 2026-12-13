@@ -1910,6 +1910,9 @@ app.whenReady().then(async () => {
     // in one of this Mac's chats. `touchId`: asked on THIS Mac before its window runs anything on a linked one.
     runs: { prepare: (key, text) => runApi.peerRunPrepare(key, text), start: (token) => runApi.peerRunStart(token), cancel: (token) => runApi.runCancel(token),
       list: (key) => runApi.runs(key), output: (id) => runApi.runOutput(id), stop: (id) => runApi.runStop(id), reply: (id, text, secret) => runApi.runReply(id, text, secret === true) },
+    // The message box over the link (SPEC "Sends over the link"): this Mac's own attach, mode and model calls, for a
+    // linked Mac's box in one of this Mac's chats. A model pick is this Mac's own request: it restarts the agent once idle.
+    box: { attach: (name, bytes) => actionsApi.attachBlob(name, bytes), setMode: (key, mode) => actionsApi.setMode(key, mode), setModel: (key, alias) => actionsApi.setModel(key, alias) },
     touchId: { can: () => process.platform === "darwin" && systemPreferences.canPromptTouchID(), prompt: (reason) => systemPreferences.promptTouchID(reason) },
     phoneAuth: () => (phone && phone.auth) || null,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });

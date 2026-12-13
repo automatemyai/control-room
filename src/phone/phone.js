@@ -158,7 +158,7 @@ function showNotes(fromHistory) {
 
 paneHtml = function (k) {
   if (isInbox(k)) return inboxPhonePane();
-  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat takes a message and nothing else: no compact ring, mute or cards, the link add-on's text box
+  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat: no compact ring or mute; its box is the link add-on's (lkFoot)
   return `<section class="pane ${lookOf(k)} focused" data-pane="${esc(k)}">
     <header class="phead">
       <button type="button" class="pback" data-pv-back aria-label="Back to agents">${P_ICON.back}</button>
@@ -313,7 +313,7 @@ const plusMode = (k) => CRUi.plusModeRows(shownMode(k).mode, modelLabel(rec(k).m
 const modelRowText = (k) => { const v = modelShown(k); return v.switching ? `Switching to ${v.label} — waits until ${shortName(k)} is idle` : plusMode(k).model; };
 const modeRow = (k) => plusRow(`data-mode="${esc(k)}"`, shownMode(k).mode === "acceptEdits" ? PS_ICON.edits : PS_ICON.auto,
   shownMode(k).switching ? "Switching…" : plusMode(k).mode, false);
-const modelRow = (k) => modelSwitch ? plusRow(`data-pm-model data-ps-open="model"`, PS_ICON.chip, modelRowText(k), true)
+const modelRow = (k) => canSwitchModel(k) ? plusRow(`data-pm-model data-ps-open="model"`, PS_ICON.chip, modelRowText(k), true)
   : plusRow(`data-pm-model data-model-fixed title="${esc(CRUi.MODEL_FIXED)}"`, PS_ICON.chip, modelRowText(k), false);
 function modelPickRows(k) {
   const cur = CRUi.modelFamily(rec(k).model), v = modelShown(k);

@@ -321,6 +321,12 @@ async function shAttach(id, key) {
   sh.busy = null;
   if (!r) { shDraw(); return false; }
   const src = i.kind === "image" ? shThumbSrc(i) : "";
+  if (typeof isLinked === "function" && isLinked(key) && typeof carryFile === "function") { // on to the Mac that owns the chat (compose.js)
+    const entry = { name: i.name, path: "", uploading: true, ...(src ? { src } : {}) };
+    draft(key).files.push(entry); syncComposer(key);
+    if (await carryFile(key, entry, r.path)) { syncComposer(key); sendIfAdded(key); return true; }
+    sh.err[id] = draft(key).msg || "Couldn't attach that screenshot. Try again."; return false;
+  }
   if (typeof fcHisNote === "function") fcHisNote(r.path, r.id);
   draft(key).files.push({ name: i.name, path: r.path, ...(src ? { src } : {}) });
   return true;

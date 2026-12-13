@@ -78,11 +78,12 @@ test("no watchdogDir: Control Room restarts the lane itself (selfSwitch); only w
   assert.match(src("main/main.js"), /modelSwitch: !!\(MODEL_REQ_DIR \|\| selfSwitch\), restarts: !!MODEL_REQ_DIR \|\| restarterOn\(\), restarterOffer: !MODEL_REQ_DIR,/);
   assert.match(src("renderer/app.js"), /modelSwitch = s\.modelSwitch !== false;/);
   const comp = src("renderer/compose.js");
-  assert.match(comp, /if \(!modelSwitch\) return; menuEl &&/);
+  assert.match(comp, /if \(!canSwitchModel\(mdl\.dataset\.model\)\) return; menuEl &&/);
+  assert.match(comp, /const canSwitchModel = \(k\) => \(isLinked\(k\) \? [^\n]* : modelSwitch\);/);
   assert.match(comp, /: `title="\$\{esc\(CRUi\.MODEL_FIXED\)\}" data-model-fixed`/);
   assert.doesNotMatch(comp, /the lane restarts on it/);
   assert.match(comp, /the \$\{esc\(CRUi\.agentWords\(groupNames\)\.one\)\} restarts on it when idle/);
-  assert.match(src("phone/phone.js"), /modelSwitch \? plusRow\(`data-pm-model data-ps-open="model"`/);
+  assert.match(src("phone/phone.js"), /canSwitchModel\(k\) \? plusRow\(`data-pm-model data-ps-open="model"`/);
   assert.match(U.MODEL_FIXED, /^Switchable after Control Room starts\./);
 });
 

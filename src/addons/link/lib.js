@@ -1,11 +1,13 @@
 "use strict";
 // Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the reads and
-// the five writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update, the user's Run, the user's read mark), and the words. No file, no network, no clock of its own.
+// the five writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update, the user's Run, the user's read mark),
+// the message box's four calls (its commands, an attachment, Mode, Model: BOX below), and the words. No file, no network, no clock of its own.
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
 
 const crypto = require("crypto");
 const net = require("net");
 const State = require("../../lib/state.js");
+const { MODEL_PICKS } = require("../../lib/ui.js");
 
 const PROTO = 4;                     // the link's protocol number, in every answer (2: a linked Mac's message is taken; 3: its card answer too; 4: its Run)
 const CODE_LEN = 6;                  // digits
@@ -19,8 +21,9 @@ const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$/u;      // config macName'
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/; // a bare host name
 // Look-only: the three reads a linked Mac may make (phone/routes.js names; the same functions the phone reaches).
 const LOOK = ["snapshot", "transcriptItems", "transcriptPage"];
-// The one write: the user's message to an agent, typed on a linked Mac (ruled 2026-12-11). Text only: an agent's key and
-// the words, never a third value (no button tag, no attachment, no option).
+// The one write: the user's message to an agent, typed on a linked Mac (ruled 2026-12-11). An agent's key and the
+// words, never a third value (no button tag, no option). A file goes first, by `attach` (BOX below), and the message
+// then names it by the path this Mac saved it under, as this Mac's own composer writes a file into a message.
 const SEND = ["send"];
 const SEND_MAX_BYTES = 100 * 1000;   // one message, as UTF-8
 const SEND_BODY_MAX = 256 << 10;     // its request, as JSON
@@ -141,6 +144,49 @@ function markArgs(list) {
   return typeof key === "string" && key && key.length <= 80 && MARKS.includes(what) ? [key, what] : null;
 }
 
+// The message box's four calls (ruled 2026-12-13: a linked agent's chat has the whole box: the + menu, attachments,
+// the slash menu, Mode and Model). Each call's arguments, exactly; anything else is refused.
+//   commands [key]           a read: that agent's slash commands, names and descriptions only.
+//   attach [name, base64]    a file's bytes, saved by the owning Mac's own uploads (its folder, its safe name, its
+//                            50 MB cap). 🚨 Nothing in the request names a folder or a path.
+//   setMode [key, mode]      one of the two modes the composer's button flips between.
+//   setModel [key, alias]    one of the composer's model picks. 🚨 The owning Mac restarts that agent once it is idle:
+//                            the one restart a linked Mac can cause.
+// 🚨 No protocol bump for them (as MARK): a Mac from before these answers its usual 403, and the box says to update it.
+const BOX_MODES = ["auto", "acceptEdits"];
+const ATTACH_MAX = 50 << 20;         // one file's bytes (main/uploads.js MAX_BLOB)
+const ATTACH_B64_MAX = Math.ceil(ATTACH_MAX / 3) * 4;
+const ATTACH_BODY_MAX = 72 << 20;    // its request, as JSON (main/phone/routes.js MAX_BLOB_JSON)
+const BOX_BODY_MAX = 1 << 10;
+const b64Ok = (t) => typeof t === "string" && t.length > 0 && t.length <= ATTACH_B64_MAX && t.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(t);
+const BOX = {
+  commands: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
+  attach: (l) => (l.length === 2 && short(l[0], 200) && !/[\x00-\x1f\x7f]/.test(l[0]) && b64Ok(l[1]) ? [l[0], l[1]] : null),
+  setMode: (l) => (l.length === 2 && short(l[0], 80) && BOX_MODES.includes(l[1]) ? [l[0], l[1]] : null),
+  setModel: (l) => (l.length === 2 && short(l[0], 80) && MODEL_PICKS.some((m) => m.alias === l[1]) ? [l[0], l[1]] : null),
+};
+const isBox = (name) => Object.prototype.hasOwnProperty.call(BOX, name);
+const boxArgs = (name, list) => (isBox(name) && Array.isArray(list) ? BOX[name](list) : null);
+// A Mac's command list, made new: at most 500 rows of { name, description, kind }, each a cut string.
+const COMMANDS_MAX = 500;
+function commandsOf(list) {
+  const cut = (v, n) => (typeof v === "string" ? v.replace(/[\x00-\x1f\x7f]+/g, " ").slice(0, n) : "");
+  const out = [];
+  for (const c of Array.isArray(list) ? list : []) {
+    if (out.length >= COMMANDS_MAX) break;
+    if (c && typeof c === "object" && typeof c.name === "string" && c.name && c.name.length <= 100 && !/[\s\x00-\x1f\x7f]/.test(c.name)) out.push({ name: c.name, description: cut(c.description, 300), kind: cut(c.kind, 20) });
+  }
+  return out;
+}
+// What a log may say of a file: its size and its hash, never its name or a byte.
+const attachMark = (bytes) => `${bytes.length} bytes, sha256 ${crypto.createHash("sha256").update(bytes).digest("hex")}`;
+const boxOffline = (mac) => `${mac} is offline.`;
+const boxUpdate = (mac) => `Update Control Room on ${mac} first.`;
+const boxUnsure = (mac) => `${mac} stopped answering, so this may not have changed. Check its chat.`;
+const attachUnsure = (mac) => `${mac} stopped answering, so the file wasn't added. Try again.`;
+const attachNotHere = (mac) => `Only a file added in this box can go to ${mac}.`;
+const attachTooBig = (mac) => `Too large to send to ${mac}: 50 MB at most.`;
+
 const newKey = () => crypto.randomBytes(32).toString("base64url");
 function newCode() {
   let c = "";
@@ -202,7 +248,7 @@ function callerOf(headers) {
   return typeof v === "string" && net.isIP(v) !== 0 ? v : "";
 }
 
-const notOverLink = (mac) => `${mac} takes only messages, card answers and runs over the link.`;
+const notOverLink = (mac) => `${mac} takes only messages, attachments, card answers, runs and mode or model picks over the link.`;
 const answerOffline = (mac) => `Not answered: ${mac} is offline.`;
 const answerUpdate = (mac) => `Not answered: update Control Room on ${mac} first.`;
 const answerUnsure = (mac) => `${mac} stopped answering, so this may not have gone through. Check its chat before answering again.`;
@@ -218,7 +264,7 @@ function partsOf(snapshot) {
   const s = snapshot && typeof snapshot === "object" ? snapshot : {};
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   const roster = (Array.isArray(s.roster) ? s.roster : []).filter((a) => a && typeof a.key === "string" && a.key && typeof a.name === "string");
-  return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups) };
+  return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups), modelSwitch: s.modelSwitch === true };
 }
 
 // How many of a Mac's agents wait on the user (the picker's quiet count), from its snapshot: the rows whose look is
@@ -239,14 +285,14 @@ function splitKey(k) {
 }
 
 // What this Mac draws of a linked Mac: its rows only, every key carrying the Mac. → { mac, roster, agents, muted,
-// groups }. A record's own pointers at other agents there (waitingOn) are re-keyed too; nothing else of
+// groups, modelSwitch? (true: that Mac can carry a model pick out, so the box's Model is a menu) }. A record's own pointers at other agents there (waitingOn) are re-keyed too; nothing else of
 // the other Mac's snapshot (settings, account, usage, notes, its own linked Macs) crosses into this Mac's page.
 function viewOf(snapshot, mac) {
-  const { roster, agents, muted, groups } = partsOf(snapshot);
+  const { roster, agents, muted, groups, modelSwitch } = partsOf(snapshot);
   const keys = new Set(roster.map((a) => a.key)), k = (key) => linkedKey(key, mac);
   const rekey = (o) => Object.fromEntries(Object.entries(o).map(([key, v]) => [keys.has(key) ? k(key) : key, v]));
   const out = { mac, roster: roster.map((a) => ({ key: k(a.key), name: a.name, ...(typeof a.letter === "string" ? { letter: a.letter } : {}), ...(a.desk === true ? { desk: true } : {}) })),
-    agents: {}, muted: {}, groups: { ...(typeof groups.agents === "string" ? { agents: groups.agents } : {}), ...(typeof groups.desk === "string" ? { desk: groups.desk } : {}) } };
+    agents: {}, muted: {}, groups: { ...(typeof groups.agents === "string" ? { agents: groups.agents } : {}), ...(typeof groups.desk === "string" ? { desk: groups.desk } : {}) }, ...(modelSwitch ? { modelSwitch: true } : {}) };
   for (const a of roster) {
     const r = agents[a.key];
     if (!r || typeof r !== "object") continue;
@@ -258,7 +304,7 @@ function viewOf(snapshot, mac) {
 
 // What makes a linked Mac read this one again: its rows' state, never this Mac's own view of other Macs (else two
 // linked Macs would wake each other for ever).
-const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted])).digest("base64"); };
+const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted, ...(p.modelSwitch ? [true] : [])])).digest("base64"); };
 
 // One peer's row for the picker, never its key. c: the client's state for it.
 function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
@@ -273,6 +319,6 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
-  MARK, MARKS, MARK_BODY_MAX, markArgs, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
+  MARK, MARKS, MARK_BODY_MAX, markArgs, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };
