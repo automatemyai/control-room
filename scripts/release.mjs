@@ -16,7 +16,8 @@
 // The app is built from the SHARED copy only (scripts/shared-copy.mjs: word scan + gitleaks; any hit stops here),
 // with a clean `npm ci`, the neutral app ids (build-app --release ignores this Mac's config) and an ad hoc signature
 // (no Apple developer account: the user's first open goes through Privacy & Security › Open Anyway).
-// Nothing is installed on this Mac; the image is made with macOS's own hdiutil.
+// Nothing is installed on this Mac: the image is laid out by dmgbuild (build/dmg/, pinned by checksum) from a
+// throwaway Python environment in the temporary folder. Needs python3 on the PATH.
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -41,7 +42,7 @@ if (source != null && (!/^https:\/\/[^/\s]+\/\S+$/.test(source) || !/<[^<>\s]+@[
   console.error('--source needs an https link and --author "Name <email>"'); process.exit(2);
 }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cr-release-"));
-const copy = path.join(tmp, "control-room"), stage = path.join(tmp, "dmg");
+const copy = path.join(tmp, "control-room");
 const outDir = path.join(root, "dist", "release"), out = path.join(outDir, `Control Room-${version}.dmg`);
 
 try {
@@ -51,11 +52,14 @@ try {
   const app = path.join(copy, "dist", "Control Room.app");
   run("codesign", ["--verify", "--deep", "--strict", app]);
 
-  fs.mkdirSync(stage);
-  run("ditto", [app, path.join(stage, "Control Room.app")]);
-  fs.symlinkSync("/Applications", path.join(stage, "Applications"));
+  // The image's look (app left, Applications right, the arrow and the first-open line: build/dmg/) is written by
+  // dmgbuild, pinned by checksum and installed into the temporary folder only. No Finder scripting: no macOS ask.
+  const dmgDir = path.join(root, "build", "dmg"), venv = path.join(tmp, "venv");
+  run("python3", ["-m", "venv", venv]);
+  run(path.join(venv, "bin", "pip"), ["install", "--quiet", "--disable-pip-version-check", "--no-deps", "--require-hashes", "-r", path.join(dmgDir, "requirements.txt")]);
   fs.mkdirSync(outDir, { recursive: true });
-  run("hdiutil", ["create", "-volname", "Control Room", "-srcfolder", stage, "-fs", "HFS+", "-format", "UDZO", "-ov", out]);
+  fs.rmSync(out, { force: true });
+  run(path.join(venv, "bin", "dmgbuild"), ["-s", path.join(dmgDir, "settings.py"), "-D", "app=" + app, "-D", "background=" + path.join(dmgDir, "background.png"), "Control Room", out]);
   run("hdiutil", ["verify", out]);
 
   const sha = crypto.createHash("sha256").update(fs.readFileSync(out)).digest("hex");

@@ -45,8 +45,10 @@ it: lean start never replaces a project's own profile.
      the size of `~/.claude/projects` and that it will grow, roughly by what its last 14 days took per two weeks),
      copy `settings.json` to a dated backup beside it, set `cleanupPeriodDays: 90` with every other key kept, read the
      value back and diff against the backup (only that line may differ). A "no" is final; never offer again.
-   - `"short": true` (the transcripts reach back fewer than 60 days): build nothing; run this step again once 60
-     days have built up.
+   - `"short": true` (the transcripts reach back fewer than 60 days; every new Mac): build nothing. Lean start
+     itself is already on and working without the list; the list only trims more. Tell the user the date 60 days
+     after their first transcript, and put a line in Notes for that date ("run lean start step 5"), so this step
+     is run again then. Do not hand-write a deny list meanwhile.
    - Otherwise show the user its `groups`: one line per connector, "whole" or how many of its tools go. The list is
      a suggestion and the user decides. Before they answer, tell them about any connector they likely still need
      although unused: one a project's plan names as a next step (check each project's own docs), their mockups
@@ -88,6 +90,8 @@ Config has `leanStart.on: true` (or `launchSettings`): without it the file exist
 `~/.control-room/lean-settings.json` exists, parses (`node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' ~/.control-room/lean-settings.json`
 exits 0) and holds the extra's deny list (the app rewrites it within seconds of an extra edit; an older app only at
 its next start). After the next Start of one agent, `ps -o command= -p <its claude pid>` shows `--settings` with that path.
+A `~/.control-room/lean-extra.json` written by hand: every name in its deny list starts with `mcp__`. A built-in
+tool's name there is passed through and breaks commands that need it: remove it, with the user's yes.
 Say plainly that a real lean start was not checked unless one agent was started with it.
 
 ## When a start grows (the self-check's "Fresh starts stay light")

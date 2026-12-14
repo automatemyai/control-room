@@ -20,6 +20,7 @@ const PLAIN = {
   hooks: { name: "{S} report what they're doing", bad: "{S} aren't reporting; status may be wrong.",
     setup: "Hooks not added yet. Ask your keeper to add them." },
   "hooks-listen": { name: "Quick status updates", bad: "Some quick updates are off; status is slower." },
+  "hooks-clear": { name: "{S} told when to clear", bad: "{S} aren't told when they grow too big to work well." },
   "hook-activity": { name: "Every busy {one} is reporting", bad: "{A} that's working isn't reporting." },
   events: { name: "Status messages read correctly", bad: "Status messages changed; some states may show wrong." },
   compact: { name: "Compacting shows in chats", bad: "May miss when {a} compacts." },

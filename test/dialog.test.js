@@ -115,7 +115,11 @@ test("a cut permission with \"↑ N more lines\" under its options still becomes
   assert.equal(cardFor(d).answerable, true);
   const v = permissionView(d);
   assert.ok(v.code.some((l) => /scripts\/_a-probe-ar\.ts/.test(l)));
-  assert.ok(v.code.some((l) => /can't rule out a dangerous removal/.test(l)), "the warning reaches the card");
+  // Claude Code's warning box is the card's warning line: the whole sentence, never a line of the command, and never
+  // its first row alone as the description (a report of 2026-12-14: "…the way the shell will, so it").
+  assert.match(v.warn, /^Claude Code can't be sure .* so it can't rule out a dangerous removal\. .* what it does\.$/, "the warning reaches the card whole");
+  assert.ok(!v.code.some((l) => /dangerous removal|can't be sure/.test(l)), "the warning is not in the command");
+  assert.equal(v.desc, "", "a cut warning row is not the description");
   // Options hidden BELOW the fold are never guessed at.
   const down = fx("permission-bash-more-lines").replace("↑ 28 more lines", "↓ 2 more lines");
   assert.equal(parseDialog(down).kind, "unknown");

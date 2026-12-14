@@ -340,9 +340,13 @@ test("the install line: https only, checked before it is copied, no sudo", () =>
   const sh = fs.readFileSync(path.join(ROOT, "install.sh"), "utf8");
   assert.match(sh, /^set -euo pipefail$/m);
   assert.ok(!/\bsudo\b(?! *\.)/.test(sh.replace(/^#.*$/gm, "")), "no sudo outside comments");
-  const order = ["shasum -a 256", "hdiutil verify", "codesign --verify --deep --strict", 'mv "$TMP/Control Room.app" "$APP"'].map((s) => sh.indexOf(s));
+  const order = ["shasum -a 256", "hdiutil verify", 'codesign --verify --deep --strict "$MNT', 'mv "$TMP/Control Room.app" "$APP"'].map((s) => sh.indexOf(s));
   assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), "SHA-256, image, signature, then the copy");
-  assert.match(sh, /if \[ -d "\$APP" \]; then\n  say "Control Room is already in Applications; left as it is\."/);
+  // An app already there is never replaced; one that cannot open (built for a newer macOS, or damaged) stops with the remedy.
+  assert.match(sh, /\n  say "Control Room is already in Applications; left as it is\. If it won't open: \$REDO"\nelse\n/);
+  const there = sh.slice(sh.indexOf('if [ -d "$APP" ]; then'), sh.lastIndexOf("left as it is"));
+  assert.match(there, /LSMinimumSystemVersion[\s\S]*stop "[^"]*\$REDO"[\s\S]*-x "\$APP\/Contents\/MacOS\/Electron" \]? ?\|\| stop "[^"]*\$REDO"/);
+  assert.ok(!/\brm\b|\bmv\b/.test(there), "the existing app is never removed or moved by the line");
   // The macOS check: the app's own number (build-app.mjs), asked before the first download.
   const min = /"LSMinimumSystemVersion", "-string", "(\d+)\.0"/.exec(fs.readFileSync(path.join(ROOT, "scripts", "build-app.mjs"), "utf8"))[1];
   assert.equal(/^MIN_OS=(\d+)$/m.exec(sh)[1], min, "install.sh and the built app name the same oldest macOS");

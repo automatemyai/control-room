@@ -64,7 +64,8 @@ first and follow it where it differs. On a Mac the command may live inside the a
    Never ask them to read you the code, and never type it anywhere yourself.
 7. **Home screen.** In Safari: Share › Add to Home Screen. From then on they open Control Room from that icon. iOS
    keeps the icon's sign-in apart from Safari's, so its first open asks again: "Sign in with Face ID", with the
-   passkey just made. No second pairing.
+   passkey just made. No second pairing. **A phone that already holds another Mac's Control Room icon:** have
+   them type this Mac's name over "Control Room" in the Add to Home Screen sheet, so the two icons can be told apart.
 8. **Alerts, if they want them.** In the home-screen app: Settings › Alerts › "Lock-screen alerts", and allow when
    iOS asks. In Safari itself the row reads "Add to Home Screen first".
 
@@ -90,6 +91,8 @@ first and follow it where it differs. On a Mac the command may live inside the a
 - **"The Mac is not answering. Is Control Room open on it?"** on the phone: Control Room is closed, or the proxy is
   not serving. Run the two Check commands.
 - **"Not from the phone page."** The phone opened a different name or port than `phoneHost`.
+- **"Pair with Face ID" never comes back**, a password manager's save sheet stuck on screen: restart the iPhone,
+  then pair again from step 6 (a fresh code).
 - **A passkey failure.** Read `~/.control-room/phone-signin.log` before anything else: each try's outcome is there,
   with no secret in it. `~/.control-room/phone-chat.log` records the live connection opening and closing.
 

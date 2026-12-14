@@ -86,8 +86,8 @@ function fitSteps(el) {
 function questionHtml(k, d, s) {
   if (stepped(d)) return askStepsHtml(k, d, s);
   const blocks = d.questions.map((q, i) => `<div class="ask-block">
-      <div class="ask-head"><span class="ask-tag">${esc(q.header || "Question")}</span>${q.multiSelect ? `<span class="ask-hint">Pick any</span>` : ""}${i === 0 ? sendingTag(s) : ""}</div>
-      <div class="ask-q">${esc(q.question)}</div>
+      <div class="ask-head"><span class="ask-dot" aria-hidden="true"></span><span class="ask-title"><b>${esc(askWho(k))}</b> has a question</span>${q.header ? `<span class="ask-count">${esc(q.header)}</span>` : ""}${i === 0 ? sendingTag(s) : ""}</div>
+      <div class="ask-q">${esc(q.question)}${q.multiSelect ? ` <span class="ask-hint">Pick any</span>` : ""}</div>
       <div class="ask-opts">${q.options.map((o, j) => optRow(k, d, s, i, o, j)).join("")}</div>
       ${otherInput(d, s, i)}
     </div>`).join("");
@@ -111,15 +111,14 @@ function permissionHtml(k, d, s) {
   const main = v.choices.filter((c) => c.role !== "more"), more = v.choices.filter((c) => c.role === "more");
   const scopes = v.choices.filter((c) => c.role === "always" && c.scope);
   const long = v.code.length > 2 || v.code.some((l) => l.length > 70);
-  const code = v.code.length ? `<div class="ask-code${s.showAll ? " open" : ""}"><pre>${esc(v.code.join("\n"))}</pre>` +
+  const code = v.code.length ? `<div class="ask-code${s.showAll ? " open" : ""}${v.cut ? " tail" : ""}">${v.cut ? `<div class="ask-cut">End of a long command</div>` : ""}<pre>${esc(v.code.join("\n"))}</pre>` +
     (long ? `<button class="ask-link" data-ask-all="${esc(k)}"${s.busy ? " disabled" : ""}>${s.showAll ? "Show less" : "Show all"}</button>` : "") + `</div>` : "";
-  return `<div class="ask-head"><span class="ask-dot" aria-hidden="true"></span><span class="ask-title"><b>${esc(askWho(k))}</b> ${esc(v.head || (v.verb ? "wants to " + v.verb : "needs your OK"))}</span>${sendingTag(s)}</div>
+  return `<div class="ask-head"><span class="ask-dot" aria-hidden="true"></span><span class="ask-title"><b>${esc(askWho(k))}</b> ${esc(v.head || (v.verb ? "wants to " + v.verb : "needs your OK"))}</span>${typeof d.blockAt === "number" && !s.busy ? `<span class="ask-timer" role="timer" title="Claude Code blocks this on its own if no one answers" data-block-at="${d.blockAt}">${esc(blockText(d.blockAt))}</span>` : ""}${sendingTag(s)}</div>
       ${v.desc ? `<div class="ask-desc">${esc(v.desc)}</div>` : ""}
-      ${v.cut ? `<div class="ask-cut">Command too long to show here. Its end:</div>` : ""}
       ${code}
+      ${v.warn ? `<div class="ask-warn">${esc(v.warn)}</div>` : ""}
       <div class="ask-acts">${main.map(btn).join("")}${more.length ? `<details class="ask-more"><summary${s.busy ? ' aria-disabled="true"' : ""}>More</summary><div class="ask-menu">${more.map(btn).join("")}</div></details>` : ""}</div>
-      ${scopes.map((c) => `<div class="ask-scope">${scopes.length > 1 ? esc(c.text.replace(/^Allow and stop asking\s*/, "")) + " " : ""}${c.text === "Allow all edits" ? "Allow all edits covers" : "Stop asking covers"} <code>${esc(c.scope)}</code></div>`).join("")}
-      ${typeof d.blockAt === "number" ? `<div class="ask-timer" role="timer" data-block-at="${d.blockAt}">${esc(blockText(d.blockAt))}</div>` : ""}` + askFootHtml(d, s, "");
+      ${scopes.map((c) => `<div class="ask-scope">${scopes.length > 1 ? esc(c.text.replace(/^Allow and stop asking\s*/, "")) + " " : ""}${c.text === "Allow all edits" ? "Allow all edits covers" : "Stop asking covers"} <code>${esc(c.scope)}</code></div>`).join("")}` + askFootHtml(d, s, "");
 }
 
 // A menu with no numbers (Claude Code's "Claude wants to use your browser"): its own title and words, one button per
@@ -137,8 +136,8 @@ function menuHtml(k, d, s) {
 // timer on the page, stopping when none is left.
 function blockText(at) {
   const left = Math.ceil((at - Date.now()) / 1000);
-  if (left <= 0) return "Claude Code is blocking this now";
-  return `Claude Code blocks this in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} if no one answers`;
+  if (left <= 0) return "Denying now";
+  return `Auto-denies in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 let blockTick = null;
 function tickBlocks() {

@@ -8,6 +8,23 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.46
+- [self-clear] Self-check has a new line while self-clear is on: it fails when the advice hook is missing from a Mac set up before self-clear, so its agents no longer grow with no advice to clear. The hooks guide says how to add it.
+- [addon:link] Update all no longer sits on a Mac that already finished: a linked Mac's update status is read again even when its news arrives right after the last read.
+- [everyone] The download's window now shows where to drag the app and what to click the first time macOS asks about it.
+
+## 0.1.45
+- [everyone] Setup guides corrected from a second Mac's field report: every guide's `node <source folder>/…` command now has its form for a Mac set up from the disk image; a second account's sign-in is run by you, not pasted by the user; restarting agents after an account switch points at the restart script; a hook that approves tool calls can't be edited by an agent in auto mode, so the user pastes the fixed file.
+- [everyone] Self-check measures again at the first launch after any update, so a card an update fixed no longer waits for Monday.
+- [everyone] The install line now says so when the copy already in Applications can't open on this Mac, and how to get a good one. It still never replaces a copy itself.
+- [accounts] The background restarter's log now names an agent it left on the old account and why (busy, or unsent text in its box).
+- [lean start] A new Mac has fewer than 60 days of history: lean start is already working; note the date to run step 5 again, and never hand-write a deny list meanwhile.
+- [phone] Two guide lines: naming a second Mac's home-screen icon, and a Face ID pairing stuck behind a password manager's sheet.
+
+## 0.1.44
+- [everyone] Permission and question cards have a new look: one clear title, soft filled rows in place of outlines on everything, and larger buttons. On the phone two choices sit side by side and three stack full width.
+- [everyone] A long command's card now shows the end of the command (the part that runs), and Claude Code's warning reads as one whole amber sentence under it. The countdown is a short "Auto-denies in 1:42" by the title.
+
 ## 0.1.43
 - [phone] Typing your own answer in a question card: the card now checks where the typing really is each time the keyboard moves, so the answer box stays in sight even when the phone misses the tap's own signal. The phone log gains a line that tells why if it ever hides again.
 

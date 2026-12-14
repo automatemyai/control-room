@@ -55,8 +55,9 @@ this Mac, after a swap:
 - an old agent's sign-in can be written back when its token refreshes. Control Room undoes that up to five times,
   then ends the switch with "Something keeps writing …'s sign-in back".
 
-If they still want it: after the swap, restart each agent yourself, with their yes for each (`agents.md`), with
-`claude --continue --remote-control <its name>` in its own window. Do not build a restarter of your own.
+If they still want it: after the swap, restart each agent yourself, with their yes for each, the way
+`agents.md` § Restarting an agent says (its script; never `--continue`, never the id on the process's command
+line). Do not build a restarter of your own.
 
 ## Steps
 
@@ -65,10 +66,13 @@ If they still want it: after the swap, restart each agent yourself, with their y
    cannot run a command in your window); then run the status again.
 2. **A second account, only on their ask.** Agree on a folder under `~/.control-room/` (for example
    `~/.control-room/claude-second`), and write its full absolute path, not `~`. Create it.
-3. Ask the user to open the Terminal app and paste one line,
-   `CLAUDE_CONFIG_DIR="<that folder>" claude auth login --claudeai --email <the other account>`, then sign in with
-   that account in the browser it opens (if the Terminal asks for a code, paste the one the page shows). Their main sign-in is not touched by this. Then
-   `CLAUDE_CONFIG_DIR="<that folder>" claude auth status --json` must name that account.
+3. **Run the sign-in yourself; the user only signs in in their browser.** Tell them a browser page is about to
+   open, then in a throwaway tmux on its own socket (`tmux -S /tmp/crlogin new -d`, the line sent to it with
+   `send-keys`) run `CLAUDE_CONFIG_DIR="<that folder>" claude auth login --claudeai --email <the other account>`.
+   It opens their browser; they sign in with that account there. Read that pane until it says it is signed in,
+   then kill that tmux server. Their main sign-in is not touched by this. Then
+   `CLAUDE_CONFIG_DIR="<that folder>" claude auth status --json` must name that account. Only if the pane asks for
+   a code the page shows: have the user open the Terminal app and paste that same line there instead.
 4. Back up `~/.control-room/config.json`, add the folder to `parkedDirs` (a list), read it back.
 5. With their yes, restart Control Room.
 

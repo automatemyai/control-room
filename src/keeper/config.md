@@ -5,7 +5,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 
 ## How it behaves
 
-- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish` and `selfClear` take effect at once,
+- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish`, `selfClear`, `leanStart` and `linkAgentSends` take effect at once,
   and so does a `roster` edit that only renames, re-letters, moves to or from the desk, mutes or reorders existing
   rows. Adding or removing a row, or changing a row's `dir`, `settings` or `env`, needs a restart, as does any other key:
   Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
@@ -44,7 +44,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `updateFeed` | Updates for a copy installed from the disk image (`install.md` › Updates) | The https link of the release list it checks (`https://api.github.com/repos/<owner>/<repo>/releases/latest`). Unset = the one the disk image was built with. |
 | `linkBrowser` | The link router add-on (`linkrouter.md`): the browser links open in on this Mac | One bundle id (`com.google.Chrome`). Unset = Safari. |
 | `browsersDir` | Browser live view | The folder their project's browser launcher registers its browsers in. |
-| `parkedDirs` | Account switch | A list of folders, each signed in once with `CLAUDE_CONFIG_DIR=<folder> claude /login`. |
+| `parkedDirs` | Account switch | A list of folders, each signed in once (`accounts.md` step 3). |
 | `weatherStation` | The aquarium's weather | A National Weather Service station, 4 letters or digits (`KORD`). |
 | `fish` | The aquarium's creature per agent | `{ "<roster key>": "<species>" }`; unset = each roster agent its own creature, in roster order. |
 | `groupNames` | The sidebar's two headings (also the phone's Agents screen, Find and Broadcast's quick pick) | `{ "agents": "Team", "desk": "Helpers" }`: the roster rows not on the desk, then the desk rows; unset = "Agents" and "Desk". Add `"one": "helper", "many": "helpers"` (both or neither) to change the word Self-check's sentences and Notes' labels ("From agents", "Set agent only", "No agent") and the account switch's sentences, Find, Broadcast's button and the Today page use for an agent; unset = "agent" and "agents". |

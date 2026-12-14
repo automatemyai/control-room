@@ -15,7 +15,7 @@ async function runAskSteps({ win, wait, shot, errors, k }) {
   const { nativeTheme } = require("electron");
   const js = (code) => win.webContents.executeJavaScript(code);
   const K = JSON.stringify(k);
-  const D = { tip: card("permission-bash-tip"), cut: card("permission-bash-cut"), write: card("permission-write"), unknown: { kind: "unknown", fp: "", answerable: false } };
+  const D = { tip: card("permission-bash-tip"), cut: card("permission-bash-cut"), write: card("permission-write"), warn: card("permission-bash-more-lines"), unknown: { kind: "unknown", fp: "", answerable: false } };
   const Q = { kind: "question", fp: "Q", answerable: true, questions: [{ question: "Which owner statement goes out first?", header: "Order", multiSelect: false,
     options: [{ label: "KP Estates", description: "Paid today" }, { label: "Main Street LLC", description: "Waiting on one bill" }] }] };
   // Several questions: one at a time (card.js askStepsHtml). Its clicks are the page's own; none answers (Send is never clicked).
@@ -53,6 +53,7 @@ async function runAskSteps({ win, wait, shot, errors, k }) {
           await show(D.unknown); await wait(300); await shot(`ask-unknown-${mode}.png`);
         }
         await show(D.cut); await wait(400); await shot(`ask-cut-${px}-${mode}.png`);
+        await show({ ...D.warn, blockAt: Date.now() + 102000 }); await wait(400); await shot(`ask-warn-${px}-${mode}.png`);
         await steps(`${px}-${mode}`, shot);
         await show(null, `(${afterNote})(${K})`); await wait(400); await shot(`ask-standin-sendafter-${px}-${mode}.png`);
       } catch (e) { errors.push(`ask ${mode} ${px}: ` + e.message); }
@@ -70,6 +71,7 @@ async function runAskSteps({ win, wait, shot, errors, k }) {
     const box = async (name) => { fs.writeFileSync(path.join(process.env.CR_SNAPSHOT, name), (await win.webContents.capturePage({ x: 0, y: 0, width: 390, height: 844 })).toPNG()); await require("./snapshot-audit").record(win.webContents, process.env.CR_SNAPSHOT, name); };
     await show(D.tip); await wait(1200); await box("ask-phone-perm-light.png");
     await show(D.cut); await wait(600); await box("ask-phone-cut-light.png");
+    await show({ ...D.warn, blockAt: Date.now() + 102000 }); await wait(600); await box("ask-phone-warn-light.png");
     nativeTheme.themeSource = "dark"; await wait(500);
     await show(D.tip); await wait(600); await box("ask-phone-perm-dark.png");
     await show(null, `(${afterNote})(${K})`); await wait(600); await box("ask-phone-standin-dark.png");

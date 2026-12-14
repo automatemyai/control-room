@@ -450,6 +450,11 @@ function plan(inp) {
         st.switched[a.key] = { from: r.account, to: account, at: now };
         restart(a, stopTasks ? (turns[a.sessionId] && turns[a.sessionId].saidReady) ? "the account changed; it said Ready with a background task still running (stopped)" : "the account changed; only background tasks kept it busy for 5 minutes (they were stopped)" : "the account changed",
           { wakeLead: true, ...(stopTasks ? { stopTasks: true } : {}), ...(cut && !st.woke[cut.id] ? { then: lineFor(a.key, "limitSwitched"), done: { woke: cut.id }, owe: "limitSwitched" } : {}) });
+      } else if (!t.waitLogged) {
+        // Left on the old account this tick: said once per switch, so a skipped agent is never silent in the log
+        // (a report 2026-12-14: "the restarter never restarted the keeper, and no log line said it skipped it").
+        log.push(`${a.key}: still on the old account; not restarted yet (${a.idle ? "its box holds unsent text" : "it is busy"})`);
+        st.tries[a.key] = { ...t, waitLogged: true };
       }
       continue;
     }

@@ -9,6 +9,10 @@ say what they want, you do each step, and you ask them only for what only they c
   disagree, the code is right: stop and tell the user what you found.
 - **Never edit a file inside the app or the source folder** to make a step work. An update overwrites it. Settings go
   in `~/.control-room/config.json`; a part the user wants that does not exist is an add-on of their own.
+- **`node <source folder>/…` on a Mac set up from the disk image or the install line** (no source folder, often no
+  node): the app is both, in every guide. `<source folder>` = `/Applications/Control Room.app/Contents/Resources/app`
+  and `node` = `ELECTRON_RUN_AS_NODE=1 "/Applications/Control Room.app/Contents/MacOS/Electron"` (without that
+  variable it opens a second app). Every script a guide names ships inside the app at the same path.
 - **Ask before anything that interrupts them or changes their Mac outside Control Room:** restarting Control Room
   (except to apply a setting change they asked you for: `config.md`), restarting an agent, editing `~/.claude/settings.json`, changing a macOS setting, installing software.
 - **Read back every file you write**, and back up `~/.claude/settings.json` and `~/.control-room/config.json` before
@@ -76,11 +80,15 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
    agent folder's `.claude/settings*.json` that is NOT Control Room's (its command does not name the source folder's
    `hooks/`): run its command by hand with a sample event on stdin
    (`echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"}}' | <command>`), check
-   it exits 0 and that any JSON it prints uses only fields the installed version's hooks reference accepts. Then one
+   it exits 0 and that any JSON it prints uses only fields the installed version's hooks reference accepts (an old
+   hook that prints a top-level `"decision"` for a tool call is the common one). Then one
    throwaway headless run in an empty scratch folder, `claude -p "run the shell command true" --debug`, and read its
    output for any hook error. A hook the current CLI rejects fails silently on every tool call.
    **The file is the user's:** never edit it unasked. Show them the exact change (the line before and after) and
-   ask; on their yes, back up, apply, read it back.
+   ask; on their yes, back up, apply, read it back. **A hook that approves or denies tool calls:** in auto mode
+   Claude Code refuses your edit to it even after their yes, by Edit or by a shell command. Never work around the
+   refusal and never ask them to leave auto mode: hand them the fixed file's whole text and have them paste it over
+   the old one in TextEdit (Finder › Go › Go to Folder… takes the path), then read it back.
 3. **Never test a long send on your own window or any agent's.** A send that wedges your window leaves the user with
    no one to ask. Control Room un-sticks a half-finished paste by itself; to watch a long send, use a throwaway tmux
    pane on its own socket (`tmux -S /tmp/crtest new -d`; kill that server after).

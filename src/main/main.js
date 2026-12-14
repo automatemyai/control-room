@@ -1521,7 +1521,7 @@ app.whenReady().then(async () => {
   // Read only, off startup: the running lanes' session, transcript and panes, and every transcript the app has open.
   // The signals check runs in a child process (3-minute cap): on a new Claude Code version (hourly), Mondays, by hand.
   signalCheck = createSignalCheck({ store, onChange: schedulePush, version: () => claudeVersion(), signedIn: () => require("./account-io").signedIn() });
-  selfCheck = createSelfCheck({ store, words: CONFIG.groupNames, onChange: schedulePush, signals: signalCheck,
+  selfCheck = createSelfCheck({ store, appVersion: app.getVersion(), words: CONFIG.groupNames, onChange: schedulePush, signals: signalCheck,
     lanes: () => [...sessionInfo].filter(([key]) => isRunning(key)).map(([key, s]) => ({ key, pid: s.pid, sessionId: s.sessionId,
       transcriptPath: path.join(PROJECTS_DIR, projectDirName(s.cwd), `${s.sessionId}.jsonl`),
       panes: [...paneToKey].filter(([, k]) => k === key).map(([p]) => p) })),

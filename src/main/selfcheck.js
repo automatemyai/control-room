@@ -121,6 +121,8 @@ function createSelfCheck(d) {
     const settingsFile = path.join(home, ".claude", "settings.json");   // no file at all = no hooks yet (a new Mac), not "could not be read"
     const settings = await readJson(settingsFile) || await fs.promises.access(settingsFile).then(() => null, (e) => (e && e.code === "ENOENT" ? {} : null));
     checks.push(SC.hookWiringCheck(settings), SC.listenWiringCheck(settings));
+    // Self-clear's advice hook, only while self-clear is on (config selfClear.on)
+    if (d.setupConfig) { const c = SC.clearWiringCheck(settings, require("../lib/selfclear").settings(d.setupConfig()).on); if (c) checks.push(c); }
 
     // 2–3. the events log's last 24 hours, the lanes' lines only
     let events = [];
@@ -178,7 +180,7 @@ function createSelfCheck(d) {
     if (d.tailnet) { const c = SC.tailnetCheck(await d.tailnet().catch(() => null)); if (c) checks.push(c); }
 
     const sum = SC.summarize(checks);
-    const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ms: now() - start, ...sum, checks };
+    const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ...(d.appVersion ? { appVersion: d.appVersion } : {}), ms: now() - start, ...sum, checks };
     d.store.set("selfcheck", result);
     log(`${trigger} run: ${sum.passed} pass, ${sum.failed} fail, ${sum.unknown} unknown` + (sum.failed ? " (" + checks.filter((c) => c.result === "fail").map((c) => c.id).join(", ") + ")" : ""));
     return result;
@@ -196,11 +198,13 @@ function createSelfCheck(d) {
     return inflight;
   }
 
-  // Once after launch: only when the installed version is not the one last checked, or other self-check code made it.
+  // Once after launch: only when the installed version is not the one last checked, other self-check code made it, or
+  // another version of the app did (deps.appVersion: an update's fix can live in any file, and a card it cleared must
+  // not sit until Monday; a report 2026-12-14).
   async function launch() {
     const last = d.store.get("selfcheck");
     const v = await installedVersion();
-    if (!last || last.version !== v || last.codeId !== codeId) await run("launch");
+    if (!last || last.version !== v || last.codeId !== codeId || (d.appVersion && last.appVersion !== d.appVersion)) await run("launch");
   }
 
   // A lane's recheck (SPEC "Self-check" § Recheck from a lane): touching ~/.control-room/selfcheck-recheck after a fix

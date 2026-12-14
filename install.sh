@@ -30,8 +30,17 @@ esac
 case "$MODE" in ""|no-window) ;; *) stop "Unknown choice: $MODE (leave it off, or no-window).";; esac
 case "$FEED" in https://*) ;; *) stop "The release feed must be an https link.";; esac
 
+# An app already there is never replaced, so say when it cannot run, and how to get a good one: a copy built for a
+# newer macOS than this Mac's, or one with its program missing, only ever "fails again".
+REDO="Move Control Room from Applications to the Trash (your settings are kept), then paste this line again."
 if [ -d "$APP" ]; then
-  say "Control Room is already in Applications; left as it is."
+  APP_MIN="$(plutil -extract LSMinimumSystemVersion raw -o - "$APP/Contents/Info.plist" 2>/dev/null || true)"
+  case "${APP_MIN%%.*}:${HAVE_OS%%.*}" in
+    *[!0-9:]*|:*|*:) ;;
+    *) [ "${HAVE_OS%%.*}" -ge "${APP_MIN%%.*}" ] || stop "The Control Room already in Applications is an old copy that needs macOS ${APP_MIN%%.*}; this Mac has macOS $HAVE_OS. $REDO";;
+  esac
+  [ -x "$APP/Contents/MacOS/Electron" ] || stop "The Control Room already in Applications is damaged and can't open. $REDO"
+  say "Control Room is already in Applications; left as it is. If it won't open: $REDO"
 else
   TMP="$(mktemp -d /tmp/cr-install.XXXXXX)"
   MNT=""
@@ -66,7 +75,7 @@ fi
 
 if [ "$MODE" = "no-window" ]; then
   SETUP="$APP/Contents/Resources/app/src/addons/link/setup-cli.js"
-  [ -f "$SETUP" ] || stop "This Control Room is older than the no-window setup. Open it, click Update, then paste the line again."
+  [ -f "$SETUP" ] || stop "This Control Room is older than the no-window setup. Open it and click Update, or: $REDO"
   ELECTRON_RUN_AS_NODE=1 exec "$APP/Contents/MacOS/Electron" "$SETUP"
 else
   open -a "$APP"

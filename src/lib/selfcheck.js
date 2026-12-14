@@ -200,6 +200,23 @@ function listenWiringCheck(settings) {
     : check("hooks-listen", name, "pass", `cr-hook.mjs on all ${LISTEN_WIRING.length} listening events`);
 }
 
+// Self-clear's advice hook (hooks/cr-context.mjs) on both of its events, asked only while config selfClear.on: without it
+// an agent grows with no advice to clear. Off = no row (null). A Mac wired before self-clear lacks it (field report 12-14).
+const CONTEXT_FILE = /cr-context\.mjs/, CONTEXT_EVENTS = ["UserPromptSubmit", "PostToolUse"];
+function clearWiringCheck(settings, on) {
+  if (!on) return null;
+  const name = "Self-clear hook wiring";
+  if (!settings || typeof settings !== "object") return check("hooks-clear", name, "fail", "~/.claude/settings.json could not be read");
+  const hooks = settings.hooks && typeof settings.hooks === "object" ? settings.hooks : {};
+  // Never set up at all: one cause, counted once, on the hook wiring row.
+  if (unwired(hooks, HOOK_WIRING).length === HOOK_WIRING.length) return { ...check("hooks-clear", name, "unknown", "the hooks are not set up on this Mac (see Hook wiring)"), note: "Waits on setup" };
+  const missing = CONTEXT_EVENTS.filter((ev) => !(Array.isArray(hooks[ev]) ? hooks[ev] : []).some((g) =>
+    g && covers(g.matcher, "*") && Array.isArray(g.hooks) && g.hooks.some((h) => h && typeof h.command === "string" && CONTEXT_FILE.test(h.command))));
+  return missing.length
+    ? check("hooks-clear", name, "fail", "self-clear is on but cr-context.mjs is not wired on " + missing.join(", ") + " (agents get no advice to clear)")
+    : check("hooks-clear", name, "pass", "cr-context.mjs on UserPromptSubmit and PostToolUse");
+}
+
 // A transcript's last turn: the newest user or assistant row's time (ms), or 0. Not the file's mtime: an idle 2.1.285
 // session appends bookkeeping rows (artifact-autoreact-ledger, permission-mode, bridge-session…) with no turn and no hook.
 function lastTurnAt(rows) {
@@ -491,6 +508,6 @@ function noticeText(view) {
 
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
-  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
+  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, clearWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
   newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
 };

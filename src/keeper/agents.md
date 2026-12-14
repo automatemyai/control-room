@@ -88,8 +88,8 @@ To brief an agent or ask it something, send it a message with Claude Code's own 
 into its tmux window: typed text arrives as the user's own message, so the agent may take your suggestion as the
 user's instruction or approval, the user cannot tell who said it, and it can collide with what they are typing.
 
-SendMessage reaches agents on this Mac only. An agent on a linked Mac takes `hooks/cr-send.mjs`, where the user
-turned that on for both Macs (`link.md` › Agents' messages). There, `cr-agents.mjs list` also prints each linked Mac
+SendMessage reaches agents on this Mac only. An agent on a linked Mac takes `hooks/cr-send.mjs`, unless the user
+turned that off on either Mac (`link.md` › Agents' messages). There, `cr-agents.mjs list` also prints each linked Mac
 (online, offline since when, or needing an update) with its agents addressed `<agent>@<Mac>`, and
 `resolve <agent>@<Mac>` says whether that agent is idle, busy or not running. It is read when you ask and never
 announced: check before a message that matters. A message to a busy, stopped or offline agent is refused at once and
@@ -164,6 +164,10 @@ one agent can differ. It is on the phone's Settings too.
   user can open it at claude.ai or in the Claude phone app even when Control Room is closed or stopped.
 - **Off**: none is linked, and a link is not brought back. An agent already linked stays so until its next restart.
 - **Never touched**: nothing changes from before the switch existed.
+- **After a clear** (the Clear button, or an agent clearing itself) the link can drop and the chat can show in the
+  Claude app under a name Claude Code made up. With the background restarter on (Settings › Quit and restart) it
+  types `/remote-control` back in within a minute or two; it does not rename the chat. With it off, nothing brings
+  the link back until that agent's next restart. Say so when the user asks why an agent left their Claude app.
 
 When you set a Mac up, tell the user about it once, with both sides: the why (a second door to each agent when
 Control Room is down) and the cost (each linked agent shows in their Claude app's list, and a permission question

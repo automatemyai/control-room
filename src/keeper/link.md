@@ -33,7 +33,7 @@ back. It is off by default.
   chats and send a message that reads as the user's. Say so before turning the add-on on where that matters.
 - Not built: Stop and mute across Macs; Start, Restart agent and the account switch for another Mac.
 
-## Agents' messages (off unless the user asks)
+## Agents' messages (on once two Macs are linked)
 
 One agent can send a message to an agent on a linked Mac. It is on as soon as two Macs are linked; tell the user
 so when they link: the message is typed into the other agent's box, so in that agent's transcript it is a user
@@ -43,7 +43,7 @@ user turns this off on that Mac.
 - **The switch**: "Agents can message agents on your other Macs" in Settings › Devices; on a Mac with no window, the
   same words as a checkbox in the menu bar icon's menu. No restart. It is the user's click: never set
   `linkAgentSends` yourself unless they ask (`false` = off; unset or `true` = on). Off on either Mac, every message
-  between the two is refused by name.
+  between the two is refused by name. Linking a third Mac: check the switch on all three.
 - **Never during a flush**: an agent whose part in a running flush is open takes no message ("can't take a message
   now (flush N is open)"). Send it again once that flush is done; nothing is queued.
 - **Send** (an agent runs this from its own session; it cannot be run for it from a Terminal):
@@ -175,6 +175,9 @@ that Mac: check Tailscale and `tailscale serve` there.
 - **"<Mac> stopped answering, so this may not have been sent."** Nothing is sent again by itself. Have them read that
   chat; `link.log` on that Mac has a "message from" line if it arrived.
 - **"No longer linked from that Mac."** It was unlinked there. Unlink here too, then pair again if they want it.
+- **The install line says Control Room is already in Applications, and it will not open.** The line never replaces
+  a copy that is there. With the user's yes, quit it if it runs, move `/Applications/Control Room.app` to the Trash
+  and paste the line again. Their settings (`~/.control-room/`) are not in the app and stay.
 - **The pairing command says Control Room isn't running with no window.** `deviceOnly` or `link` is missing from that
   Mac's config, or it was not started again after the change.
 

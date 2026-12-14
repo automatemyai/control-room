@@ -587,7 +587,16 @@ function permissionView(d) {
   const file = /file/i.test(title) && !d.cut ? plainLines[0] || "" : "";
   if (d.card) return { verb: "send a bug report it drafted", desc: "", code: plainLines, cut: false,
     choices: (d.options || []).map((o) => ({ n: o.n, role: /^send$/i.test(o.label) ? "allow" : /^dismiss$/i.test(o.label) ? "deny" : "other", text: o.label, full: o.label, scope: "" })) };
-  if (d.cut) { verb = "run a command"; desc = title; code = boxed.length ? boxed : plainLines; }
+  // Claude Code's own warning box sits under the command's lower rule: it is words, never part of the command (warn).
+  const unbox = (l) => l.replace(/^\s*│ ?/, "");
+  let warn = "";
+  if (d.cut) {
+    verb = "run a command"; desc = title; code = boxed.length ? boxed : plainLines;
+    const last = rules.length ? rules[rules.length - 1] : -1;
+    const under = last < 0 ? [] : lines.slice(last + 1).filter((l) => /^\s*│/.test(l)).map((l) => unbox(l).trim()).filter(Boolean);
+    const over = last < 0 ? [] : lines.slice(0, last).filter((l) => /^\s*│/.test(l)).map(unbox);
+    if (under.length && over.length) { code = over; warn = under.join(" "); if (warn.startsWith(desc)) desc = ""; }
+  }
   else if (/^Bash command$/i.test(title) && fence && fence.end !== undefined) {
     verb = "run a command";
     desc = keep.slice(0, fence.at).map((l) => l.trim()).filter(Boolean).join(" ");
@@ -596,8 +605,8 @@ function permissionView(d) {
     const boxedFence = keep.slice(fence.at, fence.end).some((l) => /^\s*│/.test(l));
     code = keep.slice(fence.at, fence.end).filter((l) => (boxedFence ? /^\s*│/.test(l) || l.trim() : l.trim()))
       .map((l) => (/^\s*│/.test(l) ? l.replace(/^\s*│ ?/, "") : l.replace(/^ /, "")));
-    // Anything under the lower rule but chrome (a warning box) stays visible with the command.
-    code = code.concat(keep.slice(fence.end).filter((l) => l.trim()).map((l) => l.trim()));
+    // Anything under the lower rule but chrome (a warning box) is the card's warning line.
+    warn = keep.slice(fence.end).filter((l) => l.trim()).map((l) => unbox(l).trim()).filter(Boolean).join(" ");
   } else if (/^Bash command$/i.test(title)) {
     verb = "run a command";
     if (boxed.length) { code = boxed; desc = plainLines[plainLines.length - 1] || ""; }
@@ -606,7 +615,7 @@ function permissionView(d) {
   else if (/^(Edit|Update|Write) file$/i.test(title)) { verb = "edit " + file; code = plainLines.slice(1); }
   else { verb = "use " + (title ? title.charAt(0).toLowerCase() + title.slice(1) : "a tool"); code = plainLines; }
   if (file && !verb.trim().split(" ")[1]) verb = verb.trim() + " a file";
-  return { verb: verb.trim(), desc, code, cut: !!d.cut, choices: (d.options || []).map(choiceOf) };
+  return { verb: verb.trim(), desc, code, cut: !!d.cut, ...(warn ? { warn } : {}), choices: (d.options || []).map(choiceOf) };
 }
 
 // What the chat pane's card shows, from the parsed screen and the hook's AskUserQuestion input.

@@ -242,8 +242,8 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     changed();
   }
   function halt(w) {
-    clearTimeout(w.retry); clearTimeout(w.refresh); clearTimeout(w.watchdog);
-    w.retry = w.refresh = w.watchdog = null;
+    clearTimeout(w.retry); clearTimeout(w.refresh); clearTimeout(w.watchdog); clearTimeout(w.later);
+    w.retry = w.refresh = w.watchdog = w.later = null;
     if (w.abort) { try { w.abort.abort(); } catch { /* done */ } w.abort = null; }
   }
 
@@ -255,9 +255,21 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     const sig = L.stateSig(r.result), same = sig === w.sig;
     w.snapshot = r.result; w.sig = sig; w.quiet = L.quietCount(r.result); w.seenAt = now();
     if (!same) changed(); // the same rows again: nothing to draw
-    if (w.statusAt !== null && now() - w.statusAt < statusMs) return;
+    // Inside statusMs the status is not read now, but once it is over: a change whose push fell inside the window
+    // (that Mac's update just landed) must not leave its old status standing until it happens to change again.
+    if (w.statusAt !== null && now() - w.statusAt < statusMs) { statusLater(w, Math.max(0, statusMs - (now() - w.statusAt))); return; }
     w.statusAt = now();
     if (await readStatus(w)) changed();
+  }
+  // Its own timer, not the snapshot's: a status owed later never holds back the next read of the rows.
+  function statusLater(w, ms) {
+    if (w.later || w.gone) return;
+    w.later = timer(() => {
+      w.later = null;
+      if (stopped || w.gone || watchers.get(w.peer.key) !== w) return;
+      w.statusAt = now();
+      readStatus(w).then((moved) => { if (moved) changed(); }, () => {});
+    }, ms);
   }
   // Where that Mac's own update stands. → did `w.upd` move? A 403 (a Mac from before this read) is remembered until
   // its stream opens again; no answer leaves what was known.
@@ -344,7 +356,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     for (const [key, w] of watchers) if (!peers.some((p) => p.key === key)) { halt(w); watchers.delete(key); }
     for (const peer of peers) {
       if (watchers.has(peer.key)) continue;
-      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", upd: null, noStatus: false, readAt: 0, lookAt: null, statusAt: null, abort: null, retry: null, refresh: null, watchdog: null };
+      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", upd: null, noStatus: false, readAt: 0, lookAt: null, statusAt: null, abort: null, retry: null, refresh: null, watchdog: null, later: null };
       watchers.set(peer.key, w);
       run(w);
     }

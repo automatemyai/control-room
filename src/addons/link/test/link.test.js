@@ -1858,6 +1858,31 @@ test("a linked Mac's change is read at once after a quiet spell, and at most onc
   } finally { c.stop(); }
 });
 
+test("a change pushed inside statusMs still gets its status read, once the window is over (no second change needed)", async () => {
+  const { createLinkClient } = require("../client");
+  let push, reads = 0, status = 0;
+  const body = new ReadableStream({ start(c) { push = (x) => c.enqueue(new TextEncoder().encode(x)); } });
+  const fetch = async (url) => {
+    if (url.endsWith("/link/events")) return { status: 200, body };
+    if (url.endsWith("/link/call/snapshot")) { reads++; return { status: 200, json: async () => ({ ok: true, result: { roster: [], agents: {}, n: reads } }) }; }
+    if (url.endsWith("/link/call/updateStatus")) { status++; return { status: 200, json: async () => ({ ok: true, result: { release: true, version: "0.1.33", state: status > 1 ? "none" : "working" } }) }; }
+    return { status: 403, json: async () => ({ ok: false, error: "no." }) };
+  };
+  let drew = 0;
+  const c = createLinkClient({ store: { peers: () => [{ name: "Desk", host: "desk.example", key: "k" }] }, me: () => ({ name: "Laptop", host: "laptop.example" }), fetch, onChange: () => { drew++; }, refreshMs: 10, statusMs: 400, log: () => {} });
+  c.start();
+  try {
+    assert.ok(await until(() => status === 1));
+    await wait(20); push("event: changed\ndata: {}\n\n"); // that Mac's update landed, 20 ms after its status was read
+    assert.ok(await until(() => reads === 2));
+    assert.equal(status, 1, "not read again inside statusMs");
+    const before = drew;
+    assert.ok(await until(() => status === 2, 1500), "read once the window is over");
+    assert.ok(await until(() => c.view()[0].upd.state === "none" && drew > before), "and the moved status is drawn");
+    await wait(60); assert.equal(reads, 2, "the owed status read reads no rows again");
+  } finally { c.stop(); }
+});
+
 test("a linked Mac the user looks at is read once per fastMs while it changes, its update status once per statusMs", async () => {
   const { createLinkClient } = require("../client");
   let push, reads = 0, status = 0, t = 1000;

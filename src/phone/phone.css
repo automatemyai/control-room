@@ -360,12 +360,20 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .cb-btn::after { content: ""; position: absolute; inset: -6px -3px; } /* a 44px tap target */
 .phone .md .cb > pre { cursor: pointer; } /* iOS sends a tap on the code to the page's click handler (copies, run.js) */
 
-/* The dialog card: 44px options; a permission's first and last options (Yes / No) side by side, the rest below. */
+/* The dialog card: 44px options; a permission's buttons stack full width, thumb-sized (an iOS action sheet), More beside the last. */
 .phone .ask { margin: 8px 12px 0; max-height: calc(var(--vvh) * .4); min-height: 0; }
 .phone .ask .opt { min-height: 46px; align-items: center; }
 .phone .ask-title, .phone .ask-desc { font-size: 15px; line-height: 20px; }
-.phone .ask-acts { gap: 8px; }
-.phone .ask-acts > .btn { flex: 1 1 auto; min-height: 44px; font-size: 15px; border-radius: 10px; }
+.phone .ask-q { font-size: 16px; line-height: 22px; }
+.phone .ask-warn, .phone .ask-timer { font-size: 13px; }
+.phone .ask-acts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.phone .ask-acts > .btn { grid-column: 1 / -1; min-height: 46px; font-size: 16px; border-radius: 12px; }
+.phone .ask-acts > .btn:has(+ .ask-more) { grid-column: 1; }
+.phone .ask-acts > .btn.primary { font-weight: 600; }
+/* Two choices sit side by side (an iOS alert); three or more stack. */
+.phone .ask-acts:not(:has(> button:nth-of-type(3))) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.phone .ask-acts:not(:has(> button:nth-of-type(3))):has(> .ask-more) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.phone .ask-acts:not(:has(> button:nth-of-type(3))) > .btn { grid-column: auto; }
 .phone .ask-more { flex: none; }
 .phone .ask-more > summary { min-height: 44px; display: flex; align-items: center; padding: 0 10px; font-size: 15px; }
 .phone .ask-menu-item { min-height: 44px; font-size: 15px; }
@@ -376,7 +384,8 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .ask-step { min-height: 34px; padding: 0 12px; font-size: 14px; }
 .phone .ask-count, .phone .ask-rev dt { font-size: 13px; }
 .phone .ask-rev dd { font-size: 15px; line-height: 20px; }
-.phone .ask .btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.phone .ask .btn { min-height: 44px; padding: 0 16px; font-size: 15px; border-radius: 12px; }
+.phone .ask .opt, .phone .ask-other { border-radius: 12px; padding-inline: 12px; }
 
 /* A block's run line (runpanel.js): finger-sized buttons; the answer box at 16px so iOS does not zoom. */
 .phone .cbr-b, .phone .cbr-link, .phone .cbr-pick { min-height: 36px; }

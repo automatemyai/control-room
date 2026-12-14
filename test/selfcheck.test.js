@@ -297,6 +297,14 @@ test("keeperAsk: measures again first; a still-failing check (or the signals che
   assert.deepEqual(await sc.keeperAsk("nope"), { cleared: true });
 });
 
+test("a run adds the self-clear hook row only while self-clear is on", async (t) => {
+  const { home, lanes } = fakeHome(t);
+  const mk = (cfg) => createSelfCheck({ newest: async () => null, store: memStore(), home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => {}, setupConfig: () => cfg });
+  const ids = async (cfg) => (await mk(cfg).run("manual")).checks.map((c) => c.id);
+  assert.equal((await ids({})).includes("hooks-clear"), false);
+  assert.equal((await ids({ selfClear: { on: true } })).includes("hooks-clear"), true);
+});
+
 test("a lane's recheck: touching selfcheck-recheck runs the check at the next tick, once", async (t) => {
   const { home, lanes } = fakeHome(t);
   const clock = Z("2026-11-05T14:28:00Z");
@@ -413,6 +421,28 @@ test("the raw reasons behind Details take the team's own word for an agent (conf
   assert.equal(SC.eventShapeCheck([]).reason, "no agent events in the last 24 hours");
   assert.equal(SC.sessionStatusCheck([], w).reason, "no running lane has a session file");
   assert.equal(SC.sessionStatusCheck([]).reason, "no running agent has a session file");
+});
+
+test("self-clear's advice hook: asked only while self-clear is on; a missing event fails and is named", () => {
+  const snippet = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hooks", "settings-snippet.json"), "utf8"));
+  assert.equal(SC.clearWiringCheck(snippet, false), null, "self-clear off: no row");
+  assert.equal(SC.clearWiringCheck({}, false), null);
+  assert.equal(SC.clearWiringCheck(snippet, true).result, "pass", "the install snippet wires it on both events");
+  // A Mac wired before self-clear: cr-hook.mjs everywhere, cr-context.mjs nowhere.
+  const old = JSON.parse(JSON.stringify(snippet));
+  for (const ev of Object.keys(old.hooks)) for (const g of old.hooks[ev]) g.hooks = g.hooks.filter((h) => !/cr-context/.test(h.command));
+  assert.equal(SC.hookWiringCheck(old).result, "pass");
+  const r = SC.clearWiringCheck(old, true);
+  assert.equal(r.result, "fail");
+  assert.match(r.reason, /not wired on UserPromptSubmit, PostToolUse/);
+  // Only one event gone: that one is named. Under a one-tool matcher it does not count (the advice must follow every tool).
+  const half = JSON.parse(JSON.stringify(snippet));
+  for (const g of half.hooks.PostToolUse) g.matcher = "Bash";
+  assert.match(SC.clearWiringCheck(half, true).reason, /not wired on PostToolUse \(/);
+  assert.equal(SC.clearWiringCheck(null, true).result, "fail");
+  const never = SC.clearWiringCheck({}, true);
+  assert.equal(never.result, "unknown", "never set up: counted once, on the hook wiring row");
+  assert.equal(never.note, "Waits on setup");
 });
 
 test("a Mac that was never set up reads as setup, not a break: one item, its own banner and words", async (t) => {

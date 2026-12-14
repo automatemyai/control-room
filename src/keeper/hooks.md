@@ -53,6 +53,10 @@ steps: do not wire it.
   yet." That line goes away on the next self-check after the hooks are in.
 - In Control Room: Settings › Self-check… › Run self-check. "Hook wiring" passes when `cr-hook.mjs` is on all five
   events of the snippet; the listening events have their own line.
+- While self-clear is on, self-check also has a "Self-clear hook wiring" line: it fails when `cr-context.mjs` is
+  missing from `UserPromptSubmit` or `PostToolUse`. A Mac first set up on an early version can lack it, and its
+  agents then get no advice to clear as they grow: step 4's `add-listen-hooks.mjs` adds it (with the user's yes;
+  agents pick it up at their next start).
 - Send any agent a prompt: `~/.control-room/events/events.jsonl` gains lines, and the agent's row in Control Room
   shows it working.
 
