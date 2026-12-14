@@ -238,19 +238,33 @@ function userText(text, images) {
 
 // Claude Code's own way to show the user a file, SendUserFile { files: [path…], caption? }, is the primary signal
 // (his 12-07: read its own way; `[file:<path>]` lines stay the fallback). It becomes a reply of its caption and one
-// `[file:<path>]` line per absolute path, so main's file swap (main/chatfiles.js rewrite) draws the same cards with the
-// same checks (under his home, nothing secret-looking). A relative or odd path is left out; none left → null.
+// `[file:<path>]` line per path, so main's file swap (main/chatfiles.js rewrite) draws the same cards with the
+// same checks (under his home, nothing secret-looking). A relative path is read from the folder the agent ran in
+// (cwd, the transcript row's own; a field report 2026-12-14: two relative paths drew no card), "." and ".." folded
+// the way a shell would. With no folder, a relative path is left out, as an odd one always is; none left → null.
 const SENT_MAX = 20;
-function sentFiles(name, input) {
+function sentPath(p, cwd) {
+  if (typeof p !== "string" || !p || /[\]\r\n\0]/.test(p) || p.length >= 4096) return null;
+  if (!p.startsWith("/")) {
+    if (typeof cwd !== "string" || !cwd.startsWith("/") || p.startsWith("~")) return null;
+    p = cwd + "/" + p;
+  }
+  const out = [];
+  for (const s of p.split("/")) {
+    if (s === "" || s === ".") continue;
+    if (s === "..") { if (!out.length) return null; out.pop(); } else out.push(s);
+  }
+  return out.length ? "/" + out.join("/") : null;
+}
+function sentFiles(name, input, cwd) {
   if (name !== "SendUserFile" || !input || typeof input !== "object" || !Array.isArray(input.files)) return null;
-  const lines = input.files.filter((p) => typeof p === "string" && p.startsWith("/") && !/[\]\r\n\0]/.test(p) && p.length < 4096)
-    .slice(0, SENT_MAX).map((p) => `[file:${p}]`);
+  const lines = input.files.map((p) => sentPath(p, cwd)).filter(Boolean).slice(0, SENT_MAX).map((p) => `[file:${p}]`);
   if (!lines.length) return null;
   const caption = typeof input.caption === "string" ? clip(input.caption.trim(), 2000) : "";
   return { kind: "assistant", text: (caption ? caption + "\n\n" : "") + lines.join("\n") };
 }
 
-function assistantItems(content) {
+function assistantItems(content, cwd) {
   if (typeof content === "string") return content.trim() ? [{ kind: "assistant", text: clip(content.trim(), MAX_TEXT) }] : [];
   if (!Array.isArray(content)) return [];
   const out = [];
@@ -272,7 +286,7 @@ function assistantItems(content) {
         tool.asks = b.input.notify_when_idle === true;
       }
       out.push(tool);
-      const sent = sentFiles(b.name, b.input);
+      const sent = sentFiles(b.name, b.input, cwd);
       if (sent) out.push(sent);
       if (b.name === "TodoWrite") {
         const todo = todoInProgress(b.input);
@@ -380,7 +394,7 @@ function rowItems(o) {
     // The plan-limit notice ends the turn: a quiet note, never a reply (it would become the row's preview).
     const limit = limitOfRow(o);
     if (limit) { const ts = Date.parse(o.timestamp); return [{ kind: "note", text: noticeText(limit, Number.isFinite(ts) ? ts : Date.now()), limit }]; }
-    const out = assistantItems(msg.content);
+    const out = assistantItems(msg.content, o.cwd);
     // The folder the agent ran in, for main's picture swap (main/chatfiles.js rewrite): not enumerable, so it is never
     // copied into what a page receives (structured clone and JSON both skip it).
     if (typeof o.cwd === "string" && o.cwd.startsWith("/")) for (const it of out) if (it.kind === "assistant") Object.defineProperty(it, "cwd", { value: o.cwd, enumerable: false });

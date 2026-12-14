@@ -226,7 +226,10 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     const q = String(req.url || "").split("?")[1] || "";
     const s = files ? files.serve(id, { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: "'self'" }) : null;
     if (!s || !s.ok) { fail(res, 404, "Not found."); return; }
-    res.writeHead(200, s.headers);
+    // Direct mode: the page of a linked Mac draws this Mac's pictures (an <img> to another origin), which "same-origin"
+    // refuses (audit 2026-12-12; a field report 2026-12-14). Both Macs' names sit under the one tailnet, so "same-site"
+    // lets that page load it and still refuses every other site. The session cookie and the id are still required.
+    res.writeHead(200, direct ? { ...s.headers, "Cross-Origin-Resource-Policy": "same-site" } : s.headers);
     const stream = fs.createReadStream(null, { fd: s.fd, autoClose: true });
     stream.on("error", () => res.destroy());
     res.on("close", () => stream.destroy());

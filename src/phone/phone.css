@@ -219,7 +219,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .pnotes .sh-tile.sh-gone, .phone .pnotes .sh-gone button { font-size: 14px; }
 .phone .pnotes .sh-gone button { min-height: 36px; }
 .sh-view { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg);
-  padding: env(safe-area-inset-top) 0 var(--pbot); }
+  padding: env(safe-area-inset-top) 0 var(--pbot); overflow: hidden; }
 .sh-view-top { display: flex; align-items: center; min-height: 52px; padding: 0 6px; }
 .sh-view-t { margin-left: auto; padding-right: 12px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sh-view-body { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 8px; overflow: auto; }

@@ -108,6 +108,8 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
   (offer it when they add a second project owned by another account).
 - `phone.md`: Control Room on their iPhone (the private https name, pairing with Face ID, lock-screen alerts).
 - `screenshots.md`: their screenshots in the sidebar and on the phone.
+- `files.md`: how an agent's files and pictures show as cards in chat (nothing to set up; an old workaround to
+  remove from agents' notes).
 - `browsers.md`: a live picture of the Chrome an agent holds open, and what their project must write for it (on by
   default; Control Room ships no browser launcher).
 - `robots.md`: the robots add-on, a read-only list of their own launchd jobs with schedule, last run and health

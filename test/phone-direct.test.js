@@ -212,9 +212,9 @@ function request(port, method, p, { headers = {}, body } = {}) {
     req.end();
   });
 }
-async function serve(t, { direct = true, peers = [PEER], api = {} } = {}) {
+async function serve(t, { direct = true, peers = [PEER], api = {}, files = null } = {}) {
   const made = makeAuth({ direct, peers });
-  const server = createPhoneServer({ api: { snapshot: () => ({ agents: {} }), ...api }, auth: made.auth, port: 0, log: () => {},
+  const server = createPhoneServer({ api: { snapshot: () => ({ agents: {} }), ...api }, auth: made.auth, port: 0, log: () => {}, files,
     direct: direct ? { tailnet: TAILNET, others: () => peers, addonPages: () => ["link", "../x", "nope"] } : null });
   const { port } = await server.listen();
   t.after(() => server.close());
@@ -239,6 +239,23 @@ test("direct off: no CORS header, no preflight, a linked Mac's page is refused, 
   const sw = await request(port, "GET", "/sw.js");
   assert.match(sw.text, /const DIRECT = false === true;/);
   assert.match(sw.text, /const APP_FILES_STAMP = \[\];/);
+});
+
+test("a chat file's bytes: this Mac's page alone with direct off, a linked Mac's page too with it on, never signed out", async (t) => {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-direct-file-")), pic = path.join(dir, "a.png");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(pic, "png");
+  const id = "ab".repeat(16);
+  const files = { serve: (got) => (got === id ? { ok: true, fd: fs.openSync(pic, "r"), headers: { "Content-Type": "image/png", "Cross-Origin-Resource-Policy": "same-origin" } } : { ok: false }) };
+  const off = await serve(t, { direct: false, files });
+  const a = await request(off.port, "GET", "/api/file/" + id, { headers: { Cookie: off.cookie } });
+  assert.deepEqual([a.status, a.text, a.headers["cross-origin-resource-policy"]], [200, "png", "same-origin"]);
+  const on = await serve(t, { files });
+  const b = await request(on.port, "GET", "/api/file/" + id, { headers: { Cookie: on.cookie } });
+  assert.deepEqual([b.status, b.text, b.headers["cross-origin-resource-policy"]], [200, "png", "same-site"]);
+  assert.equal((await request(on.port, "GET", "/api/file/" + id)).status, 401);
+  assert.equal((await request(on.port, "GET", "/api/file/" + "cd".repeat(16), { headers: { Cookie: on.cookie } })).status, 404);
 });
 
 test("direct on: a linked Mac's page is answered with CORS for its origin alone, on the callable paths alone", async (t) => {

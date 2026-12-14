@@ -445,6 +445,70 @@ function shViewDraw() {
   if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
 }
 
+// The viewer's neighbours, in the order the list shows them: an unkept one steps through the unkept (newest first),
+// a kept one through Kept. One waiting on its Undo is skipped.
+function shViewIds() {
+  const cur = shFind(sh.view);
+  if (!cur) return [];
+  return (sh.items || []).filter((i) => !!i.kept === !!cur.kept && (!sh.gone[shId(i)] || shId(i) === sh.view)).map(shId);
+}
+function shViewNext(dir) { const ids = shViewIds(), at = ids.indexOf(sh.view); return at < 0 ? null : ids[at + dir] || null; }
+function shViewStep(dir) {
+  const id = shViewNext(dir);
+  if (!id) return false;
+  sh.view = id; sh.pick = null;
+  shViewDraw();
+  return true;
+}
+
+// Phone: a sideways swipe on the picture steps to the next or previous screenshot (ruled 2026-12-14), the way a
+// reply's files step in chat (files.js): past 70px or a flick it goes, else it springs back; at either end it gives a
+// little and springs back. Never from the left edge (Back's), never with two fingers down.
+(function () {
+  let g = null;
+  const bodyOf = () => shEl("sh-view")?.querySelector?.(".sh-view-body") || null;
+  const still = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  document.addEventListener("touchstart", (e) => {
+    g = null;
+    if (!shPhone() || !sh.view || e.touches.length !== 1 || e.touches[0].clientX <= 24) return;
+    const body = bodyOf();
+    if (!body || !body.contains(e.target)) return;
+    g = { body, id: sh.view, x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp, axis: null, dx: 0, speed: 0 };
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!g) return;
+    if (e.touches.length !== 1 || sh.view !== g.id) { g.body.style.transform = ""; g = null; return; }
+    const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+    if (!g.axis) g.axis = CRUi.gestureAxis(dx, dy);
+    if (!g.axis) return;
+    if (g.axis === "y") { g = null; return; }
+    e.preventDefault();
+    const atEnd = !shViewNext(dx < 0 ? 1 : -1);
+    g.speed = (dx - g.dx) / Math.max(1, e.timeStamp - g.t); g.t = e.timeStamp; g.dx = dx;
+    g.body.style.transition = "none";
+    g.body.style.transform = `translateX(${atEnd ? dx * 0.3 : dx}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!g) return;
+    const s = g; g = null;
+    if (s.axis !== "x") return;
+    const dir = s.dx < 0 ? 1 : -1, quick = still();
+    const go = sh.view === s.id && !!shViewNext(dir) && (Math.abs(s.dx) > 70 || (Math.abs(s.speed) > 0.5 && Math.abs(s.dx) > 30));
+    if (!go) { s.body.style.transition = quick ? "none" : "transform 200ms ease"; s.body.style.transform = ""; return; }
+    s.body.style.transition = quick ? "none" : "transform 160ms ease";
+    s.body.style.transform = `translateX(${-dir * 100}%)`;
+    setTimeout(() => {
+      if (sh.view !== s.id || !shViewStep(dir)) { s.body.style.transition = "none"; s.body.style.transform = ""; return; }
+      const b = bodyOf();   // the step drew a new body
+      if (quick || !b) return;
+      b.style.transition = "none"; b.style.transform = `translateX(${dir * 40}px)`;
+      requestAnimationFrame(() => { b.style.transition = "transform 180ms ease"; b.style.transform = ""; });
+    }, quick ? 0 : 160);
+  };
+  document.addEventListener("touchend", end);
+  document.addEventListener("touchcancel", end);
+})();
+
 document.addEventListener("click", (e) => {
   const fold = e.target.closest?.("#notes [data-sh-fold]");
   if (fold) { e.stopPropagation(); shFoldSave(CRShots.foldToggle(sh.fold, fold.dataset.shFold)); return; }

@@ -32,8 +32,14 @@ test("SendUserFile becomes a reply of its caption and [file:] lines, after its t
   assert.equal(out[0].kind, "tool");
   assert.deepEqual(out[1], { kind: "assistant", text: "Top: the mockup.\n\n[file:/Users/j/r/a.png]\n[file:/Users/j/r/b c.png]" });
   assert.deepEqual(send({ files: ["/Users/j/a.png"] })[1], { kind: "assistant", text: "[file:/Users/j/a.png]" });
-  // a relative or odd path is left out; nothing left → only the tool line
-  assert.deepEqual(send({ files: ["rel.png", "/x]y.png", "/a\nb.png", 7] }).map((i) => i.kind), ["tool"]);
+  // a relative path is read from the folder the agent ran in, "." and ".." folded; one climbing past "/" is left out
+  const from = (files, cwd) => parseLine(L({ type: "assistant", cwd, message: { id: "m1", role: "assistant", content: [{ type: "tool_use", id: "t9", name: "SendUserFile", input: { files } }] } }));
+  assert.equal(from(["build/s643/a.png", "./b.png", "../up/c.png", "/abs//d.png"], "/Users/j/Music Library")[1].text,
+    "[file:/Users/j/Music Library/build/s643/a.png]\n[file:/Users/j/Music Library/b.png]\n[file:/Users/j/up/c.png]\n[file:/abs/d.png]");
+  assert.deepEqual(from(["../../../x.png", "~/y.png", "re]l.png"], "/Users/j").map((i) => i.kind), ["tool"]);
+  assert.deepEqual(from(["rel.png"], "not/absolute").map((i) => i.kind), ["tool"]);
+  // with no folder a relative path is left out, as an odd one always is; nothing left → only the tool line
+  assert.deepEqual(from(["rel.png", "/x]y.png", "/a\nb.png", 7], undefined).map((i) => i.kind), ["tool"]);
   assert.deepEqual(send({ caption: "no files" }).map((i) => i.kind), ["tool"]);
   assert.equal(send({ files: Array.from({ length: 30 }, (_, i) => `/f${i}.png`) })[1].text.split("\n").length, 20);
 });

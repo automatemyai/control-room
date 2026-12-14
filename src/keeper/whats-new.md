@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.48
+- [everyone] A file an agent sends with a short path (from its project folder) now shows as a card under its reply. Before, only a whole path did, and the agent's pictures never appeared. No agent needs an instruction for this: remove any note that tells an agent chat cannot show pictures (the files guide says where to look).
+- [phone] In a screenshot's full-screen view, swipe left or right for the next or previous screenshot.
+- [phone] With direct mode on, pictures an agent on another Mac sends now load in its chat.
+
 ## 0.1.47
 - [addon:link] Settings › Updates no longer calls a linked Mac "Up to date" when a newer version is out: each Mac is measured against the newest release any of your Macs knows of, so the Update button shows as soon as one of them has found it. Each row has a small dot: green up to date, amber an update to take, blue while it updates.
 

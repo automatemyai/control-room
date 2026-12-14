@@ -44,7 +44,7 @@ function make({ phone = false, on = true, act = async () => ({ ok: true }) } = {
       createElement: () => el(""), body: { appendChild: (n) => { els[n.id] = n; n.remove = () => { delete els[n.id]; }; } } }),
     window: phone ? { cr, CR_PHONE: true } : { cr }, setInterval: () => 0, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {}, Date: FakeDate, console, Intl,
     esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
-    CRState: { rowTime: () => "" }, CRUi: { sidebarOrder: (r) => r }, CRHold: { busy: () => false, later() {}, keepFocus: (e, f) => f() },
+    CRState: { rowTime: () => "" }, CRUi: { sidebarOrder: (r) => r, gestureAxis: require("../src/lib/ui.js").gestureAxis }, CRHold: { busy: () => false, later() {}, keepFocus: (e, f) => f() },
     roster: [{ key: "lane-d", letter: "D", name: "Leasing" }, { key: "lane-g", letter: "G", name: "Field" }], settings: {}, focusedId: null,
     draft: (k) => (drafts[k] = drafts[k] || { files: [] }), openByKey: (k) => calls.push(["openByKey", k]), openHere: (k) => calls.push(["openHere", k]), syncComposer() {},
   });
@@ -140,6 +140,61 @@ test("the phone: a ⋯ on the tile, no hover icons; its sheet saves to Photos; t
   assert.ok(m.els["sh-view"].innerHTML.includes(">Unkeep<"));
   m.click({ sh: "del", id: "k/a <1>.png" });
   assert.deepEqual([m.run("sh.view"), m.els["sh-view"]], [null, undefined]);
+});
+
+test("the phone's viewer: a sideways swipe steps through the screenshots, kept ones apart; ends, the edge and a short drag stay", async () => {
+  const m = make({ phone: true }); await m.open();
+  m.run("globalThis.requestAnimationFrame = (f) => f()");
+  m.click({ sh: "open", id: "t/a <1>.png" });
+  const body = { style: {}, contains: (t) => t === "pic" };
+  const swipe = (from, to, { target = "pic", fingers = 1, dy = 0 } = {}) => {
+    m.els["sh-view"].querySelector = () => body;
+    const touches = (x, y) => Array.from({ length: fingers }, () => ({ clientX: x, clientY: y }));
+    let stopped = false;
+    m.fire("touchstart", { target, touches: touches(from, 300), timeStamp: 0 });
+    m.fire("touchmove", { target, touches: touches((from + to) / 2, 300 + dy / 2), timeStamp: 200, preventDefault() { stopped = true; } });
+    m.fire("touchmove", { target, touches: touches(to, 300 + dy), timeStamp: 400, preventDefault() { stopped = true; } });
+    m.fire("touchend", { target, touches: [] });
+    while (m.timers.length) m.timers.shift()();
+    return stopped;
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(m.run("shViewIds()"))), ["t/a <1>.png", "t/clip.mov", "t/late.png"]);
+  assert.equal(swipe(300, 100), true, "a sideways drag is ours, the page does not scroll");
+  assert.equal(m.run("sh.view"), "t/clip.mov");
+  assert.ok(m.els["sh-view"].innerHTML.includes("Videos play in Photos"));
+  swipe(300, 100);
+  assert.equal(m.run("sh.view"), "t/late.png");
+  swipe(300, 100);
+  assert.equal(m.run("sh.view"), "t/late.png", "the last one: nothing past it, Kept is not next");
+  assert.equal(body.style.transform, "", "it springs back");
+  swipe(100, 300);
+  assert.equal(m.run("sh.view"), "t/clip.mov", "a swipe right goes back");
+  swipe(300, 260);
+  assert.equal(m.run("sh.view"), "t/clip.mov", "a short slow drag springs back");
+  swipe(20, 300);
+  assert.equal(m.run("sh.view"), "t/clip.mov", "the left edge is Back's");
+  swipe(300, 100, { target: "foot" });
+  swipe(300, 100, { fingers: 2 });
+  assert.equal(swipe(300, 290, { dy: 200 }), false, "an up-and-down drag is left alone");
+  assert.equal(m.run("sh.view"), "t/clip.mov", "off the picture, two fingers, up and down: no step");
+  m.click({ sh: "pick", id: "t/clip.mov" });
+  swipe(100, 300);
+  assert.deepEqual([m.run("sh.view"), m.run("sh.pick")], ["t/a <1>.png", null]);
+  swipe(100, 300);
+  assert.equal(m.run("sh.view"), "t/a <1>.png", "the first one: nothing before it");
+  // a kept one steps through Kept only; one waiting on its Undo is skipped
+  m.run('sh.view = "k/old.png"');
+  assert.deepEqual(JSON.parse(JSON.stringify(m.run("shViewIds()"))), ["k/old.png"]);
+  m.run('sh.view = "t/a <1>.png"; sh.gone["t/clip.mov"] = 1');
+  swipe(300, 100);
+  assert.equal(m.run("sh.view"), "t/late.png");
+  // the Mac has no viewer and takes no swipe
+  const mac = make(); await mac.open();
+  mac.run('sh.view = "t/a <1>.png"'); mac.els["sh-view"] = { querySelector: () => body };
+  mac.fire("touchstart", { target: "pic", touches: [{ clientX: 300, clientY: 300 }], timeStamp: 0 });
+  mac.fire("touchmove", { target: "pic", touches: [{ clientX: 100, clientY: 300 }], timeStamp: 300, preventDefault() {} });
+  mac.fire("touchend", { touches: [] });
+  assert.equal(mac.run("sh.view"), "t/a <1>.png");
 });
 
 // The Mac's menu beside the tile (notes.js ntPopPlace): the host as a 300 x 600 panel at the screen's right, the menu 230 x 200.
