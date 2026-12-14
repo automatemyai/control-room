@@ -91,6 +91,12 @@ test("the trust screen is known by its two lines; Yes is Down then Enter", () =>
   assert.deepEqual(O.trustKeys("Accessing workspace:\n/x\n❯ 1. No, exit\n  2. Yes, I trust this folder"), [["Down"], ["Enter"]]);
   assert.deepEqual(O.trustKeys("Accessing workspace:\n/x\n❯ 1. Yes, I trust this folder\n  2. No, exit"), [["Enter"]]);
   assert.equal(O.trustKeys("Accessing workspace:\n/x\n  1. Yes, I trust this folder\n  2. No, exit"), null);
+  // The un-numbered menu (seen 2026-12-14): the same answer, read from the cursor line.
+  const bare = (a, b) => ["Accessing workspace:", "", "/Users/x/.control-room/keeper", "", "Files here can run code and change settings without asking. Security guide", "", a, b, "", "enter to confirm · esc to cancel"].join("\n");
+  assert.deepEqual(O.trustKeys(bare("❯ No, exit", "  Yes, I trust this folder")), [["Down"], ["Enter"]]);
+  assert.deepEqual(O.trustKeys(bare("  No, exit", "❯ Yes, I trust this folder")), [["Enter"]]);
+  assert.deepEqual(O.trustKeys(bare("❯ Yes, I trust this folder", "  No, exit")), [["Enter"]]);
+  assert.equal(O.trustKeys(bare("  No, exit", "  Yes, I trust this folder")), null, "no cursor: nothing pressed");
   const rule = "─".repeat(30);
   assert.equal(O.isInputScreen(`${rule} A ─\n❯ \n${rule}\n  auto mode on`), true);
   assert.equal(O.isInputScreen("Choose the text style\n❯ 1. Dark mode\n  2. Light mode"), false);

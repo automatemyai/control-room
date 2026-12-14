@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.52
+- [everyone] First-time setup, "Start your keeper": Yes on the folder-trust card now works when Claude Code shows its two choices without numbers. Before, the page said "The trust question changed, so nothing was pressed" and Start again led back to the same line. The same fix covers the trust card of an agent started from its chat.
+
 ## 0.1.51
 - [addon:flush] The flush tracker and each workflow run now share one layout: the name with "Step 3 of 8" at its right, the step's own words under it, and one solid bar the full width however many steps there are. The step's count now sits beside the step's words ("Getting ready · 5 of 8"), no longer next to the bar where it read as the bar's number.
 - [addon:workflows] A run's strip reads "Step 5 of 11" at the right and "Gates · 5 of 7 · retry 2" under the name. Nothing changes in the run file.

@@ -99,15 +99,20 @@ const TRUST_KEYS = [["Down"], ["Enter"]];
 
 // The keys that move the trust screen's cursor to "Yes, I trust this folder" and press it, read from the screen
 // itself (the cursor line carries ❯), so a reordered menu is never answered blind. null = the screen doesn't say.
+// The options are the unbroken run of lines around the Yes line, numbered ("❯ 1. No, exit", 2.1.322) or bare
+// ("❯ No, exit", seen 2026-12-14); the hint line under them stands a blank line away.
 function trustKeys(screen) {
   if (!isTrustScreen(screen)) return null;
-  const opts = [];
-  for (const line of String(screen).split("\n")) {
-    const m = line.match(/^\s*(❯)?\s*(\d+)\.\s+(.*)$/);
-    if (m) opts.push({ cursor: !!m[1], yes: /Yes, I trust this folder/.test(m[3]) });
-  }
-  const at = opts.findIndex((o) => o.cursor), yes = opts.findIndex((o) => o.yes);
-  if (at < 0 || yes < 0) return null;
+  const lines = String(screen).split("\n");
+  const yesLine = lines.findIndex((l) => /^\s*(❯\s*)?(\d+\.\s+)?Yes, I trust this folder\s*$/.test(l));
+  if (yesLine < 0) return null;
+  let from = yesLine, to = yesLine;
+  while (from > 0 && lines[from - 1].trim()) from--;
+  while (to < lines.length - 1 && lines[to + 1].trim()) to++;
+  const opts = lines.slice(from, to + 1).filter((l) => /^\s*(❯\s*)?(\d+\.\s+)?\S/.test(l) && !/^\s*(Accessing workspace:|\/)/.test(l));
+  const cursors = opts.filter((l) => /^\s*❯/.test(l));
+  if (cursors.length !== 1) return null;
+  const at = opts.indexOf(cursors[0]), yes = opts.indexOf(lines[yesLine]);
   const step = yes > at ? "Down" : "Up";
   return [...Array.from({ length: Math.abs(yes - at) }, () => [step]), ["Enter"]];
 }
