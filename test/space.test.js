@@ -307,4 +307,11 @@ test("the card's answer box under the keyboard: the card gets the room, and its 
   assert.match(phone, /closest\("\.pane"\)\?\.classList\.remove\("ans-typing"\)/);
   assert.match(phone, /const part = inp\.closest\("\.ask-stack"\) \|\| inp\.closest\("\.ask"\)/);
   assert.match(phone, /classList\.remove\("full"\)\);\n  showAnswerBoxSoon\(\);\n\}/, "the keyboard arriving or leaving looks again");
+  // 0.1.43: the mark follows the real focus on every fit of the shell, and the phone log says what it found.
+  const view = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "viewport.js"), "utf8");
+  assert.match(view, /if \(typeof syncAnsTyping === "function"\) syncAnsTyping\(\);/, "every fit sets the mark again");
+  assert.match(phone, /^var lastAns = "";/m, "a var: viewport.js fits while phone.js is still loading");
+  assert.match(phone, /forEach\(\(p\) => \{ if \(p !== own\) p\.classList\.remove\("ans-typing"\); \}\)/, "no other pane keeps it");
+  assert.match(phone, /if \(!had\) \{ own\.classList\.add\("ans-typing"\); showAnswerBoxSoon\(\); \}/);
+  assert.match(phone, /const line = `ans mark=/, "one ans line for the phone log");
 });

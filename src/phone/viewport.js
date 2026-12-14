@@ -70,6 +70,7 @@
     if (kb !== wasKb && typeof onKeyboard === "function") onKeyboard(kb); // the run panel folds / unfolds
     wasKb = kb;
     if (typeof fitDraft === "function") document.querySelectorAll("textarea[data-ta]").forEach(fitDraft);
+    if (typeof syncAnsTyping === "function") syncAnsTyping(); // the card's own answer box: its pane's mark follows the focus (phone.js)
   }
   // The keyboard's height before any is measured: ~47% of the page (measured 2026-12-10: an iPhone keyboard with its
   // suggestion bar and the form bar above it was 415 of a 894 page; too high only lifts the box a little more until the

@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.43
+- [phone] Typing your own answer in a question card: the card now checks where the typing really is each time the keyboard moves, so the answer box stays in sight even when the phone misses the tap's own signal. The phone log gains a line that tells why if it ever hides again.
+
 ## 0.1.42
 - [phone] Typing your own answer in a question card: the card now takes the room above the keyboard and keeps the answer box in sight. Before, the keyboard squeezed the card and the letters went in unseen.
 
