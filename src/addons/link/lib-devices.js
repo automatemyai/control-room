@@ -29,8 +29,17 @@ function olderThan(a, b) {
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0; }
   return false;
 }
+// The newest release this Mac has heard of: its own version, its own update's target (link.to), and each linked
+// RELEASE copy's version and target. A linked copy run from source is never counted: it can be ahead of every release.
+// A Mac that last looked before a release came out still says "none" of itself; this is what shows it is behind.
+function newest(link) {
+  const ok = (v) => typeof v === "string" && /^\d+(\.\d+){0,3}$/.test(v);
+  const seen = [link && link.version, link && link.to];
+  for (const p of peersOf(link)) if (p.upd && typeof p.upd === "object" && !p.gone) seen.push(p.version, p.upd.to);
+  return seen.filter(ok).reduce((best, v) => (best === "" || olderThan(best, v) ? v : best), "");
+}
 // What a linked Mac's row says of its own update, and whether the Update button shows. p: lib.js peerRow; mine: this
-// Mac's version. null: nothing to say (offline, unlinked there, not a copy installed from a release, or up to date).
+// Mac's version, or better newest(link). null: nothing to say (offline, unlinked there, not a copy installed from a release, or up to date).
 function updateOf(p, mine) {
   if (!p || !p.online || p.gone || !p.upd || typeof p.upd !== "object") return null;
   const st = p.upd.state;
@@ -41,12 +50,16 @@ function updateOf(p, mine) {
   return null;
 }
 // Settings › Updates › Your other Macs: one row a linked Mac. → [{ name, version, line, button }]
+// tone: the row's dot. "ok" up to date · "due" an update to take · "busy" taking it · "bad" it failed · "off" not reachable.
 function updRows(link, now) {
-  const mine = link && typeof link.version === "string" ? link.version : "";
+  const ref = newest(link);
   return peersOf(link).map((p) => {
-    const u = updateOf(p, mine), version = typeof p.version === "string" ? p.version : "";
-    const line = p.gone || !p.online ? peerLine(p, now) : u ? u.line : p.upd ? "Up to date" : version ? "Updated at that Mac" : `Update Control Room at ${p.name} once`;
-    return { name: p.name, version, line, button: !!(u && u.button) };
+    const u = updateOf(p, ref), version = typeof p.version === "string" ? p.version : "";
+    const away = !!p.gone || !p.online, behind = !p.upd && olderThan(version, ref); // a source copy: updated there, by hand
+    const line = away ? peerLine(p, now) : u ? u.line : p.upd ? "Up to date" : !version ? `Update Control Room at ${p.name} once` : behind ? "Update it at that Mac" : "Up to date";
+    const st = p.upd && typeof p.upd === "object" ? p.upd.state : "";
+    const tone = away ? "off" : u ? (st === "working" || st === "restarting" ? "busy" : st === "failed" ? "bad" : "due") : !version || behind ? "due" : "ok";
+    return { name: p.name, version, line, button: !!(u && u.button), tone };
   });
 }
 // Update all: its one status line and whether its button shows (two or more Macs behind, none being updated by it now).
@@ -89,7 +102,7 @@ function newPeer(before, link) {
 
 // What the page draws from: it is drawn again only when this moves (the minute of a last-seen time, never its second).
 function sig(link, now) {
-  const mine = link && typeof link.version === "string" ? link.version : "";
+  const mine = newest(link);
   return JSON.stringify([peersOf(link).map((p) => { const u = updateOf(p, mine); return [p.name, peerLine(p, now, mine), !!(u && u.button)]; }), sendsRow(link) ? link.agentSends : null]);
 }
 // Does the Devices page draw the switch for agents' messages? Only with a Mac linked, on a Mac that can have them
@@ -102,7 +115,7 @@ const sendsRow = (link) => !!link && typeof link.agentSends === "boolean" && pee
 // Mac's agents wait on the user, shown only for a Mac NOT in view (its own rows say so already; an offline Mac's is 0).
 // line: "" for a Mac that is simply online. dot: "on" (green: reachable now) | "off" (grey), beside every Mac in the menu.
 function pickerRows(link, view, now, hereQuiet = 0) {
-  const mine = link && typeof link.version === "string" ? link.version : "", upd = (p) => { const u = updateOf(p, mine); return u ? u.line : ""; };
+  const mine = newest(link), upd = (p) => { const u = updateOf(p, mine); return u ? u.line : ""; };
   const me = (link && typeof link.me === "string" && link.me) || "This Mac";
   return [{ mac: null, name: me, line: "This Mac", on: !view, off: false, dot: "on", quiet: view ? hereQuiet || 0 : 0 },
     ...peersOf(link).map((p) => ({ mac: p.name, name: p.name, on: view === p.name, off: !p.online || !!p.gone, dot: p.online && !p.gone ? "on" : "off",
@@ -137,7 +150,7 @@ function prependOlder(have, page) {
   return [...seqs(page).filter((it) => it.seq < first), ...h];
 }
 
-const api = { olderThan, updateOf, updRows, updAll, peersOf, value, seenAt, peerLine, shownCode, leftLine, EXPIRED, newPeer, sig, sendsRow, pickerRows, pickerHead, VIEW_ONLY, mergeNewest, prependOlder };
+const api = { olderThan, newest, updateOf, updRows, updAll, peersOf, value, seenAt, peerLine, shownCode, leftLine, EXPIRED, newPeer, sig, sendsRow, pickerRows, pickerHead, VIEW_ONLY, mergeNewest, prependOlder };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRLinkDevices = api;
 }

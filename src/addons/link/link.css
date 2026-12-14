@@ -57,3 +57,12 @@
 .phone .lk-uh { margin: 18px 16px 6px; font-size: 13px; }
 .phone .lk-uv { font-size: 15px; }
 .phone .lk-uaw { padding: 10px 16px 6px; }
+/* A row's dot: where that Mac's update stands (lib-devices.js updRows tone). */
+.lk-ud { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .45; }
+.lk-ur > .lk-ud + * { margin-left: -4px; }
+.lk-ud-ok { background: var(--green, #34c759); opacity: 1; }
+.lk-ud-due { background: var(--amber, #ff9f0a); opacity: 1; }
+.lk-ud-bad { background: var(--red, #ff453a); opacity: 1; }
+.lk-ud-busy { background: var(--blue, #0a84ff); opacity: 1; animation: lk-ud-pulse 1.4s ease-in-out infinite; }
+@keyframes lk-ud-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .lk-ud-busy { animation: none; } }

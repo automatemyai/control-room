@@ -87,7 +87,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   }
   function updateAll() {
     if (all && !all.stopped) return { ok: true, already: true };
-    const mine = L.versionOf(version);
+    const mine = D.newest({ version: L.versionOf(version), to: ownTo(), peers: client.view() });
     const queue = client.view().filter((r) => { const u = D.updateOf(r, mine); return u && u.button; }).map((r) => r.name);
     if (!queue.length) return { ok: false, error: "No linked Mac has an update waiting." };
     all = { queue, at: null, from: "", since: clock(), busy: false, stopped: "" };
@@ -102,6 +102,8 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   // of other Macs (or nothing a row shows) tells nobody, so two linked Macs never wake each other in a loop.
   // Where this Mac's own update stands is part of what they read (its own part of the signature).
   let lastSig = null;
+  // The version this Mac's own update is heading to ("" with none, or for a copy not installed from a release).
+  const ownTo = () => { try { const s = typeof updateStatus === "function" ? L.statusOf(updateStatus()) : null; return s && s.release ? s.to : ""; } catch { return ""; } };
   const updSig = () => { try { return typeof updateStatus === "function" ? JSON.stringify(L.statusOf(updateStatus())) : ""; } catch { return ""; } };
   function changed(snapshot) {
     if (snapshot !== undefined) { const sig = L.stateSig(snapshot) + updSig(); if (sig === lastSig) return; lastSig = sig; }
@@ -264,7 +266,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     door: door.door,             // the phone server's linkDoor: (req, res) → handled?
     changed,                     // main's state push, with its snapshot
     reads, sends, registerIpc,
-    snapshotView: () => ({ me: macName, version: L.versionOf(version), peers: client.view(), all: allView(), agentSends: agents ? agentsOn() : null }), // the snapshot's `link`: names and states, never a key
+    snapshotView: () => ({ me: macName, version: L.versionOf(version), to: ownTo(), peers: client.view(), all: allView(), agentSends: agents ? agentsOn() : null }), // the snapshot's `link`: names and states, never a key
     start() { store.warm(); client.start(); },
     stop() { clearInterval(allTimer); allTimer = null; all = null; client.stop(); door.close(); pairing.close(); },
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
@@ -273,7 +275,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     // close() }, or null on a Mac that cannot have them. Served on or off: off, it answers that they are off here.
     // procs() → ps text; owners() → Map pid → agent key.
     serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, on: agentsOn, peers: () => store.peers().map((p) => p.name), roster: agents.roster, procs, owners,
-      send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name), L.versionOf(version))), log }).serve(sockPath) : null),
+      send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name), D.newest({ version: L.versionOf(version), to: ownTo(), peers: client.view() }))), log }).serve(sockPath) : null),
     agentSend: client.agentSend,
     setAgentSends,
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file

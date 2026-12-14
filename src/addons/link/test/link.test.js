@@ -483,7 +483,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
   assert.deepEqual(await R.linkPage("K0", null, 80), { items: [], more: false, before: null });
   assert.deepEqual(await R.linkPage("K0@Church", null, 80), { items: [], more: false, before: null, error: "That Mac isn't linked." });
   assert.equal(asked.length, 3);
-  assert.deepEqual(b.link.snapshotView(), { me: "Laptop", version: "", peers: b.link.view(), all: null, agentSends: null });
+  assert.deepEqual(b.link.snapshotView(), { me: "Laptop", version: "", to: "", peers: b.link.view(), all: null, agentSends: null });
   assert.ok(!JSON.stringify([s, b.link.snapshotView()]).match(/[A-Za-z0-9_-]{43}/), "no read carries a key");
 });
 
@@ -1596,9 +1596,21 @@ test("update, the words: versions compare as numbers; a row's line and button; Y
   // Settings › Updates › Your other Macs: every linked Mac with its version number.
   const link = { me: "Desk", version: "0.1.28", all: null, peers: [up("available", {}) && { ...up("available"), version: "0.1.27" }, peer({ name: "Church" }), peer({ name: "Source", version: "0.1.28", upd: null }),
     peer({ name: "Old", version: "", upd: null }), peer({ name: "Away", online: false, lastSeen: null, version: "0.1.26" })] };
-  assert.deepEqual(D.updRows(link, now), [{ name: "Laptop", version: "0.1.27", line: "Update available", button: true }, { name: "Church", version: "0.1.28", line: "Up to date", button: false },
-    { name: "Source", version: "0.1.28", line: "Updated at that Mac", button: false }, { name: "Old", version: "", line: "Update Control Room at Old once", button: false },
-    { name: "Away", version: "0.1.26", line: "Offline", button: false }]);
+  assert.deepEqual(D.updRows(link, now), [{ name: "Laptop", version: "0.1.27", line: "Update available", button: true, tone: "due" }, { name: "Church", version: "0.1.28", line: "Up to date", button: false, tone: "ok" },
+    { name: "Source", version: "0.1.28", line: "Up to date", button: false, tone: "ok" }, { name: "Old", version: "", line: "Update Control Room at Old once", button: false, tone: "due" },
+    { name: "Away", version: "0.1.26", line: "Offline", button: false, tone: "off" }]);
+  // The newest release known, not this Mac's own version, is what a linked Mac is measured against (a report 2026-12-14:
+  // a Mac on 0.1.43 read "Up to date" on a Mac that was itself on 0.1.43 and getting 0.1.46).
+  assert.equal(D.newest({ version: "0.1.43", to: "0.1.46", peers: [] }), "0.1.46", "this Mac's own update target");
+  assert.equal(D.newest({ version: "0.1.43", peers: [peer({ version: "0.1.45" }), peer({ version: "0.1.43", upd: { state: "available", to: "0.1.46", error: "" } })] }), "0.1.46", "a linked release copy's version or target");
+  assert.equal(D.newest({ version: "0.1.43", peers: [peer({ version: "0.1.46", upd: null })] }), "0.1.43", "a copy run from source is never the measure");
+  assert.equal(D.newest({ version: "0.1.43", peers: [peer({ version: "0.1.46", gone: true })] }), "0.1.43");
+  assert.equal(D.newest(null), "");
+  const stale = { me: "Laptop", version: "0.1.43", to: "0.1.46", all: null, peers: [peer({ name: "Desk", version: "0.1.46", upd: null }), peer({ name: "Church", version: "0.1.43" }), peer({ name: "Src", version: "0.1.44", upd: null })] };
+  assert.deepEqual(D.updRows(stale, now), [{ name: "Desk", version: "0.1.46", line: "Up to date", button: false, tone: "ok" }, { name: "Church", version: "0.1.43", line: "Update available", button: true, tone: "due" },
+    { name: "Src", version: "0.1.44", line: "Update it at that Mac", button: false, tone: "due" }]);
+  assert.equal(D.pickerRows(stale, null, now)[2].line, "Update available");
+  assert.deepEqual(D.updRows({ ...stale, peers: [up("working"), up("failed")] }, now).map((r) => r.tone), ["busy", "bad"]);
   assert.deepEqual(D.updRows(null, now), []);
   assert.deepEqual(D.updAll(link, now), { running: false, button: false, line: "" }, "one Mac behind: its own button is enough");
   const two = { ...link, peers: [link.peers[0], { ...link.peers[0], name: "Church" }] };
@@ -1695,7 +1707,7 @@ test("update over the link: a Mac from before it answers 403 (updated there once
   assert.ok(await until(() => b.link.view()[0].quiet === 1));
   assert.equal(hits, before, "its 403 is remembered: the status is not asked with every refresh");
   assert.deepEqual([b.link.view()[0].version, b.link.view()[0].upd], ["", null]);
-  assert.deepEqual(D.updRows(b.link.snapshotView(), Date.now()), [{ name: "Desk", version: "", line: "Update Control Room at Desk once", button: false }]);
+  assert.deepEqual(D.updRows(b.link.snapshotView(), Date.now()), [{ name: "Desk", version: "", line: "Update Control Room at Desk once", button: false, tone: "due" }]);
   // Heard from, then quiet: no request is left waiting on a sleeping Mac.
   a.link.stop(); a.server.close(); a.server.closeAllConnections();
   assert.ok(await until(() => !b.link.view()[0].online));
@@ -1814,6 +1826,7 @@ test("update, the page: Devices shows Update beside Unlink only for a Mac with o
   const upds = updsHtml();
   assert.match(upds, /^<div class="lk-upds" data-lk-upds><div class="lk-uh">Your other Macs<\/div>/);
   assert.match(upds, /Laptop\|Update available<span class="lk-uv">Version 0\.1\.27<\/span><button type="button" class="btn" data-lk-update="Laptop">Update<\/button><\/div>/);
+  assert.match(upds, /<i class="lk-ud lk-ud-due" aria-hidden="true"><\/i>Laptop\|Update available/);
   assert.match(upds, /Church\|Up to date<span class="lk-uv">Version 0\.1\.28<\/span><\/div>/);
   assert.doesNotMatch(upds, /data-lk-update-all/, "one Mac behind: no Update all");
   p.ctx.crAddonSnap.link = { me: "Desk", version: "0.1.28", peers: [peers[0], { ...peers[0], name: "Chur<ch" }], all: null };

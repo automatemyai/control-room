@@ -34,7 +34,7 @@ if (typeof settingsSection === "function") settingsSection({ id: "devices", labe
     if (!lkReady()) return "";
     const D = CRLinkDevices, now = Date.now();
     lkDrawn = D.sig(lkLink(), now);
-    const mine = lkLink().version || "";
+    const mine = D.newest(lkLink());
     // A row with two buttons, written by hand (smAct draws one): Update shows only when that Mac has one to take.
     return D.peersOf(lkLink()).map((p) => { const u = D.updateOf(p, mine);
       return `<div class="sm-row sm-act">${smLabel(p.name, lkUpdSaid(p.name) || D.peerLine(p, now, mine))}${u && u.button ? lkUpdBtn(p.name, "btn") : ""}<button type="button" class="btn" data-lk-unlink="${esc(p.name)}">Unlink…</button></div>`; }).join("") +
@@ -451,7 +451,7 @@ function lkUpdsInner() {
   if (!rows.length) return "";
   const all = D.updAll(link, now);
   return `<div class="lk-uh">Your other Macs</div>` +
-    rows.map((r) => `<div class="sm-row sm-act lk-ur">${smLabel(r.name, lkUpdSaid(r.name) || r.line)}<span class="lk-uv">${esc(r.version ? `Version ${r.version}` : "")}</span>${r.button ? lkUpdBtn(r.name, "btn") : ""}</div>`).join("") +
+    rows.map((r) => `<div class="sm-row sm-act lk-ur"><i class="lk-ud lk-ud-${r.tone}" aria-hidden="true"></i>${smLabel(r.name, lkUpdSaid(r.name) || r.line)}<span class="lk-uv">${esc(r.version ? `Version ${r.version}` : "")}</span>${r.button ? lkUpdBtn(r.name, "btn") : ""}</div>`).join("") +
     (all.line ? `<div class="up-line lk-ual" role="status">${esc(all.line)}</div>` : "") +
     (all.button ? `<div class="lk-uaw"><button type="button" class="btn" data-lk-update-all${lkUpdAllBusy ? " disabled" : ""}>Update all</button></div>` : "");
 }
@@ -495,7 +495,7 @@ if (typeof document.addEventListener === "function") {
 // own look: panels.css .ub).
 function lkUpdRowDraw(pick) {
   let el = document.getElementById("lkupd");
-  const p = linkView && lkHas() ? lkPeerNow(linkView) : null, u = p ? CRLinkDevices.updateOf(p, lkLink().version || "") : null;
+  const p = linkView && lkHas() ? lkPeerNow(linkView) : null, u = p ? CRLinkDevices.updateOf(p, CRLinkDevices.newest(lkLink())) : null;
   if (!u || !pick || pick.hidden) { if (el) el.hidden = true; return; }
   if (!el) { el = document.createElement("div"); el.id = "lkupd"; el.className = "lkupd"; pick.parentNode.insertBefore(el, pick.nextSibling); }
   el.hidden = false;

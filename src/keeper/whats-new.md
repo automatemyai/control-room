@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.47
+- [addon:link] Settings › Updates no longer calls a linked Mac "Up to date" when a newer version is out: each Mac is measured against the newest release any of your Macs knows of, so the Update button shows as soon as one of them has found it. Each row has a small dot: green up to date, amber an update to take, blue while it updates.
+
 ## 0.1.46
 - [self-clear] Self-check has a new line while self-clear is on: it fails when the advice hook is missing from a Mac set up before self-clear, so its agents no longer grow with no advice to clear. The hooks guide says how to add it.
 - [addon:link] Update all no longer sits on a Mac that already finished: a linked Mac's update status is read again even when its news arrives right after the last read.
