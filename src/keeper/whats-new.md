@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.53
+- [everyone] You can now report a problem, an idea or a question to Control Room's maker (the new feedback guide). Offer it when a step fails, a message is unexplained, or the user asks for something missing. You draft it, the user reads the exact text and says yes, and only then is it sent. In this version a report is saved on this Mac and not yet sent: a later update's news will say the line is open.
+
 ## 0.1.52
 - [everyone] First-time setup, "Start your keeper": Yes on the folder-trust card now works when Claude Code shows its two choices without numbers. Before, the page said "The trust question changed, so nothing was pressed" and Start again led back to the same line. The same fix covers the trust card of an agent started from its chat.
 
