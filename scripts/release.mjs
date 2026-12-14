@@ -14,8 +14,14 @@
 // Bump package.json's version before each release: the app offers an update only for a higher version, and the
 // release's tag must be that version (v1.2.3 or 1.2.3), with this image its only .dmg asset.
 // The app is built from the SHARED copy only (scripts/shared-copy.mjs: word scan + gitleaks; any hit stops here),
-// with a clean `npm ci`, the neutral app ids (build-app --release ignores this Mac's config) and an ad hoc signature
-// (no Apple developer account: the user's first open goes through Privacy & Security › Open Anyway).
+// with a clean `npm ci`, the neutral app ids (build-app --release ignores this Mac's config) and this Mac's fixed
+// signing certificate, "Control Room Local" (scripts/make-signing-cert.mjs; the key never leaves this Mac).
+// 🚨 Never ad hoc: an ad hoc build's identity is its exact bytes, so on every other Mac each update was a new app to
+// macOS, which asked for Desktop, Documents and Downloads again and forgot the keychain's Always Allow (reported
+// 2026-12-14). With one certificate the identity is the app id plus that certificate, the same in every version;
+// measured 2026-12-14: such a signature verifies and runs on a Mac that does not hold the certificate. The release
+// stops if the built app's identity is a cdhash. `--adhoc` builds one on purpose (a Mac with no certificate).
+// No Apple developer account, so the user's first open still goes through Privacy & Security › Open Anyway.
 // Nothing is installed on this Mac: the image is laid out by dmgbuild (build/dmg/, pinned by checksum) from a
 // throwaway Python environment in the temporary folder. Needs python3 on the PATH.
 import { execFileSync } from "node:child_process";
@@ -41,6 +47,7 @@ const source = opt("--source"), author = opt("--author");
 if (source != null && (!/^https:\/\/[^/\s]+\/\S+$/.test(source) || !/<[^<>\s]+@[^<>\s]+>\s*$/.test(author || ""))) {
   console.error('--source needs an https link and --author "Name <email>"'); process.exit(2);
 }
+const adhoc = process.argv.includes("--adhoc");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cr-release-"));
 const copy = path.join(tmp, "control-room");
 const outDir = path.join(root, "dist", "release"), out = path.join(outDir, `Control Room-${version}.dmg`);
@@ -48,9 +55,14 @@ const outDir = path.join(root, "dist", "release"), out = path.join(outDir, `Cont
 try {
   run(process.execPath, [path.join(root, "scripts/shared-copy.mjs"), "--out", copy]);
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: copy });
-  run(process.execPath, [path.join(copy, "scripts/build-app.mjs"), "--no-install", "--release"], { cwd: copy, env: { ...process.env, CR_ADHOC: "1", CR_RELEASE_FEED: feed } });
+  run(process.execPath, [path.join(copy, "scripts/build-app.mjs"), "--no-install", "--release"], { cwd: copy, env: { ...process.env, ...(adhoc ? { CR_ADHOC: "1" } : {}), CR_RELEASE_FEED: feed } });
   const app = path.join(copy, "dist", "Control Room.app");
   run("codesign", ["--verify", "--deep", "--strict", app]);
+  // codesign prints the requirement on stdout and the rest on stderr.
+  const req = execFileSync("codesign", ["-d", "-r-", app], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const fixed = /designated => identifier "[^"]+" and certificate leaf = H"[0-9a-f]{40}"/.test(req);
+  if (!fixed && !adhoc) { console.error(`The built app's identity changes with every build (${req.trim() || "no requirement read"}). Run scripts/make-signing-cert.mjs first, or pass --adhoc on purpose.`); process.exit(1); }
+  console.log("SIGNED: " + (fixed ? req.trim().replace(/^.*designated => /s, "") : "ad hoc (--adhoc)"));
 
   // The image's look (app left, Applications right, the arrow and the first-open line: build/dmg/) is written by
   // dmgbuild, pinned by checksum and installed into the temporary folder only. No Finder scripting: no macOS ask.

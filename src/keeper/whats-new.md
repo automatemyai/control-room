@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.50
+- [everyone] A Mac that installs from the download no longer has macOS ask for Desktop, Documents and Downloads again after every update. The download is now signed the same way in every version, so macOS keeps the user's answers (folders, and the keychain's Always Allow). macOS asks one last time after this update, because it is the first one signed this way; tell the user to click Allow, and that it is the last time.
+
 ## 0.1.49
 - [everyone] An agent's own notification now shows as a card in its chat, and reaches the lock screen as its own alert with its own switch (Settings › Alerts, "notifies you", on by default). The alert never carries the agent's words; the card does.
 - [everyone] A plan an agent proposes is one line that opens to the whole plan and says what became of it: proposed, approved or sent back.
