@@ -90,6 +90,7 @@ const { createNotes } = require("./notes");
 const { createShots, registerShotsIpc } = require("./shots");
 const { createPhoneDoor } = require("./phone/door");
 const { createAlertWatch } = require("./alertwatch");
+const { noticeAlert, noticeIsNew } = require("../lib/alerts");
 const { createChatTools } = require("./chattools");
 const CONFIG = require("./config"); // The user's private settings (main/config.js)
 const LanePower = require("./lanepower");
@@ -149,7 +150,7 @@ const LEAD = ADDON_ON.has("integrator") ? require("../addons/integrator/main").l
 const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lane letters
 const Themes = require("../lib/themes");
 const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, railShut: [true, false], layout: null, phoneServer: [true, false],
-  alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
+  alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertNotify: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
   notesOpen: [true, false], notesWidth: null, paneWeights: null, rowShare: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
   lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false],
   openAtLogin: [true, false], // open Control Room when the user logs in to this Mac (SPEC "Quit and restart" › Open at login; loginjob.js); Mac only, unset = off
@@ -650,6 +651,8 @@ async function pollTranscripts() {
       if (applySubItem(t.subs, item)) dirty = true;
       if (applyBgItem(t.bg, item)) dirty = true; // background shells (bgtasks.js)
       if (item.kind === "taskdone") continue;
+      // The agent's own notification, read live: one alert (lib/alerts.js noticeIsNew; never on a first read or a re-read).
+      if (alertWatch && noticeIsNew(item, { live: t.polled && !reset, now: Date.now() })) alertWatch.event(noticeAlert(key, item.id, agentName(key)));
       // Who a send went to and which peer a note is from, as keys: the chat names them and pairs an ask with its answer.
       if (item.kind === "tool" && item.to) item.peerKey = keyFromAddress(item.to, sockMap) || byName(item.to) || undefined;
       if (item.kind === "note" && item.peer && item.from) item.peerKey = keyFromPeerName(item.from) || undefined;
@@ -687,6 +690,7 @@ async function pollTranscripts() {
       }
       added.push(item);
     }
+    t.polled = true;
     if (added.length || reset) {
       dirty = true; // the sidebar live line follows every transcript change (working, compacting)
       t.items.push(...added);
@@ -713,7 +717,7 @@ function sweepWaits() {
   if (changed) { store.set("agents", records); dirty = true; }
 }
 
-const LIMIT_ENDERS = new Set(["user", "assistant", "tool", "thinking", "note"]);
+const LIMIT_ENDERS = new Set(["user", "assistant", "tool", "thinking", "note", "notice", "plan", "findings"]);
 
 // A lane's limit notice, only while it belongs to the live account (a switch since then leaves it behind).
 function laneLimit(key) {

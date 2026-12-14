@@ -8,6 +8,13 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.49
+- [everyone] An agent's own notification now shows as a card in its chat, and reaches the lock screen as its own alert with its own switch (Settings › Alerts, "notifies you", on by default). The alert never carries the agent's words; the card does.
+- [everyone] A plan an agent proposes is one line that opens to the whole plan and says what became of it: proposed, approved or sent back.
+- [everyone] A code review's findings show as one card, a row for each finding, each opening to its detail.
+- [everyone] A page an agent publishes gets a link card under its reply, with Copy.
+- [everyone] A file an agent only names in its reply (a link, or its path as code), or opens with the shell's `open`, now gets its card too: pictures, PDF, HTML, sheets, documents and video. No agent needs an instruction for any of this (the files guide lists what is read).
+
 ## 0.1.48
 - [everyone] A file an agent sends with a short path (from its project folder) now shows as a card under its reply. Before, only a whole path did, and the agent's pictures never appeared. No agent needs an instruction for this: remove any note that tells an agent chat cannot show pictures (the files guide says where to look).
 - [phone] In a screenshot's full-screen view, swipe left or right for the next or previous screenshot.

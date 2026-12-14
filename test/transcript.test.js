@@ -328,3 +328,68 @@ test("a line typed for an agent on a linked Mac is a quiet peer line that opens 
   // only at the very start: the user's own words that quote a tag stay the user's
   for (const his of ["See [From W on Laptop] above", "[From W] hi", "[from W on Laptop] hi"]) assert.equal(parseLine(row(his))[0].kind, "user", his);
 });
+
+// ---------- what an agent does on its own (shapes measured in real transcripts 2026-12-14) ----------
+const use = (name, input, extra = {}) => parseLine(L({ type: "assistant", ...extra, message: { id: "m1", role: "assistant", content: [{ type: "tool_use", id: "t9", name, input }] } }));
+
+test("an agent's own notification is its own item after its tool line; an empty one is only the tool line", () => {
+  assert.deepEqual(use("PushNotification", { message: "  Build is done.  ", status: "proactive" }),
+    [{ kind: "tool", name: "PushNotification", summary: "Build is done.", toolId: "t9" }, { kind: "notice", text: "Build is done." }]);
+  assert.deepEqual(use("PushNotification", { message: "   " }).map((i) => i.kind), ["tool"]);
+  assert.deepEqual(use("PushNotification", { message: 7 }).map((i) => i.kind), ["tool"]);
+  assert.equal(use("PushNotification", { message: "x".repeat(5000) })[1].text.length <= 2001, true);
+});
+
+test("a proposed plan is its own item carrying the call's id; its tool line never clips the plan", () => {
+  const plan = "# Plan\n\n1. Read the file\n2. Change it";
+  assert.deepEqual(use("ExitPlanMode", { plan, planFilePath: "/Users/j/.claude/plans/x.md", allowedPrompts: [] }),
+    [{ kind: "tool", name: "ExitPlanMode", summary: "", toolId: "t9" }, { kind: "plan", text: plan, toolId: "t9" }]);
+  assert.deepEqual(use("ExitPlanMode", { plan: "" }).map((i) => i.kind), ["tool"]);
+  assert.deepEqual(use("EnterPlanMode", {}), [{ kind: "tool", name: "EnterPlanMode", summary: "", toolId: "t9" }]);
+  // sent back: the result is an error carrying the user's words (fold names the line from it)
+  assert.deepEqual(parseLine(L({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t9", is_error: true, content: "No, do step 2 first." }] } })), [{ kind: "result", toolId: "t9", error: true }]);
+});
+
+test("review findings are one item: each finding cleaned, unknown tags dropped, at most 32", () => {
+  const out = use("ReportFindings", { level: "high", findings: [
+    { file: "src/a.js", line: 12, summary: " Off by one. ", failure_scenario: "n = 0 → crash", category: "correctness", verdict: "CONFIRMED", severity: "important", short_summary: "Off by one", outcome: "fixed" },
+    { file: "src/b.js", line: -3, summary: "Unused.", failure_scenario: "", severity: "loud", verdict: "MAYBE", outcome: "later" },
+    { file: "src/c.js", summary: "", failure_scenario: "nothing said" }, "junk", null] });
+  assert.equal(out[0].summary, "5 findings");
+  assert.deepEqual(out[1], { kind: "findings", level: "high", more: 0, list: [
+    { file: "src/a.js", line: 12, title: "Off by one", text: "Off by one.", why: "n = 0 → crash", severity: "important", outcome: "fixed", verdict: "CONFIRMED", category: "correctness" },
+    { file: "src/b.js", line: 0, title: "", text: "Unused.", why: "", severity: "", outcome: "", verdict: "", category: "" }] });
+  assert.deepEqual(use("ReportFindings", { findings: [] })[1], { kind: "findings", level: "", list: [], more: 0 });
+  assert.equal(use("ReportFindings", { findings: [{ file: "a", summary: "x", failure_scenario: "y" }] })[0].summary, "1 finding");
+  const many = use("ReportFindings", { findings: Array.from({ length: 40 }, (_, i) => ({ file: "a.js", line: i + 1, summary: "s" + i, failure_scenario: "f" })) })[1];
+  assert.equal(many.list.length, 32);
+  assert.equal(many.more, 8);
+  assert.deepEqual(use("ReportFindings", { findings: "none" }).map((i) => i.kind), ["tool"]);
+});
+
+test("a published page: the result carries its address and title; a read, a failure or another site never does", () => {
+  const res = (tur, err = false) => parseLine(L({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t4", content: "ok", ...(err ? { is_error: true } : {}) }] }, toolUseResult: tur }));
+  const U = "https://claude.ai/artifact/9f3c1a7e-22b4-4c0d-9d11-0a1b2c3d4e5f";
+  assert.deepEqual(res({ url: U, title: "Phone mock\nv2", version: "3", owned: true }), [{ kind: "result", toolId: "t4", error: false, page: { url: U, title: "Phone mock v2" } }]);
+  assert.deepEqual(res({ url: U, version: "1" })[0].page, { url: U, title: "" });
+  for (const tur of [{ read: { url: U }, version: "1" }, { url: U }, { url: "https://evil.example/artifact/abcdef", version: "1" }, { url: U + "/../x", version: "1" }, { url: U + "?a=1", version: "1" }, null, "text"])
+    assert.equal("page" in res(tur)[0], false, JSON.stringify(tur));
+  assert.equal("page" in res({ url: U, title: "t", version: "1" }, true)[0], false);
+  const { toolSummary } = require("../src/lib/transcript");
+  assert.equal(toolSummary("Artifact", { action: "publish", title: "Phone mock", html: "<p>x</p>" }), "publish: Phone mock");
+  assert.equal(toolSummary("SendUserFile", { files: ["/a/b.png", "/c/d e.pdf"] }), "b.png, d e.pdf");
+});
+
+test("the shell's own open of one looked-at file draws that file's card; anything more than that is only a command", () => {
+  const sh = (command, cwd = "/Users/j/proj") => use("Bash", { command }, { cwd }).filter((i) => i.kind === "assistant").map((i) => i.text);
+  assert.deepEqual(sh("open tmp/report.pdf"), ["[file:/Users/j/proj/tmp/report.pdf]"]);
+  assert.deepEqual(sh('open "/Users/j/a b/mock.html"'), ["[file:/Users/j/a b/mock.html]"]);
+  assert.deepEqual(sh("  open '/Users/j/shot 1.PNG'  "), ["[file:/Users/j/shot 1.PNG]"]);
+  for (const c of ["open -a Preview tmp/r.pdf", "open tmp/r.pdf && echo ok", "open tmp/r.pdf; ls", "open tmp/a.pdf tmp/b.pdf", "open src/lib/fold.js", "open .", "open https://x.example/a.pdf", "open file:///Users/j/r.pdf", "open 'https://x.example/a.pdf'",
+    "open $HOME/r.pdf", "open \"$F\"", "open tmp/*.pdf", "open ~/r.pdf", "open `x`.pdf", "xdg-open tmp/r.pdf", "cd x\nopen tmp/r.pdf", "open tmp/r.pdf | cat", "open tmp/r.pdf > /dev/null"])
+    assert.deepEqual(sh(c), [], c);
+  assert.deepEqual(sh("open tmp/r.pdf", null), [], "a relative path with no folder");
+  // one list of looked-at kinds, here and in main's named files
+  assert.equal(require("../src/lib/transcript").SHOWN_EXT.source, require("../src/lib/chatfiles").SHOWN_EXT.source);
+  assert.equal(require("../src/lib/transcript").SHOWN_EXT.flags, require("../src/lib/chatfiles").SHOWN_EXT.flags);
+});

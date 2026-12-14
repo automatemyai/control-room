@@ -91,8 +91,13 @@ function blockHtml(b) {
       // A trailing block of [cr-file:<id>] / [<mail>-thread:<uuid>] lines: hidden, file cards and thread chips after (files.js).
       const fl = CRFiles.parseTail(b.text), body = fl ? fl.text : b.text;
       const ed = edParseMarker(body); // null without the desk add-on (inboxshim.js)
-      return `<div class="turn claude md"${b.ts ? ` data-ts="${Number(b.ts)}"` : ""}>${md(ed ? ed.text : body)}${ed ? edCardHtml(ed.id) : ""}${fl ? fcListHtml(fl.files, fl.threads, fl.subjects) : ""}</div>`;
+      // b.pages: the pages this turn published before the reply (lib/fold.js): link cards beside the file cards.
+      const pg = owPagesHtml(b.pages);
+      return `<div class="turn claude md"${b.ts ? ` data-ts="${Number(b.ts)}"` : ""}>${md(ed ? ed.text : body)}${ed ? edCardHtml(ed.id) : ""}${fl ? fcListHtml(fl.files, fl.threads, fl.subjects, pg) : pg ? `<div class="fc-list">${pg}</div>` : ""}</div>`;
     }
+    case "notice": return owNoticeHtml(b);
+    case "findings": return owFindingsHtml(b);
+    case "pages": { const pg = owPagesHtml(b.pages); return pg ? `<div class="fc-list ow-alone">${pg}</div>` : ""; }
     case "note": if (b.divider) return dividerHtml(b);
       return b.body ? peerNoteHtml(b) : `<div class="note${b.peer ? " peer" : ""}">${esc(b.text)}</div>`;
     case "steps": return stepsHtml(b);
@@ -102,6 +107,58 @@ function blockHtml(b) {
     case "waiting": return `<div class="live-row sub wait${b.amber ? " amber" : ""}" data-amber-at="${b.amberAt || ""}"><span class="sub-l">${esc(b.label)}</span><span class="sub-dot">·</span><span class="tick" data-since="${b.since || ""}" data-fmt="min">${b.since ? CRState.ago(Date.now() - b.since) : ""}</span></div>`;
     default: return "";
   }
+}
+
+// ---------- what an agent did on its own (SPEC "What an agent does on its own") ----------
+// Read from its tool calls, never asked of it (ruled 2026-12-14): its notification, a code review's findings, a page
+// it published. Each is a card of the file cards' family (files.css). Everything in them is transcript text: esc().
+const owSvg = (inner, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const OW_ICON = {
+  bell: owSvg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
+  review: owSvg('<path d="M9 11.5 11 13.5 15 9.5"/><path d="M12 3 5 6v5c0 4.6 2.9 8.3 7 10 4.1-1.7 7-5.4 7-10V6z"/>'),
+  page: owSvg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+  copy: owSvg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>', 16),
+};
+const owAt = (b) => (b.ts ? ` data-ts="${Number(b.ts)}"` : "");
+
+// The agent's own notification to the user: its words as plain text (never markdown: they were written for a banner).
+function owNoticeHtml(b) {
+  return `<div class="ow-card ow-notice"${owAt(b)}><span class="fc-ic">${OW_ICON.bell}</span><span class="fc-txt"><span class="ow-kicker">Notification</span>` +
+    `<span class="ow-words">${esc(b.text)}</span></span></div>`;
+}
+
+// A code review's findings: one card, a row a finding (its severity as a dot, where it is, what became of it); a row
+// opens in place to the finding in full and how it goes wrong, with the step lines' open set and motion.
+const OW_SEV = { important: "Important", pre_existing: "Was there before", nit: "Minor" };
+const OW_TAG = { fixed: "Fixed", skipped: "Skipped", no_change_needed: "No change needed", CONFIRMED: "Confirmed", PLAUSIBLE: "Plausible" };
+function owFindingsHtml(b) {
+  const list = Array.isArray(b.list) ? b.list : [], n = list.length + (Number(b.more) || 0);
+  const rows = list.map((f, i) => {
+    const id = `${b.id || "findings:" + (b.ts || 0)}:f${i}`, open = expanded.has(id);
+    const body = [f.title && f.text && f.text !== f.title ? f.text : "", f.why].filter(Boolean), canOpen = body.length > 0;
+    const where = f.file ? f.file.split("/").slice(-2).join("/") + (f.line ? ":" + f.line : "") : "";
+    const tag = OW_TAG[f.outcome] || OW_TAG[f.verdict] || "", sev = OW_SEV[f.severity] || "";
+    let h = `<button type="button" class="ow-row${open ? " open" : ""}"${canOpen ? ` data-x="${esc(id)}" aria-expanded="${open}"` : " disabled"}>` +
+      `<span class="ow-dot ow-s-${sev ? esc(f.severity) : "none"}"${sev ? ` title="${sev}" role="img" aria-label="${sev}"` : ' aria-hidden="true"'}></span>` +
+      `<span class="ow-rt"><span class="ow-title">${esc(f.title || f.text)}</span>${where ? `<span class="ow-where" title="${esc(f.file + (f.line ? ":" + f.line : ""))}">${esc(where)}</span>` : ""}</span>` +
+      `${tag ? `<span class="ow-tag${f.outcome === "fixed" ? " ok" : ""}">${tag}</span>` : ""}${canOpen ? ICON.chev : ""}</button>`;
+    if (canOpen && (open || Motion.stepClosing(id))) h += `<div class="step-more" data-more="${esc(id)}"><div class="ow-more">${body.map((t) => `<p>${esc(t)}</p>`).join("")}</div></div>`;
+    return h;
+  }).join("");
+  return `<div class="ow-card ow-find"${owAt(b)}><div class="ow-head"><span class="fc-ic">${OW_ICON.review}</span><span class="fc-txt">` +
+    `<span class="fc-name">Code review · ${n ? `${n} finding${n > 1 ? "s" : ""}` : "no findings"}</span>${b.level ? `<span class="fc-meta">${esc(b.level[0].toUpperCase() + b.level.slice(1))} effort</span>` : ""}</span></div>` +
+    `${rows ? `<div class="ow-rows">${rows}</div>` : ""}${b.more ? `<div class="ow-foot">+${Number(b.more)} more not shown</div>` : ""}</div>`;
+}
+
+// Pages it published: a link card each (opens like any link of a reply; Copy copies its address). https only.
+function owPagesHtml(pages) {
+  return (Array.isArray(pages) ? pages : []).filter((p) => p && /^https:\/\/[^\s"'<>]+$/.test(p.url || "")).map((p) => {
+    let host = ""; try { host = new URL(p.url).hostname.replace(/^www\./, ""); } catch { /* shown without */ }
+    const title = String(p.title || "").trim() || "Published page";
+    return `<div class="fc-card fc-one ow-page"><div class="fc-row1"><a class="fc-main" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="${esc(title)}">` +
+      `<span class="fc-ic">${OW_ICON.page}</span><span class="fc-txt"><span class="fc-name">${esc(title)}</span><span class="fc-meta">${esc(host)}</span></span></a>` +
+      `<span class="fc-icons"><button type="button" class="fc-ib" data-ow-copy="${esc(p.url)}" title="Copy link" aria-label="Copy link">${OW_ICON.copy}</button></span></div></div>`;
+  }).join("");
 }
 
 // A command running in the foreground (mockup v3, his yes 7:26 AM CST 12-05): a card with a ring spinner, "Running a
@@ -694,6 +751,8 @@ document.addEventListener("click", (e) => {
   if (nowB && nowK) { e.stopPropagation(); sendHeldNow(nowK, nowB.dataset.sendnow); return; }
   const all = e.target.closest?.("[data-peer-all]"), allPane = all?.closest("[data-pane]");
   if (all) { peerAll.add(all.dataset.peerAll); if (allPane) renderLog(allPane.dataset.pane, { mine: true }); return; }
+  const owc = e.target.closest?.("[data-ow-copy]");
+  if (owc) { e.stopPropagation(); copyText(owc.dataset.owCopy, owc); return; }
   const step = e.target.closest?.("[data-x]");
   if (!step) return;
   const id = step.dataset.x, pane = step.closest("[data-pane]");

@@ -440,7 +440,7 @@ for (const type of ["selectstart", "contextmenu"]) document.addEventListener(typ
 // One switch per kind, stored on the Mac (absent = on), so the phone and the Mac flip the same one; main drops an
 // off kind before sending (lib/alerts.js allowed). The phone puts its own "Lock-screen alerts" row (this phone's
 // subscription, the master switch) first: window.crPushRow, from phone/alerts.js.
-const ALERT_KEYS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut"];
+const ALERT_KEYS = ["alertStuck", "alertDone", "alertNeeds", "alertNotify", "alertProposal", "alertSignedOut"];
 // The rows this Mac shows (lib/settingsmenu.js alertRows): a kind whose add-on is off has no row, and the words for
 // an agent are the settings file's (groupNames one / many).
 const smAlertRows = () => CRSettings.alertRows(typeof crAddonSnap === "undefined" || !crAddonSnap ? null : crAddonSnap.addons,

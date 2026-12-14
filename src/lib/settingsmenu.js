@@ -71,6 +71,7 @@ function alertRows(addons, w, watchdog = false) {
     ...(has("flush") ? [["alertStuck", "Flush delayed", ""],
       ["alertDone", "Flush done", ""]] : []),
     ["alertNeeds", `${A} needs you`, ""],
+    ["alertNotify", `${A} notifies you`, ""],
     ...(has("desk") ? [["alertProposal", "A thread agent asks you", ""]] : []),
     ...(watchdog ? [["alertSignedOut", "Signed out", ""]] : []),
   ];

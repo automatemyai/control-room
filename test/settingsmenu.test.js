@@ -147,18 +147,19 @@ test("Phone: a Mac with no phone address says Not set up, never On", () => {
 
 test("alert rows: a kind whose add-on is off has no row; the words for an agent come from the settings file", () => {
   const lane = { one: "lane", many: "lanes", a: "a lane" };
-  // His Mac (flush + desk on, lane / lanes): today's four rows, word for word.
+  // His Mac (flush + desk on, lane / lanes): today's five rows, word for word.
   assert.deepEqual(S.alertRows(["robots", "flush", "desk"], lane), [
     ["alertStuck", "Flush delayed", ""],
     ["alertDone", "Flush done", ""],
     ["alertNeeds", "A lane needs you", ""],
+    ["alertNotify", "A lane notifies you", ""],
     ["alertProposal", "A thread agent asks you", ""],
   ]);
-  // A Mac with no add-ons: the one core kind, in the neutral words.
-  assert.deepEqual(S.alertRows([], { one: "agent", many: "agents", a: "an agent" }), [["alertNeeds", "An agent needs you", ""]]);
-  assert.deepEqual(S.alertRows(null, null).map((r) => r[0]), ["alertNeeds"]);
-  assert.deepEqual(S.alertRows(["flush"], lane).map((r) => r[0]), ["alertStuck", "alertDone", "alertNeeds"]);
-  assert.deepEqual(S.alertRows(["desk"], lane).map((r) => r[0]), ["alertNeeds", "alertProposal"]);
+  // A Mac with no add-ons: the two core kinds, in the neutral words.
+  assert.deepEqual(S.alertRows([], { one: "agent", many: "agents", a: "an agent" }), [["alertNeeds", "An agent needs you", ""], ["alertNotify", "An agent notifies you", ""]]);
+  assert.deepEqual(S.alertRows(null, null).map((r) => r[0]), ["alertNeeds", "alertNotify"]);
+  assert.deepEqual(S.alertRows(["flush"], lane).map((r) => r[0]), ["alertStuck", "alertDone", "alertNeeds", "alertNotify"]);
+  assert.deepEqual(S.alertRows(["desk"], lane).map((r) => r[0]), ["alertNeeds", "alertNotify", "alertProposal"]);
   // A Mac whose lanes watchdog reports a sign-out (config watchdogDir): one more row, last.
   assert.deepEqual(S.alertRows(["desk"], lane, true).slice(-1), [["alertSignedOut", "Signed out", ""]]);
   // Every row's setting is one main sends by (lib/alerts.js KINDS), and the page reads its rows from here alone.
@@ -166,7 +167,7 @@ test("alert rows: a kind whose add-on is off has no row; the words for an agent 
   for (const [k] of S.alertRows(["flush", "desk"], lane, true)) assert.ok(kinds.includes(k), k);
   const page = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
   assert.equal((page.match(/smAlertRows\(\)\.map/g) || []).length, 2);
-  assert.doesNotMatch(page, /Flush delayed|needs you/);
+  assert.doesNotMatch(page, /Flush delayed|needs you|notifies you/);
 });
 
 test("Alerts: with nowhere to send (no phone address, this Mac's notifications off) the row says Off and the page is one switch", () => {

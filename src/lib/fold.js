@@ -35,6 +35,10 @@ const ONE = {
   todo: () => "Updated the todo list",
   message: (s) => "Sent " + (s || "another agent") + " a message",
   ask: () => "Asked a question",
+  notify: () => "Sent you a notification",
+  plan: () => "Proposed a plan",
+  planning: () => "Started planning",
+  review: () => "Reported review findings",
 };
 const MANY = {
   read: (n) => `Read ${n} files`,
@@ -47,6 +51,10 @@ const MANY = {
   todo: () => "Updated the todo list",
   message: (n) => `Sent ${n} messages`,
   ask: (n) => `Asked ${n} questions`,
+  notify: (n) => `Sent you ${n} notifications`,
+  plan: (n) => `Proposed ${n} plans`,
+  planning: () => "Started planning",
+  review: (n) => `Reported review findings ${n} times`,
 };
 // Present tense for the live line while a call runs ("Reading chat.png").
 const NOW = {
@@ -60,6 +68,10 @@ const NOW = {
   todo: () => "Updating the todo list",
   message: (s) => "Messaging " + (s || "another agent"),
   ask: () => "Asking a question",
+  notify: () => "Sending you a notification",
+  plan: () => "Proposing a plan",
+  planning: () => "Starting to plan",
+  review: () => "Reporting review findings",
 };
 // Short plurals for the one-line summary of a run ("Ran 5 commands, read 2 files").
 const PART = {
@@ -73,11 +85,17 @@ const PART = {
   todo: () => "updated the todo list",
   message: (n) => `sent ${n} message${n > 1 ? "s" : ""}`,
   ask: (n) => `asked ${n} question${n > 1 ? "s" : ""}`,
+  notify: (n) => `sent you ${n > 1 ? n + " notifications" : "a notification"}`,
+  plan: (n) => `proposed ${n > 1 ? n + " plans" : "a plan"}`,
+  planning: () => "started planning",
+  review: (n) => `reported review findings${n > 1 ? " " + n + " times" : ""}`,
 };
 const CATEGORY = {
   Read: "read", Edit: "edit", Write: "edit", MultiEdit: "edit", NotebookEdit: "edit", Bash: "bash",
   Grep: "search", Glob: "search", WebFetch: "fetch", WebSearch: "web", Task: "agent", Agent: "agent",
   TodoWrite: "todo", SendMessage: "message", AskUserQuestion: "ask",
+  // What an agent does for the user on its own (lib/transcript.js ownItems): each also draws its own card or line.
+  PushNotification: "notify", ExitPlanMode: "plan", EnterPlanMode: "planning", ReportFindings: "review",
 };
 
 function categoryOf(name) { return CATEGORY[name] || "tool:" + name; }
@@ -188,6 +206,11 @@ function peerText(body, all = false) {
 //       | { type: "ran", id, ts, text, label, ok } (the user's Run note: a quiet line on the user's side, ranOf)
 //       | { type: "sent", id, ts, text, label, queued? } (a button's send that is not the user's words: one quiet line, lib/buttontag.js)
 //       | { type: "waited", id, label, ms } (that ask answered: "Waited on B", just above the answer)
+//       | { type: "notice", id, ts, text } (the agent's own notification to the user: a card)
+//       | { type: "findings", id, ts, level, list, more } (a code review's findings: a card, one row a finding)
+//       | { type: "pages", id, pages: [{ url, title }] } (pages a turn published and no reply of it carried)
+// A proposed plan is a note with a body ("Plan proposed" / "Plan approved" / "Plan sent back": it opens to the plan).
+// A text block may carry pages: [{ url, title }], the pages published since the turn's last reply (link cards under it).
 // opts.nameOf(key) → a peer's short name (its letter), for sends and waits; items carry peerKey (main.js).
 // A /clear's own command row opens the new transcript, so the divider would sit above it, reading "New session" when
 // the pid was not known yet (ruled 2026-11-10 9:09 AM CST). A divider followed by a "/clear"
@@ -240,10 +263,28 @@ function fold(items, opts = {}) {
   for (const it of items || []) if (it && it.kind === "result" && it.toolId) { done.add(it.toolId); if (it.error) failed.add(it.toolId); }
   let lastTs = 0, running = null;
   const asked = new Map(); // peer key → ms of the first ask still waiting on it
+  // Published pages (a result's page): held for the turn's next reply, so the steps run is never broken and nothing
+  // jumps mid-turn. A page whose address a reply of the turn already holds draws no card; one no reply carried becomes
+  // its own block when the turn ends (the user's next message, or the end of a chat that is not working).
+  let turn = { held: new Map(), shown: new Set(), texts: [] };
+  const tidyTurn = () => {
+    for (const b of turn.texts) {
+      if (!b.pages) continue;
+      b.pages = b.pages.filter((p) => !turn.texts.some((x) => String(x.text || "").includes(p.url)));
+      if (!b.pages.length) delete b.pages;
+    }
+  };
+  const endTurn = () => {
+    tidyTurn();
+    const pages = [...turn.held].map(([url, title]) => ({ url, title })).filter((p) => !turn.texts.some((x) => String(x.text || "").includes(p.url)));
+    if (pages.length) blocks.push({ type: "pages", id: "pages:" + pages[0].url, pages });
+    turn = { held: new Map(), shown: new Set(), texts: [] };
+  };
   items = echoesAsHis(items || []);
   items.forEach((it, n) => {
     if (!it || typeof it !== "object") return;
     if (it.ts) lastTs = it.ts;
+    if (it.kind === "result" && it.page && typeof it.page.url === "string" && !turn.shown.has(it.page.url)) turn.held.set(it.page.url, it.page.title || "");
     if (it.kind === "result" || it.kind === "taskdone") return;
     if (it.kind === "thinking" || it.kind === "tool") {
       if (!steps) {
@@ -257,7 +298,8 @@ function fold(items, opts = {}) {
       } else {
         const cat = categoryOf(it.name);
         const last = steps.lines[steps.lines.length - 1];
-        const detail = { name: it.name, summary: it.summary || "", failed: !!(it.toolId && failed.has(it.toolId)) };
+        // A plan the user sent back is an answer, not a failure (its own line says "Plan sent back").
+        const detail = { name: it.name, summary: it.summary || "", failed: cat !== "plan" && !!(it.toolId && failed.has(it.toolId)) };
         if (cat === "message") {
           // A raw uds: address is no name; opts.nameOf turns the peer's key into its letter.
           detail.to = (it.peerKey && opts.nameOf && opts.nameOf(it.peerKey)) || (/^uds:/.test(detail.summary) ? "" : detail.summary);
@@ -275,6 +317,7 @@ function fold(items, opts = {}) {
     }
     steps = null;
     running = null;
+    if (it.kind === "user") endTurn();
     const ran = it.kind === "user" ? ranOf(it.text) : null;
     if (ran) blocks.push({ type: "ran", id: it.id, ts: it.ts || 0, text: it.text, ...ran });
     // A button's pre-written text is not the user's message: one quiet line on the user's side that opens to the text. Where the
@@ -290,7 +333,16 @@ function fold(items, opts = {}) {
     // A script's message ("[Clear refused] …", "Clear refused: …"): the same quiet line, its label, opening to the text.
     else if (it.kind === "user" && autoLabel(it.text)) blocks.push({ type: "note", text: autoLabel(it.text), body: it.text, id: it.id, ts: it.ts || 0 });
     else if (it.kind === "user") blocks.push({ type: "user", text: it.text, images: it.images || 0, id: it.id, midTurn: !!it.midTurn, ts: it.ts || 0 });
-    else if (it.kind === "assistant") blocks.push({ type: "text", text: it.text, id: it.id, ...(it.ts ? { ts: it.ts } : {}) });
+    else if (it.kind === "assistant") {
+      const b = { type: "text", text: it.text, id: it.id, ...(it.ts ? { ts: it.ts } : {}) };
+      if (turn.held.size) { b.pages = [...turn.held].map(([url, title]) => ({ url, title })); for (const p of b.pages) turn.shown.add(p.url); turn.held.clear(); }
+      turn.texts.push(b);
+      blocks.push(b);
+    }
+    else if (it.kind === "notice") blocks.push({ type: "notice", text: it.text, id: it.id, ts: it.ts || 0 });
+    else if (it.kind === "findings") blocks.push({ type: "findings", level: it.level || "", list: Array.isArray(it.list) ? it.list : [], more: it.more || 0, id: it.id, ts: it.ts || 0 });
+    // A proposed plan: one quiet line that opens to the plan (chat.js peerNoteHtml), named by what became of it.
+    else if (it.kind === "plan") blocks.push({ type: "note", peer: false, text: it.toolId && failed.has(it.toolId) ? "Plan sent back" : it.toolId && done.has(it.toolId) ? "Plan approved" : "Plan proposed", body: it.text, id: it.id, ts: it.ts || 0 });
     else if (it.kind === "note") {
       // Claude Code records one /compact twice: the typed line, then (written AFTER the "Compacted" marker,
       // with the earlier time) its <command-name> echo. Keep one, so a finished compact never looks restarted.
@@ -308,6 +360,7 @@ function fold(items, opts = {}) {
       if (!dup) blocks.push({ type: "note", text: it.text, peer: !!it.peer, id: it.id, ts: it.ts || 0, ...(it.divider ? { divider: true, ...(Number.isFinite(it.tokens) ? { tokens: it.tokens } : {}) } : {}), ...(!it.idle && peerText(it.body).text ? { body: it.body } : {}) });
     }
   });
+  if (opts.working) tidyTurn(); else endTurn();
   for (const b of blocks) {
     if (b.type !== "steps") continue;
     b.thoughtLabel = b.thinking ? thoughtLabel(b.thoughtMs) : "";

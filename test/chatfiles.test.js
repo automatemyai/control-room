@@ -509,3 +509,63 @@ test("his attachments: main gives an id only to a file inside the uploads folder
   assert.equal(files.rewriteHis(typed), typed);
   assert.deepEqual(CF.hisTail(out), { text: "here", items: [{ id: m[1] }] });
 });
+
+// ---------- files named, not sent ----------
+
+test("named files: a link to a local file or a whole path in a code span, looked-at kinds only, nothing inside code", () => {
+  const o = { cwd: "/u/proj", home: "/u" };
+  assert.deepEqual(CF.namedFiles("See [the report](tmp/r.pdf) and `~/a b/x.html`.", o), ["/u/proj/tmp/r.pdf", "/u/a b/x.html"]);
+  assert.deepEqual(CF.namedFiles("[fold](src/lib/fold.js) and `src/lib/fold.js`", o), [], "a source file is no card");
+  assert.deepEqual(CF.namedFiles("![pic](a.png)", o), [], "a picture is already drawn");
+  assert.deepEqual(CF.namedFiles("`ls -la` `r.pdf` [w](https://x.example/a.pdf)", o), [], "a command, a bare name, a web link");
+  assert.deepEqual(CF.namedFiles("`tmp/r.pdf` [again](tmp/r.pdf) [abs](/u/proj/tmp/r.pdf)", o), ["/u/proj/tmp/r.pdf"], "each once");
+  assert.deepEqual(CF.namedFiles("```\n`in/fence.pdf`\n```\n    `ind/ent.pdf`\n\t[t](tab/x.pdf)\n~~~sh\n[x](in/tilde.pdf)\n~~~\n`out/side.csv`", o), ["/u/proj/out/side.csv"]);
+  assert.deepEqual(CF.namedFiles("words\n```\n`open/fence.pdf`", o), []);
+  assert.deepEqual(CF.namedFiles('[t](<tmp/a b.pdf> "title") [u](tmp/c.PDF "t")', o), ["/u/proj/tmp/a b.pdf", "/u/proj/tmp/c.PDF"]);
+  assert.equal(CF.NAMED_MAX, 6);
+  assert.equal(CF.namedFiles(Array.from({ length: 9 }, (_, i) => `\`tmp/f${i}.pdf\``).join(" "), o).length, 6);
+  assert.deepEqual(CF.namedFiles("`tmp/r.pdf`", {}), [], "a relative path with no folder");
+  for (const t of [null, 7, "", "plain words tmp/r.pdf"]) assert.deepEqual(CF.namedFiles(t, o), []);
+});
+
+test("named files: their lines go after the reply's other markers and before a sign-off, which stays last", () => {
+  const A = `[cr-file:${ID1}]`, B = `[cr-file:${ID2}]`;
+  assert.equal(CF.addRefs("words", [A]), `words\n\n${A}`);
+  assert.equal(CF.addRefs("words\n\nReady to clear.", [A]), `words\n\n${A}\n\nReady to clear.`);
+  assert.equal(CF.addRefs(`words\n\n${B}`, [A]), `words\n\n${B}\n${A}`);
+  assert.equal(CF.addRefs(`words\n\n${B}\nReady to clear.`, [A]), `words\n\n${B}\n${A}\n\nReady to clear.`);
+  assert.equal(CF.addRefs("words\n```\nopen", [A]), "words\n```\nopen", "a reply ending inside an open fence is unchanged");
+  assert.equal(CF.addRefs("words", []), "words");
+  assert.equal(CF.addRefs("words", ["[file:/etc/hosts]", "junk"]), "words", "only main's own markers");
+  assert.deepEqual(CF.parseTail(CF.addRefs("words\n\nReady to clear.", [A, B])).files, [ID1, ID2]);
+});
+
+test("main gives a named file its card only when it exists, is allowed and is not already a card or a picture of the reply", (t) => {
+  const { home, put } = tmpHome(t);
+  const cwd = path.join(home, "proj");
+  const pdf = put("proj/tmp/report.pdf"), sent = put("proj/tmp/sent.csv", "a\n");
+  put("proj/tmp/shot.png"); put("proj/src/fold.js"); put(".aws/secret.pdf");
+  const files = createChatFiles({ home });
+  const ids = (out) => [...out.matchAll(/\[cr-file:([0-9a-f]{32})\]/g)].map((m) => m[1]);
+  // one named file → one card line at the end; the reply's words stay as written
+  let out = files.rewrite("Wrote [the report](tmp/report.pdf).", cwd);
+  assert.match(out, /^Wrote \[the report\]\(tmp\/report\.pdf\)\.\n\n\[cr-file:[0-9a-f]{32}\]$/);
+  assert.equal(files.info(ids(out)[0]).name, "report.pdf");
+  assert.equal(ids(files.rewrite(`x\n[file:${pdf}]`))[0], ids(out)[0], "the same file, the same id");
+  // missing, refused, a source file: nothing added
+  for (const text of ["See `tmp/gone.pdf`.", `See \`${home}/.aws/secret.pdf\`.`, "See [fold](src/fold.js).", "See `/etc/hosts.pdf`."])
+    assert.equal(files.rewrite(text, cwd), text, text);
+  // already sent, or drawn as a picture: no second card
+  out = files.rewrite(`Saved \`tmp/sent.csv\`.\n\n[file:${sent}]`, cwd);
+  assert.equal(ids(out).length, 1);
+  out = files.rewrite("![shot](tmp/shot.png)\n\nSee `tmp/shot.png` and `tmp/report.pdf`.", cwd);
+  assert.equal(ids(out).filter((id) => files.info(id).name === "shot.png").length, 0, "the picture is drawn in place: no card");
+  assert.equal(ids(out).filter((id) => files.info(id).name === "report.pdf").length, 1);
+  assert.equal(new Set(ids(out)).size, ids(out).length, "no id twice");
+  // a sign-off stays the last line; an open fence gets nothing; no path of the home reaches the page from the added line
+  out = files.rewrite("Done: `tmp/report.pdf`\n\nReady to clear.", cwd);
+  assert.match(out, /\n\[cr-file:[0-9a-f]{32}\]\n\nReady to clear\.$/);
+  const open = "Done: `tmp/report.pdf`\n```\nstill typing";
+  assert.equal(files.rewrite(open, cwd), open);
+  assert.equal(files.rewrite(7, cwd), 7);
+});

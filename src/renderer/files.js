@@ -55,11 +55,12 @@ const fcOkImage = (i) => !!(i && i.ok && i.preview === "image" && !i.thumbFailed
 // ---------- the cards ----------
 
 // The cards and chips under one reply (chat.js blockHtml): one file its own card, two or more one card together.
-function fcListHtml(files, threads, subjects) {
+// extra: more cards for the same row (chat.js owPagesHtml: the pages the reply's turn published).
+function fcListHtml(files, threads, subjects, extra = "") {
   const ids = (files || []).filter(FC.validId);
   const cards = ids.length > 1 ? fcGroupHtml(ids) : ids.map(fcCardHtml).join("");
   const ts = (threads || []).filter(FC.validThread); // several chips are numbered, in the reply's own order, to match its list
-  return `<div class="fc-list">${cards}${ts.map((t, i) => fcThreadHtml(t, ts.length > 1 ? i + 1 : 0, subjects && subjects[t])).join("")}</div>`;
+  return `<div class="fc-list">${cards}${extra}${ts.map((t, i) => fcThreadHtml(t, ts.length > 1 ? i + 1 : 0, subjects && subjects[t])).join("")}</div>`;
 }
 
 const FC_WAIT = `<span class="fc-ic"><span class="spin" aria-hidden="true"></span></span><span class="fc-txt"><span class="fc-name">Loading file…</span></span>`;

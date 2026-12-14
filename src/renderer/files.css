@@ -74,6 +74,44 @@
 .fc-off { background: transparent; border-style: dashed; color: var(--muted); }
 .fc-off .fc-name { font-weight: 500; }
 .fc-loading { color: var(--muted); }
+/* What an agent did on its own (chat.js ow*): its notification, a code review's findings, a page it published. The
+   file cards' family: the same border, radius, icon tile and type sizes; no colour of their own but the severity dots. */
+.ow-card { flex: none; align-self: flex-start; box-sizing: border-box; max-width: 100%; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong);
+  border-radius: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); font-size: 13px; line-height: 18px; white-space: normal; overflow: hidden; }
+.ow-notice { display: flex; align-items: flex-start; gap: 10px; width: fit-content; max-width: min(440px, 100%); padding: 8px 14px 9px 8px; }
+.ow-kicker { font-size: 12px; line-height: 16px; color: var(--muted); }
+.ow-words { font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ow-find { width: 560px; }
+.ow-head { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px 8px 8px; box-sizing: border-box; }
+.ow-rows { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.ow-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; box-sizing: border-box; padding: 9px 12px 9px 21px; border: 0; background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .12s ease; }
+.ow-row + .ow-row, .step-more + .ow-row { border-top: 1px solid var(--line); }
+.ow-row:not(:disabled):hover { background: var(--hover); }
+.ow-row:disabled { cursor: default; opacity: 1; }
+.ow-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ow-dot { flex: none; width: 8px; height: 8px; margin: 5px 3px 0 0; border-radius: 50%; background: var(--line-strong); }
+.ow-s-important { background: var(--red-ink); }
+.ow-s-pre_existing { background: var(--orange-ink); }
+.ow-rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ow-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ow-row.open .ow-title { -webkit-line-clamp: unset; }
+.ow-where { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ow-tag { flex: none; margin-top: 1px; padding: 0 7px; border-radius: 999px; background: var(--bubble); color: var(--muted); font-size: 11px; line-height: 18px; white-space: nowrap; }
+.ow-tag.ok { background: var(--mint-soft); color: var(--mint-ink); }
+.ow-row .chev { flex: none; margin-top: 4px; color: var(--muted); opacity: .6; transition: transform .15s; }
+.ow-row.open .chev { transform: rotate(90deg); }
+.ow-more { padding: 0 14px 10px 42px; font-size: 12.5px; line-height: 18px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ow-more p { margin: 0 0 6px; }
+.ow-more p:last-child { margin-bottom: 0; }
+.ow-foot { padding: 8px 12px 9px 21px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.ow-page .fc-main, .md .ow-page .fc-main { text-decoration: none; color: var(--fg); }
+.ow-alone { margin: 0; }
+@container pane (max-width: 420px) { .ow-find { width: 100%; } }
+.phone .ow-find, .phone .ow-notice { width: 100%; max-width: 100%; }
+.phone .ow-row { min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
+.phone .ow-card { font-size: 15px; line-height: 20px; }
+.phone .ow-where { font-size: 12px; }
 /* A thread chip: one line, the subject as a link (the Inbox pane), then a quiet "the mail app" link. No card. */
 .fc-thread { flex: 0 0 100%; display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 13px; line-height: 20px; }
 .fc-tlink, .fc-tsub { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; text-decoration: none; }

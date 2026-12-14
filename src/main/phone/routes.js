@@ -24,7 +24,7 @@ const thr = (v) => v === null || v === undefined || (str(v, 36) && UUID_RE.test(
 
 // Settings the phone may change: the alert kinds (Settings → Alerts, one switch on both doors). Theme and appearance
 // are the phone's own (kept on the phone); layout and the sidebar width belong to the Mac's window; phoneServer is the Mac's switch.
-const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertProposal", "alertSignedOut", "quietHours", "quietFrom", "quietTo", "remoteControl", "remoteControlAgents"];
+const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertNotify", "alertProposal", "alertSignedOut", "quietHours", "quietFrom", "quietTo", "remoteControl", "remoteControlAgents"];
 
 const any = (list) => list;
 const ROUTES = {

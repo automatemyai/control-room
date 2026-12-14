@@ -350,3 +350,75 @@ test("a script's message is a quiet labelled line that opens, not his bubble (hi
   for (const t of ["[x] done", "[Clear refused]", "see [Clear refused] above", "[link](https://x.y) look", "Clear refused? why", "clear refused: why"])
     assert.equal(fold([{ kind: "user", text: t, ts: 1, id: "u" }])[0].type, "user", t);
 });
+
+// ---------- what an agent does on its own ----------
+const OWN_U = "https://claude.ai/artifact/abc123XYZ";
+const ownItems = () => [
+  { kind: "user", text: "go", id: "u1", ts: 1 },
+  { kind: "tool", name: "PushNotification", summary: "done", toolId: "t1" }, { kind: "notice", text: "Build is done", id: "n1", ts: 2 }, { kind: "result", toolId: "t1" },
+  { kind: "tool", name: "ExitPlanMode", summary: "", toolId: "t2" }, { kind: "plan", text: "# Plan\n1. x", toolId: "t2", id: "p1" }, { kind: "result", toolId: "t2", error: true },
+  { kind: "tool", name: "ReportFindings", summary: "2 findings", toolId: "t3" }, { kind: "findings", level: "high", list: [{ file: "a.js", line: 3, text: "bad" }], more: 0, id: "f1" }, { kind: "result", toolId: "t3" },
+  { kind: "tool", name: "Artifact", summary: "publish: Mock", toolId: "t4" }, { kind: "result", toolId: "t4", page: { url: OWN_U, title: "Mock" } },
+  { kind: "tool", name: "Read", summary: "x.js", toolId: "t5" }, { kind: "result", toolId: "t5" },
+];
+
+test("a notification and review findings are cards between the steps; a plan is a quiet line that opens to it", () => {
+  const b = fold(ownItems(), { working: true });
+  assert.deepEqual(b.map((x) => x.type), ["user", "steps", "notice", "steps", "note", "steps", "findings", "steps", "live"]);
+  assert.equal(b[1].summary, "Sent you a notification");
+  assert.deepEqual(b[2], { type: "notice", text: "Build is done", id: "n1", ts: 2 });
+  assert.deepEqual(b[4], { type: "note", peer: false, text: "Plan sent back", body: "# Plan\n1. x", id: "p1", ts: 0 });
+  assert.equal(b[5].summary, "Reported review findings");
+  assert.deepEqual(b[6], { type: "findings", level: "high", list: [{ file: "a.js", line: 3, text: "bad" }], more: 0, id: "f1", ts: 0 });
+  assert.deepEqual(fold([{ kind: "findings", id: "f" }]), [{ type: "findings", level: "", list: [], more: 0, id: "f", ts: 0 }]);
+  const s = fold([{ kind: "tool", name: "PushNotification" }, { kind: "tool", name: "PushNotification" }, { kind: "tool", name: "EnterPlanMode" }, { kind: "tool", name: "ReportFindings" }, { kind: "tool", name: "ReportFindings" }])[0];
+  assert.deepEqual(s.lines.map((l) => l.label), ["Sent you 2 notifications", "Started planning", "Reported review findings 2 times"]);
+});
+
+test("a plan's line says what became of it, and a plan sent back is not a failure", () => {
+  const plan = { kind: "plan", text: "p", toolId: "t", id: "p" };
+  assert.equal(fold([plan])[0].text, "Plan proposed");
+  assert.equal(fold([plan, { kind: "result", toolId: "t" }])[0].text, "Plan approved");
+  assert.equal(fold([plan, { kind: "result", toolId: "t", error: true }])[0].text, "Plan sent back");
+  assert.equal(fold([{ ...plan, toolId: null }, { kind: "result", toolId: "t", error: true }])[0].text, "Plan proposed");
+  const b = fold([{ kind: "tool", name: "Read", summary: "a.js", toolId: "r1" }, { kind: "result", toolId: "r1" },
+    { kind: "tool", name: "ExitPlanMode", summary: "", toolId: "t" }, plan, { kind: "result", toolId: "t", error: true }, { kind: "assistant", text: "ok", id: "a" }]);
+  assert.deepEqual(b.map((x) => x.type), ["steps", "note", "text"]);
+  assert.doesNotMatch(b[0].summary, /failed/);
+  assert.equal(b[0].lines.flatMap((l) => l.details).some((d) => d.failed), false);
+  // any other failed call still counts
+  const bad = fold([{ kind: "tool", name: "Bash", summary: "x", toolId: "b1" }, { kind: "result", toolId: "b1", error: true }, { kind: "assistant", text: "ok", id: "a" }]);
+  assert.equal(bad[0].lines[0].details[0].failed, true);
+});
+
+test("a published page never breaks the steps run: it rides on the turn's next reply, or stands alone when the turn ends", () => {
+  const page = [{ url: OWN_U, title: "Mock" }];
+  let b = fold(ownItems(), { working: true });
+  assert.equal(b[7].lines.length, 2, "the publish and the read are one run");
+  assert.ok(!b.some((x) => x.type === "pages" || x.pages), "nothing shows while the turn still works");
+  b = fold(ownItems(), { working: false });
+  assert.deepEqual(b[b.length - 1], { type: "pages", id: "pages:" + OWN_U, pages: page });
+  b = fold([...ownItems(), { kind: "assistant", text: "Here it is.", id: "a1" }], {});
+  assert.deepEqual(b[b.length - 1].pages, page);
+  assert.ok(!b.some((x) => x.type === "pages"));
+  // a later reply of the turn that writes the link itself: no card anywhere
+  b = fold([...ownItems(), { kind: "assistant", text: "one", id: "a1" }, { kind: "assistant", text: `See [it](${OWN_U})`, id: "a2" }], { working: true });
+  assert.ok(!b.some((x) => x.pages));
+  b = fold([...ownItems(), { kind: "assistant", text: `See ${OWN_U}`, id: "a1" }], {});
+  assert.ok(!b.some((x) => x.pages));
+  // the user's next message ends the turn: the page stands alone, above it
+  b = fold([...ownItems(), { kind: "user", text: "next", id: "u2" }], {});
+  assert.deepEqual(b.slice(-2).map((x) => x.type), ["pages", "user"]);
+  // published twice in a turn: one card; a second reply does not repeat the first one's
+  const pub = (id) => [{ kind: "tool", name: "Artifact", summary: "publish: Mock", toolId: id }, { kind: "result", toolId: id, page: { url: OWN_U, title: "Mock" } }];
+  b = fold([...pub("p1"), ...pub("p2"), { kind: "assistant", text: "a", id: "a1" }, ...pub("p3"), { kind: "assistant", text: "b", id: "a2" }], {});
+  assert.deepEqual(b.filter((x) => x.type === "text").map((x) => x.pages), [page, undefined]);
+  assert.ok(!b.some((x) => x.type === "pages"));
+});
+
+test("an agent's notification is found by search and is never the user's prompt", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../src/lib/search.js"), "utf8");
+  assert.match(src, /SEARCHED = new Set\(\[[^\]]*"notice"/);
+  const main = require("fs").readFileSync(require("path").join(__dirname, "../src/main/main.js"), "utf8");
+  assert.match(main, /LIMIT_ENDERS = new Set\(\[[^\]]*"notice", "plan", "findings"\]\)/);
+});

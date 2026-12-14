@@ -139,6 +139,54 @@ function swapImages(text, swap, { cwd, home } = {}) {
   return n ? lines.join("\n") : text;
 }
 
+// Main's side, files named but not sent (ruled 2026-12-14: read what an agent does, never ask it to do more). A reply
+// that links a file on this Mac (`[the report](tmp/r.pdf)`) or writes its whole path as a code span (`tmp/r.pdf`, a "/"
+// in it) gets that file's card. 🚨 Only the kinds a person looks at (SHOWN_EXT, equal to transcript.js's, held equal by
+// a test): agents link and quote source files in every reply, and a card for each would be noise.
+// → the absolute paths in the order written, each once, at most NAMED_MAX; nothing inside a code fence.
+const SHOWN_EXT = /\.(png|jpe?g|gif|webp|avif|pdf|html?|csv|tsv|xlsx?|docx?|pptx?|mov|mp4)$/i;
+const NAMED_MAX = 6;
+const NAMED_LINK_RE = /(!?)\[[^\]\r\n]{0,300}\]\(\s*(<[^>\r\n]{1,4095}>|[^\s)\r\n]{1,4095})(?:\s+"[^"\r\n]{0,300}")?\s*\)/g;
+function namedFiles(text, { cwd, home } = {}) {
+  if (typeof text !== "string" || !/[`\]]/.test(text)) return [];
+  const out = [];
+  const add = (src) => {
+    const p = localImagePath(src, { cwd, home });
+    if (p && SHOWN_EXT.test(p) && !out.includes(p) && out.length < NAMED_MAX) out.push(p);
+  };
+  let fence = null;
+  for (const line of text.split("\n")) {
+    const f = FENCE_RE.exec(line);
+    if (f) {
+      if (!fence) fence = { ch: f[1][0], n: f[1].length };
+      else if (f[1][0] === fence.ch && f[1].length >= fence.n && !line.slice(f[0].length).trim()) fence = null;
+      continue;
+    }
+    if (fence || /^(?: {4}|\t)/.test(line)) continue;
+    for (const part of line.split(/(`+[^`]*`+)/)) {
+      if (part.startsWith("`")) {
+        const m = /^(`+)([^`]*)\1$/.exec(part), inner = m ? m[2].trim() : "";
+        if (inner.includes("/") && !/[\r\n\0]/.test(inner) && inner.length <= 4095) add(inner);
+      } else if (part.includes("](")) {
+        for (const m of part.matchAll(NAMED_LINK_RE)) if (!m[1]) add(m[2]);
+      }
+    }
+  }
+  return out;
+}
+// `[cr-file:<id>]` lines (main's, for the named files) added to a reply's trailing block: after its other markers,
+// before a sign-off, which stays the last line. A reply ending inside an open code fence comes back unchanged.
+function addRefs(text, refs) {
+  const list = (Array.isArray(refs) ? refs : []).filter((r) => REF_RE.test(r));
+  const b = list.length ? tailBlock(text, false) : null;
+  if (!b) return text;
+  const end = b.signoff ? b.lines.length - 1 : b.lines.length;
+  const head = b.lines.slice(0, end), sign = b.lines.slice(end);
+  while (head.length && head[head.length - 1].trim() === "") head.pop();
+  if (b.at >= head.length && head.length) head.push("");
+  return [...head, ...list, ...(sign.length ? ["", ...sign] : [])].join("\n");
+}
+
 // A thread's subject as the chip shows it: email text, so untrusted. One line, no control or direction-override
 // characters, at most SUBJECT_MAX characters; "" when nothing readable is left. The page still escapes it.
 function threadSubject(s) {
@@ -406,7 +454,7 @@ const mailAppUrl = (id) => (MAIL && validThread(id) ? MAIL.app + id : null);
 const mailWebUrl = (id) => (MAIL && validThread(id) ? MAIL.web + id : null);
 const mailAppName = () => (MAIL ? MAIL.name : "");
 
-const api = { FILE_RE, get THREAD_RE() { return THREAD_RE; }, MAX_FILES, MAX_BYTES, TEXT_MAX, CSV_ROWS, swapFiles, swapImages, localImagePath, parseTail, swapHis, hisTail,
+const api = { FILE_RE, get THREAD_RE() { return THREAD_RE; }, MAX_FILES, MAX_BYTES, TEXT_MAX, CSV_ROWS, swapFiles, swapImages, localImagePath, namedFiles, addRefs, SHOWN_EXT, NAMED_MAX, parseTail, swapHis, hisTail,
   extOf, kindOf, previewOf, pageable, PAGE_CSP, PAGE_CSP_STILL, crfileUrl, frameNavOk, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFiles = api;

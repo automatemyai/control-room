@@ -9,7 +9,7 @@ const PER_LANE = 20;
 const TOTAL = 200;
 const SIDE = 50; // characters of context each side of the match
 
-const SEARCHED = new Set(["user", "assistant", "note"]);
+const SEARCHED = new Set(["user", "assistant", "note", "notice"]);
 
 function textOf(it) {
   if (it.kind === "note") return [it.text, it.head].filter(Boolean).join(": ");

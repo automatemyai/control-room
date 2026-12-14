@@ -9,7 +9,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { EventEmitter } = require("events");
-const { nextAlerts, stuckKeys, allowed, isAway, openTarget, KINDS, WAIT_MS, AWAY_IDLE_S } = require("../src/lib/alerts");
+const { nextAlerts, stuckKeys, allowed, isAway, openTarget, KINDS, WAIT_MS, AWAY_IDLE_S, noticeAlert, noticeIsNew, FRESH_MS } = require("../src/lib/alerts");
 const { createAlertWatch } = require("../src/main/alertwatch");
 const { createPush, cleanSub } = require("../src/main/phone/push");
 
@@ -81,7 +81,7 @@ test("a delayed flush alerts once per lane episode, in plain words, only while t
 
 test("each kind has its own switch (absent = on); an unknown kind never goes", () => {
   assert.deepEqual(KINDS.map((k) => [k.setting, k.label]),
-    [["alertStuck", "Flush delayed"], ["alertDone", "Flush done"], ["alertNeeds", "A lane needs you"], ["alertProposal", "A thread agent asks you"], ["alertSignedOut", "Signed out"]]);
+    [["alertStuck", "Flush delayed"], ["alertDone", "Flush done"], ["alertNeeds", "A lane needs you"], ["alertNotify", "A lane notifies you"], ["alertProposal", "A thread agent asks you"], ["alertSignedOut", "Signed out"]]);
   assert.deepEqual(allowed([{ tag: "proposal-x" }], { alertProposal: false }), []);
   assert.equal(allowed([{ tag: "proposal-x" }], {}).length, 1);
   const all = [{ tag: "stuck-7-G" }, { tag: "flush-7" }, { tag: "needs-A" }, { tag: "other-1" }];
@@ -170,6 +170,59 @@ test("main drops a kind he turned off before the send, and never sends it late w
   s.settings.alertDone = false;
   s.w.tick();
   assert.deepEqual(s.sent.map((a) => a.tag), ["stuck-7-G"], "Flush done is off");
+});
+
+test("an agent's own notification: one alert per call, never its words, only read live and fresh", () => {
+  const a = noticeAlert("G", "msg_01-abc:3", "G Field Ops");
+  assert.deepEqual(a, { tag: "notify-G-msg01abc3", title: "G Field Ops", body: "sent you a notification", open: "chat:G" });
+  assert.equal(noticeAlert("G", "msg_01-abc:3", "x").tag, a.tag, "the same call, the same tag");
+  assert.notEqual(noticeAlert("G", "msg_01-abc:4").tag, a.tag);
+  assert.deepEqual(noticeAlert("G", null), { tag: "notify-G", title: "G", body: "sent you a notification", open: "chat:G" });
+  assert.deepEqual(allowed([a], {}), [a]);
+  assert.deepEqual(allowed([a], { alertNotify: false }), []);
+  assert.deepEqual(allowed([a], { alertNeeds: false }), [a], "its own switch, not A lane needs you");
+  const now = 1_800_000_000_000, n = { kind: "notice", text: "Build is done", ts: now - 1000 };
+  assert.equal(noticeIsNew(n, { live: true, now }), true);
+  assert.equal(noticeIsNew(n, { live: false, now }), false, "a transcript's first read or a re-read");
+  assert.equal(noticeIsNew(n, { live: undefined, now }), false);
+  assert.equal(noticeIsNew({ ...n, ts: now - FRESH_MS }, { live: true, now }), false, "an old row");
+  assert.equal(noticeIsNew({ ...n, ts: now + FRESH_MS }, { live: true, now }), false);
+  assert.equal(noticeIsNew({ ...n, ts: undefined }, { live: true, now }), false);
+  assert.equal(noticeIsNew({ ...n, kind: "assistant" }, { live: true, now }), false);
+  assert.equal(noticeIsNew(null, { live: true, now }), false);
+  // main feeds it from the transcript poll, never on a first read or a reset
+  const main = fs.readFileSync(path.join(__dirname, "../src/main/main.js"), "utf8");
+  assert.match(main, /noticeIsNew\(item, \{ live: t\.polled && !reset, now: Date\.now\(\) \}\)\) alertWatch\.event\(noticeAlert\(key, item\.id, /);
+  assert.match(main, /alertNotify: \[true, false\]/);
+  for (const [f, list] of [["main/phone/routes.js", "PHONE_SETTINGS"], ["renderer/settings-menu.js", "ALERT_KEYS"]])
+    assert.match(fs.readFileSync(path.join(__dirname, "../src", f), "utf8"), new RegExp(list + " = \\[[^\\]]*\"alertNotify\""), f);
+});
+
+test("main sends a thing that happened once, on the next tick, by the same rules as the rest; never late", () => {
+  const s = watchSetup({ idle: 600 });
+  const a = noticeAlert("G", "n1", "G Field Ops");
+  s.w.tick();
+  assert.equal(s.w.event(a), true);
+  assert.equal(s.sent.length, 0, "it waits for the tick");
+  s.w.tick();
+  assert.deepEqual(s.sent, [a]);
+  assert.equal(s.w.event(a), false, "the same tag is taken once");
+  s.w.tick();
+  assert.equal(s.sent.length, 1);
+  assert.equal(s.w.event(null), false);
+  assert.equal(s.w.event({ title: "no tag" }), false);
+  // its switch off: dropped, and turning it back on sends nothing old
+  s.settings.alertNotify = false;
+  s.w.event(noticeAlert("G", "n2", "G Field Ops")); s.w.tick();
+  s.settings.alertNotify = true; s.w.tick();
+  assert.equal(s.sent.length, 1);
+  // at the desk: dropped, never sent when the user walks away later
+  s.pm.idle = 0;
+  s.w.event(noticeAlert("A", "n3", "A Data Ingest")); s.w.tick();
+  s.pm.idle = 600; s.w.tick();
+  assert.equal(s.sent.length, 1);
+  s.w.event(noticeAlert("A", "n4", "A Data Ingest")); s.w.tick();
+  assert.deepEqual(s.sent.map((x) => x.tag), ["notify-G-n1", "notify-A-n4"]);
 });
 
 // ---------- push subscriptions ----------

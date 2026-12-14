@@ -69,9 +69,22 @@ function createChatFiles(deps = {}) {
 
   // A reply's text with its trailing [file:<path>] lines swapped for [cr-file:<id>]; anything else unchanged.
   // Then its inline pictures (CF.swapImages): a relative path is read against cwd, the folder the agent ran in.
+  // Last, the files it named without sending (CF.namedFiles): each one that exists and is allowed, and is not already a
+  // card or a picture of this reply, gets a [cr-file:<id>] line at the end. One that is missing or refused gets nothing
+  // (the reply already says its name; a "Not found" card for every path an agent mentions would be noise).
   const rewrite = (text, cwd) => {
-    const t = typeof text === "string" && text.includes("[file:") ? CF.swapFiles(text, (p) => `[cr-file:${register(p)}]`) : text;
-    return typeof t === "string" && t.includes("![") ? CF.swapImages(t, register, { cwd, home }) : t;
+    if (typeof text !== "string") return text;
+    const drawn = new Set();
+    const reg = (p) => { const id = register(p); drawn.add(id); return id; };
+    let t = text.includes("[file:") ? CF.swapFiles(text, (p) => `[cr-file:${reg(p)}]`) : text;
+    if (t.includes("![")) t = CF.swapImages(t, reg, { cwd, home });
+    const refs = [];
+    for (const p of CF.namedFiles(t, { cwd, home })) {
+      if (!check(p).ok) continue;
+      const id = register(p);
+      if (!drawn.has(id)) { drawn.add(id); refs.push(`[cr-file:${id}]`); }
+    }
+    return refs.length ? CF.addRefs(t, refs) : t;
   };
 
   // His own attachments (SPEC "Files in chat" › His attachments): a path counts only inside the composer's uploads

@@ -12,6 +12,9 @@
 //   outage: the same alertedAt never alerts twice. The Mac's own notification is the watchdog's, never this app's.
 // - An account's sign-in ends within 3 days or has ended (lib/acctview.js endsCard) → "Sign-in ending" · its card title
 //   ("me@'s sign-in ends Tue 3:15 AM"), opens the app. One per account and date; under the Signed out setting.
+// - An agent sends the user a notification of its own (its PushNotification call, read from its transcript: an event,
+//   not a state; noticeAlert, fed through alertwatch.js event) → "<lane>" · "sent you a notification", opens its chat.
+//   Never the agent's words: they are message text. The chat's card shows them.
 // Each kind has its own on/off in Settings → Alerts (one setting on the Mac, both doors; default on), checked by
 // main before a send (allowed). Nothing goes out unless the user is away from the desktop at that moment; what happened
 // while the user was at the desk is never sent later. Alerts never carry message text (a reply can hold codes) and never
@@ -69,6 +72,7 @@ const KINDS = [
   { kind: "stuck", setting: "alertStuck", label: "Flush delayed", prefix: "stuck-" },
   { kind: "done", setting: "alertDone", label: "Flush done", prefix: "flush-" },
   { kind: "needs", setting: "alertNeeds", label: "A lane needs you", prefix: "needs-" },
+  { kind: "notify", setting: "alertNotify", label: "A lane notifies you", prefix: "notify-" },
   { kind: "proposal", setting: "alertProposal", label: "A thread agent asks you", prefix: "proposal-" },
   { kind: "signedout", setting: "alertSignedOut", label: "Signed out", prefix: "signedout-" },
 ];
@@ -78,6 +82,16 @@ function allowed(alerts, settings) {
   const s = settings || {};
   return alerts.filter((a) => { const k = kindOf(a); return !!k && s[k.setting] !== false; });
 }
+
+// The alert for an agent's own notification. id: the transcript item's id (one alert per call, whatever is re-read).
+function noticeAlert(key, id, name) {
+  const tail = String(id || "").replace(/[^A-Za-z0-9]/g, "").slice(-24);
+  return { tag: "notify-" + key + (tail ? "-" + tail : ""), title: name || key, body: "sent you a notification", open: "chat:" + key };
+}
+// Whether a transcript item is a notification to alert for: a notice read live (never the first read of a transcript,
+// a re-read, or an old row: FRESH_MS), so a restart never sends old news.
+const FRESH_MS = 2 * 60 * 1000;
+const noticeIsNew = (item, { live, now }) => !!item && item.kind === "notice" && !!live && Number.isFinite(item.ts) && now - item.ts < FRESH_MS && now - item.ts > -FRESH_MS;
 
 // Away from the desktop: the Mac's screen is locked, or no keyboard or mouse input for 5 minutes.
 const AWAY_IDLE_S = 5 * 60;
@@ -115,4 +129,4 @@ function routeOf({ quiet, macAway, focused, macNotify }) {
   return macNotify && !focused ? "mac" : "none";
 }
 
-module.exports = { QUIET_FROM, QUIET_TO, validClock, quietSpan, quietNow, macKinds, routeOf, settledNeeds, NEEDS_SETTLE_MS, WAIT_MS, AWAY_IDLE_S, KINDS, stuckKeys, nextAlerts, allowed, isAway, openTarget };
+module.exports = { QUIET_FROM, QUIET_TO, validClock, quietSpan, quietNow, macKinds, routeOf, settledNeeds, NEEDS_SETTLE_MS, WAIT_MS, AWAY_IDLE_S, KINDS, noticeAlert, noticeIsNew, FRESH_MS, stuckKeys, nextAlerts, allowed, isAway, openTarget };

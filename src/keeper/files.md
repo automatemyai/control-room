@@ -12,6 +12,16 @@ only to remove an old workaround (below) and to check it.
 2. **A picture written the usual markdown way**, `![mock](build/mockA.png)`.
 3. **A line at the very end of the reply**, one per file, nothing after them:
    `[file:/Users/<name>/<project>/build/mockA.png]`. The path is whole, from `/`, with no `~`.
+4. **A file the reply names without sending it**: a link to it (`[the report](build/report.pdf)`) or its path as
+   code with a `/` in it. Only pictures, PDF, HTML, sheets, Word, slides and video; only a file that exists; six per
+   reply. A source file an agent mentions gets no card.
+5. **The shell's `open` of one such file** (`open build/report.pdf`, nothing else on the line): what opened on the Mac
+   also shows as a card, so the phone has it too.
+
+Control Room also reads four other things an agent does on its own, with nothing to set up: its own notification
+(a card in its chat, and a lock-screen alert with its own switch, Settings › Alerts › "notifies you"), a plan it
+proposes (a line that opens to the plan), a code review's findings (one card, a row a finding), and a page it
+publishes (a link card under its reply).
 
 ## What draws and what does not
 

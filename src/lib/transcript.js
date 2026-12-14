@@ -23,7 +23,11 @@
 //              { kind: "result", toolId, error } a tool call finished (not rendered; fold marks failures and
 //                                               knows which call is still running). An Agent call that went to
 //                                               the background also has async: true, agentId (its task id); a
-//                                               background shell's launch has bgTaskId
+//                                               background shell's launch has bgTaskId; an Artifact publish has
+//                                               page: { url, title } (the page it made; fold draws its link card)
+//              { kind: "notice", text }         the agent's own notification to the user (PushNotification): a card
+//              { kind: "plan", text, toolId }   the plan an agent proposed (ExitPlanMode): a quiet line that opens to it
+//              { kind: "findings", level, list } a code review's findings (ReportFindings): a card, one row a finding
 //              { kind: "taskdone", taskId, toolUseId } a background task's <task-notification> (not rendered;
 //                                               ends that sub-agent)
 //              { kind: "stophook", blocked, ts } Stop hooks ran: the turn ended, unless one blocked it (not rendered)
@@ -83,6 +87,11 @@ function toolSummary(name, input) {
     case "TodoWrite": arg = "update todos"; break;
     case "SendMessage": arg = i.to || i.recipient; break;
     case "AskUserQuestion": arg = Array.isArray(i.questions) && i.questions[0] ? i.questions[0].question : ""; break;
+    case "PushNotification": arg = i.message; break;
+    case "ExitPlanMode": case "EnterPlanMode": arg = ""; break; // the plan itself is its own item, never a clipped line
+    case "ReportFindings": arg = Array.isArray(i.findings) ? `${i.findings.length} finding${i.findings.length === 1 ? "" : "s"}` : ""; break;
+    case "Artifact": arg = [i.action, i.title].filter((v) => typeof v === "string" && v.trim()).join(": "); break;
+    case "SendUserFile": arg = Array.isArray(i.files) ? i.files.map(basename).join(", ") : ""; break;
     default: {
       const first = Object.values(i).find((v) => typeof v === "string" && v.trim());
       arg = first || "";
@@ -126,6 +135,14 @@ function bgOf(name, input) {
   return typeof stop === "string" && stop ? { stopId: stop } : {};
 }
 // Bash: backgroundTaskId; Monitor: taskId (read only for a call the tracker holds, bgtasks.js applyBgRow).
+// An Artifact publish (measured 2026-12-14, 2.1.3xx): the row's toolUseResult is { url: "https://claude.ai/artifact/<id>",
+// title, version, owned, … }. A read or a list carries its address elsewhere (read.url), so only a publish matches.
+// The link otherwise lives only in the tool's result, which the chat never draws.
+const PAGE_URL = /^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]{6,80}$/;
+function pageOf(tur) {
+  if (!tur || typeof tur !== "object" || typeof tur.url !== "string" || !PAGE_URL.test(tur.url) || typeof tur.version !== "string") return null;
+  return { page: { url: tur.url, title: oneLine(typeof tur.title === "string" ? tur.title : "", 120) } };
+}
 const bgLaunchOf = (tur) => {
   if (!tur || typeof tur !== "object") return null;
   const id = typeof tur.backgroundTaskId === "string" && tur.backgroundTaskId ? tur.backgroundTaskId
@@ -173,7 +190,7 @@ function userItems(content, tur, denialKind) {
   }
   // toolUseResult belongs to the row, so it is read only when the row holds one result (always, measured).
   for (const r of results) {
-    const l = results.length === 1 && !r.error ? launchOf(tur, r.block) || bgLaunchOf(tur) : null;
+    const l = results.length === 1 && !r.error ? launchOf(tur, r.block) || bgLaunchOf(tur) || pageOf(tur) : null;
     delete r.block;
     if (l) Object.assign(r, l);
   }
@@ -264,6 +281,43 @@ function sentFiles(name, input, cwd) {
   return { kind: "assistant", text: (caption ? caption + "\n\n" : "") + lines.join("\n") };
 }
 
+// A file the agent opened for the user with the shell's own `open <one file>` (no flags, nothing chained): on the Mac it
+// opens; on the phone nothing shows. The same card as a sent file, for the kinds a person looks at (lib/chatfiles.js
+// SHOWN_EXT, kept equal by test). → the reply item, or null.
+const OPEN_RE = /^\s*open\s+(?:"([^"\n$`\\]{1,4000})"|'([^'\n]{1,4000})'|([^\s"'$`\\;&|<>*?(){}-][^\s"'$`\\;&|<>*?(){}]{0,4000}))\s*$/;
+const SHOWN_EXT = /\.(png|jpe?g|gif|webp|avif|pdf|html?|csv|tsv|xlsx?|docx?|pptx?|mov|mp4)$/i;
+function openedFile(name, input, cwd) {
+  if (name !== "Bash" || !input || typeof input.command !== "string") return null;
+  const m = OPEN_RE.exec(input.command), arg = m && (m[1] || m[2] || m[3]);
+  const p = arg && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(arg) && sentPath(arg, cwd); // an address (https:, file:) is no file
+  return p && SHOWN_EXT.test(p) ? { kind: "assistant", text: `[file:${p}]` } : null;
+}
+
+// What an agent does for the user on its own, each read as its own item (ruled 2026-12-14: read what an agent does,
+// never tell it how). Shapes measured in real transcripts 2026-12-14:
+//   PushNotification { message, status }            → notice
+//   ExitPlanMode { plan, planFilePath, … }          → plan (its result: approved, or is_error with his words)
+//   ReportFindings { level, findings: [{ file, line, summary, failure_scenario, severity?, short_summary?,
+//                    category?, verdict?, outcome? }] } → findings
+const FINDINGS_MAX = 32;
+const SEVERITY = new Set(["important", "pre_existing", "nit"]), OUTCOME = new Set(["fixed", "skipped", "no_change_needed"]);
+function ownItems(b) {
+  const i = b.input && typeof b.input === "object" ? b.input : {};
+  if (b.name === "PushNotification" && typeof i.message === "string" && i.message.trim()) return [{ kind: "notice", text: clip(i.message.trim(), 2000) }];
+  if (b.name === "ExitPlanMode" && typeof i.plan === "string" && i.plan.trim()) return [{ kind: "plan", text: clip(i.plan.trim(), MAX_TEXT), toolId: typeof b.id === "string" ? b.id : null }];
+  if (b.name === "ReportFindings" && Array.isArray(i.findings)) {
+    const str = (v, n) => (typeof v === "string" ? clip(v.trim(), n) : "");
+    const list = i.findings.filter((f) => f && typeof f === "object").slice(0, FINDINGS_MAX).map((f) => ({
+      file: oneLine(str(f.file, 400), 400), line: Number.isInteger(f.line) && f.line > 0 ? f.line : 0,
+      title: oneLine(str(f.short_summary, 200), 200), text: str(f.summary, 2000), why: str(f.failure_scenario, 4000),
+      severity: SEVERITY.has(f.severity) ? f.severity : "", outcome: OUTCOME.has(f.outcome) ? f.outcome : "",
+      verdict: f.verdict === "CONFIRMED" || f.verdict === "PLAUSIBLE" ? f.verdict : "", category: oneLine(str(f.category, 40), 40),
+    })).filter((f) => f.text || f.title);
+    return [{ kind: "findings", level: oneLine(str(i.level, 20), 20), list, more: Math.max(0, i.findings.length - FINDINGS_MAX) }];
+  }
+  return [];
+}
+
 function assistantItems(content, cwd) {
   if (typeof content === "string") return content.trim() ? [{ kind: "assistant", text: clip(content.trim(), MAX_TEXT) }] : [];
   if (!Array.isArray(content)) return [];
@@ -286,8 +340,9 @@ function assistantItems(content, cwd) {
         tool.asks = b.input.notify_when_idle === true;
       }
       out.push(tool);
-      const sent = sentFiles(b.name, b.input, cwd);
+      const sent = sentFiles(b.name, b.input, cwd) || openedFile(b.name, b.input, cwd);
       if (sent) out.push(sent);
+      out.push(...ownItems(b));
       if (b.name === "TodoWrite") {
         const todo = todoInProgress(b.input);
         if (todo !== null) out.push({ kind: "todo", text: todo });
@@ -457,7 +512,7 @@ function parseRow(line) {
   return o && typeof o === "object" && !Array.isArray(o) ? o : null;
 }
 
-const RENDERED = new Set(["user", "assistant", "tool", "thinking", "note", "result", "echo"]);
+const RENDERED = new Set(["user", "assistant", "tool", "thinking", "note", "result", "echo", "notice", "plan", "findings"]);
 
 function stamp(items, o) {
   const ts = Date.parse(o.timestamp);
@@ -502,4 +557,4 @@ function parseChunk(text) {
   return items;
 }
 
-module.exports = { FAR_TAG, parseLine, parseLines, parseChunk, toolSummary, toolName };
+module.exports = { FAR_TAG, parseLine, parseLines, parseChunk, toolSummary, toolName, SHOWN_EXT };
