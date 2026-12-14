@@ -29,13 +29,9 @@ function wfTip(w) {
     w.needs && w.what ? `Needs you: ${w.what}` : ""].filter(Boolean).join("\n");
 }
 
+// The one run-strip layout (lib/ui.js runStrip), shared with the flush tracker.
 function wfStripHtml(w) {
-  const segs = String(w.segs || "").replace(/[^dsctb]/g, "").split("").map((c) => `<span class="wf-seg wf-${c}"></span>`).join("");
-  const side = w.needs ? `<span class="wf-needs">Needs you</span>` : w.count ? `<span class="wf-count">${esc(w.count)}</span>` : "";
-  return `<div class="wf-strip${w.stale ? " stale" : ""}${w.needs ? " needs" : ""}" title="${esc(wfTip(w))}">` +
-    `<div class="wf-head"><span class="wf-name">${esc(w.name)}</span>${side}</div>` +
-    (w.line || (w.needs && w.count) ? `<div class="wf-line"><span class="wf-step">${esc(w.line)}</span>${w.needs && w.count ? `<span class="wf-count">${esc(w.count)}</span>` : ""}</div>` : "") +
-    (segs && !w.stale ? `<div class="wf-bar" aria-hidden="true">${segs}</div>` : "") + `</div>`;
+  return CRUi.runStrip({ name: w.name, pos: w.pos, line: w.line, needs: w.needs, stale: w.stale, segs: w.segs, tip: wfTip(w), cls: "wf-strip" }, esc);
 }
 
 function wfDraw() {

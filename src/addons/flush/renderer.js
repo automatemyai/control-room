@@ -66,18 +66,22 @@ function stageClass(k) { const l = flushLane(k); return l && l.stage ? ` fs fs-$
 
 // ---------- the tracker ----------
 
+// One layout with every workflow's strip (lib/ui.js runStrip): the name and "Step 3 of 8", the step's words and its
+// count, one solid bar. The steps before Done are the bar's.
 const SEGS = 8;
+const flName = () => flush.title || "Flush " + flush.n;
+const flSegs = (step, done) => Array.from({ length: SEGS }, (_, i) => (done || i < step ? "d" : i === step ? "c" : "t")).join("");
+function flStrip(o) {
+  return CRUi.runStrip({ name: flName(), pos: `Step ${Math.min(flush.step, SEGS - 1) + 1} of ${SEGS}`, line: [flush.label, flush.count].filter(Boolean).join(" · "),
+    segs: flSegs(flush.step), nowAttr: phase(1800), ...o }, esc);
+}
 function trackerHtml(mode) {
   if (mode === "done") {
-    const segs = Array.from({ length: SEGS }, () => `<span class="seg on"></span>`).join("");
     return `<div class="fl-done"><span class="fl-check"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="fl-draw" d="M3 8.5l3.2 3L13 4.5"/></svg></span>` +
-      `<span class="fl-txt"><b>${esc(flush.title || "Flush " + flush.n)} done</b><span>${esc((flush.summary && flush.summary.text) || "")}</span></span></div>` +
-      `<div class="fl-bar">${segs}<span class="fl-sweep"></span></div>`;
+      `<span class="fl-txt"><b>${esc(flName())} done</b><span>${esc((flush.summary && flush.summary.text) || "")}</span></span></div>` +
+      CRUi.runBar(flSegs(0, true), "", `<span class="fl-sweep"></span>`);
   }
-  const segs = Array.from({ length: SEGS }, (_, i) => i < flush.step ? `<span class="seg on"></span>`
-    : i === flush.step ? `<span class="seg on now"${phase(1800)}></span>` : `<span class="seg"></span>`).join("");
-  return `<div class="fl-head"><span class="fl-n">${esc((flush.title || "Flush " + flush.n).toUpperCase())}</span><span class="fl-step">${esc(flush.label)}</span><span class="fl-count">${esc(flush.count || "")}</span></div>` +
-    `<div class="fl-bar">${segs}</div>`;
+  return flStrip({});
 }
 
 // Rebuilt only when its text changes, so the one-shot check, draw and sweep play once. Folding away keeps the
@@ -111,7 +115,6 @@ const FLUSH_STEPS = ["Getting ready", "Testing", "Pushing", "Live check", "Notes
 function segsHtml(step, done) {
   return Array.from({ length: SEGS }, (_, i) => `<span class="seg${done || i < step ? " on" : i === step ? " now" : ""}"></span>`).join("");
 }
-const minutes = (ms) => `${Math.max(1, Math.round(ms / 60000))} min`;
 const DONE_CHECK = (cls) => `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="${cls}" d="M3 8.5l3.2 3L13 4.5"/></svg>`;
 
 function renderFlushStrip() {
@@ -122,10 +125,9 @@ function renderFlushStrip() {
   const done = mode === "done";
   // Done: the desktop's moment (flush.css fl-ring / fl-draw / fl-rise). The strip is rebuilt only when its text
   // changes and shows done for ~6 s only to a page that saw the flush run, so it plays once.
-  const check = done ? `<span class="fl-check">${DONE_CHECK("fl-draw")}</span>` : "";
-  const html = `<button type="button" class="pfl${done ? " done" : ""}" data-pv-flush><span class="pfl-top">${check}<b>${done ? `${esc(flush.title || "Flush " + flush.n)} done` : `${esc(flush.title || "Flush " + flush.n)} · ${esc(flush.label)}`}</b>` +
-    `<span class="pfl-t">${done ? esc((flush.summary && flush.summary.text) || "") : esc(flush.count || minutes(Date.now() - (flush.startedAt || Date.now())))}</span>${P_ICON.chev}</span>` +
-    `<span class="pfl-bar">${segsHtml(flush.step, done)}</span></button>`;
+  const html = done ? `<button type="button" class="rstrip pfl done" data-pv-flush><span class="rs-head"><span class="fl-check">${DONE_CHECK("fl-draw")}</span>` +
+    `<span class="rs-name">${esc(flName())} done</span>${P_ICON.chev}</span><span class="rs-line pfl-t">${esc((flush.summary && flush.summary.text) || "")}</span>${CRUi.runBar(flSegs(0, true))}</button>`
+    : flStrip({ tag: "button", cls: "pfl", attrs: " data-pv-flush", tail: P_ICON.chev, nowAttr: "" });
   if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
 }
 

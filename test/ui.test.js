@@ -264,3 +264,25 @@ test("wheelSwipe: one step per two-finger swipe, its coasting tail ignored, a fr
   assert.match(part, /window\.CR_PHONE \|\| v\.ids\.length < 2 \|\| e\.ctrlKey \|\| e\.metaKey/);
   assert.match(part, /if \(r\.step && v\.ids\[v\.idx \+ r\.step\]\) fvStep\(r\.step\);/);
 });
+
+test("runStrip: one layout for the flush tracker and every workflow run; the bar is solid and spans whatever the step count", () => {
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const UI = require("../src/lib/ui.js");
+  const h = UI.runStrip({ name: "Flush <9>", pos: "Step 1 of 8", line: "Getting ready · 5 of 8", segs: "cttttttt", nowAttr: ' style="animation-delay:-5ms"' }, esc);
+  assert.match(h, /^<div class="rstrip"><span class="rs-head"><span class="rs-name">Flush &lt;9&gt;<\/span><span class="rs-pos">Step 1 of 8<\/span><\/span><span class="rs-line">Getting ready · 5 of 8<\/span>/);
+  // Equal steps in a row are one slice as wide as their count, so 8 steps and 23 draw the same bar.
+  assert.match(h, /<span class="rs-bar" aria-hidden="true"><i class="rs-seg rs-c" style="flex-grow:1"><b style="animation-delay:-5ms"><\/b><\/i><i class="rs-seg rs-t" style="flex-grow:7"><\/i><\/span><\/div>$/);
+  assert.equal(UI.runBar("d".repeat(10) + "c" + "t".repeat(12)).match(/flex-grow:\d+/g).join(), "flex-grow:10,flex-grow:1,flex-grow:12");
+  assert.equal(UI.runBar("x<>"), "", "only the five step letters are drawn");
+  // Needs you takes the place's slot; the place leads line two. A stale strip has no bar. A button for the phone's Flush strip.
+  const n = UI.runStrip({ name: "A", pos: "Step 2 of 3", line: "Gates", needs: true, segs: "dct", tip: 'Say "go"', tag: "button", cls: "pfl", attrs: " data-pv-flush", tail: "<svg></svg>" }, esc);
+  assert.match(n, /^<button type="button" class="rstrip pfl needs" title="Say &quot;go&quot;" data-pv-flush>/);
+  assert.match(n, /<span class="rs-needs">Needs you<\/span><svg><\/svg><\/span><span class="rs-line">Step 2 of 3 · Gates<\/span>/);
+  assert.doesNotMatch(UI.runStrip({ name: "A", line: "No update in 3 days", stale: true, segs: "dct" }, esc), /rs-bar|rs-pos/);
+  // Both doors draw through it, and neither add-on keeps a layout of its own.
+  const read = (rel) => require("fs").readFileSync(require("path").join(__dirname, "..", "src", rel), "utf8");
+  assert.match(read("addons/flush/renderer.js"), /CRUi\.runStrip\(/);
+  assert.match(read("addons/workflows/renderer.js"), /CRUi\.runStrip\(/);
+  assert.doesNotMatch(read("addons/flush/flush.css") + read("addons/workflows/workflows.css"), /\.fl-head|\.fl-bar|\.wf-bar|\.wf-head/);
+  assert.match(read("renderer/styles.css"), /\.rs-bar \{[^}]*display: flex/);
+});

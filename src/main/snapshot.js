@@ -20,6 +20,7 @@
 // CR_SNAPSHOT_SPACING=1 shoots the real phone page's chat and lane list at 390×844 with their spacing measured (snapshot-spacing.js).
 // CR_SNAPSHOT_OFFLINE=1 shoots the phone page losing the Mac mid-use, coming back, and the offline screen (snapshot-offline.js).
 // CR_SNAPSHOT_INBOX=1 shoots the Inbox entry (four states) and its pane, Mac and the real phone page, light and dark (snapshot-inbox.js).
+// CR_SNAPSHOT_STRIPS=1 shoots the flush tracker and made-up workflow runs in their one layout, Mac and the real phone page, light and dark (snapshot-strips.js).
 // CR_SNAPSHOT_NARROW=1 shoots the chat widgets (value boxes included) in three panes 300, 420 and 700 px wide, then phone width (snapshot-narrow.js; three lanes open).
 
 const fs = require("fs");
@@ -59,6 +60,12 @@ async function run(win, app, { chatFiles = null } = {}) {
   // CR_SNAPSHOT_THEMES=1: only the themes (snapshot-themes.js), then quit.
   if (process.env.CR_SNAPSHOT_THEMES) {
     await require("./snapshot-themes").runThemeSteps({ win, dir, wait, shot, errors });
+    fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
+    return app.quit();
+  }
+  // CR_SNAPSHOT_STRIPS=1: the flush tracker and made-up workflow runs in their one layout, Mac and the real phone page (snapshot-strips.js), then quit.
+  if (process.env.CR_SNAPSHOT_STRIPS) {
+    await require("./snapshot-strips").runStripsSteps({ win, wait, errors, dir });
     fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
     return app.quit();
   }

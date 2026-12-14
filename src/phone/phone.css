@@ -97,12 +97,17 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .bcp-main { min-height: 52px; }
 .phone .bcp-x { width: 44px; }
 
-.pfl { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); margin: 0 16px 16px; padding: 12px 14px; border-radius: 14px;
-  background: var(--panel); text-align: left; }
-.pfl-top { display: flex; align-items: center; gap: 8px; }
-.pfl-top b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pfl-t { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.pfl-top svg { color: var(--muted); flex: none; }
+/* Run strips on the phone (styles.css "run strips"): each a card; the Flush strip is a button with a chevron. */
+.phone .rstrip { padding: 12px 14px; border-radius: 14px; background: var(--panel); }
+.phone .rs-head { align-items: center; }
+.phone .rs-name { font-size: 15px; font-weight: 600; }
+.phone .rs-pos, .phone .rs-needs, .phone .rs-line { font-size: 13px; line-height: 18px; }
+.phone .rs-pos { font-family: inherit; color: var(--muted); }
+.phone .rs-line { margin-top: 2px; }
+.phone .rs-bar { height: 4px; margin-top: 10px; }
+.pfl { width: calc(100% - 32px); margin: 0 16px 16px; }
+#pflush:not([hidden]) + .wf { margin-top: -8px; } /* the Flush strip and the runs under it: one stack, one gap */
+.pfl .rs-head svg { color: var(--muted); flex: none; }
 .pfl-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }
 .pfl-bar .seg { height: 4px; border-radius: 2px; }
 .pfl-bar .seg.now { background: var(--blue); }
@@ -256,7 +261,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .pfv-done.play .pfv-draw { stroke-dasharray: 24; animation: fl-draw .5s ease-out .35s both; }
 .pfv-sum { display: block; margin-bottom: 14px; font-size: 13px; color: var(--muted); }
 .pfv-sum.play { animation: fl-rise .45s ease-out .5s both; }
-.pfl.done .pfl-top .fl-check { width: 20px; height: 20px; color: var(--on-mint); }
+.pfl.done .rs-head .fl-check { width: 20px; height: 20px; color: var(--on-mint); }
 .pfl.done .pfl-t { animation: fl-rise .45s ease-out .5s both; }
 .pfsteps { list-style: none; margin: 20px 0 8px; padding: 0; border-radius: 16px; background: var(--panel); overflow: hidden; }
 .pfs { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; color: var(--muted); }

@@ -1012,3 +1012,23 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .app.rail-shut { --rail-w: 0px !important; }
 .app.rail-shut > .rail { visibility: hidden; overflow: hidden; border-right: 0; }
 .app.rail-shut .stage > :first-child > .pane-head { padding-left: 120px; }
+
+/* ---------- run strips: the flush tracker and each workflow run, one layout (lib/ui.js runStrip) ----------
+   The name and its place, the step's words, one solid bar the full width whatever the step count.
+   mint = done (faint = skipped); the current step breathes; amber = blocked; orange = needs you; a stale strip is dimmed. */
+.rstrip { display: block; width: 100%; min-width: 0; text-align: left; }
+.rs-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.rs-name { flex: 1 1 auto; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-pos, .rs-needs { flex: none; font-size: 11px; line-height: 16px; white-space: nowrap; }
+.rs-pos { font-family: var(--mono); color: var(--faint-text); font-variant-numeric: tabular-nums; }
+.rs-needs { color: var(--orange-ink); font-weight: 600; }
+.rs-line { display: block; font-size: 11.5px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-bar { position: relative; display: flex; height: 3px; margin-top: 7px; border-radius: 2px; overflow: hidden; background: var(--line-strong); }
+.rs-seg { flex: 1 1 0; min-width: 0; height: 100%; transition: background-color .4s; }
+.rs-d, .rs-s { background: var(--mint); }
+.rs-s { opacity: .35; }
+.rs-b { background: var(--amber); }
+.rs-c b { display: block; height: 100%; background: var(--mint); animation: rs-breathe 1.8s ease-in-out infinite; }
+.rstrip.needs .rs-c b { background: var(--orange); animation: none; }
+.rstrip.stale { opacity: .55; }
+@keyframes rs-breathe { 0%,100% { opacity: 1 } 50% { opacity: .4 } }

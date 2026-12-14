@@ -51,7 +51,7 @@ test("parseRun: tolerant of bad JSON, unknown fields ignored, another workflow's
 test("the strip's words: name and run, the step's place and title, its count, needs you", () => {
   const s = strip();
   assert.equal(s.name, "Release · 4.2");
-  assert.equal(s.line, "step 3 of 4 · Gates · retry 2");
+  assert.deepEqual([s.pos, s.line], ["Step 3 of 4", "Gates · 5 of 7 · retry 2"]);
   assert.equal(s.count, "5 of 7");
   assert.equal(s.segs, "dsct");
   assert.deepEqual([s.needs, s.stale, s.key, s.lead], [false, false, "release/4-2", "Lead"]);
@@ -63,12 +63,12 @@ test("the strip's words: name and run, the step's place and title, its count, ne
   assert.equal(strip(steps({ done: 2 })).count, "");
   assert.equal(strip(steps({ applies_to: 3 })).count, "0 of 3");
   assert.equal(strip(steps({ applies_to: 3, done: 9 })).count, "3 of 3");
-  assert.equal(strip(steps({})).line, "step 1 of 1 · Gates", "no retry word at zero");
-  assert.equal(strip(steps({ status: "blocked" })).line, "step 1 of 1 · Gates · blocked");
+  assert.deepEqual([strip(steps({})).pos, strip(steps({})).line], ["Step 1 of 1", "Gates"], "no retry word at zero");
+  assert.equal(strip(steps({ status: "blocked" })).line, "Gates · blocked");
   assert.equal(strip(steps({ status: "blocked" })).segs, "b");
   // current_step that names no step: the first step marked current; neither: no place line.
-  assert.equal(strip({ current_step: "zz" }).line, "step 3 of 4 · Gates · retry 2");
-  assert.equal(strip({ current_step: undefined, steps: [{ id: "1", title: "A", status: "done" }] }).line, "");
+  assert.equal(strip({ current_step: "zz" }).pos, "Step 3 of 4");
+  { const n = strip({ current_step: undefined, steps: [{ id: "1", title: "A", status: "done" }] }); assert.deepEqual([n.pos, n.line], ["", ""]); }
 });
 
 test("needs you only while waiting_on names the user; a ruling can be owed at any step", () => {
@@ -81,7 +81,7 @@ test("stale: a file older than its lead's last turn by a day; an unknown lead co
   const old = { updated_at: "2026-01-07T11:00:00Z" };
   assert.equal(strip(old, { leadTurnAt: Date.parse("2026-01-07T20:00:00Z") }).stale, false, "the lead has been quiet since: still the truth");
   const s = strip(old, { leadTurnAt: Date.parse("2026-01-09T20:00:00Z") });
-  assert.deepEqual([s.stale, s.line, s.count], [true, "No update in 3 days", ""]);
+  assert.deepEqual([s.stale, s.pos, s.line, s.count], [true, "", "No update in 3 days", ""]);
   assert.equal(strip(old).stale, true, "no known lead: from now");
   assert.equal(strip({ updated_at: undefined }, { mtime: T0 - 2 * W.DAY }).line, "No update in 2 days", "no updated_at: the file's own time");
   assert.equal(strip({ updated_at: undefined }).stale, false, "no time at all: never stale");
@@ -130,7 +130,7 @@ test("main's reader: real files in a scratch folder; reads only what changed; ne
   put("4-3.json", run({ run_id: "4-3", title: "4.3" }));
   now += 5000;
   assert.equal(await w.poll(), true);
-  assert.deepEqual(w.view().map((s) => [s.name, s.line]), [["Release · 4.2", "step 4 of 4 · Ship"], ["Release · 4.3", "step 3 of 4 · Gates · retry 2"]]);
+  assert.deepEqual(w.view().map((s) => [s.name, s.line]), [["Release · 4.2", "Ship"], ["Release · 4.3", "Gates · 5 of 7 · retry 2"]]);
   // Closed: its strip goes. Removed: gone too.
   put("4-2.json", run({ status: "closed" }));
   fs.rmSync(path.join(dir, "4-3.json"));
@@ -144,7 +144,7 @@ test("the shipped template: its config entry parses and its run draws", () => {
   const [entry] = W.parseWorkflows([t.config]);
   assert.ok(entry);
   const s = W.stripOf(W.parseRun(JSON.stringify(t.run), entry, "x"), entry, { now: Date.parse(t.run.updated_at) });
-  assert.deepEqual([s.name, s.line, s.count, s.segs], ["Release · 4.2", "step 2 of 4 · Check it", "1 of 2", "dctt"]);
+  assert.deepEqual([s.name, s.line, s.count, s.segs], ["Release · 4.2", "Check it · 1 of 2", "1 of 2", "dctt"]);
   const m = A.parseManifest(fs.readFileSync(path.join(DIR, "manifest.json"), "utf8"), "workflows");
   assert.deepEqual(m.needs, ["workflows"]);
   assert.deepEqual(A.resolve(["workflows"], {}).off, [{ name: "workflows", why: "config unset: workflows" }]);
@@ -165,7 +165,7 @@ function page({ phone = false } = {}) {
   };
   const window = { CR_PHONE: phone };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const ctx = vm.createContext({ document, window, location: { protocol: phone ? "https:" : "file:" }, esc });
+  const ctx = vm.createContext({ CRUi: require("../../../lib/ui.js"), document, window, location: { protocol: phone ? "https:" : "file:" }, esc });
   vm.runInContext(fs.readFileSync(path.join(DIR, "renderer.js"), "utf8"), ctx);
   return { ctx, made, parent, box: () => document.getElementById("wf") };
 }
@@ -178,19 +178,20 @@ test("the page: one strip per run under the flush tracker, drawn only when it ch
   const box = p.box();
   assert.equal(p.parent.inserted[0][1], "after-flush");
   assert.equal(box.hidden, false);
-  assert.equal(box.innerHTML.split('class="wf-strip').length - 1, 2);
-  assert.match(box.innerHTML, /<span class="wf-name">Release · 4\.2<\/span><span class="wf-count">5 of 7<\/span>/);
-  assert.match(box.innerHTML, /<span class="wf-step">step 3 of 4 · Gates · retry 2<\/span>/);
-  assert.match(box.innerHTML, /wf-seg wf-d"><\/span><span class="wf-seg wf-s"><\/span><span class="wf-seg wf-c"><\/span><span class="wf-seg wf-t"/);
-  assert.match(box.innerHTML, /class="wf-strip needs" title="Lead: Lead\nHelpers: One \(ready\), Two\nNeeds you: Say &quot;go&quot;"/);
-  assert.match(box.innerHTML, /Release · &lt;4\.3&gt;<\/span><span class="wf-needs">Needs you<\/span>/);
+  assert.equal(box.innerHTML.split('class="rstrip wf-strip').length - 1, 2);
+  assert.match(box.innerHTML, /<span class="rs-name">Release · 4\.2<\/span><span class="rs-pos">Step 3 of 4<\/span>/);
+  assert.match(box.innerHTML, /<span class="rs-line">Gates · 5 of 7 · retry 2<\/span>/);
+  assert.match(box.innerHTML, /rs-seg rs-d" style="flex-grow:1"><\/i><i class="rs-seg rs-s" style="flex-grow:1"><\/i><i class="rs-seg rs-c" style="flex-grow:1"><b><\/b><\/i><i class="rs-seg rs-t"/);
+  assert.match(box.innerHTML, /<span class="rs-line">Step 3 of 4 · Gates · 5 of 7 · retry 2<\/span>/, "needs you: the place moves to line two");
+  assert.match(box.innerHTML, /class="rstrip wf-strip needs" title="Lead: Lead\nHelpers: One \(ready\), Two\nNeeds you: Say &quot;go&quot;"/);
+  assert.match(box.innerHTML, /Release · &lt;4\.3&gt;<\/span><span class="rs-needs">Needs you<\/span>/);
   assert.equal(p.parent.inserted.length, 1);
   box.innerHTML = "kept";
   p.ctx.workflowsTake({ workflows: rows });
   assert.equal(box.innerHTML, "kept", "the same strips: not redrawn");
   p.ctx.workflowsTake({ workflows: [{ ...strip({ updated_at: "2026-01-01T00:00:00Z" }), segs: "dc<script>" }] });
-  assert.match(box.innerHTML, /class="wf-strip stale"/);
-  assert.doesNotMatch(box.innerHTML, /wf-bar|script/);
+  assert.match(box.innerHTML, /class="rstrip wf-strip stale"/);
+  assert.doesNotMatch(box.innerHTML, /rs-bar|script/);
   for (const none of [{ workflows: [] }, {}, null, { workflows: "x" }]) { p.ctx.workflowsTake(none); assert.deepEqual([box.hidden, box.innerHTML], [true, ""]); }
 });
 

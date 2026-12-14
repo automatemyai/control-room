@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.51
+- [addon:flush] The flush tracker and each workflow run now share one layout: the name with "Step 3 of 8" at its right, the step's own words under it, and one solid bar the full width however many steps there are. The step's count now sits beside the step's words ("Getting ready · 5 of 8"), no longer next to the bar where it read as the bar's number.
+- [addon:workflows] A run's strip reads "Step 5 of 11" at the right and "Gates · 5 of 7 · retry 2" under the name. Nothing changes in the run file.
+
 ## 0.1.50
 - [everyone] A Mac that installs from the download no longer has macOS ask for Desktop, Documents and Downloads again after every update. The download is now signed the same way in every version, so macOS keeps the user's answers (folders, and the keychain's Always Allow). macOS asks one last time after this update, because it is the first one signed this way; tell the user to click Allow, and that it is the last time.
 

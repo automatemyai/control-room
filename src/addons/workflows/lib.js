@@ -74,7 +74,8 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 // One open run → its strip. o: { now, leadTurnAt (the lead's last finished turn, ms; null when Control Room does
 // not know the lead: then now), mtime (the file's, when it states no updated_at) }.
 //   name   "Release · 4.2"            the workflow's name and the run (its title, else its id)
-//   line   "step 5 of 11 · Gates · retry 2"   the current step's place and title
+//   pos    "Step 5 of 11"             the current step's place
+//   line   "Gates · 5 of 7 · retry 2" the current step's title, its count, "blocked", its retry
 //   count  "5 of 7"                   `done` of `applies_to`: what THAT step applies to, never the whole roster
 //   needs  true while waiting_on names the user; `what` is the first thing it waits for
 //   stale  the file is older than its lead's last turn by a day: drawn as stale, not as truth
@@ -83,10 +84,11 @@ function stripOf(run, entry, o = {}) {
   const i = currentIndex(run), step = i >= 0 ? run.steps[i] : null;
   const updated = run.updatedAt || o.mtime || 0, ref = o.leadTurnAt || o.now || 0;
   const stale = !!updated && ref - updated > DAY;
+  const count = !stale && step && step.appliesTo ? `${Math.min(step.done || 0, step.appliesTo)} of ${step.appliesTo}` : "";
   const parts = [];
   if (step) {
-    parts.push(`step ${i + 1} of ${run.steps.length}`);
     if (step.title) parts.push(step.title);
+    if (count) parts.push(count);
     if (step.status === "blocked") parts.push("blocked");
     if (step.retry) parts.push(`retry ${step.retry}`);
   }
@@ -94,8 +96,8 @@ function stripOf(run, entry, o = {}) {
   const days = stale ? Math.max(1, Math.floor(((o.now || ref) - updated) / DAY)) : 0;
   return {
     key: `${entry.id}/${run.runId}`, name: [entry.name, run.title || run.runId].filter(Boolean).join(" · "),
-    line: stale ? `No update in ${plural(days, "day")}` : parts.join(" · "),
-    count: !stale && step && step.appliesTo ? `${Math.min(step.done || 0, step.appliesTo)} of ${step.appliesTo}` : "",
+    pos: !stale && step ? `Step ${i + 1} of ${run.steps.length}` : "",
+    line: stale ? `No update in ${plural(days, "day")}` : parts.join(" · "), count,
     needs: mine.length > 0, what: (mine[0] && mine[0].what) || "", stale,
     lead: run.lead, helpers: run.helpers.map((h) => (h.state ? `${h.name} (${h.state})` : h.name)),
     segs: run.steps.map((s, n) => (n === i ? (s.status === "blocked" ? "b" : "c") : s.status === "done" ? "d" : s.status === "skipped" ? "s" : s.status === "blocked" ? "b" : "t")).join(""),

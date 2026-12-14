@@ -44,4 +44,4 @@ function fakeFlush(which) {
   renderRail(); refreshPanes();
 }
 
-module.exports = { runFlushSteps };
+module.exports = { runFlushSteps, fakeFlush };

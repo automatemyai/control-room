@@ -270,7 +270,28 @@ function attPlan(was, now) {
   return now.map((n, i) => { const w = was[i]; return !w ? "add" : w.html === n.html ? "keep" : n.src && w.src === n.src ? "state" : "swap"; });
 }
 
-const api = { attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
+// One layout for every run strip atop the agents (the flush tracker and each workflow run; SPEC "Run strips"): line one
+// is the name with its place at the right ("Step 3 of 8"; "Needs you" takes that slot and the place moves down), line
+// two the step's own words, then one solid bar the full width whatever the step count. A run of equal steps is one
+// slice, as wide as its count.
+// o: { name, pos, line, needs, stale, segs (a letter a step: d done, s skipped, c current, b blocked, t to do),
+//      tip (tooltip), tag ("div" | "button"), cls, attrs, tail (markup after the place: the phone's chevron),
+//      nowAttr (the breathing slice's phase attribute) }.
+function runBar(segs, nowAttr = "", extra = "") {
+  const runs = String(segs || "").replace(/[^dsctb]/g, "").match(/(.)\1*/g) || [];
+  if (!runs.length) return "";
+  return `<span class="rs-bar" aria-hidden="true">${runs.map((r) => `<i class="rs-seg rs-${r[0]}" style="flex-grow:${r.length}">${r[0] === "c" ? `<b${nowAttr}></b>` : ""}</i>`).join("")}${extra}</span>`;
+}
+function runStrip(o, esc) {
+  const tag = o.tag === "button" ? "button" : "div";
+  const side = o.needs ? `<span class="rs-needs">Needs you</span>` : o.pos ? `<span class="rs-pos">${esc(o.pos)}</span>` : "";
+  const line = [o.needs ? o.pos : "", o.line].filter(Boolean).join(" · ");
+  return `<${tag}${tag === "button" ? ` type="button"` : ""} class="rstrip${o.cls ? " " + o.cls : ""}${o.stale ? " stale" : ""}${o.needs ? " needs" : ""}"${o.tip ? ` title="${esc(o.tip)}"` : ""}${o.attrs || ""}>` +
+    `<span class="rs-head"><span class="rs-name">${esc(o.name)}</span>${side}${o.tail || ""}</span>` +
+    (line ? `<span class="rs-line">${esc(line)}</span>` : "") + (o.stale ? "" : runBar(o.segs, o.nowAttr)) + `</${tag}>`;
+}
+
+const api = { runBar, runStrip, attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
   nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
 if (typeof module !== "undefined" && module.exports) module.exports = api;

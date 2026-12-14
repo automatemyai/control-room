@@ -53,9 +53,11 @@ the old one, and only when a step changes, never every turn.
 ## What the strip says
 
 - **Name and run**: the entry's `name`, then the run's `title` (else its `run_id`).
-- **Place**: "step 5 of 11 · Gates · retry 2", from `current_step` (else the first step marked `current`).
-- **Count**: "5 of 7", the current step's `done` of `applies_to`: what THAT step applies to, never everyone.
-- **Needs you**: while any `waiting_on` row's `who` is `user`.
+- **Place**: "Step 5 of 11" at the right of the name, from `current_step` (else the first step marked `current`).
+- **Step line**: "Gates · 5 of 7 · retry 2": the step's title, then its count, the current step's `done` of
+  `applies_to` (what THAT step applies to, never everyone), "blocked", and its retry.
+- **Bar**: one solid line the full width, a slice a step (done, skipped faint, current breathing, blocked amber).
+- **Needs you**: while any `waiting_on` row's `who` is `user`; it takes the place's slot and the place leads the step line.
 - **Stale**: a file last updated more than a day before its lead's last finished turn reads "No update in N days"
   and is dimmed. When `lead` matches no roster key or name, the day is counted from now.
 
