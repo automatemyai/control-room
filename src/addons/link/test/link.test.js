@@ -479,6 +479,49 @@ test("lib: viewOf carries the other Mac's running flush (strip first, its lanes)
   assert.notEqual(L.stateSig({ ...base, robots: bots }), L.stateSig({ ...base, robots: { shown: [{ name: "Sync", health: "stale" }] } }));
 });
 
+test("lib: viewOf carries the other Mac's agents' browsers (names only, never watched) and its account switches", () => {
+  const roster = [{ key: "A", name: "Alpha" }, { key: "B", name: "Beta" }];
+  const browsers = [{ id: "b1", chat: "A", robot: null, owner: "Alpha", login: "depot", name: "Home Depot", startedAt: 5, off: false, noview: false, waiting: true, reason: "sign in", host: "x.example", tabs: 2, tabList: [{ id: "t", host: "x.example" }] },
+    { id: "b2", chat: "A", login: "lowes", name: "" }, { id: "b3", chat: null, robot: "com.x.sync", name: "Robot one" }, { id: "b4", chat: "Z", name: "Not on the list" }, { chat: "B", name: "", login: "" }, { chat: "B", name: 5 }, null, "x", []];
+  const v = L.viewOf({ roster, browsers, account: { live: "one@example.com", switches: [{ at: 100, to: "two@example.com", toShort: "two@" }, { at: "x", toShort: "bad@" }, { at: 0 }, null, { at: 200, to: "one@example.com", toShort: 7 }] } }, "Desk");
+  assert.deepEqual(v.browsers, { "A@Desk": [{ name: "Home Depot", login: "depot", noview: true }, { name: "", login: "lowes", noview: true }] }, "its agents' only, under the linked key; never an id, a host, a tab or a reason, and none viewable");
+  assert.deepEqual(v.switches, [{ at: 100, toShort: "two@" }, { at: 200, toShort: "" }], "a time and the short name; never the address");
+  assert.equal(JSON.stringify(v).includes("example.com"), false);
+  const A = require("../../../lib/activity").activityOf({}, v.browsers["A@Desk"]);
+  assert.equal(A.viewable, null, "the pill opens no live view of another Mac's browser");
+  assert.equal(A.title, "Chrome: Home Depot, Lowes");
+  assert.equal(L.viewOf({ roster, browsers: Array.from({ length: 20 }, () => ({ chat: "B", name: "n".repeat(300) })) }, "Desk").browsers["B@Desk"].length, 8);
+  assert.equal(L.viewOf({ roster, browsers: [{ chat: "B", name: "n".repeat(300) }] }, "Desk").browsers["B@Desk"][0].name.length, 80);
+  assert.equal(L.viewOf({ roster, account: { switches: Array.from({ length: 30 }, (_x, i) => ({ at: i + 1, toShort: "a@" })) } }, "Desk").switches[0].at, 11, "the newest 20");
+  for (const o of [L.viewOf({ roster }, "Desk"), L.viewOf({ roster, browsers: "x", account: "x" }, "Desk"), L.viewOf({ roster, browsers: [{ chat: "Z", name: "n" }], account: { switches: [] } }, "Desk"), L.viewOf({ roster, account: null }, "Desk")]) assert.equal("browsers" in o || "switches" in o, false);
+  // Each is a change this Mac reads; a Mac with none of them signs as before.
+  const base = { roster, agents: {}, muted: {} }, sig = L.stateSig(base);
+  assert.equal(L.stateSig({ ...base, browsers: [], account: { live: "one@example.com", switches: [] } }), sig);
+  assert.equal(L.stateSig({ ...base, browsers: [{ chat: null, name: "Robot one" }], account: null }), sig);
+  assert.notEqual(L.stateSig({ ...base, browsers }), sig);
+  assert.notEqual(L.stateSig({ ...base, browsers }), L.stateSig({ ...base, browsers: browsers.slice(0, 1) }));
+  assert.notEqual(L.stateSig({ ...base, account: { switches: [{ at: 100, toShort: "two@" }] } }), sig);
+  assert.equal(L.stateSig({ ...base, browsers: [{ ...browsers[0], host: "y.example", tabs: 9 }] }), L.stateSig({ ...base, browsers: [browsers[0]] }), "a tab that moved there is nothing this Mac draws");
+});
+
+test("page: the Mac in view's browsers and account switches are read from its view alone; none on This Mac", async () => {
+  const p = viewPage();
+  assert.deepEqual(p.val('lkBrowsers("a@Laptop")'), []);
+  assert.deepEqual(p.val("lkSwitches()"), []);
+  p.answers.there = { ...p.answers.there, browsers: [{ id: "b1", chat: "a", name: "Home Depot", login: "depot" }], account: { switches: [{ at: 100, to: "two@example.com", toShort: "two@" }] } };
+  await p.get('lkPick("Laptop")');
+  assert.deepEqual(p.val('lkBrowsers("a@Laptop")'), [{ name: "Home Depot", login: "depot", noview: true }]);
+  assert.deepEqual(p.val('lkBrowsers("b@Laptop")'), []);
+  assert.deepEqual(p.val('lkBrowsers("constructor")'), []);
+  assert.deepEqual(p.val("lkSwitches()"), [{ at: 100, toShort: "two@" }]);
+  await p.get("lkPick(null)");
+  assert.deepEqual(p.val('lkBrowsers("a@Laptop")'), []);
+  assert.deepEqual(p.val("lkSwitches()"), []);
+  const src = (f) => fs.readFileSync(path.join(__dirname, "..", "..", "..", "renderer", f), "utf8");
+  assert.match(src("browserview.js"), /const bvForChat = \(k\) => \(typeof isLinked === "function" && isLinked\(k\) \? \(typeof lkBrowsers === "function" \? lkBrowsers\(k\) : \[\]\) : bvList\.filter\(\(b\) => b\.chat === k\)\);/, "a linked row's pill: that Mac's browsers, never this Mac's list");
+  assert.match(src("chat.js"), /\(isLinked\(k\) \? typeof lkSwitches === "function" && lkSwitches\(\) : typeof acctView === "object" && acctView && acctView\.switches\) \|\| \[\]/, "a linked chat's notes: that Mac's switches, never this Mac's");
+});
+
 test("page: the Mac in view's flush, lead and robots are drawn from its read alone; none on This Mac", async () => {
   const p = viewPage();
   p.ctx.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1550,7 +1593,7 @@ test("a linked chat in the page: the link's foot where the composer would be, it
   assert.match(app, /if \(typeof lkApply === "function"\) lkApply\(\);[^\n]*\n\}\n/, "takeState's last step");
   assert.match(app, /if \(typeof lkAfterState === "function"\) lkAfterState\(\);/);
   assert.match(app, /if \(typeof lkRailDraw === "function"\) lkRailDraw\(\);/);
-  assert.match(chat, /\(!isLinked\(k\) && typeof acctView === "object" && acctView && acctView\.switches\)/);
+  assert.match(chat, /\(isLinked\(k\) \? typeof lkSwitches === "function" && lkSwitches\(\) : typeof acctView === "object" && acctView && acctView\.switches\) \|\| \[\]/, "never this Mac's switches in a linked chat");
   assert.match(chat, /r = await \(isLinked\(k\) \? lkOlder\(k\) : window\.cr\.olderHistory\(k\)\);/);
   // This file asks a linked Mac for three reads, the one send and the one read mark; the box's files, commands, Mode
   // and Model are asked by compose.js and picker.js (pinned in the box test above).

@@ -180,7 +180,8 @@ const LK_CHECK = '<svg class="lk-check" width="12" height="12" viewBox="0 0 24 2
 
 // The Mac in view stands in for this Mac's rows. The lead, the flush view and the mail chips are this Mac's: none there
 // (so no regrouped rows, lock stages, lead prompts or Flush screen for that Mac). What shows of its flush, lead and
-// robots is drawn from lkData alone: the strip (lkStrips), the school (lkExtras), the Robots group (lkBots).
+// robots is drawn from lkData alone: the strip (lkStrips), the school (lkExtras), the Robots group (lkBots); so are
+// its agents' browsers (lkBrowsers) and its account switches (lkSwitches).
 function lkApply() {
   if (!linkView) return;
   const v = lkData || { roster: [], agents: {}, muted: {}, groups: {} };
@@ -239,6 +240,11 @@ document.addEventListener("click", (e) => {
   try { localStorage.setItem("cr.linkRobotsOpen", lkBotsOpen ? "1" : "0"); } catch { /* this open only */ }
   renderRail();
 });
+// The Mac in view's browsers held for one of its agents (browserview.js bvForChat asks by name): names for the row's and
+// the chat header's activity pill. Never a tile, Watch or picture: a browser on another Mac is not watched from here.
+const lkBrowsers = (k) => (linkView && lkData && lkData.browsers && Object.prototype.hasOwnProperty.call(lkData.browsers, k) && Array.isArray(lkData.browsers[k]) ? lkData.browsers[k] : []);
+// When the Mac in view's Claude account switched (chat.js logHtml asks by name): its chats' note lines, never this Mac's.
+const lkSwitches = () => (linkView && lkData && Array.isArray(lkData.switches) ? lkData.switches : []);
 // The aquarium draws the Mac in view's agents as that Mac's own creatures; back on This Mac (or the theme off): none.
 function lkFish(map) { if (globalThis.CRAquarium && CRAquarium.setLinkedAssign) CRAquarium.setLinkedAssign(map || null); }
 

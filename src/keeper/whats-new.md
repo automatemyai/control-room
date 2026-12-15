@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.59
+- [addon:link] Looking at another Mac now also shows the browsers its agents hold, by name on each agent's row and chat header (named only: a browser on another Mac is never watched from here), and that Mac's own account-switch notes in its chats. Only the Mac you look from needs this version.
+
 ## 0.1.58
 - [addon:link] Looking at another Mac now also shows its running flush as a strip above its agents, its Robots group (running or needing a look), and each agent's mode mark on its row, which switches the mode there. With the aquarium on, that Mac's flush school swims behind its own lead. Only the Mac you look from needs this version.
 

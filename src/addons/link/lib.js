@@ -269,7 +269,8 @@ function partsOf(snapshot) {
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   const roster = (Array.isArray(s.roster) ? s.roster : []).filter((a) => a && typeof a.key === "string" && a.key && typeof a.name === "string");
   return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups), fish: obj(s.fish), workflows: Array.isArray(s.workflows) ? s.workflows : [], modelSwitch: s.modelSwitch === true,
-    flush: obj(s.flush), lead: typeof s.lead === "string" ? s.lead : "", robots: Array.isArray(obj(s.robots).shown) ? s.robots.shown : [] };
+    flush: obj(s.flush), lead: typeof s.lead === "string" ? s.lead : "", robots: Array.isArray(obj(s.robots).shown) ? s.robots.shown : [],
+    browsers: Array.isArray(s.browsers) ? s.browsers : [], switches: Array.isArray(obj(s.account).switches) ? s.account.switches : [] };
 }
 
 // How many of a Mac's agents wait on the user (the picker's quiet count), from its snapshot: the rows whose look is
@@ -312,6 +313,25 @@ function botsOf(list) {
   return (Array.isArray(list) ? list : []).filter((b) => b && typeof b === "object" && typeof b.name === "string" && b.name && BOT_HEALTH.has(b.health)).slice(0, 40)
     .map((b) => ({ name: b.name.slice(0, 120), health: b.health, line: typeof b.line === "string" ? b.line.slice(0, 200) : "" }));
 }
+// A linked Mac's browsers held for its agents (its snapshot's `browsers`), by chat: a name each, at most 8 a chat. Never
+// an id, a host or a tab, and every one marked `noview`: a browser on another Mac is named here, never watched.
+const BROWSERS_A_CHAT = 8;
+function browsersOf(list, keys) {
+  const out = new Map(), str = (v) => (typeof v === "string" ? v.slice(0, 80) : "");
+  for (const b of Array.isArray(list) ? list : []) {
+    if (!b || typeof b !== "object" || Array.isArray(b) || typeof b.chat !== "string" || !keys.has(b.chat) || !(str(b.name) || str(b.login))) continue;
+    const l = out.get(b.chat) || out.set(b.chat, []).get(b.chat);
+    if (l.length < BROWSERS_A_CHAT) l.push({ name: str(b.name), login: str(b.login), noview: true });
+  }
+  return out;
+}
+// When a linked Mac's Claude account switched (its snapshot's `account.switches`): a time and the short name each chat's
+// note line says, the newest 20. Never the whole address, nor anything else of its account.
+const SWITCHES_KEPT = 20;
+function switchesOf(list) {
+  return (Array.isArray(list) ? list : []).filter((e) => e && typeof e === "object" && Number.isFinite(e.at) && e.at > 0).slice(-SWITCHES_KEPT)
+    .map((e) => ({ at: e.at, toShort: typeof e.toShort === "string" ? e.toShort.slice(0, 80) : "" }));
+}
 const linkedKey = (key, mac) => `${key}@${mac}`;
 function splitKey(k) {
   const i = typeof k === "string" ? k.lastIndexOf("@") : -1;
@@ -322,9 +342,9 @@ function splitKey(k) {
 
 // What this Mac draws of a linked Mac: its rows only, every key carrying the Mac. → { mac, roster, agents, muted,
 // groups, modelSwitch? (true: that Mac can carry a model pick out, so the box's Model is a menu) }. A record's own pointers at other agents there (waitingOn) are re-keyed too; nothing else of
-// the other Mac's snapshot (settings, account, usage, notes, its own linked Macs) crosses into this Mac's page.
+// the other Mac's snapshot (settings, usage, notes, its own linked Macs; of its account only when it switched) crosses into this Mac's page.
 function viewOf(snapshot, mac) {
-  const { roster, agents, muted, groups, fish, workflows, modelSwitch, flush, lead, robots } = partsOf(snapshot);
+  const { roster, agents, muted, groups, fish, workflows, modelSwitch, flush, lead, robots, browsers, switches } = partsOf(snapshot);
   const keys = new Set(roster.map((a) => a.key)), k = (key) => linkedKey(key, mac);
   const own = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
   const rekey = (o) => Object.fromEntries(Object.entries(o).map(([key, v]) => [keys.has(key) ? k(key) : key, v]));
@@ -349,13 +369,18 @@ function viewOf(snapshot, mac) {
   if (lead && keys.has(lead)) out.lead = k(lead);
   const bots = botsOf(robots);
   if (bots.length) out.robots = bots;
+  // Its agents' browsers, for each row's activity pill; its account switches, for the note lines in its chats.
+  const bw = browsersOf(browsers, keys), sw = switchesOf(switches);
+  if (bw.size) out.browsers = Object.fromEntries([...bw].map(([chat, l]) => [k(chat), l]));
+  if (sw.length) out.switches = sw;
   return out;
 }
 
 // What makes a linked Mac read this one again: its rows' state, never this Mac's own view of other Macs (else two
 // linked Macs would wake each other for ever).
 const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted, ...(p.modelSwitch ? [true] : []), ...(Object.keys(p.fish).length ? [p.fish] : []), ...(p.workflows.length ? [stripsOf(p.workflows)] : []),
-  ...(() => { const f = flushOf(p.flush, new Set(p.roster.map((a) => a.key))), b = botsOf(p.robots); return f || p.lead || b.length ? [{ f, lead: p.lead, b }] : []; })()])).digest("base64"); };
+  ...(() => { const f = flushOf(p.flush, new Set(p.roster.map((a) => a.key))), b = botsOf(p.robots); return f || p.lead || b.length ? [{ f, lead: p.lead, b }] : []; })(),
+  ...(() => { const bw = [...browsersOf(p.browsers, new Set(p.roster.map((a) => a.key)))], sw = switchesOf(p.switches); return bw.length || sw.length ? [{ bw, sw }] : []; })()])).digest("base64"); };
 
 // One peer's row for the picker, never its key. c: the client's state for it.
 function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
@@ -372,4 +397,4 @@ module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
   MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
-  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, viewOf, stateSig, peerRow };
+  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, viewOf, stateSig, peerRow };

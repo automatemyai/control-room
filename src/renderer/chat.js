@@ -211,8 +211,8 @@ function holdLiveCard(k, blocks) {
 const firstDrawn = {};
 function logHtml(k, keepTop = false) {
   // Account and model switches show as note lines at their time (lib/acctview.js; never a transcript row).
-  // A linked Mac's chat never carries this Mac's account switches.
-  const list = CRAcct.mergeNotes(items[k] || [], [...((!isLinked(k) && typeof acctView === "object" && acctView && acctView.switches) || []), ...(rec(k).modelSwitches || [])]);
+  // A linked Mac's chat never carries this Mac's account switches: it carries that Mac's own (the link add-on's lkSwitches).
+  const list = CRAcct.mergeNotes(items[k] || [], [...((isLinked(k) ? typeof lkSwitches === "function" && lkSwitches() : typeof acctView === "object" && acctView && acctView.switches) || []), ...(rec(k).modelSwitches || [])]);
   const working = rec(k).status === "working", subagents = rec(k).subagents || [];
   const waiting = CRState.waitingChip(rec(k), Date.now(), shortName);
   if (!list.length && !working && !subagents.length && !waiting) {

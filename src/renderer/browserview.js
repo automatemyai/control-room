@@ -33,7 +33,9 @@ const bvById = (id) => bvList.find((b) => b.id === id) || null;
 // The user last picked a tab in, so the tile follows the user's pick.
 let bvGroups = {};
 const bvPick = {};
-const bvForChat = (k) => bvList.filter((b) => b.chat === k); // every browser (the row pill counts them)
+// Every browser of a lane (the row pill counts them). A linked Mac's agent: that Mac's own, by name only (the link
+// add-on's lkBrowsers), never this Mac's list; none of them has a tile or a live view here.
+const bvForChat = (k) => (typeof isLinked === "function" && isLinked(k) ? (typeof lkBrowsers === "function" ? lkBrowsers(k) : []) : bvList.filter((b) => b.chat === k));
 const bvLeadOf = (k) => (bvGroups[k] ? [bvGroups[k].lead] : []); // the one the tile shows
 const bvMark = (b) => CRBvLayout.tabsMark(b && b.chat && bvGroups[b.chat] ? bvGroups[b.chat].tabs : 0);
 
