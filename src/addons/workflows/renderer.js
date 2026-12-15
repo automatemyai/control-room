@@ -44,7 +44,8 @@ function wfDraw() {
 
 // app.js takeState, every push.
 function workflowsTake(s) {
-  wfRows = Array.isArray(s && s.workflows) ? s.workflows.filter((w) => w && typeof w === "object") : [];
+  // Another Mac in view (the link add-on): this Mac's runs step aside with its agents; that Mac's strips are the link add-on's (lkStrips).
+  wfRows = typeof linkView !== "undefined" && linkView ? [] : Array.isArray(s && s.workflows) ? s.workflows.filter((w) => w && typeof w === "object") : [];
   wfDraw();
 }
 

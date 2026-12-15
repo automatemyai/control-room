@@ -431,6 +431,21 @@ test("lib: viewOf carries each row's creature under its linked key, and only a r
   assert.equal(L.stateSig({ roster: [], agents: {}, muted: {} }), L.stateSig({ roster: [], agents: {}, muted: {}, fish: {} }));
 });
 
+test("lib: viewOf carries the other Mac's run strips, each field checked and cut", () => {
+  const strip = { key: "flush/1", name: "Owner cycle · December", pos: "Step 3 of 8", line: "Gates · 5 of 7", count: "5 of 7", needs: true, what: "Approve the list", stale: false, lead: "A", helpers: ["B (working)", 5], segs: "ddcttttt", dir: "/Users/x/secret" };
+  const v = L.viewOf({ roster: [], workflows: [strip, { name: "", segs: "c" }, "x", null, { name: "Bad bar", segs: "<i>", needs: "yes", helpers: "B" }] }, "Desk");
+  assert.deepEqual(v.workflows, [
+    { name: "Owner cycle · December", pos: "Step 3 of 8", line: "Gates · 5 of 7", needs: true, stale: false, what: "Approve the list", lead: "A", helpers: ["B (working)"], segs: "ddcttttt" },
+    { name: "Bad bar", pos: "", line: "", needs: false, stale: false, what: "", lead: "", helpers: [], segs: "" }]);
+  assert.equal(L.viewOf({ roster: [], workflows: Array.from({ length: 20 }, (_x, i) => ({ name: "Run " + i })) }, "Desk").workflows.length, 8);
+  assert.equal(L.viewOf({ roster: [], workflows: [{ name: "x".repeat(500) }] }, "Desk").workflows[0].name.length, 120);
+  assert.equal("workflows" in L.viewOf({ roster: [], workflows: [] }, "Desk"), false);
+  // A step that moved there is a change this Mac reads; a Mac with no runs signs as before.
+  const base = { roster: [], agents: {}, muted: {} };
+  assert.notEqual(L.stateSig({ ...base, workflows: [strip] }), L.stateSig({ ...base, workflows: [{ ...strip, pos: "Step 4 of 8" }] }));
+  assert.equal(L.stateSig(base), L.stateSig({ ...base, workflows: [] }));
+});
+
 test("lib: viewOf re-keys the rows, their records, mutes and waitingOn, and carries nothing else of the other Mac", () => {
   const theirs = { roster: [{ key: "A", name: "Alpha", letter: "A", pane: "%1", cwd: "/Users/x/secret" }, { key: "B", name: "Beta", desk: true }, { key: "C", name: "No record" }, { name: "no key" }],
     agents: { A: { status: "needs", lastSeq: 7, waitingOn: { B: 1700000000000, "elsewhere": 5 } }, B: { status: "working" }, Z: { status: "needs" } },

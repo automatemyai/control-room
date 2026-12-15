@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.57
+- [addon:link] Looking at another Mac now shows its running workflows above its agents, the same strips that Mac shows. Only the Mac you look from needs this version.
+
 ## 0.1.56
 - [addon:link] Aquarium: another Mac's agents now swim as the creatures that Mac gave them. Before, every one of them drew as a guppy. Only the Mac you look from needs this version.
 

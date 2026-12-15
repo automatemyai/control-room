@@ -186,6 +186,20 @@ function lkApply() {
   agents = v.agents; muted = v.muted; leadKey = null; flush = null; mailCounts = null;
   groupNames = { agents: (v.groups && v.groups.agents) || "Agents", desk: (v.groups && v.groups.desk) || "Desk" };
   lkFish(v.fish);
+  lkStrips(v.workflows);
+}
+// The Mac in view's open runs, atop its agents where this Mac's own strips sit (core's one layout, lib/ui.js runStrip).
+// Its own box, so it needs no add-on of this Mac's; nothing in it is a button. Back on This Mac: empty and hidden.
+let lkStripsDrawn = "";
+function lkStrips(list) {
+  const after = document.getElementById(window.CR_PHONE ? "pflush" : "flush");
+  if (!after || !after.parentNode) return;
+  let el = document.getElementById("lkwf");
+  if (!el) { el = document.createElement("div"); el.id = "lkwf"; el.className = "lkwf"; el.hidden = true; after.parentNode.insertBefore(el, after.nextSibling); }
+  const tip = (w) => [w.lead ? `Lead: ${w.lead}` : "", w.helpers && w.helpers.length ? `Helpers: ${w.helpers.join(", ")}` : "", w.needs && w.what ? `Needs you: ${w.what}` : ""].filter(Boolean).join("\n");
+  const html = (Array.isArray(list) ? list : []).map((w) => CRUi.runStrip({ name: w.name, pos: w.pos, line: w.line, needs: w.needs, stale: w.stale, segs: w.segs, tip: tip(w), cls: "wf-strip" }, esc)).join("");
+  if (html === lkStripsDrawn) return;
+  lkStripsDrawn = html; el.innerHTML = html; el.hidden = !html;
 }
 // The aquarium draws the Mac in view's agents as that Mac's own creatures; back on This Mac (or the theme off): none.
 function lkFish(map) { if (globalThis.CRAquarium && CRAquarium.setLinkedAssign) CRAquarium.setLinkedAssign(map || null); }
@@ -224,7 +238,7 @@ async function lkPick(mac, open) {
     if (!linkView) lkHereGroups = groupNames;
     for (const k of Object.keys(items)) if (isLinked(k)) { delete items[k]; delete lkOlderAt[k]; delete lkAsked[k]; delete lkMissed[k]; } // read again on return
     linkView = mac; lkData = null; lkSig = ""; lkErr = "";
-    if (mac) lkTakeRead(r); else { groupNames = lkHereGroups || groupNames; lkFish(null); }
+    if (mac) lkTakeRead(r); else { groupNames = lkHereGroups || groupNames; lkFish(null); lkStrips(null); }
     takeState(crAddonSnap);
     const L = (!window.CR_PHONE && lkLay[mac || ""]) || { panes: [], focused: null }; // the phone shows one screen: no chats to put back
     panes = L.panes.filter((k) => byKey[k] || (!mac && typeof isInbox === "function" && isInbox(k))).slice(0, MAX_SPLITS);

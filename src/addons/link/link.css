@@ -66,3 +66,8 @@
 .lk-ud-busy { background: var(--blue, #0a84ff); opacity: 1; animation: lk-ud-pulse 1.4s ease-in-out infinite; }
 @keyframes lk-ud-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .lk-ud-busy { animation: none; } }
+
+/* The Mac in view's run strips (renderer.js lkStrips): the box only; the strip is core's (styles.css "run strips"). */
+.lkwf { flex: none; margin: 0 14px 10px; display: flex; flex-direction: column; gap: 10px; }
+.lkwf[hidden] { display: none; }
+.phone .lkwf { margin: 0 16px 16px; gap: 8px; }
