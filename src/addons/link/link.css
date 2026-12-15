@@ -71,3 +71,5 @@
 .lkwf { flex: none; margin: 0 14px 10px; display: flex; flex-direction: column; gap: 10px; }
 .lkwf[hidden] { display: none; }
 .phone .lkwf { margin: 0 16px 16px; gap: 8px; }
+/* A linked Mac's robots: plain rows, never buttons (its robot pages are that Mac's). */
+.srobot.lk-bot, .srobot.lk-bot:hover { box-sizing: border-box; cursor: default; background: none; color: var(--muted); }

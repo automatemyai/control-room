@@ -268,7 +268,8 @@ function partsOf(snapshot) {
   const s = snapshot && typeof snapshot === "object" ? snapshot : {};
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   const roster = (Array.isArray(s.roster) ? s.roster : []).filter((a) => a && typeof a.key === "string" && a.key && typeof a.name === "string");
-  return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups), fish: obj(s.fish), workflows: Array.isArray(s.workflows) ? s.workflows : [], modelSwitch: s.modelSwitch === true };
+  return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups), fish: obj(s.fish), workflows: Array.isArray(s.workflows) ? s.workflows : [], modelSwitch: s.modelSwitch === true,
+    flush: obj(s.flush), lead: typeof s.lead === "string" ? s.lead : "", robots: Array.isArray(obj(s.robots).shown) ? s.robots.shown : [] };
 }
 
 // How many of a Mac's agents wait on the user (the picker's quiet count), from its snapshot: the rows whose look is
@@ -291,6 +292,26 @@ function stripsOf(list) {
     helpers: (Array.isArray(w.helpers) ? w.helpers : []).filter((h) => typeof h === "string").slice(0, 12).map((h) => h.slice(0, 80)),
     segs: typeof w.segs === "string" && STRIP_SEGS.test(w.segs) ? w.segs : "" })).filter((w) => w.name);
 }
+// A linked Mac's running flush (its flush add-on's snapshot part), checked and cut: the strip atop its agents (the one
+// layout of every run strip; a plain strip here, the Flush screen stays each Mac's own) and the lanes in it (the
+// aquarium's school). Null unless one is running: the done moment is for a window that watched it run.
+const FLUSH_SEGS = 8;
+function flushOf(f, keys) {
+  if (!f || f.phase !== "running" || !Number.isFinite(f.n) || !Number.isInteger(f.step) || f.step < 0 || f.step > FLUSH_SEGS) return null;
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const lanes = f.lanes && typeof f.lanes === "object" && !Array.isArray(f.lanes) ? f.lanes : {};
+  return { n: f.n, step: f.step,
+    strip: { name: str(f.title, 120) || "Flush " + f.n, pos: `Step ${Math.min(f.step, FLUSH_SEGS - 1) + 1} of ${FLUSH_SEGS}`, line: [str(f.label, 120), str(f.count, 60)].filter(Boolean).join(" · "),
+      needs: false, stale: false, what: "", lead: "", helpers: [], segs: Array.from({ length: FLUSH_SEGS }, (_, i) => (i < f.step ? "d" : i === f.step ? "c" : "t")).join("") },
+    keys: Object.keys(lanes).filter((key) => keys.has(key) && lanes[key] && lanes[key].group === "flush") };
+}
+// A linked Mac's robots running or needing a look (its robots add-on's `shown`): a name, a health this page draws and
+// a line each, at most 40. Never an id: a row here opens nothing.
+const BOT_HEALTH = new Set(["failed", "notloaded", "stale", "running", "tested", "waiting"]);
+function botsOf(list) {
+  return (Array.isArray(list) ? list : []).filter((b) => b && typeof b === "object" && typeof b.name === "string" && b.name && BOT_HEALTH.has(b.health)).slice(0, 40)
+    .map((b) => ({ name: b.name.slice(0, 120), health: b.health, line: typeof b.line === "string" ? b.line.slice(0, 200) : "" }));
+}
 const linkedKey = (key, mac) => `${key}@${mac}`;
 function splitKey(k) {
   const i = typeof k === "string" ? k.lastIndexOf("@") : -1;
@@ -303,7 +324,7 @@ function splitKey(k) {
 // groups, modelSwitch? (true: that Mac can carry a model pick out, so the box's Model is a menu) }. A record's own pointers at other agents there (waitingOn) are re-keyed too; nothing else of
 // the other Mac's snapshot (settings, account, usage, notes, its own linked Macs) crosses into this Mac's page.
 function viewOf(snapshot, mac) {
-  const { roster, agents, muted, groups, fish, workflows, modelSwitch } = partsOf(snapshot);
+  const { roster, agents, muted, groups, fish, workflows, modelSwitch, flush, lead, robots } = partsOf(snapshot);
   const keys = new Set(roster.map((a) => a.key)), k = (key) => linkedKey(key, mac);
   const own = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
   const rekey = (o) => Object.fromEntries(Object.entries(o).map(([key, v]) => [keys.has(key) ? k(key) : key, v]));
@@ -319,14 +340,22 @@ function viewOf(snapshot, mac) {
   const theirs = {};
   for (const a of roster) if (own(fish, a.key) && typeof fish[a.key] === "string" && FISH_ID.test(fish[a.key])) theirs[k(a.key)] = fish[a.key];
   if (Object.keys(theirs).length) out.fish = theirs;
-  const strips = stripsOf(workflows);
+  // Its running flush: the strip leads its run strips; its lanes and its number (carrying the Mac, so it is never
+  // taken for this Mac's own flush) are the aquarium's. Its lead agent: the school's leader. Its robots: plain rows.
+  const fl = flushOf(flush, keys);
+  const strips = [...(fl ? [fl.strip] : []), ...stripsOf(workflows)];
   if (strips.length) out.workflows = strips;
+  if (fl) out.flush = { n: `${fl.n}@${mac}`, phase: "running", step: fl.step, keys: fl.keys.map(k) };
+  if (lead && keys.has(lead)) out.lead = k(lead);
+  const bots = botsOf(robots);
+  if (bots.length) out.robots = bots;
   return out;
 }
 
 // What makes a linked Mac read this one again: its rows' state, never this Mac's own view of other Macs (else two
 // linked Macs would wake each other for ever).
-const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted, ...(p.modelSwitch ? [true] : []), ...(Object.keys(p.fish).length ? [p.fish] : []), ...(p.workflows.length ? [stripsOf(p.workflows)] : [])])).digest("base64"); };
+const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted, ...(p.modelSwitch ? [true] : []), ...(Object.keys(p.fish).length ? [p.fish] : []), ...(p.workflows.length ? [stripsOf(p.workflows)] : []),
+  ...(() => { const f = flushOf(p.flush, new Set(p.roster.map((a) => a.key))), b = botsOf(p.robots); return f || p.lead || b.length ? [{ f, lead: p.lead, b }] : []; })()])).digest("base64"); };
 
 // One peer's row for the picker, never its key. c: the client's state for it.
 function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
@@ -343,4 +372,4 @@ module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
   MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
-  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };
+  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, viewOf, stateSig, peerRow };

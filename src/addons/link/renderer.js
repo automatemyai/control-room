@@ -178,7 +178,9 @@ const lkReadAt = {};         // linked key -> when "read" was last sent for it
 const LK_CHEV = '<svg class="lk-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const LK_CHECK = '<svg class="lk-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
-// The Mac in view stands in for this Mac's rows. The lead, the flush view and the mail chips are this Mac's: none there.
+// The Mac in view stands in for this Mac's rows. The lead, the flush view and the mail chips are this Mac's: none there
+// (so no regrouped rows, lock stages, lead prompts or Flush screen for that Mac). What shows of its flush, lead and
+// robots is drawn from lkData alone: the strip (lkStrips), the school (lkExtras), the Robots group (lkBots).
 function lkApply() {
   if (!linkView) return;
   const v = lkData || { roster: [], agents: {}, muted: {}, groups: {} };
@@ -201,6 +203,42 @@ function lkStrips(list) {
   if (html === lkStripsDrawn) return;
   lkStripsDrawn = html; el.innerHTML = html; el.hidden = !html;
 }
+// The Mac in view's flush and lead for a scene (themer.js extrasNow asks by name): null on This Mac.
+function lkExtras() { return linkView ? { flush: (lkData && lkData.flush) || null, lead: (lkData && lkData.lead) || null } : null; }
+// The Mac in view's robots running or needing a look, under its agents where this Mac's own Robots group sits: folded
+// until opened (its own memory), a count and the worst dot on the header. A row is not a button: its page is that Mac's.
+const LK_BOT_CHEV = '<svg class="rb-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>';
+const LK_BOT_WORD = { failed: "Failed", stale: "Stale", notloaded: "Not loaded", running: "Running", tested: "Test run only", waiting: "Fixed, waiting" };
+const LK_BOT_WORST = ["failed", "notloaded", "stale", "running"];
+let lkBotsOpen = false;
+try { lkBotsOpen = localStorage.getItem("cr.linkRobotsOpen") === "1"; } catch { /* folded */ }
+const lkBots = () => (linkView && lkData && Array.isArray(lkData.robots) ? lkData.robots : []);
+const lkBotWorst = (list) => LK_BOT_WORST.find((h) => list.some((b) => b.health === h)) || (list[0] && list[0].health) || "";
+const lkBotLine = (b) => { const l = b.line || LK_BOT_WORD[b.health] || ""; return b.health === "running" && l.startsWith("Running · ") ? l.slice(10) : l; };
+const lkBotHead = (list) => `${LK_BOT_CHEV}<span>Robots</span><span class="gcount">${list.length}</span>` +
+  (lkBotsOpen ? "" : `<span class="rb-dot rb-${esc(lkBotWorst(list))}" title="${esc(LK_BOT_WORD[lkBotWorst(list)] || "")}"></span>`);
+const lkBotInner = (b) => `<span class="rb-dot rb-${esc(b.health)}"></span><span class="sr-name">${esc(b.name)}</span><span class="sr-line">${esc(lkBotLine(b))}</span>`;
+const lkBotTip = (b) => [b.name, LK_BOT_WORD[b.health] || b.health].join(" · ");
+// The Mac window's rail (app.js renderRail).
+function lkRobotsHtml() {
+  const list = lkBots();
+  if (!list.length) return "";
+  return `<button type="button" class="group rb-fold${lkBotsOpen ? " open" : ""}" data-lk-botsfold aria-expanded="${lkBotsOpen}">${lkBotHead(list)}</button>` +
+    (lkBotsOpen ? list.map((b) => `<div class="srobot lk-bot" title="${esc(lkBotTip(b))}">${lkBotInner(b)}</div>`).join("") : "");
+}
+// The phone's list (phone.js renderRail, patchList rows).
+function lkRobotRows() {
+  const list = lkBots();
+  if (!list.length) return [];
+  return [{ id: "g:lkrobots", tag: "button", cls: "pgroup rb-fold" + (lkBotsOpen ? " open" : ""), html: lkBotHead(list), attrs: { "data-lk-botsfold": "", "aria-expanded": String(lkBotsOpen) } },
+    ...(lkBotsOpen ? list : []).map((b, i) => ({ id: "lkrb:" + i, tag: "div", cls: "srobot lk-bot", html: lkBotInner(b) }))];
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest || !e.target.closest("[data-lk-botsfold]")) return;
+  lkBotsOpen = !lkBotsOpen;
+  try { localStorage.setItem("cr.linkRobotsOpen", lkBotsOpen ? "1" : "0"); } catch { /* this open only */ }
+  renderRail();
+});
 // The aquarium draws the Mac in view's agents as that Mac's own creatures; back on This Mac (or the theme off): none.
 function lkFish(map) { if (globalThis.CRAquarium && CRAquarium.setLinkedAssign) CRAquarium.setLinkedAssign(map || null); }
 

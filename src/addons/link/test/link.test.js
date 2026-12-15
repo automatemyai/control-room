@@ -446,6 +446,66 @@ test("lib: viewOf carries the other Mac's run strips, each field checked and cut
   assert.equal(L.stateSig(base), L.stateSig({ ...base, workflows: [] }));
 });
 
+test("lib: viewOf carries the other Mac's running flush (strip first, its lanes), its lead and its robots", () => {
+  const roster = [{ key: "A", name: "Alpha" }, { key: "B", name: "Beta" }, { key: "I", name: "Lead" }];
+  const flush = { n: 12, title: "", phase: "running", step: 2, label: "Pushing", count: "3 of 5", startedAt: 5, summary: { text: "x" },
+    lanes: { A: { group: "flush", stage: "Waiting on push", tone: "lock" }, B: { group: "notes" }, I: { group: "flush" }, Z: { group: "flush" }, __proto__: { Q: { group: "flush" } } } };
+  const bots = { total: 9, alert: true, shown: [{ id: "com.x.sync", name: "Sync", health: "failed", line: "Failed · 2 h ago", purpose: "p" }, { name: "Ok one", health: "ok" }, { name: "", health: "running" }, { name: "Odd", health: "<b>" }, null, { name: "Run", health: "running", line: 5 }] };
+  const v = L.viewOf({ roster, flush, lead: "I", robots: bots, workflows: [{ name: "Owner cycle", segs: "c" }] }, "Desk");
+  assert.deepEqual(v.workflows[0], { name: "Flush 12", pos: "Step 3 of 8", line: "Pushing · 3 of 5", needs: false, stale: false, what: "", lead: "", helpers: [], segs: "ddcttttt" });
+  assert.equal(v.workflows[1].name, "Owner cycle");
+  assert.deepEqual(v.flush, { n: "12@Desk", phase: "running", step: 2, keys: ["A@Desk", "I@Desk"] }, "only its rows in the flush group; a number never this Mac's own");
+  assert.equal(v.lead, "I@Desk");
+  assert.deepEqual(v.robots, [{ name: "Sync", health: "failed", line: "Failed · 2 h ago" }, { name: "Run", health: "running", line: "" }], "never an id or a purpose; only a health this page draws");
+  assert.equal(L.viewOf({ roster, flush: { ...flush, title: "Flush 12 · notes" } }, "Desk").workflows[0].name, "Flush 12 · notes");
+  assert.equal(L.viewOf({ roster, flush: { ...flush, step: 8 } }, "Desk").workflows[0].pos, "Step 8 of 8");
+  // Nothing drawn of a flush that is done, or one this page cannot read; a lead off its roster is no lead.
+  for (const bad of [{ ...flush, phase: "done" }, { ...flush, n: "12" }, { ...flush, step: 1.5 }, { ...flush, step: 9 }, { ...flush, step: -1 }, null, "x", []]) {
+    const o = L.viewOf({ roster, flush: bad }, "Desk");
+    assert.equal("flush" in o || "workflows" in o, false, JSON.stringify(bad));
+  }
+  assert.deepEqual(L.viewOf({ roster, flush: { ...flush, lanes: null } }, "Desk").flush.keys, []);
+  for (const o of [L.viewOf({ roster, lead: "Z" }, "Desk"), L.viewOf({ roster, lead: 5 }, "Desk"), L.viewOf({ roster }, "Desk")]) assert.equal("lead" in o, false);
+  for (const r of [null, {}, { shown: "x" }, { shown: [] }, []]) assert.equal("robots" in L.viewOf({ roster, robots: r }, "Desk"), false);
+  assert.equal(L.viewOf({ roster, robots: { shown: Array.from({ length: 60 }, (_x, i) => ({ name: "R" + i, health: "stale" })) } }, "Desk").robots.length, 40);
+  // Each is a change this Mac reads; a Mac with none of them signs as before.
+  const base = { roster, agents: {}, muted: {} }, sig = L.stateSig(base);
+  assert.equal(L.stateSig({ ...base, flush: null, lead: null, robots: null }), sig);
+  assert.equal(L.stateSig({ ...base, flush: { ...flush, phase: "done" }, robots: { total: 3, shown: [] } }), sig);
+  assert.notEqual(L.stateSig({ ...base, flush }), sig);
+  assert.notEqual(L.stateSig({ ...base, flush }), L.stateSig({ ...base, flush: { ...flush, step: 3 } }));
+  assert.notEqual(L.stateSig({ ...base, lead: "I" }), sig);
+  assert.notEqual(L.stateSig({ ...base, robots: bots }), sig);
+  assert.notEqual(L.stateSig({ ...base, robots: bots }), L.stateSig({ ...base, robots: { shown: [{ name: "Sync", health: "stale" }] } }));
+});
+
+test("page: the Mac in view's flush, lead and robots are drawn from its read alone; none on This Mac", async () => {
+  const p = viewPage();
+  p.ctx.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  assert.equal(p.get("lkExtras()"), null, "This Mac: the scene reads this Mac's own flush and lead");
+  assert.equal(p.get("lkRobotsHtml()"), "");
+  p.answers.there = { ...p.answers.there, flush: { n: 4, phase: "running", step: 1, label: "Testing", lanes: { a: { group: "flush" }, b: { group: "free" } } },
+    robots: { shown: [{ id: "com.x.one", name: "One <b>", health: "running", line: "Running · 5 min" }, { name: "Two", health: "failed", line: "Failed" }] } };
+  await p.get('lkPick("Laptop")');
+  assert.deepEqual(p.val("lkExtras()"), { flush: { n: "4@Laptop", phase: "running", step: 1, keys: ["a@Laptop"] }, lead: "a@Laptop" });
+  assert.equal(p.get("leadKey"), null, "this Mac's lead is never that Mac's: no lead prompts there");
+  assert.equal(p.get("flush"), null, "nor its flush view: rows stay in their two groups, no lock stage");
+  const folded = p.get("lkRobotsHtml()");
+  assert.match(folded, /^<button type="button" class="group rb-fold" data-lk-botsfold aria-expanded="false">.*<span>Robots<\/span><span class="gcount">2<\/span><span class="rb-dot rb-failed" title="Failed"><\/span><\/button>$/);
+  p.listeners.click({ target: { closest: (sel) => (sel === "[data-lk-botsfold]" ? {} : null) } });
+  const open = p.get("lkRobotsHtml()");
+  assert.match(open, /class="group rb-fold open"/);
+  assert.match(open, /<div class="srobot lk-bot" title="One &lt;b&gt; · Running"><span class="rb-dot rb-running"><\/span><span class="sr-name">One &lt;b&gt;<\/span><span class="sr-line">5 min<\/span><\/div>/);
+  assert.equal(/<button[^>]*srobot|data-rb-rail|com\.x\.one/.test(open), false, "a row opens nothing and carries no id");
+  assert.deepEqual(p.val("lkRobotRows().map((r) => [r.id, r.tag, r.cls])"), [["g:lkrobots", "button", "pgroup rb-fold open"], ["lkrb:0", "div", "srobot lk-bot"], ["lkrb:1", "div", "srobot lk-bot"]]);
+  await p.get("lkPick(null)");
+  assert.equal(p.get("lkExtras()"), null);
+  assert.equal(p.get("lkRobotsHtml()"), "");
+  const themer = fs.readFileSync(path.join(__dirname, "..", "..", "..", "renderer", "themer.js"), "utf8");
+  assert.match(themer, /const lk = typeof lkExtras === "function" \? lkExtras\(\) : null;\n    const f = lk \? lk\.flush : typeof flush/);
+  assert.match(themer, /const lead = lk \? lk\.lead : typeof leadKey/);
+});
+
 test("lib: viewOf re-keys the rows, their records, mutes and waitingOn, and carries nothing else of the other Mac", () => {
   const theirs = { roster: [{ key: "A", name: "Alpha", letter: "A", pane: "%1", cwd: "/Users/x/secret" }, { key: "B", name: "Beta", desk: true }, { key: "C", name: "No record" }, { name: "no key" }],
     agents: { A: { status: "needs", lastSeq: 7, waitingOn: { B: 1700000000000, "elsewhere": 5 } }, B: { status: "working" }, Z: { status: "needs" } },
@@ -846,7 +906,7 @@ function devicesPage({ phone = false, link = { me: "Desk", peers: [] } } = {}) {
   const ctx = vm.createContext({
     console, Date, JSON, location: { protocol: "file:" }, esc,
     window: { CR_PHONE: phone, cr },
-    document: { head: { appendChild: (n) => calls.push(["load", n.href || n.src]) }, createElement: () => ({}) },
+    document: { head: { appendChild: (n) => calls.push(["load", n.href || n.src]) }, createElement: () => ({}), addEventListener() {} },
     crAddonSnap: { link }, CRLinkDevices: D, menuEl: { querySelector: (s) => (s === ".sm-pane" ? pane : null) },
     settingsSection: (s) => { sections[s.id] = s; },
     smAct: (attrs, label, btn, why) => `<act ${attrs}>${esc(label)}|${esc(btn)}|${esc(why)}</act>`,
@@ -1480,7 +1540,9 @@ test("a linked chat in the page: the link's foot where the composer would be, it
   assert.match(app, /function focus\(k\) \{\n  focusedId = k;\n  if \(isLinked\(k\)\) \{ window\.cr\.focus\(null\); if \(typeof lkMark === "function"\) lkMark\(k, "read"\); return; \}/);
   assert.match(app, /async function loadItems\(k\) \{\n  if \(isLinked\(k\)\) \{ if \(typeof lkNewest === "function"\) lkNewest\(k\); return; \}/);
   assert.match(app, /function toggleMute\(k\) \{ if \(isLinked\(k\)\) \{ if \(typeof lkMute === "function"\) lkMute\(k\); return; \}/, "a linked agent's mute goes to the Mac that owns it, never into this Mac's store");
-  assert.match(app, /<span class="side">\$\{isLinked\(a\.key\) \? "" : `\$\{bcMarkHtml\(a\.key\)\}\$\{rowModeHtml\(a\.key\)\}`\}\$\{ctxHtml\(r\.ctx, true\)\}<span class="mute" role="button" tabindex="0" data-mute=/, "a linked row has the bell too, and no broadcast or mode mark");
+  assert.match(app, /<span class="side">\$\{isLinked\(a\.key\) \? "" : bcMarkHtml\(a\.key\)\}\$\{rowModeHtml\(a\.key\)\}\$\{ctxHtml\(r\.ctx, true\)\}<span class="mute" role="button" tabindex="0" data-mute=/, "a linked row has the bell and its mode mark too, and no broadcast mark");
+  assert.match(app, /\(linkView \? \(typeof lkRobotsHtml === "function" \? lkRobotsHtml\(\) : ""\) : typeof robotsRailHtml === "function" \? robotsRailHtml\(\) : ""\)/, "a linked Mac in view: its robots, never this Mac's");
+  assert.match(read("renderer/compose.js"), /isLinked\(k\) \? linkAsk\(k, \(\) => window\.cr\.linkSetMode\(k, want\)/, "the row's mode mark on a linked row switches over the link");
   assert.match(app, /\$\{isLinked\(k\) \? \(typeof lkMark === "function" \? lkMarkItems\(k\) : ""\) : `<hr>\n\s*\$\{S\.canMarkUnread/, "a linked row's menu: Open, Open in split, Close split, then the link's two marks");
   assert.match(app, /function openHere\(k\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
   assert.match(app, /function openSplit\(k[^)]*\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
@@ -1560,12 +1622,13 @@ test("the phone: an older page of a linked chat is put in front and left for the
 test("a linked chat on the phone: the link's foot holds the box; a linked row and chat carry no compact ring, mute, swipe or long-press, and read nothing as seen", () => {
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
   const phone = read("phone/phone.js"), swipe = read("phone/swipe.js"), paging = read("phone/paging.js"), css = read("addons/link/link.css");
-  // The row: no broadcast or mode mark; the ring is a picture, never the compact button; the button reads Open.
-  assert.match(phone, /<b>\$\{esc\(a\.name\)\}<\/b>\$\{muted\[k\] \? `<span class="ag-mu" role="img" aria-label="Muted">\$\{ICON\.bellOff\}<\/span>` : ""\}\$\{linked \? "" : bcMarkHtml\(k\) \+ rowModeHtml\(k\)\}/);
+  // The row: its mode mark, no broadcast mark; the ring is a picture, never the compact button; the button reads Open.
+  assert.match(phone, /<b>\$\{esc\(a\.name\)\}<\/b>\$\{muted\[k\] \? `<span class="ag-mu" role="img" aria-label="Muted">\$\{ICON\.bellOff\}<\/span>` : ""\}\$\{linked \? "" : bcMarkHtml\(k\)\}\$\{rowModeHtml\(k\)\}/);
   assert.match(phone, /esc\(linked \? "Open" : needsCta\(k\)\)\}<\/span>` : linked \? pringHtml\(r\.ctx\) : rowRingHtml\(k\)\}`;/);
   // The list: none of this Mac's Inbox card or robots while away; the picker is drawn with it.
   assert.match(phone, /if \(box && linkView\) patchList\(box, \[\]\);\n  else if \(box\) patchList\(box, inboxPhoneCards\(\)\);/);
   assert.match(phone, /const bots = !linkView && typeof robotsShown === "function" \? robotsShown\(\) : \[\];/);
+  assert.match(phone, /if \(linkView && typeof lkRobotRows === "function"\) list\.push\(\.\.\.lkRobotRows\(\)\);/, "the Mac in view's robots close the list");
   assert.match(phone, /patchList\(document\.getElementById\("rows"\), list\);\n  if \(typeof lkRailDraw === "function"\) lkRailDraw\(\);/);
   assert.match(phone, /if \(linkView && !roster\.length && typeof lkEmpty === "function"\) list\.push\(\{ id: "lk:none"/);
   // The chat: the header ends after the status line; one foot line where the slots and the composer would be.

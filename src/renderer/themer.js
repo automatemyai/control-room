@@ -70,7 +70,9 @@ const Themer = (() => {
   // Window-wide facts a scene may react to: the flush view (flushview.js), the broadcasts sent (bcast.js) and the plan limit.
   function extrasNow() {
     // keys: the lanes in the flush group (lib/flush.js deriveFlush), the aquarium's school.
-    const f = typeof flush !== "undefined" && flush ? { n: flush.n, phase: flush.phase, step: flush.step,
+    // A linked Mac in view (the link add-on's lkExtras): that Mac's flush and lead, never this Mac's.
+    const lk = typeof lkExtras === "function" ? lkExtras() : null;
+    const f = lk ? lk.flush : typeof flush !== "undefined" && flush ? { n: flush.n, phase: flush.phase, step: flush.step,
       keys: Object.keys(flush.lanes || {}).filter((k) => flush.lanes[k] && flush.lanes[k].group === "flush") } : null;
     const b = typeof bc !== "undefined" && bc && Array.isArray(bc.list) ? bc.list.map((x) => ({ id: x.id, kind: x.kind, at: x.at })) : [];
     // The plan limit (account.js keeps snapshot.limit): the aquarium's limit states and its revival.
@@ -80,7 +82,7 @@ const Themer = (() => {
     // The user's weather (desk.js keeps snapshot.weather): the aquarium's cloud, rain, storm and wind.
     const weather = typeof aquaWeather !== "undefined" && aquaWeather ? { ...aquaWeather } : null;
     // The lead agent's key (the integrator add-on; app.js keeps snapshot.lead): the school's leader, the peer bubbles' sender.
-    const lead = typeof leadKey !== "undefined" ? leadKey : null;
+    const lead = lk ? lk.lead : typeof leadKey !== "undefined" ? leadKey : null;
     return { flush: f, broadcasts: b, limit, tank, weather, lead };
   }
 

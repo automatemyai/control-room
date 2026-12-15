@@ -61,7 +61,7 @@ function agentRow(a) {
   const chips = waitPillHtml(m.chip) + activityChipHtml(k, r, !!(m.chip || mailChipHtml(k))) + mailChipHtml(k);
   const cls = ["ag", look, muted[k] ? "muted" : "", r.running ? "" : "offline", m.kind === "stage" ? "staged" : ""].filter(Boolean).join(" ");
   const html = `${discHtml(a)}
-    <span class="ag-t"><span class="ag-n"><b>${esc(a.name)}</b>${muted[k] ? `<span class="ag-mu" role="img" aria-label="Muted">${ICON.bellOff}</span>` : ""}${linked ? "" : bcMarkHtml(k) + rowModeHtml(k)}${timeHtml(m.time, "ag-tm")}${look === "unread" ? `<span class="udot" aria-label="Unread"></span>` : ""}</span>
+    <span class="ag-t"><span class="ag-n"><b>${esc(a.name)}</b>${muted[k] ? `<span class="ag-mu" role="img" aria-label="Muted">${ICON.bellOff}</span>` : ""}${linked ? "" : bcMarkHtml(k)}${rowModeHtml(k)}${timeHtml(m.time, "ag-tm")}${look === "unread" ? `<span class="udot" aria-label="Unread"></span>` : ""}</span>
       <span class="ag-p${fitCls(lineFit(k, r, m))}">${line2Html(k, m)}${chips ? `<span class="ag-c">${chips}</span>` : ""}</span></span>
     ${m.kind === "needs" ? `<span class="cta">${esc(linked ? "Open" : needsCta(k))}</span>` : linked ? pringHtml(r.ctx) : rowRingHtml(k)}`;
   return { id: "a:" + k, tag: "button", cls, html, attrs: { "data-ag": k, "aria-label": a.name } };
@@ -118,6 +118,7 @@ renderRail = function () {
   const bots = !linkView && typeof robotsShown === "function" ? robotsShown() : [];
   if (bots.length) list.push({ id: "g:robots", tag: "button", cls: "pgroup rb-fold" + (rbRailOpen ? " open" : ""), html: robotsHeadInner(bots), attrs: robotsHeadAttrs() },
     ...(rbRailOpen ? bots : []).map((b) => ({ id: "rb:" + b.id, tag: "button", cls: "srobot", html: robotRailInner(b), attrs: { "data-rb-rail": b.id } })));
+  if (linkView && typeof lkRobotRows === "function") list.push(...lkRobotRows()); // the Mac in view's robots, plain rows (the link add-on)
   patchList(document.getElementById("rows"), list);
   if (typeof lkRailDraw === "function") lkRailDraw(); // the Mac picker atop the list (the link add-on)
   renderFlushStrip();

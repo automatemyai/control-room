@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.58
+- [addon:link] Looking at another Mac now also shows its running flush as a strip above its agents, its Robots group (running or needing a look), and each agent's mode mark on its row, which switches the mode there. With the aquarium on, that Mac's flush school swims behind its own lead. Only the Mac you look from needs this version.
+
 ## 0.1.57
 - [addon:link] Looking at another Mac now shows its running workflows above its agents, the same strips that Mac shows. Only the Mac you look from needs this version.
 
