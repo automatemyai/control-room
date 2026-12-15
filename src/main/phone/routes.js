@@ -187,11 +187,13 @@ const ROUTES = {
   phoneUpdateStatus: { phoneOnly: true, passive: true, args: () => [] },
   phoneUpdateFetch: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : null) },
   phoneUpdateCheck: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : null) },
-  // The self-check banner: its tap reads the stored result (read only, starts nothing), its × dismisses that run. A run,
-  // a fix and the switch/restart buttons are the Mac's Settings only.
+  // The self-check banner: its tap reads the stored result (read only, starts nothing), its × dismisses that run. A
+  // robot's fix is the Mac's Settings only.
   selfCheckView: { channel: "cr:selfcheck-view", args: () => [] },
   whatsNew: { channel: "cr:whats-new", args: () => [] }, // Settings › About: read only
   selfCheckRun: { channel: "cr:selfcheck-run", args: () => [] }, // Check now: read-only measuring, nothing changed (his 2026-12-12)
+  // The Claude Code card's own button: three fixed acts, no words of the phone's reach a command. Not the folder asks.
+  claudeAct: { channel: "cr:claude-act", args: (l) => (l.length === 1 && ["update", "switch", "restart"].includes(l[0]) ? [l[0]] : null) },
   selfCheckKeeper: { channel: "cr:selfcheck-keeper", args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   selfCheckDismiss: { channel: "cr:selfcheck-dismiss", oneWay: true, args: (l) => (Number.isFinite(l[0]) ? [l[0]] : null) },
   pushKey: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : typeof l[0] === "string" ? [l[0]] : null) },

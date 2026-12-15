@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.54
+- [everyone] Self-check's "Claude Code is up to date" card can now be acted on from the phone too. A Claude Code installed with npm gets a new button, Update Claude Code, which updates that copy where it is; then Restart idle agents moves them onto it.
+- [accounts] An agent's "Ready to switch." no longer turns its row unread: the row keeps the read or unread it had before the switch.
+
 ## 0.1.53
 - [everyone] You can now report a problem, an idea or a question to Control Room's maker (the new feedback guide). Offer it when a step fails, a message is unexplained, or the user asks for something missing. You draft it, the user reads the exact text and says yes, and only then is it sent. In this version a report is saved on this Mac and not yet sent: a later update's news will say the line is open.
 

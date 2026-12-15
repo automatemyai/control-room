@@ -120,7 +120,13 @@ test("Send to <keeper>: only with no robot fix, never on a card only the user ca
   assert.match(V.bodyHtml(e, { keeper: "H", keeperBusy: "events" }), /data-sk-keeper="events" disabled>Checking…</);
   assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } })), []);
   assert.deepEqual(btn(V.bodyHtml(e, { keeper: "H", readOnly: true })), ['data-sk-keeper="events"']); // the phone keeps Send to
-  assert.doesNotMatch(V.bodyHtml(e, { keeper: "H", readOnly: true }), /data-sk-act/);
+  // the phone has the Claude Code card's own button too (field report 2026-12-15), never the folder asks
+  assert.match(V.bodyHtml(e, { keeper: "H", readOnly: true }), /data-sk-act="switch"/);
+  const up = V.model(details([{ ...fail("version-current"), act: "update" }, { ...fail("folders"), act: "folders" }]), NOW);
+  assert.match(V.bodyHtml(up, { readOnly: true }), /data-sk-act="update">Update Claude Code</);
+  assert.match(V.bodyHtml(up, { readOnly: true, acting: "update" }), /data-sk-act="update" disabled>Updating…</);
+  assert.doesNotMatch(V.bodyHtml(up, { readOnly: true }), /data-sk-act="folders"/);
+  assert.match(V.bodyHtml(up), /data-sk-act="folders"/);
   const s = V.model(details([], { signals: fail("signals") }), NOW);
   assert.deepEqual(btn(V.bodyHtml(s, { keeper: "H" })), ['data-sk-keeper="signals"']);
 });

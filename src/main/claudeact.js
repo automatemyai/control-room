@@ -31,6 +31,26 @@ async function switchInstall(d, cmd) {
   return { ok: true, out: tail(out) };
 }
 
+// An npm copy, updated where it is: `<its prefix>/bin/npm install -g @anthropic-ai/claude-code@<newest stable>`, the
+// exact version the check compares against (never a tag). The prefix is read from the found binary's real path, so
+// the copy every launcher already runs is the one replaced. deps: run, install() → { bin, ok, why }, newest() →
+// Promise<version|null>, realpath(p), isFile(p). → { ok, version } | { ok: false, error, out? }
+const NPM_PKG = "@anthropic-ai/claude-code";
+async function updateNpm(d, env = {}) {
+  const inst = d.install();
+  let real = null;
+  try { real = inst && inst.bin ? d.realpath(inst.bin) : null; } catch { real = null; }
+  const m = /^(\/.+)\/lib\/node_modules\/@anthropic-ai\/claude-code\//.exec(String(real || ""));
+  if (!m) return { ok: false, error: "This Mac's Claude Code isn't an npm copy." };
+  const bin = `${m[1]}/bin`, npm = `${bin}/npm`;
+  if (!d.isFile(npm)) return { ok: false, error: "npm wasn't found beside Claude Code." };
+  const version = await Promise.resolve(d.newest()).catch(() => null);
+  if (!/^\d+\.\d+\.\d+$/.test(String(version || ""))) return { ok: false, error: "The newest version couldn't be fetched." };
+  try { await d.run(npm, ["install", "-g", `${NPM_PKG}@${version}`], { timeout: INSTALL_TIMEOUT_MS, env: { ...env, PATH: `${bin}:${env.PATH || "/usr/bin:/bin"}` } }); }
+  catch (e) { return { ok: false, error: "npm didn't finish the update.", out: tail(e && (e.stderr || e.stdout || e.message)) }; }
+  return { ok: true, version };
+}
+
 // lanes: [{ key, pane, sessionId, cwd, version, idle, name?, env?, settings? }] (name: its roster session name, re-applied as --name; env/settings: its launch profile) (running lanes). newest: the stable version. claude: the binary.
 // deps: { tmux(args) → Promise<stdout>, sleep(ms), now(), lock(key, fn) → Promise (the pane's typing lock; throws if held) }
 // → { restarted: [keys], skipped: [{ key, why }], failed: [{ key, why }] }
@@ -119,4 +139,4 @@ function restartWords(r, w) {
   return parts.join(" · ") || `No ${many} on an older version`;
 }
 
-module.exports = { boxClear, switchInstall, restartIdle, restartOne, restartWords, INSTALL_TIMEOUT_MS };
+module.exports = { boxClear, switchInstall, updateNpm, restartIdle, restartOne, restartWords, INSTALL_TIMEOUT_MS };

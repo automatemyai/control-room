@@ -498,7 +498,8 @@ test("held sends and can't-read questions count the last 24 h of their logs, nev
 });
 
 test("Claude Code up to date: the card's button is switch for a copy that never updates itself, restart for old lanes", () => {
-  assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "npm" }).act, "switch");
+  assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "npm" }).act, "update", "an npm copy is updated where it is");
+  assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "other" }).act, "switch");
   assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "other" }).act, "switch");
   assert.equal(SC.currentCheck("2.1.322", "2.1.332", [], null, { ok: false, why: "off" }).act, undefined, "updates off: a setting, no button");
   assert.equal(SC.currentCheck("2.1.322", "2.1.332", ["2.1.322"], null, { ok: true, why: null }).act, "restart");

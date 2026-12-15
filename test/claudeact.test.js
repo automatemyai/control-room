@@ -151,3 +151,19 @@ test("restart fresh: no --resume, same --name, profile and extra flags; needs no
   assert.equal(f.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1])[1], want);
   await assert.rejects(CA.restartOne({ ...lane, pane: "7" }, "/c", fakeTmux().deps), /no pane or session/);
 });
+
+test("update: an npm copy is updated where it is, to the exact newest stable version, with its own npm", async () => {
+  const calls = [];
+  const d = (over = {}) => ({ install: () => ({ bin: "/opt/x/bin/claude", ok: false, why: "npm" }), realpath: () => "/opt/x/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+    isFile: (p) => p === "/opt/x/bin/npm", newest: async () => "2.1.345", run: async (bin, args, opts) => { calls.push([bin, args, opts.env.PATH]); return ""; }, ...over });
+  assert.deepEqual(await CA.updateNpm(d(), { PATH: "/usr/bin" }), { ok: true, version: "2.1.345" });
+  assert.deepEqual(calls, [["/opt/x/bin/npm", ["install", "-g", "@anthropic-ai/claude-code@2.1.345"], "/opt/x/bin:/usr/bin"]]);
+  calls.length = 0;
+  assert.match((await CA.updateNpm(d({ realpath: () => "/opt/x/share/claude/versions/2.1.339" }))).error, /isn't an npm copy/);
+  assert.match((await CA.updateNpm(d({ isFile: () => false }))).error, /npm wasn't found/);
+  assert.match((await CA.updateNpm(d({ newest: async () => null }))).error, /couldn't be fetched/);
+  assert.match((await CA.updateNpm(d({ newest: async () => "2.1.345; rm -rf x" }))).error, /couldn't be fetched/, "only a plain version reaches npm");
+  assert.deepEqual(calls, [], "nothing ran");
+  const bad = await CA.updateNpm(d({ run: async () => { throw Object.assign(new Error("x"), { stderr: "a\nb" }); } }));
+  assert.deepEqual([bad.ok, bad.out], [false, "a\nb"]);
+});

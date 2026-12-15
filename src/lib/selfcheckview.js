@@ -41,9 +41,10 @@ const PLAIN = {
 const UNKNOWN_WORDS = "Nothing to check yet";
 // A card's own button (scvModel rows' `act`); the first-open page's switch says the same words.
 const ACT_SWITCH = "Switch to the self-updating version", ACT_RESTART = "Restart idle {s}";
-const ACT_LABEL = { folders: "Allow folders", fsettings: "Open System Settings" };
-const ACT_BUSY = { switch: "Installing…", restart: "Restarting…", folders: "Click Allow on each ask…", fsettings: "Opening…" };
-const ACT_OK = new Set(["switch", "restart", "folders", "fsettings", "reviewed"]);
+const ACT_LABEL = { folders: "Allow folders", fsettings: "Open System Settings", update: "Update Claude Code" };
+const ACT_PHONE = new Set(["update", "switch", "restart"]); // the phone's too (field report 2026-12-15); the folder asks need the Mac's screen
+const ACT_BUSY = { update: "Updating…", switch: "Installing…", restart: "Restarting…", folders: "Click Allow on each ask…", fsettings: "Opening…" };
+const ACT_OK = new Set(["update", "switch", "restart", "folders", "fsettings", "reviewed"]);
 // The chip's word and tone, in the app's status colours (Robots: mint OK, red Failed, blue Running).
 const WORD = { pass: "Working", fail: "Needs a look", setup: "Not set up", unknown: "Not checked", running: "Checking…" };
 // Footer: one line (his 2026-12-09 7:41 PM CST: cut explainer text that serves no purpose).
@@ -164,8 +165,9 @@ function scvBodyHtml(m, ui = {}) {
     else if (ui.keeper && c.fixRobot && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Checking…" : `Send to ${ui.keeper}`)}</button>`);
     acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check again"}</button>`);
     // The phone: "Send to <keeper>" (his 2026-12-09 7:40 PM CST) and "Check again" (his 2026-12-12 7:16 AM: a stale
-    // card needs a way to recheck there); fixing and switching stay the Mac's.
-    if (ui.readOnly) acts.splice(0, acts.length, ...acts.filter((a) => a.includes("data-sk-keeper=") || a.includes("data-sc-run")));
+    // card needs a way to recheck there) and the Claude Code card's own button (field report 2026-12-15: "need to be able
+    // to do something about it"); robot fixes, Mark reviewed and the folder asks stay the Mac's.
+    if (ui.readOnly) acts.splice(0, acts.length, ...acts.filter((a) => a.includes("data-sk-keeper=") || a.includes("data-sc-run") || (ACT_PHONE.has(c.act) && a.includes("data-sk-act="))));
     // While a run goes, last run's problem reads "Checking…", not a fail the user must act on (it may already be fixed).
     const chip = m.running ? `<span class="sk-chip sk-running">${WORD.running}</span>` : `<span class="sk-chip sk-fail">${c.setup ? WORD.setup : WORD.fail}</span>`;
     html += `<div class="sk-card${m.running ? " sk-card-running" : ""}"><div class="sk-card-h">${chip}<b class="sk-name">${esc(c.name)}</b></div>` +

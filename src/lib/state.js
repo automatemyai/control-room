@@ -279,6 +279,9 @@ function applyEvent(rec, ev, ctx = {}) {
       // After its flush, until the user sends it something: its own turns (the wake, re-reading, prep) end "Back from flush",
       // never unread for finishing a flush (an earlier unread answer stays unread). wokeAt: the wake's end.
       else if (fb) next = { ...base, status: prev.unseen ? "unread" : "read", flushBack: fb.woke ? fb : { ...fb, woke: true, wokeAt: at } };
+      // "Ready to switch." answers the account switch's own note, nothing of the user's: the row keeps the read or unread
+      // it had before (field report 2026-12-15: every unmuted row turned unread at a switch). "Not ready:" is an answer.
+      else if (ev.signoff === "switch" && !ev.agent_id) next = { ...base, status: prev.unseen ? "unread" : "read" };
       else next = { ...base, status: "unread", unseen: true };
       break;
     }

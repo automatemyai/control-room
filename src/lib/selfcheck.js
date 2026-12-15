@@ -112,7 +112,8 @@ function compareVersions(a, b) {
 // Field report 2026-12-08: a stale Claude Code made lanes fail with "version too old". version: installed (null: unknown);
 // newest: the stable release (downloads.claude.ai …/stable; null: offline); laneVersions: the running lanes' own.
 // inst: claudebin.js install() { ok, why } (null: not known). A fail carries `act`, its card's one button: "switch" when
-// this Mac runs a copy that never updates itself (npm or other; the first-open page's same installer), else "restart"
+// this Mac runs a copy that never updates itself and is not npm's (the first-open page's same installer), "update" when
+// it is npm's (the same package, at the newest stable version, where it already is), else "restart"
 // when lanes still run an older binary (idle ones restart on the click). Updates turned off: no button (a setting).
 function currentCheck(version, newest, laneVersions = [], w = null, inst = null) {
   const name = "Claude Code up to date";
@@ -128,7 +129,10 @@ function currentCheck(version, newest, laneVersions = [], w = null, inst = null)
   const head = ahead ? `installed ${version} (newer than stable ${newest})` : `installed ${version} · newest ${newest}`;
   if (!stale && !older) return check("version-current", name, "pass", `${head}${how}`);
   const c = check("version-current", name, "fail", `${head}${lanes}${how}`);
-  if (stale && inst && !inst.ok && (inst.why === "npm" || inst.why === "other")) c.act = "switch";
+  // An npm copy is updated where it is (field report 2026-12-15: launchers that start `claude` from PATH keep running the
+  // npm copy after a switch, so the switch alone fixed nothing there); any other copy that can't update itself: switch.
+  if (stale && inst && !inst.ok && inst.why === "npm") c.act = "update";
+  else if (stale && inst && !inst.ok && inst.why === "other") c.act = "switch";
   else if (older) c.act = "restart";
   return c;
 }

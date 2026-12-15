@@ -207,7 +207,7 @@ function createStateApi(d) {
     // "Mark reviewed" (the Mac's panel only): held-sends / cant-read count from now on → { ok } | { ok: false, error }.
     selfCheckReviewed: async (id) => (d.selfCheck && d.selfCheck.markReviewed ? d.selfCheck.markReviewed(String(id ?? "").slice(0, 40)) : { ok: false, error: "The self-check is off." }),
     selfCheckRun: async () => (d.selfCheck ? { ok: true, result: await d.selfCheck.run("manual") } : { ok: false, error: "The self-check is off." }),
-    // The "Claude Code up to date" card's button (the app window only): "switch" | "restart" → { ok, note }.
+    // The "Claude Code up to date" card's button, either door: "update" | "switch" | "restart" (the folder card's are the app window's) → { ok, note }.
     claudeAct: async (act) => (d.claudeAct ? d.claudeAct(String(act || "").slice(0, 10)) : { ok: false, error: "The self-check is off." }),
     selfCheckDismiss(runId) { if (d.selfCheck && Number.isFinite(runId)) d.selfCheck.dismiss(runId); },
     // Robots (SPEC "Robots"): the user's Mac automations, read only, both doors; asked when the panel opens.

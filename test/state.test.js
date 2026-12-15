@@ -441,3 +441,17 @@ test("'No messages yet' sits in the row's preview line, never in the big centere
   const pv = app.split("\n").find((l) => l.includes('class="pv'));
   assert.ok(pv && pv.includes('" pv-none"') && !/[" ]empty[" ]/.test(pv));
 });
+
+test("'Ready to switch.' answers the switch's own note: the row keeps the read or unread it had (field report 2026-12-15)", () => {
+  const note = { prompt_head: "[button: Account switch]", from_peer: false };
+  let r = run([ev("UserPromptSubmit", { prompt_head: "Match October", from_peer: false }), ev("Stop")]);
+  r = markRead(r);
+  r = applyEvent(applyEvent(r, ev("UserPromptSubmit", note)), ev("Stop", { signoff: "switch" }));
+  assert.equal(r.status, "read", "read before, read after");
+  let u = run([ev("UserPromptSubmit", { prompt_head: "Match October", from_peer: false }), ev("Stop"), ev("UserPromptSubmit", note), ev("Stop", { signoff: "switch" })]);
+  assert.equal(u.status, "unread", "an unread answer stays unread");
+  r = applyEvent(applyEvent(r, ev("UserPromptSubmit", note)), ev("Stop", { signoff: "not_ready" }));
+  assert.equal(r.status, "unread", "'Not ready:' is an answer for the user");
+  r = applyEvent(applyEvent(markRead(r), ev("UserPromptSubmit", note)), ev("Stop", { signoff: "switch", agent_id: "a1" }));
+  assert.equal(r.status, "unread", "a helper's Stop is not the lane's sign-off");
+});

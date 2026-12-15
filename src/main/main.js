@@ -1632,6 +1632,12 @@ app.whenReady().then(async () => {
         const no = FA.names(got, false);
         return { ok: !no.length, note: no.length ? `macOS said no to ${no.join(", ")}. Open System Settings to turn them on.` : "Allowed. Your agents can open Desktop, Documents and Downloads." };
       }
+      if (act === "update") {
+        const r = await CA.updateNpm({ install: () => CB.install(), newest: () => require("./selfcheck").newestVersion(), realpath: (p) => fs.realpathSync(p), isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
+          run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20, env: opts.env },
+            (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))) }, process.env);
+        return { ok: r.ok, note: r.ok ? `Updated to ${r.version}. Restart idle ${CONFIG.groupNames().many || "agents"} to use it.` : r.error };
+      }
       if (act === "switch") {
         const r = await CA.switchInstall({ install: () => CB.install(),
           run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20 },
