@@ -84,8 +84,18 @@ function defaultAssign(keys) {
   return out;
 }
 
+// A linked Mac's agents in view (the link add-on's lkApply): that Mac's own table under the keys this Mac draws them
+// with ("<key>@<Mac>", so never one of ASSIGN's). Values only SPECIES ids; replaced whole on every call, {} or nothing clears it.
+const LINKED = {};
+const LINKED_MAX = 200, LINKED_KEY = 128;
+function setLinkedAssign(map) {
+  for (const k of Object.keys(LINKED)) delete LINKED[k];
+  if (!map || typeof map !== "object" || Array.isArray(map)) return;
+  for (const [k, v] of Object.entries(map).slice(0, LINKED_MAX)) if (k && k.length <= LINKED_KEY && typeof v === "string" && Object.prototype.hasOwnProperty.call(SPECIES, v)) LINKED[k] = v;
+}
+
 function speciesFor(key) {
-  const id = (Object.prototype.hasOwnProperty.call(ASSIGN, key) && ASSIGN[key]) || "guppy";
+  const id = (Object.prototype.hasOwnProperty.call(ASSIGN, key) && ASSIGN[key]) || (Object.prototype.hasOwnProperty.call(LINKED, key) && LINKED[key]) || "guppy";
   return { id, ...SPECIES[id] };
 }
 
@@ -1031,7 +1041,7 @@ function rubStep(r, x, y, at) {
   return { r: n, tickled: false };
 }
 
-const api = { RUB_SPAN, TICKLE_S, TICKLE_KICK, rubStep, DRAG_LEAN_MAX, SAND_CLEAR, sandBot, dragStep, HAND_WIN, handV, FLING_TOP, flingOf, GLIDE_END, GLIDE_MAX_S, glideStep, scareOf, FISH_GAGS, FISH_GAG_S, FISH_LEVEL_MAX, fishGag, fishLevel, fishGagS, fishBox, fishAt, tapTarget, GAGS, GAG_S, PROP_MIN, nextGag, gagEnv, propsOf, propAt, HOLIDAYS, easterOf, seasonOf, tankNeeds, tankKey, tankMove, DUNE_MAX, duneOf, duneWidth, duneAt, faceLimit, steer, spacing, flipOf, tiltOf, isTap, TAP_PX, packScene, validScene, carriedFish, followsPointer, emptyWater, limitMoment, limitSpot, REVIVE, reviveAt, reviveEnd, limitSign, limitOverlays, SPECIES, CRITTERS, ASSIGN, assignFrom, defaultAssign, setAssign, PALETTE, speciesFor, personalityOf, roamNext, SHY_PX, shyPoint, behaviour, changes, looksOf, homeOf, nextVisit, fpsFor, sleepSpot, lazyPoint, focusOf,
+const api = { setLinkedAssign, RUB_SPAN, TICKLE_S, TICKLE_KICK, rubStep, DRAG_LEAN_MAX, SAND_CLEAR, sandBot, dragStep, HAND_WIN, handV, FLING_TOP, flingOf, GLIDE_END, GLIDE_MAX_S, glideStep, scareOf, FISH_GAGS, FISH_GAG_S, FISH_LEVEL_MAX, fishGag, fishLevel, fishGagS, fishBox, fishAt, tapTarget, GAGS, GAG_S, PROP_MIN, nextGag, gagEnv, propsOf, propAt, HOLIDAYS, easterOf, seasonOf, tankNeeds, tankKey, tankMove, DUNE_MAX, duneOf, duneWidth, duneAt, faceLimit, steer, spacing, flipOf, tiltOf, isTap, TAP_PX, packScene, validScene, carriedFish, followsPointer, emptyWater, limitMoment, limitSpot, REVIVE, reviveAt, reviveEnd, limitSign, limitOverlays, SPECIES, CRITTERS, ASSIGN, assignFrom, defaultAssign, setAssign, PALETTE, speciesFor, personalityOf, roamNext, SHY_PX, shyPoint, behaviour, changes, looksOf, homeOf, nextVisit, fpsFor, sleepSpot, lazyPoint, focusOf,
   focused, FOCUS_EASE, focusEase, openBand,
   FEED_FRESH_MS, feeding, pellets, pelletCount, nearestPellet, FOODS, validFood, nextFood, FOOD_MOVE, foodLikes, flakeFloor, foodMix, PROP_K, TIN, tinSpot, flushMoments, flushSeen, schoolOf, SCHOOL_LEAD, schoolLead, schoolSlot, schoolPace, BABY_CAP, babyPlan,
   STUCK_MS, stuckOf, TAP_EVERY_MS, taps, centralHour, nightLevel, nightVeil,

@@ -41,6 +41,23 @@ test("config fish: only species ids and agent-shaped keys stay; unset means ever
   } finally { A.setAssign(require("./fixtures/fish.json")); }
 });
 
+test("a linked Mac's agents in view wear that Mac's creatures, this Mac's own table first, and clear on the way back", () => {
+  const mine = A.speciesFor("A").id;
+  try {
+    assert.equal(A.speciesFor("A@Desk").id, "guppy", "unknown until that Mac's table arrives");
+    A.setLinkedAssign({ "A@Desk": "shark", "B@Mum's Mac": "octopus", "C@Desk": "unicorn", "D@Desk": 5, A: "crab", ["x".repeat(129)]: "tang" });
+    assert.equal(A.speciesFor("A@Desk").id, "shark");
+    assert.equal(A.speciesFor("B@Mum's Mac").id, "octopus", "a Mac's name may hold what an agent key may not");
+    assert.equal(A.speciesFor("C@Desk").id, "guppy", "only a creature this app draws");
+    assert.equal(A.speciesFor("D@Desk").id, "guppy");
+    assert.equal(A.speciesFor("x".repeat(129)).id, "guppy");
+    assert.equal(A.speciesFor("A").id, mine, "this Mac's own agent keeps its creature");
+    A.setLinkedAssign({ "B@Desk": "tang" });
+    assert.equal(A.speciesFor("A@Desk").id, "guppy", "replaced whole");
+    for (const none of [null, undefined, [], "x"]) { A.setLinkedAssign({ "A@Desk": "shark" }); A.setLinkedAssign(none); assert.equal(A.speciesFor("A@Desk").id, "guppy"); }
+  } finally { A.setLinkedAssign(null); }
+});
+
 test("no config fish (a new install): each roster agent its own creature, in roster order", () => {
   const d = A.defaultAssign(["Hymnal", "WeeklyFit", "LBC Giving", "Hymnal", "bad\nkey", 7, "Keeper"]);
   assert.deepEqual(d, { Hymnal: "manta", WeeklyFit: "tang", "LBC Giving": "angel", Keeper: "puffer" });

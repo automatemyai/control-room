@@ -420,6 +420,17 @@ test("lib: a linked key is <key>@<Mac>, split at the last @; a plain key or a ba
   for (const bad of ["A", "@Desk", "A@", "A@<b>", "", null, undefined, 5, {}]) assert.equal(L.splitKey(bad), null, String(bad));
 });
 
+test("lib: viewOf carries each row's creature under its linked key, and only a row's", () => {
+  const theirs = { roster: [{ key: "A", name: "Alpha" }, { key: "B", name: "Beta" }, { key: "C", name: "Gamma" }], agents: {}, muted: {},
+    fish: { A: "tang", B: "shark", C: 5, Z: "manta", __proto__: { D: "crab" } } };
+  assert.deepEqual(L.viewOf(theirs, "Desk").fish, { "A@Desk": "tang", "B@Desk": "shark" });
+  assert.equal("fish" in L.viewOf({ roster: [{ key: "A", name: "Alpha" }], fish: { A: "<b>" } }, "Desk"), false, "nothing usable: no table");
+  assert.equal("fish" in L.viewOf({ roster: [{ key: "A", name: "Alpha" }], fish: ["tang"] }, "Desk"), false);
+  // A changed creature there is a change this Mac reads; a Mac that sends no table signs as before.
+  assert.notEqual(L.stateSig(theirs), L.stateSig({ ...theirs, fish: { ...theirs.fish, A: "angel" } }));
+  assert.equal(L.stateSig({ roster: [], agents: {}, muted: {} }), L.stateSig({ roster: [], agents: {}, muted: {}, fish: {} }));
+});
+
 test("lib: viewOf re-keys the rows, their records, mutes and waitingOn, and carries nothing else of the other Mac", () => {
   const theirs = { roster: [{ key: "A", name: "Alpha", letter: "A", pane: "%1", cwd: "/Users/x/secret" }, { key: "B", name: "Beta", desk: true }, { key: "C", name: "No record" }, { name: "no key" }],
     agents: { A: { status: "needs", lastSeq: 7, waitingOn: { B: 1700000000000, "elsewhere": 5 } }, B: { status: "working" }, Z: { status: "needs" } },

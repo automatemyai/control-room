@@ -262,12 +262,13 @@ const sendUnsure = (mac) => `${mac} stopped answering, so this may not have been
 const updateLine = (mac) => `Update Control Room on ${mac}`;
 
 // A snapshot's three parts a row is drawn from, each checked: roster [{ key, name, letter? }], agents { key: record },
-// muted { key: bool }. Anything else in a linked Mac's snapshot is never used.
+// muted { key: bool }; and its `fish` ({ key: creature id }, the aquarium's table: a row's creature). Anything else in a
+// linked Mac's snapshot is never used.
 function partsOf(snapshot) {
   const s = snapshot && typeof snapshot === "object" ? snapshot : {};
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   const roster = (Array.isArray(s.roster) ? s.roster : []).filter((a) => a && typeof a.key === "string" && a.key && typeof a.name === "string");
-  return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups), modelSwitch: s.modelSwitch === true };
+  return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups), fish: obj(s.fish), modelSwitch: s.modelSwitch === true };
 }
 
 // How many of a Mac's agents wait on the user (the picker's quiet count), from its snapshot: the rows whose look is
@@ -279,6 +280,7 @@ function quietCount(snapshot) {
 
 // A linked agent's key on this Mac: "<its key>@<its Mac>" (the address form, SPEC "Agent lookup"), so two Macs' keys
 // never collide. A Mac's name holds no "@" (NAME_RE), so the last "@" always splits it.
+const FISH_ID = /^[a-z]{1,24}$/;
 const linkedKey = (key, mac) => `${key}@${mac}`;
 function splitKey(k) {
   const i = typeof k === "string" ? k.lastIndexOf("@") : -1;
@@ -291,8 +293,9 @@ function splitKey(k) {
 // groups, modelSwitch? (true: that Mac can carry a model pick out, so the box's Model is a menu) }. A record's own pointers at other agents there (waitingOn) are re-keyed too; nothing else of
 // the other Mac's snapshot (settings, account, usage, notes, its own linked Macs) crosses into this Mac's page.
 function viewOf(snapshot, mac) {
-  const { roster, agents, muted, groups, modelSwitch } = partsOf(snapshot);
+  const { roster, agents, muted, groups, fish, modelSwitch } = partsOf(snapshot);
   const keys = new Set(roster.map((a) => a.key)), k = (key) => linkedKey(key, mac);
+  const own = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
   const rekey = (o) => Object.fromEntries(Object.entries(o).map(([key, v]) => [keys.has(key) ? k(key) : key, v]));
   const out = { mac, roster: roster.map((a) => ({ key: k(a.key), name: a.name, ...(typeof a.letter === "string" ? { letter: a.letter } : {}), ...(a.desk === true ? { desk: true } : {}) })),
     agents: {}, muted: {}, groups: { ...(typeof groups.agents === "string" ? { agents: groups.agents } : {}), ...(typeof groups.desk === "string" ? { desk: groups.desk } : {}) }, ...(modelSwitch ? { modelSwitch: true } : {}) };
@@ -302,12 +305,16 @@ function viewOf(snapshot, mac) {
     out.agents[k(a.key)] = { ...r, ...(r.waitingOn && typeof r.waitingOn === "object" && !Array.isArray(r.waitingOn) ? { waitingOn: rekey(r.waitingOn) } : {}) };
     if (muted[a.key]) out.muted[k(a.key)] = true;
   }
+  // Each row's creature there (a short id; the aquarium checks it is one it draws). Only when that Mac sent any.
+  const theirs = {};
+  for (const a of roster) if (own(fish, a.key) && typeof fish[a.key] === "string" && FISH_ID.test(fish[a.key])) theirs[k(a.key)] = fish[a.key];
+  if (Object.keys(theirs).length) out.fish = theirs;
   return out;
 }
 
 // What makes a linked Mac read this one again: its rows' state, never this Mac's own view of other Macs (else two
 // linked Macs would wake each other for ever).
-const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted, ...(p.modelSwitch ? [true] : [])])).digest("base64"); };
+const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted, ...(p.modelSwitch ? [true] : []), ...(Object.keys(p.fish).length ? [p.fish] : [])])).digest("base64"); };
 
 // One peer's row for the picker, never its key. c: the client's state for it.
 function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {

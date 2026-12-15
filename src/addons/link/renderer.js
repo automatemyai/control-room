@@ -185,7 +185,10 @@ function lkApply() {
   roster = v.roster; byKey = Object.fromEntries(roster.map((a) => [a.key, a]));
   agents = v.agents; muted = v.muted; leadKey = null; flush = null; mailCounts = null;
   groupNames = { agents: (v.groups && v.groups.agents) || "Agents", desk: (v.groups && v.groups.desk) || "Desk" };
+  lkFish(v.fish);
 }
+// The aquarium draws the Mac in view's agents as that Mac's own creatures; back on This Mac (or the theme off): none.
+function lkFish(map) { if (globalThis.CRAquarium && CRAquarium.setLinkedAssign) CRAquarium.setLinkedAssign(map || null); }
 
 // A read's answer into lkData. → true when the rows moved.
 function lkTakeRead(r) {
@@ -221,7 +224,7 @@ async function lkPick(mac, open) {
     if (!linkView) lkHereGroups = groupNames;
     for (const k of Object.keys(items)) if (isLinked(k)) { delete items[k]; delete lkOlderAt[k]; delete lkAsked[k]; delete lkMissed[k]; } // read again on return
     linkView = mac; lkData = null; lkSig = ""; lkErr = "";
-    if (mac) lkTakeRead(r); else groupNames = lkHereGroups || groupNames;
+    if (mac) lkTakeRead(r); else { groupNames = lkHereGroups || groupNames; lkFish(null); }
     takeState(crAddonSnap);
     const L = (!window.CR_PHONE && lkLay[mac || ""]) || { panes: [], focused: null }; // the phone shows one screen: no chats to put back
     panes = L.panes.filter((k) => byKey[k] || (!mac && typeof isInbox === "function" && isInbox(k))).slice(0, MAX_SPLITS);
