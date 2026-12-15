@@ -1444,7 +1444,7 @@ test("a linked agent's card: the core's own card in a slot above the box, drawn 
   assert.match(card, /const termButton = \(k\) => \(!window\.CR_PHONE && window\.cr && window\.cr\.laneOpen && !\(typeof isLinked === "function" && isLinked\(k\)\) \?/);
 });
 
-test("a linked chat in the page: the link's foot where the composer would be, its read mark sent over the link, and no mute; its layout is never saved", () => {
+test("a linked chat in the page: the link's foot where the composer would be, its read mark sent over the link, and its mute sent over the link; its layout is never saved", () => {
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
   const app = read("renderer/app.js"), chat = read("renderer/chat.js");
   assert.match(app, /const isLinked = \(k\) => !!linkView && typeof k === "string" && k\.length > linkView\.length \+ 1 && k\.endsWith\("@" \+ linkView\);/);
@@ -1453,8 +1453,8 @@ test("a linked chat in the page: the link's foot where the composer would be, it
   assert.match(app, /function saveLayout\(\) \{\n  if \(linkView\) return;/);
   assert.match(app, /function focus\(k\) \{\n  focusedId = k;\n  if \(isLinked\(k\)\) \{ window\.cr\.focus\(null\); if \(typeof lkMark === "function"\) lkMark\(k, "read"\); return; \}/);
   assert.match(app, /async function loadItems\(k\) \{\n  if \(isLinked\(k\)\) \{ if \(typeof lkNewest === "function"\) lkNewest\(k\); return; \}/);
-  assert.match(app, /function toggleMute\(k\) \{ if \(isLinked\(k\)\) return;/);
-  assert.match(app, /<span class="side">\$\{isLinked\(a\.key\) \? ctxHtml\(r\.ctx, true\) : `\$\{bcMarkHtml\(a\.key\)\}\$\{rowModeHtml\(a\.key\)\}/);
+  assert.match(app, /function toggleMute\(k\) \{ if \(isLinked\(k\)\) \{ if \(typeof lkMute === "function"\) lkMute\(k\); return; \}/, "a linked agent's mute goes to the Mac that owns it, never into this Mac's store");
+  assert.match(app, /<span class="side">\$\{isLinked\(a\.key\) \? "" : `\$\{bcMarkHtml\(a\.key\)\}\$\{rowModeHtml\(a\.key\)\}`\}\$\{ctxHtml\(r\.ctx, true\)\}<span class="mute" role="button" tabindex="0" data-mute=/, "a linked row has the bell too, and no broadcast or mode mark");
   assert.match(app, /\$\{isLinked\(k\) \? \(typeof lkMark === "function" \? lkMarkItems\(k\) : ""\) : `<hr>\n\s*\$\{S\.canMarkUnread/, "a linked row's menu: Open, Open in split, Close split, then the link's two marks");
   assert.match(app, /function openHere\(k\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
   assert.match(app, /function openSplit\(k[^)]*\) \{[^\n]*\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
@@ -1535,7 +1535,7 @@ test("a linked chat on the phone: the link's foot holds the box; a linked row an
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
   const phone = read("phone/phone.js"), swipe = read("phone/swipe.js"), paging = read("phone/paging.js"), css = read("addons/link/link.css");
   // The row: no broadcast or mode mark; the ring is a picture, never the compact button; the button reads Open.
-  assert.match(phone, /<b>\$\{esc\(a\.name\)\}<\/b>\$\{linked \? "" : bcMarkHtml\(k\) \+ rowModeHtml\(k\)\}/);
+  assert.match(phone, /<b>\$\{esc\(a\.name\)\}<\/b>\$\{muted\[k\] \? `<span class="ag-mu" role="img" aria-label="Muted">\$\{ICON\.bellOff\}<\/span>` : ""\}\$\{linked \? "" : bcMarkHtml\(k\) \+ rowModeHtml\(k\)\}/);
   assert.match(phone, /esc\(linked \? "Open" : needsCta\(k\)\)\}<\/span>` : linked \? pringHtml\(r\.ctx\) : rowRingHtml\(k\)\}`;/);
   // The list: none of this Mac's Inbox card or robots while away; the picker is drawn with it.
   assert.match(phone, /if \(box && linkView\) patchList\(box, \[\]\);\n  else if \(box\) patchList\(box, inboxPhoneCards\(\)\);/);
@@ -1543,7 +1543,7 @@ test("a linked chat on the phone: the link's foot holds the box; a linked row an
   assert.match(phone, /patchList\(document\.getElementById\("rows"\), list\);\n  if \(typeof lkRailDraw === "function"\) lkRailDraw\(\);/);
   assert.match(phone, /if \(linkView && !roster\.length && typeof lkEmpty === "function"\) list\.push\(\{ id: "lk:none"/);
   // The chat: the header ends after the status line; one foot line where the slots and the composer would be.
-  assert.match(phone, /\$\{linked \? "" : `\$\{ringBtn\(k\)\}\n\s*<button type="button" class="pmute"[^\n]*<\/button>`\}\n\s*<\/header>/);
+  assert.match(phone, /\$\{linked \? "" : ringBtn\(k\)\}\n\s*<button type="button" class="pmute"[^\n]*<\/button>\n\s*<\/header>/, "a linked chat's header: no compact ring, the bell stays");
   assert.match(phone, /\$\{linked \? `<div class="runp-slot" data-runp="\$\{esc\(k\)\}">\$\{runPanelHtml\(k\)\}<\/div>\$\{typeof lkFoot === "function" \? lkFoot\(k\) : ""\}` : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/);
   // Opening: This Mac's chat while away returns to This Mac; a linked one tells main no chat is in view and is marked read on the Mac that owns it.
   assert.match(phone, /openHere = function \(k, fromHistory = false\) \{\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
@@ -2137,7 +2137,9 @@ test("the phone's routes for a run over the link: the phone's own pair only, eac
 
 test("lib: a read mark is a key and one of three words, exactly two values", () => {
   for (const w of ["read", "unread", "snooze"]) assert.deepEqual(L.markArgs(["A", w]), ["A", w]);
-  for (const bad of [null, [], ["A"], ["A", "mute"], ["A", "restart"], ["A", "read", 1], ["", "read"], [5, "read"], ["x".repeat(81), "read"], ["A", ["read"]]]) assert.equal(L.markArgs(bad), null, JSON.stringify(bad));
+  for (const bad of [null, [], ["A"], ["A", "muted"], ["A", "restart"], ["A", "read", 1], ["", "read"], [5, "read"], ["x".repeat(81), "read"], ["A", ["read"]]]) assert.equal(L.markArgs(bad), null, JSON.stringify(bad));
+  assert.deepEqual(L.markArgs(["A", "mute"]), ["A", "mute"]); assert.deepEqual(L.markArgs(["A", "unmute"]), ["A", "unmute"]);
+  assert.equal(L.isMute("mute") && L.isMute("unmute") && !L.isMute("read"), true);
   assert.equal(L.PROTO, 4, "no protocol bump for the mark: a bump would stop messages to a Mac not yet updated");
 });
 
@@ -2151,12 +2153,36 @@ test("a read mark over the link: the owning Mac's own markRead, markUnread or sn
   assert.deepEqual(got, [["markRead", "A"], ["markUnread", "A"], ["snooze", "B"]]);
   assert.ok(a.logs.includes("read mark from Laptop: unread, to A"), a.logs.join("\n"));
   // Not a linked key, not one of the three words, or a Mac that is not linked: nothing is asked of anyone.
-  for (const [k, w] of [["A", "read"], ["A@Desk", "mute"], ["A@Desk", "restart"], ["A@Desk", undefined], [null, "read"]]) assert.deepEqual(await b.link.sends.linkMark(k, w), { ok: false, error: "That can't be marked over the link." });
+  for (const [k, w] of [["A", "read"], ["A@Desk", "muted"], ["A@Desk", "restart"], ["A@Desk", undefined], [null, "read"]]) assert.deepEqual(await b.link.sends.linkMark(k, w), { ok: false, error: "That can't be marked over the link." });
   assert.deepEqual(await b.link.sends.linkMark("A@Church", "read"), { ok: false, error: "That Mac isn't linked." });
   // The door itself: exactly [key, what]; the row menu's other calls stay refused by name.
   for (const name of ["markRead", "markUnread", "snooze", "setMuted", "restart", "interrupt"]) assert.deepEqual(await b.link.call("Desk", name, ["A"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs and mode or model picks over the link." }, name);
-  for (const args of [["A"], ["A", "mute"], ["A", "read", true], []]) assert.deepEqual(await b.link.call("Desk", "mark", args), { ok: false, error: "Not allowed over the link." }, JSON.stringify(args));
+  for (const args of [["A"], ["A", "muted"], ["A", "read", true], []]) assert.deepEqual(await b.link.call("Desk", "mark", args), { ok: false, error: "Not allowed over the link." }, JSON.stringify(args));
   assert.equal(got.length, 3);
+});
+
+test("mute over the link (ruled 2026-12-15): the owning Mac's own setMuted takes the agent's own key and true or false, and it is logged", async (t) => {
+  const got = [];
+  const { a, b } = await pair(t, { setMuted: (k, v) => got.push([k, v]), markRead: () => got.push(["markRead"]) });
+  assert.deepEqual(await b.link.sends.linkMark("A@Desk", "mute"), { ok: true });
+  assert.deepEqual(await b.link.sends.linkMark("B@Desk", "unmute"), { ok: true });
+  assert.deepEqual(got, [["A", true], ["B", false]]);
+  assert.ok(a.logs.includes("mute from Laptop: on, to A") && a.logs.includes("mute from Laptop: off, to B"), a.logs.join("\n"));
+  // By its own name it stays refused: only the mark call carries it.
+  assert.equal((await b.link.call("Desk", "setMuted", ["A", true])).ok, false);
+  assert.equal(got.length, 2);
+});
+
+test("mute to a Mac from before it took one: its plain refusal becomes \"Update Control Room on <Mac> first.\", and the page turns the row back and says so", async (t) => {
+  const { b } = await pair(t);
+  const main = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+  assert.match(main, /L\.isMute\(what\) && r\.error === "Not allowed over the link\." \? L\.boxUpdate\(k\.mac\) : r\.error/);
+  assert.equal(L.boxUpdate("Desk"), "Update Control Room on Desk first.");
+  // Desk's api holds no setMuted here: refused there, in words.
+  assert.deepEqual(await b.link.sends.linkMark("A@Desk", "mute"), { ok: false, error: "no answer." });
+  const page = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
+  assert.match(page, /function lkMute\(k\) \{[\s\S]*?put\(on\);[\s\S]*?window\.cr\.linkMark\(k, on \? "mute" : "unmute"\)[\s\S]*?if \(r && r\.ok\) return;[\s\S]*?put\(!on\);[\s\S]*?showToast\(/);
+  assert.match(page, /const lkMarkItems = [^\n]*<button data-m="mute">\$\{muted\[k\] \? "Unmute" : "Mute"\}<\/button>`;/);
 });
 
 test("a read mark to a Mac that cannot take it: the refusal comes back and the page says nothing of it", async (t) => {

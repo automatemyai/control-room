@@ -61,7 +61,7 @@ function agentRow(a) {
   const chips = waitPillHtml(m.chip) + activityChipHtml(k, r, !!(m.chip || mailChipHtml(k))) + mailChipHtml(k);
   const cls = ["ag", look, muted[k] ? "muted" : "", r.running ? "" : "offline", m.kind === "stage" ? "staged" : ""].filter(Boolean).join(" ");
   const html = `${discHtml(a)}
-    <span class="ag-t"><span class="ag-n"><b>${esc(a.name)}</b>${linked ? "" : bcMarkHtml(k) + rowModeHtml(k)}${timeHtml(m.time, "ag-tm")}${look === "unread" ? `<span class="udot" aria-label="Unread"></span>` : ""}</span>
+    <span class="ag-t"><span class="ag-n"><b>${esc(a.name)}</b>${muted[k] ? `<span class="ag-mu" role="img" aria-label="Muted">${ICON.bellOff}</span>` : ""}${linked ? "" : bcMarkHtml(k) + rowModeHtml(k)}${timeHtml(m.time, "ag-tm")}${look === "unread" ? `<span class="udot" aria-label="Unread"></span>` : ""}</span>
       <span class="ag-p${fitCls(lineFit(k, r, m))}">${line2Html(k, m)}${chips ? `<span class="ag-c">${chips}</span>` : ""}</span></span>
     ${m.kind === "needs" ? `<span class="cta">${esc(linked ? "Open" : needsCta(k))}</span>` : linked ? pringHtml(r.ctx) : rowRingHtml(k)}`;
   return { id: "a:" + k, tag: "button", cls, html, attrs: { "data-ag": k, "aria-label": a.name } };
@@ -158,14 +158,14 @@ function showNotes(fromHistory) {
 
 paneHtml = function (k) {
   if (isInbox(k)) return inboxPhonePane();
-  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat: no compact ring or mute; its box is the link add-on's (lkFoot)
+  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat: no compact ring; its box is the link add-on's (lkFoot)
   return `<section class="pane ${lookOf(k)} focused" data-pane="${esc(k)}">
     <header class="phead">
       <button type="button" class="pback" data-pv-back aria-label="Back to agents">${P_ICON.back}</button>
       ${discHtml(a, "sm")}
       <span class="phead-t"><b>${esc(a.name)}</b><span class="phead-l"><span class="phead-s" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></span></span>
-      ${linked ? "" : `${ringBtn(k)}
-      <button type="button" class="pmute" data-mute="${esc(k)}" aria-pressed="${!!muted[k]}" aria-label="Mute" title="Muted: shows only working and needs you">${muteHtml(k)}</button>`}
+      ${linked ? "" : ringBtn(k)}
+      <button type="button" class="pmute" data-mute="${esc(k)}" aria-pressed="${!!muted[k]}" aria-label="Mute" title="Muted: shows only working and needs you">${muteHtml(k)}</button>
     </header>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
       <button class="jump" data-jump="${esc(k)}" title="Jump to latest" aria-label="Jump to latest" tabindex="-1">${ICON.arrowDown}<span class="jump-l">New messages</span></button>
@@ -407,6 +407,7 @@ showPlusMenu = function (btn, k) {
     timer = setTimeout(() => {
       const items = (S.canMarkUnread(rec(k), !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : "") +
         (S.canSnooze(rec(k), !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : "") +
+        `<button data-m="mute">${muted[k] ? "Unmute" : "Mute"}</button>` +
         (!linked && restartOffered(k) ? `<button data-m="restart">Restart agent</button>` : "");
       if (!items || (linked && typeof lkMark !== "function")) return;
       swallow = k; // by key: the list may redraw the row before the tap ends
@@ -417,6 +418,7 @@ showPlusMenu = function (btn, k) {
       menuEl.onclick = (ev) => {
         const m = ev.target.closest("[data-m]")?.dataset.m; if (!m) return;
         closeMenu();
+        if (m === "mute") { toggleMute(k); return; } // this Mac's row or a linked one (app.js toggleMute)
         if (linked) { if (m === "snooze" || m === "unread") lkMark(k, m); return; }
         if (m === "restart") restartGo(k); else if (m === "snooze") window.cr.snooze(k); else window.cr.markUnread(k);
       };

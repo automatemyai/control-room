@@ -10,7 +10,7 @@ back. It is off by default.
   its agents with the whole box: the + menu, files and pictures (50 MB each at most), the slash menu (that Mac's
   commands), Mode and Model. Both Macs must be on 0.1.41 or newer for anything but plain words; an older one makes
   the box say "Update Control Room on <Mac> first." A model pick restarts that agent on its own Mac once it is
-  idle. Stop, mute and Start do nothing for them; the user does those on that Mac or on a phone paired with it.
+  idle. Stop and Start do nothing for them; the user does those on that Mac or on a phone paired with it. Mute works from here (both Macs on 0.1.55 or later; an older one answers "Update Control Room on <Mac> first.").
 - **A message goes through the other Mac's own send**, so that Mac's holds and refusals apply and come back in its
   words. It is never sent twice by itself: "Not sent" keeps the words in the box; "may not have been sent" means look
   at that chat before sending again. Both Macs write each message to `link.log` by size and hash, never its words.
@@ -31,7 +31,7 @@ back. It is off by default.
 - The pair key is a file only the user's account can read (`link-peers.json` in the app's data folder). Never print,
   copy or move it. A program run as the user on either Mac could read it, and with it could read the other Mac's
   chats and send a message that reads as the user's. Say so before turning the add-on on where that matters.
-- Not built: Stop and mute across Macs; Start, Restart agent and the account switch for another Mac.
+- Not built: Stop across Macs; Start, Restart agent and the account switch for another Mac.
 
 ## Agents' messages (on once two Macs are linked)
 

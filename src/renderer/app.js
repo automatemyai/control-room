@@ -76,7 +76,7 @@ function renderRail() {
       return `<button class="${cls}" data-id="${esc(a.key)}" aria-label="${esc(a.name)}"${n <= 9 ? ` title="${esc(a.name)} · ⌘${n}"` : ""}>
         <span class="lead">${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<span class="dot"${phase(2600)}></span></span>
         <span class="l1"><span class="name">${esc(a.name)}</span>${timeHtml(model.time)}</span>
-        <span class="side">${isLinked(a.key) ? ctxHtml(r.ctx, true) : `${bcMarkHtml(a.key)}${rowModeHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" title="${m ? "Unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span>`}</span>
+        <span class="side">${isLinked(a.key) ? "" : `${bcMarkHtml(a.key)}${rowModeHtml(a.key)}`}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" aria-label="${m ? "Muted" : "Mute"}" title="${m ? "Muted: shows only working and needs you. Click to unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span></span>
         <span class="l2${fitCls(lineFit(a.key, r, model))}">${line2Html(a.key, model)}${waitPillHtml(model.chip)}${activityChipHtml(a.key, r, !!(model.chip || mailChipHtml(a.key) || connChipHtml(a.key)))}${mailChipHtml(a.key)}${connChipHtml(a.key)}</span>
       </button>`;
     }).join("")).join("") + (!linkView && typeof robotsRailHtml === "function" ? robotsRailHtml() : ""); }); // robots running or needing a look (robots.js); focus kept (CRHold)
@@ -232,12 +232,16 @@ function headHtml(k) {
 
 // ---------- Panes ----------
 
+// A muted agent's chat says so beside its name (ruled 2026-12-15: muted is marked on every list and chat): a crossed
+// bell, clicked to unmute. Nothing at all when not muted (the row's bell and menu mute it).
+const paneMuteHtml = (k) => `<span class="pane-mute" data-pmute>${muted[k] ? `<span class="mute" role="button" tabindex="0" data-mute="${esc(k)}" aria-label="Muted" title="Muted: shows only working and needs you. Click to unmute">${ICON.bellOff}</span>` : ""}</span>`;
+
 function paneHtml(k) {
   if (isInbox(k)) return inboxPaneHtml(); // the desk page, no chat (desk.js)
   const a = byKey[k];
   return `<section class="pane ${lookOf(k)}${focusedId === k ? " focused" : ""}" data-pane="${esc(k)}">
     <div class="pane-head window-drag">
-      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` data-drag="${esc(k)}" title="Drag to move"` : ""}>${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<b>${esc(a.name)}</b><span class="pane-st" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></div>
+      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` data-drag="${esc(k)}" title="Drag to move"` : ""}>${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<b>${esc(a.name)}</b>${paneMuteHtml(k)}<span class="pane-st" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></div>
       ${panes.length > 1 ? `<button class="ghost" data-close="${esc(k)}" title="Close split (⌘W)">${ICON.close}</button>` : ""}
     </div>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
@@ -283,6 +287,7 @@ function refreshPanes() {
     if (isInbox(k)) { p.classList.toggle("focused", focusedId === k); inboxRefreshHead(); continue; }
     p.className = `pane ${lookOf(k)}${focusedId === k ? " focused" : ""}`;
     const st = p.querySelector("[data-pstatus]"), head = headHtml(k); if (st && st.dataset.key !== head) { st.dataset.key = head; st.innerHTML = head; }
+    const pm = p.querySelector("[data-pmute]"); if (pm && !!pm.firstChild !== !!muted[k]) pm.outerHTML = paneMuteHtml(k);
     const pa = p.querySelector("[data-pact]"), act = headActHtml(k); if (pa && pa.dataset.key !== actKey(act)) { pa.dataset.key = actKey(act); pa.innerHTML = act; }
     if (isLinked(k)) { if (typeof lkDrawFoot === "function") lkDrawFoot(k); } // a linked Mac's chat: its own text box (the link add-on), no cards
     else {
@@ -382,7 +387,7 @@ function closeSplit(k, then) {
   if (el && panes.length > 1) Motion.paneOut(el, done); else done();
 }
 
-function toggleMute(k) { if (isLinked(k)) return; muted[k] = !muted[k]; window.cr.setMuted(k, muted[k]); renderRail(); refreshPanes(); }
+function toggleMute(k) { if (isLinked(k)) { if (typeof lkMute === "function") lkMute(k); return; } muted[k] = !muted[k]; window.cr.setMuted(k, muted[k]); renderRail(); refreshPanes(); }
 
 // ---------- Menus ----------
 

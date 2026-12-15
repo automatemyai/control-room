@@ -133,10 +133,13 @@ const runNoTouch = (mac) => `This Mac has no Touch ID to confirm with. Run it at
 
 // The fifth write: the user's read mark on a linked agent's row (their report 2026-12-13): opening its chat reads it,
 // and the row's menu marks it unread or snoozes it, as on the Mac that owns it. Exactly [key, what]. Nothing else of
-// a row's menu crosses: no Restart, no mute, no Stop. 🚨 No protocol bump for it (a bump would stop messages to a Mac
+// a row's menu crosses but its mute (below): no Restart, no Stop. 🚨 No protocol bump for it (a bump would stop messages to a Mac
 // not yet updated): a Mac from before this call answers its usual 403 and the mark is dropped there.
 const MARK = ["mark"];
-const MARKS = ["read", "unread", "snooze"];
+// "mute" and "unmute" (ruled 2026-12-15: a muted row says so on every list, and can be changed from a linked Mac) ride
+// the same call, so they came without a protocol bump too: a Mac from before them answers 400 and nothing changes there.
+const MARKS = ["read", "unread", "snooze", "mute", "unmute"];
+const isMute = (what) => what === "mute" || what === "unmute";
 const MARK_BODY_MAX = 1 << 10;
 function markArgs(list) {
   if (!Array.isArray(list) || list.length !== 2) return null;
@@ -319,6 +322,6 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
-  MARK, MARKS, MARK_BODY_MAX, markArgs, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
+  MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, viewOf, stateSig, peerRow };

@@ -6,7 +6,7 @@
 // answer a permission or question card (lib.js ANSWER: a key, the card's fingerprint and one answer; ruled 2026-12-11
 // 10:42 PM CST). Each goes through this Mac's own send or answer, so every hold and refusal of one made here applies,
 // and a card that changed on screen is refused as it is here. Every other call is refused 403 "<this Mac> takes only
-// messages, attachments, card answers, runs and mode or model picks over the link." No Stop of an agent, no mute, no Restart button.
+// messages, attachments, card answers, runs and mode or model picks over the link." No Stop of an agent, no Restart button; mute rides the read mark's call.
 // 🚨 THE MESSAGE BOX'S FOUR CALLS (lib.js BOX; ruled 2026-12-13; see `takeBox`): that agent's command list (a read), a
 // file's bytes saved by this Mac's own uploads (nothing in the request names a folder), its Mode, and its Model.
 // 🚨 A model pick that arrives here RESTARTS THAT AGENT on this Mac once it is idle (this Mac's own model switch):
@@ -40,7 +40,7 @@
 // newest release; the request names nothing) · POST /link/call/updateStatus { args: [] } → { result: lib.js statusOf } ·
 // POST /link/call/runPrepare { args: [key, command | [commands]] } · runStart { args: [token] } · runCancel · runs ·
 // runOutput · runStop · runReply (lib.js RUN: each call's exact arguments) → { result: what this Mac's own run call answers } ·
-// POST /link/call/mark { args: [key, "read" | "unread" | "snooze"] } → { result: { ok } } (this Mac's own row mark) ·
+// POST /link/call/mark { args: [key, "read" | "unread" | "snooze" | "mute" | "unmute"] } → { result: { ok } } (this Mac's own row mark) ·
 // POST /link/call/commands { args: [key] } → { result: [{ name, description, kind }] } · attach { args: [name, base64] } →
 // { result: { ok, path } | { ok: false, error } } · setMode { args: [key, "auto" | "acceptEdits"] } → { result: { ok, mode } |
 // { ok: false, error } } · setModel { args: [key, alias] } → { result: { ok } | { ok: false, error } } ·
@@ -243,10 +243,11 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     const body = await readJson(req, L.MARK_BODY_MAX);
     const args = L.markArgs(body && body.args);
     if (!args) { fail(res, 400, "Not allowed over the link."); return; }
-    const [key, what] = args, fn = what === "read" ? api.markRead : what === "unread" ? api.markUnread : api.snooze;
+    const [key, what] = args, mute = L.isMute(what); // mute, unmute: this Mac's own setMuted (ruled 2026-12-15)
+    const fn = mute ? api.setMuted : what === "read" ? api.markRead : what === "unread" ? api.markUnread : api.snooze;
     let ok = typeof fn === "function";
-    if (ok) { try { fn.call(api, key); } catch { ok = false; } }
-    log(`read mark from ${peer.name}: ${what}${ok ? "" : " (refused)"}, to ${key}`);
+    if (ok) { try { if (mute) fn.call(api, key, what === "mute"); else fn.call(api, key); } catch { ok = false; } }
+    log(`${mute ? "mute" : "read mark"} from ${peer.name}: ${mute ? (what === "mute" ? "on" : "off") : what}${ok ? "" : " (refused)"}, to ${key}`);
     json(res, 200, { ok: true, result: ok ? { ok: true } : { ok: false, error: "no answer." } });
   }
 

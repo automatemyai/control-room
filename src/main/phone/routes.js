@@ -42,7 +42,7 @@ const ROUTES = {
   // The user's message to a linked agent (the user's tap, never passive): text only, through this Mac to the Mac that owns it.
   linkSend: { channel: "cr:link-send", maxBody: 256 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && str(l[1], 100000) && l[1].trim() ? [l[0], l[1]] : null) },
   // The user's read mark on a linked agent's row (opening its chat, or its long-press menu; never passive): main checks it again (link/lib.js markArgs).
-  linkMark: { channel: "cr:link-mark", args: (l) => (l.length === 2 && str(l[0], 200) && ["read", "unread", "snooze"].includes(l[1]) ? [l[0], l[1]] : null) },
+  linkMark: { channel: "cr:link-mark", args: (l) => (l.length === 2 && str(l[0], 200) && ["read", "unread", "snooze", "mute", "unmute"].includes(l[1]) ? [l[0], l[1]] : null) },
   // The message box of a linked agent's chat (link/lib.js BOX; main checks each again). The command list is read when
   // the menu opens (the user's tap). linkAttach carries a PATH, never bytes: the file already came phone → this Mac by
   // attachBlob, and main sends on only a file inside this Mac's uploads folder (link/main.js linkAttach).

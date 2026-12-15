@@ -155,8 +155,7 @@ function lkShowUnlink(name) {
 // ---------- The picker and a linked Mac's view (SPEC "Linked Control Rooms" › Stage 2 piece C; the phone: piece D) ----------
 // app.js holds `linkView` (null = This Mac) and asks here by name: lkApply (takeState's last step), lkAfterState (after
 // each push is drawn), lkRailDraw (after the sidebar), lkEmpty, lkNewest (a chat opening), lkHasOlder / lkOlder (a
-// scroll to its top), lkPick, lkMark. Nothing here mutes; main would refuse a linked key anyway (it is none of
-// this Mac's agents). The writes are the user's message, files, mode and model picks ("A message to a linked agent" below), the user's
+// scroll to its top), lkPick, lkMark, lkMute. The writes are the user's message, files, mode and model picks ("A message to a linked agent" below), the user's
 // click on a linked agent's card (card.js draws it in lkFoot's slot and sends it through linkAnswer) and the user's
 // read mark (lkMark: opening a linked chat reads it on the Mac that owns it; the row menu marks it unread or snoozes it).
 
@@ -268,8 +267,20 @@ function lkMark(k, what) {
   if (what === "read") lkReadAt[k] = Date.now(); else delete lkReadAt[k];
   try { Promise.resolve(window.cr.linkMark(k, what)).catch(() => {}); } catch { /* the next look sends it again */ }
 }
-// A linked row's own menu items (Mac right-click): the two marks, by the same rule as this Mac's rows. Never Mute or Restart.
-const lkMarkItems = (k) => { const h = (CRState.canMarkUnread(agents[k], !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : "") + (CRState.canSnooze(agents[k], !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : ""); return h ? "<hr>" + h : ""; };
+// Mute or unmute a linked agent on the Mac that owns it (app.js toggleMute; ruled 2026-12-15). The row turns at once
+// and follows that Mac's next snapshot; a refusal (offline, or a Mac from before this) turns it back and says why.
+function lkMute(k) {
+  if (!isLinked(k) || !window.cr || typeof window.cr.linkMark !== "function") return;
+  const on = !muted[k], put = (v) => { if (v) muted[k] = true; else delete muted[k]; renderRail(); refreshPanes(); };
+  put(on);
+  Promise.resolve().then(() => window.cr.linkMark(k, on ? "mute" : "unmute")).catch(() => null).then((r) => {
+    if (r && r.ok) return;
+    if (isLinked(k) && agents[k]) put(!on);
+    if (typeof showToast === "function") showToast((r && r.error) || "That Mac did not answer.", null, 3200);
+  });
+}
+// A linked row's own menu items (Mac right-click): the two marks, by the same rule as this Mac's rows, and Mute. Never Restart.
+const lkMarkItems = (k) => "<hr>" + (CRState.canMarkUnread(agents[k], !!muted[k]) ? `<button data-m="unread">Mark as unread</button>` : "") + (CRState.canSnooze(agents[k], !!muted[k]) ? `<button data-m="snooze">Snooze 1 h</button>` : "") + `<button data-m="mute">${muted[k] ? "Unmute" : "Mute"}</button>`;
 // The chat the user is looking at now (the focused one, its page visible; on the phone, the chat screen) whose row
 // turned unread by itself (a turn ended while it was on screen): read again, as this Mac's own open chat stays read.
 // Never one the user marked unread.

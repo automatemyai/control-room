@@ -82,6 +82,10 @@ body:not(.phone) .sw-tray button:focus-visible { outline: 2px solid var(--fg); o
 .mute { padding: 2px 3px; border-radius: 4px; color: var(--faint-text); opacity: 0; display: grid; place-items: center; }
 .row:hover .mute, .row.muted .mute, .mute:focus-visible { opacity: 1; }
 .mute:hover { color: var(--fg); background: var(--hover); }
+/* A muted agent's chat header: the crossed bell beside the name, always shown; nothing (no gap) when not muted. */
+.pane-title .pane-mute { flex: none; align-self: center; display: flex; overflow: visible; -webkit-app-region: no-drag; }
+.pane-title .pane-mute:empty { display: none; }
+.pane-mute .mute { opacity: 1; cursor: pointer; }
 /* The mode mark (app.js rowModeHtml), always shown: the bolt in the quiet ink, a lane that stops to ask in blue. */
 .rmode { padding: 2px 3px; border-radius: 4px; color: var(--faint-text); display: grid; place-items: center; cursor: pointer; }
 .rmode.asks { color: var(--blue-ink); }

@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.55
+- [everyone] A muted agent now says so everywhere: a crossed bell after its name on the phone's list, beside its name at the top of its chat on the Mac (click it to unmute), and on its row in the sidebar as before. Muted still means the row draws attention only while working or needing the user. On the phone, a long press on a row now offers Mute or Unmute.
+- [addon:link] Mute and unmute now work on another Mac's agents: the bell on the row, the row's menu, and the bell at the top of the chat on the phone. Both Macs need this version; an older one answers "Update Control Room on <Mac> first." and nothing changes.
+
 ## 0.1.54
 - [everyone] Self-check's "Claude Code is up to date" card can now be acted on from the phone too. A Claude Code installed with npm gets a new button, Update Claude Code, which updates that copy where it is; then Restart idle agents moves them onto it.
 - [accounts] An agent's "Ready to switch." no longer turns its row unread: the row keeps the read or unread it had before the switch.

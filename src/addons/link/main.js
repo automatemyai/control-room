@@ -161,7 +161,8 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
       const k = L.splitKey(linked);
       if (!k || !L.markArgs([k.key, what])) return { ok: false, error: "That can't be marked over the link." };
       const r = await client.call(k.mac, L.MARK[0], [k.key, what]);
-      if (!r.ok) return { ok: false, error: r.error };
+      // A mute to a Mac from before it took one: its door's plain refusal becomes words the user can act on.
+      if (!r.ok) return { ok: false, error: L.isMute(what) && r.error === "Not allowed over the link." ? L.boxUpdate(k.mac) : r.error };
       return r.result && r.result.ok === true ? { ok: true } : { ok: false, error: (r.result && typeof r.result.error === "string" && r.result.error) || "no answer." };
     },
     // The message box of a linked agent's chat (lib.js BOX; ruled 2026-12-13), by the key this Mac draws it under.

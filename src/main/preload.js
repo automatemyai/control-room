@@ -195,7 +195,7 @@ contextBridge.exposeInMainWorld("cr", {
   linkPage: (key, before, count) => ipcRenderer.invoke("cr:link-page", key, before, count),
   // linkSend(key, text): the user's message to a linked agent → { ok } | { ok: false, error, away?, unsure?, update?, gone? }.
   linkSend: (key, text) => ipcRenderer.invoke("cr:link-send", key, text),
-  // linkMark(key, "read" | "unread" | "snooze"): the user's read mark on a linked agent's row → { ok } | { ok: false, error }.
+  // linkMark(key, "read" | "unread" | "snooze" | "mute" | "unmute"): the user's read mark or mute on a linked agent's row → { ok } | { ok: false, error }.
   linkMark: (key, what) => ipcRenderer.invoke("cr:link-mark", key, what),
   // The message box of a linked agent's chat (SPEC "Sends over the link"): linkCommands(key) → that agent's slash
   // commands or []; linkAttach(key, path) sends a file already in this Mac's uploads to the Mac that owns the agent →
