@@ -244,6 +244,9 @@ document.addEventListener("click", (e) => {
 // the chat header's activity pill. Never a tile, Watch or picture: a browser on another Mac is not watched from here.
 const lkBrowsers = (k) => (linkView && lkData && lkData.browsers && Object.prototype.hasOwnProperty.call(lkData.browsers, k) && Array.isArray(lkData.browsers[k]) ? lkData.browsers[k] : []);
 // When the Mac in view's Claude account switched (chat.js logHtml asks by name): its chats' note lines, never this Mac's.
+// The Mac in view's Broadcast mark on a row (lkData.bcMarks, lib.js viewOf): the mint check or the "reply" chip its own
+// sidebar shows. Display only: no pill here, and looking at it from this Mac reads nothing there.
+const lkBcMark = (k) => { const m = linkView && lkData && lkData.bcMarks && Object.prototype.hasOwnProperty.call(lkData.bcMarks, k) ? lkData.bcMarks[k] : ""; return (m === "clear" || m === "need") && typeof bcMarkTag === "function" ? bcMarkTag(m, "lk:" + k + ":" + m) : ""; };
 const lkSwitches = () => (linkView && lkData && Array.isArray(lkData.switches) ? lkData.switches : []);
 // The aquarium draws the Mac in view's agents as that Mac's own creatures; back on This Mac (or the theme off): none.
 function lkFish(map) { if (globalThis.CRAquarium && CRAquarium.setLinkedAssign) CRAquarium.setLinkedAssign(map || null); }

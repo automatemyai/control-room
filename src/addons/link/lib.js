@@ -8,6 +8,7 @@ const crypto = require("crypto");
 const net = require("net");
 const State = require("../../lib/state.js");
 const { MODEL_PICKS } = require("../../lib/ui.js");
+const B = require("../../lib/broadcast.js");
 
 const PROTO = 4;                     // the link's protocol number, in every answer (2: a linked Mac's message is taken; 3: its card answer too; 4: its Run)
 const CODE_LEN = 6;                  // digits
@@ -270,7 +271,8 @@ function partsOf(snapshot) {
   const roster = (Array.isArray(s.roster) ? s.roster : []).filter((a) => a && typeof a.key === "string" && a.key && typeof a.name === "string");
   return { roster, agents: obj(s.agents), muted: obj(s.muted), groups: obj(s.groups), fish: obj(s.fish), workflows: Array.isArray(s.workflows) ? s.workflows : [], modelSwitch: s.modelSwitch === true,
     flush: obj(s.flush), lead: typeof s.lead === "string" ? s.lead : "", robots: Array.isArray(obj(s.robots).shown) ? s.robots.shown : [],
-    browsers: Array.isArray(s.browsers) ? s.browsers : [], switches: Array.isArray(obj(s.account).switches) ? s.account.switches : [] };
+    browsers: Array.isArray(s.browsers) ? s.browsers : [], switches: Array.isArray(obj(s.account).switches) ? s.account.switches : [],
+    bcMarks: obj(obj(s.bcMarks).marks) };
 }
 
 // How many of a Mac's agents wait on the user (the picker's quiet count), from its snapshot: the rows whose look is
@@ -332,6 +334,36 @@ function switchesOf(list) {
   return (Array.isArray(list) ? list : []).filter((e) => e && typeof e === "object" && Number.isFinite(e.at) && e.at > 0).slice(-SWITCHES_KEPT)
     .map((e) => ({ at: e.at, toShort: typeof e.toShort === "string" ? e.toShort.slice(0, 80) : "" }));
 }
+// A Mac's Broadcast row marks (ruled 2026-12-15: what a linked view could not see is carried, display only). They are
+// not in a Mac's own snapshot (its window asks main for its broadcasts): its door adds `bcMarks` to the snapshot it
+// answers a linked Mac with (door.js), so a Mac from before this sends none and its rows carry no mark: no new call,
+// no protocol bump. Only the mark crosses: never the pill, a reply's words, or a way to send or dismiss a Broadcast.
+// bcastMarks, on the Mac that owns the rows: from its own broadcasts (main/actions.js broadcasts(), newest first),
+// the marks its own sidebar shows now (the newest one's, while its pill lives and was not dismissed, less each "need"
+// whose thread the user opened) and how long they have left. → { marks: { key: "clear" | "need" }, left: ms } | null
+const BMARKS = new Set(["clear", "need"]);
+const BMARKS_MAX = 200;
+function bcastMarks(list, now) {
+  const b = Array.isArray(list) ? list[0] : null;
+  if (!b || typeof b !== "object" || !b.rollup || !Array.isArray(b.keys) || b.dismissed || !B.pillLive(b, now)) return null;
+  const seen = new Set(Array.isArray(b.seen) ? b.seen : []), marks = {};
+  for (const [key, m] of Object.entries(B.rowMarks(b))) if (!(m === "need" && seen.has(key))) marks[key] = m;
+  if (!Object.keys(marks).length) return null;
+  const s = B.pillSummary(b), life = s.total > 0 && s.replied >= s.total && s.need === 0 ? B.PILL_CLEAR_MS : B.PILL_MS;
+  return { marks, left: Math.max(0, life - (now - (Number(b.at) || 0))) };
+}
+// On the Mac looking: a linked Mac's marks, each checked: only a row of its roster, only the two marks, at most 200.
+function marksOf(marks, keys) {
+  const out = {};
+  for (const [key, m] of Object.entries(marks && typeof marks === "object" && !Array.isArray(marks) ? marks : {}).slice(0, BMARKS_MAX)) if (keys.has(key) && BMARKS.has(m)) out[key] = m;
+  return out;
+}
+// How long a linked Mac's marks have left, as it said (never longer than a pill lives), or null with none: nothing
+// tells the looking Mac when a pill ages out there, so it drops them itself (client.js).
+function marksLeft(snapshot) {
+  const m = snapshot && typeof snapshot === "object" ? snapshot.bcMarks : null;
+  return m && typeof m === "object" && !Array.isArray(m) && Number.isFinite(m.left) && m.left >= 0 ? Math.min(m.left, B.PILL_MS) : null;
+}
 const linkedKey = (key, mac) => `${key}@${mac}`;
 function splitKey(k) {
   const i = typeof k === "string" ? k.lastIndexOf("@") : -1;
@@ -344,7 +376,7 @@ function splitKey(k) {
 // groups, modelSwitch? (true: that Mac can carry a model pick out, so the box's Model is a menu) }. A record's own pointers at other agents there (waitingOn) are re-keyed too; nothing else of
 // the other Mac's snapshot (settings, usage, notes, its own linked Macs; of its account only when it switched) crosses into this Mac's page.
 function viewOf(snapshot, mac) {
-  const { roster, agents, muted, groups, fish, workflows, modelSwitch, flush, lead, robots, browsers, switches } = partsOf(snapshot);
+  const { roster, agents, muted, groups, fish, workflows, modelSwitch, flush, lead, robots, browsers, switches, bcMarks } = partsOf(snapshot);
   const keys = new Set(roster.map((a) => a.key)), k = (key) => linkedKey(key, mac);
   const own = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
   const rekey = (o) => Object.fromEntries(Object.entries(o).map(([key, v]) => [keys.has(key) ? k(key) : key, v]));
@@ -373,6 +405,9 @@ function viewOf(snapshot, mac) {
   const bw = browsersOf(browsers, keys), sw = switchesOf(switches);
   if (bw.size) out.browsers = Object.fromEntries([...bw].map(([chat, l]) => [k(chat), l]));
   if (sw.length) out.switches = sw;
+  // Its Broadcast marks, for each row (a mint check or a "reply" chip, as its own sidebar shows them).
+  const bm = marksOf(bcMarks, keys);
+  if (Object.keys(bm).length) out.bcMarks = Object.fromEntries(Object.entries(bm).map(([key, m]) => [k(key), m]));
   return out;
 }
 
@@ -380,7 +415,8 @@ function viewOf(snapshot, mac) {
 // linked Macs would wake each other for ever).
 const stateSig = (snapshot) => { const p = partsOf(snapshot); return crypto.createHash("sha256").update(JSON.stringify([p.roster, p.agents, p.muted, ...(p.modelSwitch ? [true] : []), ...(Object.keys(p.fish).length ? [p.fish] : []), ...(p.workflows.length ? [stripsOf(p.workflows)] : []),
   ...(() => { const f = flushOf(p.flush, new Set(p.roster.map((a) => a.key))), b = botsOf(p.robots); return f || p.lead || b.length ? [{ f, lead: p.lead, b }] : []; })(),
-  ...(() => { const bw = [...browsersOf(p.browsers, new Set(p.roster.map((a) => a.key)))], sw = switchesOf(p.switches); return bw.length || sw.length ? [{ bw, sw }] : []; })()])).digest("base64"); };
+  ...(() => { const bw = [...browsersOf(p.browsers, new Set(p.roster.map((a) => a.key)))], sw = switchesOf(p.switches); return bw.length || sw.length ? [{ bw, sw }] : []; })(),
+  ...(() => { const bm = marksOf(p.bcMarks, new Set(p.roster.map((a) => a.key))); return Object.keys(bm).length ? [{ bm }] : []; })()])).digest("base64"); };
 
 // One peer's row for the picker, never its key. c: the client's state for it.
 function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
@@ -397,4 +433,4 @@ module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
   MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
-  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, viewOf, stateSig, peerRow };
+  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };

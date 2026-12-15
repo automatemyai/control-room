@@ -242,8 +242,8 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     changed();
   }
   function halt(w) {
-    clearTimeout(w.retry); clearTimeout(w.refresh); clearTimeout(w.watchdog); clearTimeout(w.later);
-    w.retry = w.refresh = w.watchdog = w.later = null;
+    clearTimeout(w.retry); clearTimeout(w.refresh); clearTimeout(w.watchdog); clearTimeout(w.later); clearTimeout(w.marks);
+    w.retry = w.refresh = w.watchdog = w.later = w.marks = null;
     if (w.abort) { try { w.abort.abort(); } catch { /* done */ } w.abort = null; }
   }
 
@@ -254,12 +254,26 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (!r.ok) { changed(); return; }
     const sig = L.stateSig(r.result), same = sig === w.sig;
     w.snapshot = r.result; w.sig = sig; w.quiet = L.quietCount(r.result); w.seenAt = now();
+    marksOff(w, L.marksLeft(r.result));
     if (!same) changed(); // the same rows again: nothing to draw
     // Inside statusMs the status is not read now, but once it is over: a change whose push fell inside the window
     // (that Mac's update just landed) must not leave its old status standing until it happens to change again.
     if (w.statusAt !== null && now() - w.statusAt < statusMs) { statusLater(w, Math.max(0, statusMs - (now() - w.statusAt))); return; }
     w.statusAt = now();
     if (await readStatus(w)) changed();
+  }
+  // That Mac's Broadcast marks age out there with no change to tell this one (lib.js marksLeft): when their time is
+  // up they are dropped from what was last read, and the rows are drawn again without them.
+  function marksOff(w, left) {
+    clearTimeout(w.marks); w.marks = null;
+    if (left === null) return;
+    w.marks = timer(() => {
+      w.marks = null;
+      if (stopped || w.gone || watchers.get(w.peer.key) !== w || !w.snapshot) return;
+      const { bcMarks: _gone, ...rest } = w.snapshot;
+      w.snapshot = rest; w.sig = L.stateSig(rest);
+      changed();
+    }, left);
   }
   // Its own timer, not the snapshot's: a status owed later never holds back the next read of the rows.
   function statusLater(w, ms) {
@@ -356,7 +370,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     for (const [key, w] of watchers) if (!peers.some((p) => p.key === key)) { halt(w); watchers.delete(key); }
     for (const peer of peers) {
       if (watchers.has(peer.key)) continue;
-      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", upd: null, noStatus: false, readAt: 0, lookAt: null, statusAt: null, abort: null, retry: null, refresh: null, watchdog: null, later: null };
+      const w = { peer, seenAt: null, quiet: 0, proto: null, gone: false, snapshot: null, sig: "", upd: null, noStatus: false, readAt: 0, lookAt: null, statusAt: null, abort: null, retry: null, refresh: null, watchdog: null, later: null, marks: null };
       watchers.set(peer.key, w);
       run(w);
     }

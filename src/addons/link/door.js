@@ -93,8 +93,10 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 //         box? { attach(name, bytes) → { ok, path } | { ok: false, error }, setMode(key, mode) → { ok, mode } | { ok: false, error },
 //         setModel(key, alias) → { ok } | { ok: false, error } } (this Mac's own attach, mode and model calls; none, or
 //         one missing: that call is not taken. The command list is api.commands),
+//         bcastMarks?() → this Mac's Broadcast row marks now (lib.js bcastMarks) or null: added to the snapshot a
+//         linked Mac reads, as `bcMarks` (none: no marks cross),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, box = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, box = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, bcastMarks = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -329,7 +331,15 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     const body = await readJson(req);
     const args = route.args(Array.isArray(body && body.args) ? body.args : []);
     if (!args) { fail(res, 400, "Not allowed over the link."); return; }
-    json(res, 200, { ok: true, result: await api[name](...args) });
+    let result = await api[name](...args);
+    // The snapshot a linked Mac reads also says which of this Mac's rows carry a Broadcast mark (lib.js bcastMarks):
+    // the marks only, never a reply's words. A copy: this Mac's own snapshot is not changed.
+    if (name === "snapshot" && typeof bcastMarks === "function" && result && typeof result === "object" && !Array.isArray(result)) {
+      let m = null;
+      try { m = bcastMarks(); } catch { m = null; }
+      if (m) result = { ...result, bcMarks: m };
+    }
+    json(res, 200, { ok: true, result });
   }
 
   async function handle(req, res, p) {

@@ -1923,6 +1923,8 @@ app.whenReady().then(async () => {
     // The message box over the link (SPEC "Sends over the link"): this Mac's own attach, mode and model calls, for a
     // linked Mac's box in one of this Mac's chats. A model pick is this Mac's own request: it restarts the agent once idle.
     box: { attach: (name, bytes) => actionsApi.attachBlob(name, bytes), setMode: (key, mode) => actionsApi.setMode(key, mode), setModel: (key, alias) => actionsApi.setModel(key, alias) },
+    // This Mac's rows' Broadcast marks go with the snapshot a linked Mac reads (the link's lib.js bcastMarks): display only there.
+    broadcasts: () => actionsApi.broadcasts(),
     touchId: { can: () => process.platform === "darwin" && systemPreferences.canPromptTouchID(), prompt: (reason) => systemPreferences.promptTouchID(reason) },
     phoneAuth: () => (phone && phone.auth) || null,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });

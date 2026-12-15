@@ -549,6 +549,95 @@ test("page: the Mac in view's flush, lead and robots are drawn from its read alo
   assert.match(themer, /const lead = lk \? lk\.lead : typeof leadKey/);
 });
 
+// A summarized broadcast as main/actions.js broadcasts() answers one (lib/broadcast.js rollUp's shape).
+const bcast = (o = {}) => ({ id: "b1", kind: "wrap", text: "Wrap up", at: 1000, keys: ["K0", "K1", "K2"], dismissed: false, seen: [],
+  rollup: { style: "", waiting: ["K2"], failed: [], clear: ["K0"], items: [{ key: "K1", first: "Blocked", rest: [] }] }, ...o });
+
+test("lib: bcastMarks is what the owning Mac's sidebar marks now; viewOf carries only checked marks of its rows", () => {
+  const HOUR = 60 * 60 * 1000;
+  assert.deepEqual(L.bcastMarks([bcast()], 1000 + 60000), { marks: { K0: "clear", K1: "need" }, left: 2 * HOUR - 60000 });
+  assert.deepEqual(L.bcastMarks([bcast({ seen: ["K1", "K0"] })], 2000).marks, { K0: "clear" }, "an opened thread's reply chip is gone; a check stays");
+  assert.equal(L.bcastMarks([bcast({ dismissed: true })], 2000), null);
+  assert.equal(L.bcastMarks([bcast()], 1000 + 2 * HOUR), null, "its pill aged out");
+  assert.equal(L.bcastMarks([bcast({ dismissed: true }), bcast({ id: "b0" })], 2000), null, "only the newest, as the pill");
+  const allClear = bcast({ rollup: { style: "", waiting: [], failed: [], clear: ["K0", "K1", "K2"], items: [] } });
+  assert.equal(L.bcastMarks([allClear], 1000 + 5 * 60000).left, 10 * 60000, "every reply clear: 15 minutes in all");
+  assert.equal(L.bcastMarks([allClear], 1000 + 15 * 60000), null);
+  assert.equal(L.bcastMarks([bcast({ rollup: { style: "", waiting: ["K0", "K1", "K2"], failed: [], clear: [], items: [] } })], 2000), null, "no reply yet: no mark");
+  for (const bad of [null, [], [null], [{}], "x", [{ id: "b", keys: ["K0"] }]]) assert.equal(L.bcastMarks(bad, 2000), null);
+
+  const roster = [{ key: "K0", name: "Agent 0" }, { key: "K1", name: "Agent 1" }];
+  const theirs = { roster, agents: {}, muted: {}, bcMarks: { marks: { K0: "clear", K1: "need", Z: "clear", K2: "need" }, left: 5000, text: "secret" } };
+  assert.deepEqual(L.viewOf(theirs, "Desk").bcMarks, { "K0@Desk": "clear", "K1@Desk": "need" }, "re-keyed; a key that is no row of theirs is dropped");
+  assert.deepEqual(L.viewOf({ roster, bcMarks: { marks: { K0: "<b>", K1: 5 } } }, "Desk").bcMarks, undefined);
+  for (const bad of [null, "x", [], { marks: "x" }, { marks: ["clear"] }, { K0: "clear" }]) assert.equal("bcMarks" in L.viewOf({ roster, bcMarks: bad }, "Desk"), false);
+  const many = Object.fromEntries(Array.from({ length: 300 }, (_x, i) => ["K" + i, "clear"]));
+  assert.equal(Object.keys(L.viewOf({ roster: Object.keys(many).map((key) => ({ key, name: key })), bcMarks: { marks: many } }, "Desk").bcMarks).length, 200);
+  // A mark that moved is read again; how long is left, or a mark of no row, is nothing to draw.
+  const base = { roster, agents: {}, muted: {} }, sig = L.stateSig(base);
+  assert.equal(L.stateSig({ ...base, bcMarks: { marks: {}, left: 9 } }), sig);
+  assert.equal(L.stateSig({ ...base, bcMarks: { marks: { Z: "clear" }, left: 9 } }), sig);
+  assert.notEqual(L.stateSig(theirs), sig);
+  assert.equal(L.stateSig(theirs), L.stateSig({ ...theirs, bcMarks: { ...theirs.bcMarks, left: 1 } }));
+  assert.notEqual(L.stateSig(theirs), L.stateSig({ ...theirs, bcMarks: { marks: { K0: "clear" }, left: 5000 } }));
+  assert.equal(L.marksLeft(theirs), 5000);
+  assert.equal(L.marksLeft({ bcMarks: { marks: {}, left: 99 * HOUR } }), 2 * HOUR, "never longer than a pill lives");
+  for (const bad of [null, {}, { bcMarks: null }, { bcMarks: { left: -1 } }, { bcMarks: { left: "5" } }, { bcMarks: [] }]) assert.equal(L.marksLeft(bad), null);
+});
+
+test("a linked Mac's Broadcast marks: they ride the snapshot its door answers, follow a dismiss, age out on the Mac looking, and a Mac with none sends none", async (t) => {
+  let list = [bcast({ at: Date.now() })];
+  const { a, b } = await pair(t, { snapshot: () => snap("read", "read", "working") }, {}, {}, { broadcasts: () => list });
+  assert.ok(await until(() => b.link.snapshotOf("Desk")));
+  assert.deepEqual(b.link.reads.linkSnapshot("Desk").view.bcMarks, { "K0@Desk": "clear", "K1@Desk": "need" });
+  assert.equal("bcMarks" in a.link.snapshotOf("Laptop"), false, "a Mac with no broadcasts of its own sends no marks");
+  assert.equal("bcMarks" in a.link.reads.linkSnapshot("Laptop").view, false);
+  // The user opened that thread on the Desk: its push (the same rows) still tells the Laptop, which drops the chip.
+  list = [bcast({ at: Date.now(), seen: ["K1"] })];
+  a.link.changed(snap("read", "read", "working"));
+  assert.ok(await until(() => !("K1@Desk" in (b.link.reads.linkSnapshot("Desk").view.bcMarks || {}))));
+  assert.deepEqual(b.link.reads.linkSnapshot("Desk").view.bcMarks, { "K0@Desk": "clear" });
+  // The same push again says nothing new: nobody is woken.
+  const before = b.link.snapshotOf("Desk");
+  a.link.changed(snap("read", "read", "working"));
+  await wait(80);
+  assert.equal(b.link.snapshotOf("Desk"), before);
+  // Dismissed there: gone here.
+  list = [bcast({ at: Date.now(), dismissed: true })];
+  a.link.changed(snap("read", "read", "working"));
+  assert.ok(await until(() => !("bcMarks" in b.link.reads.linkSnapshot("Desk").view)));
+  // A pill with 120 ms left there: with no word from the Desk, the Laptop drops the marks itself.
+  list = [bcast({ at: Date.now() - 2 * 60 * 60 * 1000 + 400 })];
+  a.link.changed(snap("read", "read", "working"));
+  assert.ok(await until(() => "bcMarks" in b.link.reads.linkSnapshot("Desk").view, 300), "shown while it lives");
+  assert.ok(await until(() => !("bcMarks" in b.link.reads.linkSnapshot("Desk").view)));
+  assert.equal(b.link.snapshotOf("Desk").roster.length, 3, "only the marks went");
+  // A broadcasts read that throws is no marks, never a failed snapshot.
+  list = null;
+  const c = await pair(t, { snapshot: () => snap("read") }, {}, {}, { broadcasts: () => { throw new Error("boom"); } });
+  assert.ok(await until(() => c.b.link.snapshotOf("Desk")));
+  assert.equal("bcMarks" in c.b.link.snapshotOf("Desk"), false);
+});
+
+test("a linked row's Broadcast mark in the page: both doors draw the link's mark where this Mac's own would be, and nothing of the pill", () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
+  const app = read("renderer/app.js"), phone = read("phone/phone.js"), lk = read("addons/link/renderer.js"), replies = read("renderer/bcast-replies.js");
+  assert.ok(app.includes('${isLinked(a.key) ? (typeof lkBcMark === "function" ? lkBcMark(a.key) : "") : bcMarkHtml(a.key)}'));
+  assert.ok(phone.includes('${linked ? (typeof lkBcMark === "function" ? lkBcMark(k) : "") : bcMarkHtml(k)}'));
+  const fn = /const lkBcMark = \(k\) => \{[^\n]*\n/.exec(lk)[0];
+  assert.match(fn, /lkData\.bcMarks/);
+  assert.match(fn, /bcMarkTag\(m, "lk:" \+ k \+ ":" \+ m\)/);
+  assert.doesNotMatch(fn, /window\.cr|broadcastSeen|pillB|bcSawThread/, "display only: a look from here reads nothing there");
+  assert.match(replies, /function bcMarkTag\(m, id\) \{/);
+  // The mark's own markup, run: a check for clear, the chip for need, nothing else.
+  const tag = new Function("bcr", "BC_SVG", "linkView", "lkData", fn + "\n" + /function bcMarkTag\(m, id\) \{[^]*?\n\}/.exec(replies)[0] + "\nreturn lkBcMark;")({ seen: {} }, () => "<svg/>", "Desk", { bcMarks: { "K0@Desk": "clear", "K1@Desk": "need", "K2@Desk": "<img>" } });
+  assert.match(tag("K0@Desk"), /^<span class="bc-mark ok[^>]*title="Replied clear"><svg\/><\/span>$/);
+  assert.match(tag("K1@Desk"), /^<span class="bc-mark need[^>]*title="Replied: needs you">reply<\/span>$/);
+  assert.equal(tag("K2@Desk"), "");
+  assert.equal(tag("K9@Desk"), "");
+  assert.equal(tag("toString"), "");
+});
+
 test("lib: viewOf re-keys the rows, their records, mutes and waitingOn, and carries nothing else of the other Mac", () => {
   const theirs = { roster: [{ key: "A", name: "Alpha", letter: "A", pane: "%1", cwd: "/Users/x/secret" }, { key: "B", name: "Beta", desk: true }, { key: "C", name: "No record" }, { name: "no key" }],
     agents: { A: { status: "needs", lastSeq: 7, waitingOn: { B: 1700000000000, "elsewhere": 5 } }, B: { status: "working" }, Z: { status: "needs" } },
@@ -1583,7 +1672,7 @@ test("a linked chat in the page: the link's foot where the composer would be, it
   assert.match(app, /function focus\(k\) \{\n  focusedId = k;\n  if \(isLinked\(k\)\) \{ window\.cr\.focus\(null\); if \(typeof lkMark === "function"\) lkMark\(k, "read"\); return; \}/);
   assert.match(app, /async function loadItems\(k\) \{\n  if \(isLinked\(k\)\) \{ if \(typeof lkNewest === "function"\) lkNewest\(k\); return; \}/);
   assert.match(app, /function toggleMute\(k\) \{ if \(isLinked\(k\)\) \{ if \(typeof lkMute === "function"\) lkMute\(k\); return; \}/, "a linked agent's mute goes to the Mac that owns it, never into this Mac's store");
-  assert.match(app, /<span class="side">\$\{isLinked\(a\.key\) \? "" : bcMarkHtml\(a\.key\)\}\$\{rowModeHtml\(a\.key\)\}\$\{ctxHtml\(r\.ctx, true\)\}<span class="mute" role="button" tabindex="0" data-mute=/, "a linked row has the bell and its mode mark too, and no broadcast mark");
+  assert.match(app, /<span class="side">\$\{isLinked\(a\.key\) \? \(typeof lkBcMark === "function" \? lkBcMark\(a\.key\) : ""\) : bcMarkHtml\(a\.key\)\}\$\{rowModeHtml\(a\.key\)\}\$\{ctxHtml\(r\.ctx, true\)\}<span class="mute" role="button" tabindex="0" data-mute=/, "a linked row has the bell and its mode mark too, and no broadcast mark");
   assert.match(app, /\(linkView \? \(typeof lkRobotsHtml === "function" \? lkRobotsHtml\(\) : ""\) : typeof robotsRailHtml === "function" \? robotsRailHtml\(\) : ""\)/, "a linked Mac in view: its robots, never this Mac's");
   assert.match(read("renderer/compose.js"), /isLinked\(k\) \? linkAsk\(k, \(\) => window\.cr\.linkSetMode\(k, want\)/, "the row's mode mark on a linked row switches over the link");
   assert.match(app, /\$\{isLinked\(k\) \? \(typeof lkMark === "function" \? lkMarkItems\(k\) : ""\) : `<hr>\n\s*\$\{S\.canMarkUnread/, "a linked row's menu: Open, Open in split, Close split, then the link's two marks");
@@ -1666,7 +1755,7 @@ test("a linked chat on the phone: the link's foot holds the box; a linked row an
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", "..", "..", rel), "utf8");
   const phone = read("phone/phone.js"), swipe = read("phone/swipe.js"), paging = read("phone/paging.js"), css = read("addons/link/link.css");
   // The row: its mode mark, no broadcast mark; the ring is a picture, never the compact button; the button reads Open.
-  assert.match(phone, /<b>\$\{esc\(a\.name\)\}<\/b>\$\{muted\[k\] \? `<span class="ag-mu" role="img" aria-label="Muted">\$\{ICON\.bellOff\}<\/span>` : ""\}\$\{linked \? "" : bcMarkHtml\(k\)\}\$\{rowModeHtml\(k\)\}/);
+  assert.match(phone, /<b>\$\{esc\(a\.name\)\}<\/b>\$\{muted\[k\] \? `<span class="ag-mu" role="img" aria-label="Muted">\$\{ICON\.bellOff\}<\/span>` : ""\}\$\{linked \? \(typeof lkBcMark === "function" \? lkBcMark\(k\) : ""\) : bcMarkHtml\(k\)\}\$\{rowModeHtml\(k\)\}/);
   assert.match(phone, /esc\(linked \? "Open" : needsCta\(k\)\)\}<\/span>` : linked \? pringHtml\(r\.ctx\) : rowRingHtml\(k\)\}`;/);
   // The list: none of this Mac's Inbox card or robots while away; the picker is drawn with it.
   assert.match(phone, /if \(box && linkView\) patchList\(box, \[\]\);\n  else if \(box\) patchList\(box, inboxPhoneCards\(\)\);/);

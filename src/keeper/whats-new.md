@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.60
+- [addon:link] Looking at another Mac now shows the Broadcast mark on its agents' rows: the check for a clear reply, the "reply" chip for one that needs you. Shown only, on the Mac window and the phone; the Broadcast button and its replies pill stay on the Mac that sent it. Both Macs need this version: an older Mac's rows show no mark.
+
 ## 0.1.59
 - [addon:link] Looking at another Mac now also shows the browsers its agents hold, by name on each agent's row and chat header (named only: a browser on another Mac is never watched from here), and that Mac's own account-switch notes in its chats. Only the Mac you look from needs this version.
 

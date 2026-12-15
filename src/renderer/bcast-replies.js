@@ -239,7 +239,11 @@ function bcMarkHtml(k) {
   if (b && typeof focusedId !== "undefined" && k === focusedId && document.hasFocus()) bcSawThread(k);
   const m = b && !b.local ? B.rowMarks(b)[k] : null;
   if (!m || (m === "need" && bcSeen(b, k))) return "";
-  const id = b.id + ":" + k + ":" + m, t0 = bcr.seen[id] ||= Date.now(), age = Date.now() - t0;
+  return bcMarkTag(m, b.id + ":" + k + ":" + m);
+}
+// The mark itself, popping in once per `id`: this Mac's own (above) and a linked Mac's row (the link add-on's lkBcMark).
+function bcMarkTag(m, id) {
+  const t0 = bcr.seen[id] ||= Date.now(), age = Date.now() - t0;
   const pop = age < 400 ? ` pop" style="animation-delay:-${age}ms` : "";
   return m === "clear"
     ? `<span class="bc-mark ok${pop}" title="Replied clear">${BC_SVG('<path d="M3.5 8.5l3 3 6-6.5"/>', 13, 2)}</span>`

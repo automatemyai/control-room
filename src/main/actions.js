@@ -300,6 +300,7 @@ function registerActions(deps) {
       else if (b.keys.includes(key) && !(b.seen || []).includes(key)) b.seen = [...(b.seen || []), key];
       else return;
       store.set("broadcasts", list);
+      if (deps.changed) deps.changed(); // a linked Mac's view of these rows drops the mark too (the link add-on reads it with this push)
     },
   };
 

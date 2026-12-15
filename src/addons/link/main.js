@@ -17,6 +17,8 @@
 //         runs? (this Mac's own run calls, for a linked Mac's Run: door.js `runs`), touchId? { can(), prompt(reason) }
 //         (this Mac's Touch ID, asked before its window runs anything on a linked Mac), phoneAuth?() (phone/auth.js,
 //         for the phone's Face ID over such a run),
+//         broadcasts?() (this Mac's own broadcasts, main/actions.js broadcasts(): its rows' Broadcast marks go with
+//         the snapshot a linked Mac reads, lib.js bcastMarks; none: no marks cross),
 //         onChange?(), fetch?, now?, base?, addressesOf? (tests), logFile? (link.log: linklog.js), log? (tests) }
 
 const { createPeerStore } = require("./store");
@@ -34,7 +36,7 @@ const D = require("./lib-devices");
 const ALL_WAIT_MS = 15 * 60 * 1000; // Update all: how long one Mac may take to come back on its new version
 const ALL_TICK_MS = 5000;
 
-function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", runs = null, box = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", runs = null, box = null, broadcasts = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
@@ -44,9 +46,11 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   const agentsOn = () => !!agents && (typeof agents.on !== "function" || agents.on() === true);
   const { on: _on, setOn: _setOn, ...inboxDeps } = agents || {};
   const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...inboxDeps }) : null;
-  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, runs, box, addressesOf, now, log, beatMs: timing.beatMs });
-  client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
   const clock = typeof now === "function" ? now : Date.now;
+  // This Mac's Broadcast row marks now, or null (none showing, or no broadcasts on this Mac).
+  const bcastMarks = () => { try { return typeof broadcasts === "function" ? L.bcastMarks(broadcasts(), clock()) : null; } catch { return null; } };
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, runs, box, bcastMarks, addressesOf, now, log, beatMs: timing.beatMs });
+  client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
   const linkRuns = createLinkRuns({ client, log, now: clock, touchId, phoneAuth, ...(timing.runStartMs ? { startMs: timing.runStartMs } : {}) });
 
   // Update all (the user's one tap): each linked Mac that is behind, ONE AT A TIME. The next is asked only once the
@@ -100,13 +104,14 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
 
   // This Mac's rows moved (main's state push): linked Macs read it again. A push that changed only this Mac's view
   // of other Macs (or nothing a row shows) tells nobody, so two linked Macs never wake each other in a loop.
-  // Where this Mac's own update stands is part of what they read (its own part of the signature).
+  // Where this Mac's own update stands is part of what they read (its own part of the signature); so are its rows'
+  // Broadcast marks, which are not in its snapshot (a dismissed pill moves no row).
   let lastSig = null;
   // The version this Mac's own update is heading to ("" with none, or for a copy not installed from a release).
   const ownTo = () => { try { const s = typeof updateStatus === "function" ? L.statusOf(updateStatus()) : null; return s && s.release ? s.to : ""; } catch { return ""; } };
   const updSig = () => { try { return typeof updateStatus === "function" ? JSON.stringify(L.statusOf(updateStatus())) : ""; } catch { return ""; } };
   function changed(snapshot) {
-    if (snapshot !== undefined) { const sig = L.stateSig(snapshot) + updSig(); if (sig === lastSig) return; lastSig = sig; }
+    if (snapshot !== undefined) { const m = bcastMarks(), sig = L.stateSig(snapshot) + updSig() + (m ? JSON.stringify(m.marks) : ""); if (sig === lastSig) return; lastSig = sig; }
     door.changed();
   }
   // A linked agent's chat, by the key this Mac draws it under ("<key>@<Mac>"). → what the owning Mac's own read
