@@ -242,7 +242,7 @@ test("Settings › Macs: a row per Mac with Remove, Add a Mac only for a linked 
 
 test("the screens are wired: the script tag, the Settings group and icon, the picker's rows and taps, pairing with the Mac's own session", () => {
   const html = src("phone/index.html"), lk = src("addons/link/renderer.js"), pm = src("phone/macs.js");
-  assert.match(html, /<script src="\/phone\/reconnect\.js"><\/script>\n<script src="\/phone\/macs\.js"><\/script>\n<script src="\/phone\/phone\.js">/);
+  assert.match(html, /<script src="\/phone\/reconnect\.js"><\/script>\n<script src="\/phone\/macs\.js"><\/script>\n<script src="\/phone\/flip\.js"><\/script>\n<script src="\/phone\/phone\.js">/);
   assert.ok(require("../src/lib/settingsmenu").layout(["macs"]).length === 1, "a section outside the groups never lists");
   assert.match(src("renderer/settings-menu.js"), /\n  macs: '</);
   assert.match(lk, /typeof pmOn === "function" && pmOn\(\) \? pmPickRows\(\) :/);
@@ -260,4 +260,71 @@ test("Add a Mac's code field takes the phone pairing code (letters and digits, a
   assert.ok(!/numeric/.test(field), field);
   for (const a of ['inputmode="text"', 'autocapitalize="characters"', 'maxlength="9"']) assert.ok(field.includes(a), a);
   assert.match(fsx.readFileSync(px.join(__dirname, "../src/phone/extras.css"), "utf8"), /\.phone \.lk-in \{ font-size: 16px; \}/);
+});
+
+// ---------- a switch to another Mac (phone/flip.js): the tank crosses the reload ----------
+test("the hand-over counts only fresh, once, and keeps only a scene object", () => {
+  const now = 1_000_000;
+  assert.deepEqual(M.flipTaken(JSON.stringify({ t: now - 2000, scene: { theme: "aquarium", state: {} } }), now), { scene: { theme: "aquarium", state: {} } });
+  assert.deepEqual(M.flipTaken(JSON.stringify({ t: now, scene: "x" }), now), { scene: null });
+  assert.equal(M.flipTaken(JSON.stringify({ t: now - M.FLIP_MS - 1 }), now), null, "a switch that never loaded hides no later page");
+  assert.equal(M.flipTaken(JSON.stringify({ t: now + 5 }), now), null);
+  for (const bad of [null, "", "{", "[]", JSON.stringify({ scene: {} })]) assert.equal(M.flipTaken(bad, now), null, String(bad));
+});
+
+function loadFlip({ stash = true, roster = [] } = {}) {
+  const store = {}, cls = new Set(), listeners = {}, timers = [];
+  let obsFn = null;
+  if (stash) store["cr.macFlip"] = JSON.stringify({ t: Date.now(), scene: { theme: "aquarium", state: { n: 1 } } });
+  const restored = [];
+  const ctx = vm.createContext({
+    window: { CR_PHONE: true, addEventListener: (n, f) => { listeners[n] = f; }, removeEventListener: (n) => { delete listeners[n]; } },
+    CRPhoneMacs: M, roster, Themer: { sceneRestore: (s) => restored.push(s), sceneSnapshot: () => ({ theme: "aquarium", state: { n: 2 } }) },
+    sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    setTimeout: (f, ms) => { timers.push({ f, ms, on: true }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].on = false; },
+    MutationObserver: function (f) { obsFn = f; this.observe = () => {}; this.disconnect = () => { obsFn = null; }; },
+    document: { readyState: "complete", documentElement: { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, querySelector: () => ({}) },
+    Date, JSON, Array,
+  });
+  ctx.globalThis = ctx;
+  vm.runInContext(src("phone/flip.js"), ctx);
+  const fire = (ms) => timers.filter((t) => t.on && t.ms === ms).forEach((t) => { t.on = false; t.f(); });
+  return { ctx, store, cls, listeners, restored, fire, mutate: () => obsFn && obsFn() };
+}
+
+test("after a switch the app stays hidden over the tank until the new Mac's list is drawn and quiet, then fades in", () => {
+  const roster = [];
+  const f = loadFlip({ roster });
+  assert.ok(f.cls.has("mac-flip"));
+  assert.equal(f.store["cr.macFlip"], undefined, "read once");
+  assert.deepEqual(f.restored, [{ theme: "aquarium", state: { n: 1 } }], "the fish carry over");
+  f.fire(300);
+  assert.ok(f.cls.has("mac-flip"), "no rows yet: still hidden");
+  roster.push({ key: "a" }); f.mutate(); f.mutate();
+  f.fire(300);
+  assert.ok(!f.cls.has("mac-flip") && f.cls.has("mac-flip-in"));
+  f.fire(450);
+  assert.ok(!f.cls.has("mac-flip-in"));
+});
+
+test("a dropped connection or a sign-in shows the page at once; the cap shows it whatever happens; no hand-over, no veil", () => {
+  let f = loadFlip();
+  f.listeners["cr-conn"]({ detail: { mode: "online" } });
+  assert.ok(f.cls.has("mac-flip"));
+  f.listeners["cr-conn"]({ detail: { mode: "signedout" } });
+  assert.ok(!f.cls.has("mac-flip"));
+  f = loadFlip(); f.fire(5000); assert.ok(!f.cls.has("mac-flip"));
+  f = loadFlip({ stash: false }); assert.ok(!f.cls.has("mac-flip"));
+  f.ctx.window.crFlipStash();
+  assert.deepEqual(JSON.parse(f.store["cr.macFlip"]).scene, { theme: "aquarium", state: { n: 2 } });
+});
+
+test("every way onto another Mac hands the tank over; the page loads flip.js; the phone paints its own theme first", () => {
+  const sh = src("phone/shim.js");
+  assert.match(sh, /keep\(M\.K\.mac, host\); flipStash\(\); location\.replace\("\/"\);/);
+  assert.match(sh, /const showHome = \(\) => \{ if \(DIRECT\) keep\(M\.K\.mac, null\); if \(VIEW\) flipStash\(\); location\.replace\("\/"\); \};/);
+  assert.match(sh, /keep\(M\.K\.mac, null\); conn\.stop\(\); flipStash\(\);\n    location\.replace/);
+  assert.match(src("phone/index.html"), /<script src="\/phone\/macs\.js"><\/script>\n<script src="\/phone\/flip\.js"><\/script>\n<script src="\/phone\/phone\.js">/);
+  assert.match(src("phone/extras.css"), /html\.mac-flip \.app > :not\(\.theme-scene\) \{ opacity: 0; pointer-events: none; \}/);
+  assert.match(src("renderer/themer.js"), /apply\(new URLSearchParams\(location\.search\)\.get\("skin"\) \|\| phoneSkin\(\) \|\| T\.DEFAULT\);/);
 });

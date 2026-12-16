@@ -112,7 +112,17 @@ function homeOff({ direct, view, macs, everState, offline, homeName }) {
   return { line: `Can't reach ${view ? (cur ? cur.name : "that Mac") : home}.`, buttons };
 }
 
-const api = { K, tailnetOf, allowed, parseMacs, withMac, withoutMac, viewOf, baseOf, keyFor, scopeKey, parseOld, sameApi, addChoices, pickerRows, homeOff, NAME_RE };
+// A switch to another Mac reloads the page (phone/flip.js): what the old page hands the new one, read once. Only a
+// fresh hand-over counts (a switch that never loaded must not hide a later page); the scene is the theme's own JSON.
+const FLIP_MS = 15000;
+function flipTaken(raw, now) {
+  let o = null;
+  try { o = JSON.parse(String(raw || "")); } catch { return null; }
+  if (!o || typeof o !== "object" || !Number.isFinite(o.t) || now - o.t < 0 || now - o.t > FLIP_MS) return null;
+  return { scene: o.scene && typeof o.scene === "object" ? o.scene : null };
+}
+
+const api = { K, tailnetOf, allowed, parseMacs, withMac, withoutMac, viewOf, baseOf, keyFor, scopeKey, parseOld, sameApi, addChoices, pickerRows, homeOff, flipTaken, FLIP_MS, NAME_RE };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRPhoneMacs = api;
 }

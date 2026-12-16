@@ -166,8 +166,16 @@ const Themer = (() => {
     if (note) note.textContent = only ? `${t.name} is ${t.modes[0]} only.` : "";
   }
 
-  // Before app.js has its settings: main passes the saved theme in the page URL, so the first paint is right.
-  apply(new URLSearchParams(location.search).get("skin") || T.DEFAULT);
+  // Before app.js has its settings: main passes the saved theme in the page URL, so the first paint is right. The phone
+  // keeps its own theme (shim.js LOCAL_SETTINGS, the same for every Mac it shows), else the last look it had (shim.js
+  // keepLook), so it paints that one at once.
+  const phoneSkin = () => {
+    if (!window.CR_PHONE) return null;
+    let t = null;
+    try { t = localStorage.getItem("cr.phone.theme") || (JSON.parse(localStorage.getItem("cr.phone.look") || "null") || {}).theme; } catch { return null; }
+    return /^[a-z]+$/.test(t || "") ? t : null;
+  };
+  apply(new URLSearchParams(location.search).get("skin") || phoneSkin() || T.DEFAULT);
 
   // Carry over (SPEC "Updates"): the live scene's own state as JSON, tagged with its theme; null without one.
   function sceneSnapshot() {

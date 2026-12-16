@@ -31,3 +31,9 @@ html.cr-signedout .poffline, html.cr-restarting .poffline { display: none !impor
 
 /* Add a Mac's code: the phone pairing code (8 letters and digits, as the sign-in page takes it); 16px so iOS does not zoom on focus. */
 .phone .lk-in { font-size: 16px; }
+
+/* A switch to another Mac (phone/flip.js): the page opens over the tank alone, its surfaces fading in once the new Mac's
+   list is drawn. */
+html.mac-flip .app > :not(.theme-scene) { opacity: 0; pointer-events: none; }
+html.mac-flip-in .app > :not(.theme-scene) { transition: opacity .4s ease; }
+@media (prefers-reduced-motion: reduce) { html.mac-flip-in .app > :not(.theme-scene) { transition: opacity .15s linear; } }

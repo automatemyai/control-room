@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.75
+- [phone] Switching Macs no longer flashes a blank page: the tank stays and the other Mac's list fades in once it is ready.
+
 ## 0.1.74
 - [self-clear] The line typed into an agent after a clear while you were waiting on it shows as a quiet note under the Cleared line, not as your own message.
 

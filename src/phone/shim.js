@@ -448,7 +448,7 @@
     if (!DIRECT) return false;
     const want = typeof mac === "string" && mac !== HOME_HOST && macsNow().some((m) => m.host === mac) ? mac : "";
     if (want === VIEW) return false;
-    keep(M.K.mac, null); conn.stop();
+    keep(M.K.mac, null); conn.stop(); flipStash();
     location.replace("/" + suffix + (want ? (suffix.includes("?") ? "&" : "?") + "mac=" + encodeURIComponent(want) : ""));
     return true;
   };
@@ -524,7 +524,9 @@
       return "old";
     } catch { return "off"; } finally { if (t) clearTimeout(t); }
   }
-  const showHome = () => { if (DIRECT) keep(M.K.mac, null); location.replace("/"); };
+  // phone/flip.js: the tank crosses the reload onto another Mac.
+  const flipStash = () => { try { if (typeof window.crFlipStash === "function") window.crFlipStash(); } catch { /* the page starts plain */ } };
+  const showHome = () => { if (DIRECT) keep(M.K.mac, null); if (VIEW) flipStash(); location.replace("/"); };
   window.crMac = {
     direct: DIRECT, api: API_ID, view: VIEW, base: BASE, home: HOME_HOST,
     macs: macsNow, old: oldNow,
@@ -532,7 +534,7 @@
     everState: () => ever,
     ask: askMac,
     // Show a direct Mac: only one that answers (signed out counts: its Face ID sheet opens over its page).
-    show: async (host) => { const a = await askMac(host); if (a === "ok" || a === "signedout") { keep(M.K.mac, host); location.replace("/"); } return a; },
+    show: async (host) => { const a = await askMac(host); if (a === "ok" || a === "signedout") { keep(M.K.mac, host); flipStash(); location.replace("/"); } return a; },
     showHome,
     add: (mac) => {
       if (!DIRECT || !mac || !M.allowed(mac.host, HOME_HOST) || !M.NAME_RE.test(String(mac.name || ""))) return false;
