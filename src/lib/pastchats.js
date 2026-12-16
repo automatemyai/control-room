@@ -114,6 +114,8 @@ function capSessions(list, max, pastOf) {
 // The newest `max` of a list of items (the earlier sessions, held apart from the live session's own window).
 const capped = (list, max) => (list.length > max ? list.slice(list.length - max) : list);
 
-const isWake = (text) => String(text || "").trim() === WAKE;
+// Or the wake typed when he is waiting (lib/selfclear.js REPLY_WAKE_LINE; a test holds them equal).
+const REPLY_WAKE = "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+const isWake = (text) => { const t = String(text || "").trim(); return t === WAKE || t === REPLY_WAKE; };
 
-module.exports = { MAX_PAST, LOAD_AT_START, splitLoad, carryLoad, backfill, panePaths, seqsBelow, capSessions, SWITCH_MS, WAKE, dividerItem, labelFor, remember, capped, isWake };
+module.exports = { MAX_PAST, LOAD_AT_START, splitLoad, carryLoad, backfill, panePaths, seqsBelow, capSessions, SWITCH_MS, WAKE, REPLY_WAKE, dividerItem, labelFor, remember, capped, isWake };

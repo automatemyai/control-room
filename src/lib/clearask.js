@@ -4,6 +4,8 @@
 // first line naming it, and the lane matches it to its handoff note's OPEN ASKS. Pure.
 
 const WAKE = "Cleared. Read your handoff note and continue."; // lib/pastchats.js WAKE (a test holds them equal)
+// lib/selfclear.js REPLY_WAKE_LINE (a test holds them equal): the wake typed when he is waiting; never his either.
+const REPLY_WAKE = "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 const ASKS = /\bfor you\b|\?\s*$|\bneeds? your\b|\bneed you to\b|\bwaiting on you\b|\byour (yes|call|answer|word)\b/i;
 const SIGNOFF = /^(ready to (clear|compact)|not ready:|clearing now\b)/i; // the sign-off lines are no part of the question
 const MAX_Q = 300;
@@ -12,7 +14,7 @@ const clean = (l) => String(l).replace(/^(?:[\s>*_`#•-]+|\d+[.)]\s+)+|[\s*_`]+
 const linesOf = (t) => String(t ?? "").split("\n").map(clean).filter(Boolean);
 const isDivider = (it) => !!it && it.kind === "note" && it.divider && String(it.text || "").trim() === "Cleared";
 // A user row that is his words: not the wake line, not a typed command (the clear's own "/clear").
-const isHis = (it) => { const t = String((it && it.text) || "").trim(); return !!it && it.kind === "user" && t !== WAKE && !t.startsWith("/"); };
+const isHis = (it) => { const t = String((it && it.text) || "").trim(); return !!it && it.kind === "user" && t !== WAKE && t !== REPLY_WAKE && !t.startsWith("/"); };
 
 // The question in one reply: the lines under "For you" (the heading's own text too), else every line ending in "?".
 function questionOf(text) {
@@ -60,4 +62,4 @@ function withAsk(text, items, time, zone) {
   return ask ? `${prefixLine(ask, time, zone)}\n\n${t}` : t;
 }
 
-module.exports = { WAKE, askBeforeClear, questionOf, prefixLine, withAsk };
+module.exports = { WAKE, REPLY_WAKE, askBeforeClear, questionOf, prefixLine, withAsk };

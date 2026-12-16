@@ -155,3 +155,20 @@ test("a log too short to scroll asks for what is above it by itself, once per co
   ctx.busy = false; ctx.fillShort("H"); assert.equal(asked.length, 3, "undrawn blocks here count");
   ctx.items.H.push(5); el.clientHeight = 0; ctx.fillShort("H"); assert.equal(asked.length, 3, "a hidden log asks for nothing");
 });
+
+test("the wake typed when he is waiting is the script's too: a quiet note under the divider, never his bubble (his 12-16)", () => {
+  const SC = require("../src/lib/selfclear"), F = require("../src/lib/fold"), CA = require("../src/lib/clearask");
+  assert.equal(P.REPLY_WAKE, SC.REPLY_WAKE_LINE);
+  assert.equal(F.REPLY_WAKE, SC.REPLY_WAKE_LINE);
+  assert.equal(CA.REPLY_WAKE, SC.REPLY_WAKE_LINE);
+  assert.ok(P.isWake(SC.REPLY_WAKE_LINE) && F.isWake(" " + SC.REPLY_WAKE_LINE + "\n"));
+  const blocks = fold([
+    P.dividerItem("Cleared", 3, 7),
+    { kind: "user", text: SC.REPLY_WAKE_LINE, id: "u2", ts: 4 },
+    { kind: "assistant", text: "Current task: notes.", id: "a2", ts: 5 },
+  ]);
+  assert.deepEqual(blocks.map((b) => b.type), ["note", "note", "text"]);
+  assert.ok(!blocks.some((b) => b.type === "user"));
+  const lone = fold([{ kind: "user", text: SC.REPLY_WAKE_LINE, ts: 2, id: "w" }]);
+  assert.deepEqual(lone.map((b) => [b.type, b.text, !!b.divider]), [["note", "Cleared", true]], "no divider seen: it becomes the divider");
+});

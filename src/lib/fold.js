@@ -12,6 +12,10 @@ const AGENT_WAKE = /^continue(?: [A-Z][A-Za-z]*)? — \S/;
 // restarter and a "<name>-watchdog" script name themselves in their fixed lines; anything else is another agent's.
 const wakeLabel = (t) => (/Control Room's restarter/.test(t) ? "Wake-up from Control Room" : /\b[a-z]+-watchdog\b/.test(t) ? "Wake-up from the watchdog" : "Wake-up from an agent");
 const WAKE = "Cleared. Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
+// Typed instead when he is waiting on the cleared turn (lib/selfclear.js REPLY_WAKE_LINE; a test holds them equal). His
+// 12-16 report: drawn as his own bubble. Both are the script's, never his.
+const REPLY_WAKE = "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+const isWake = (t) => { const s = String(t || "").trim(); return s === WAKE || s === REPLY_WAKE; };
 // A script's message typed into the pane (his 1:38 PM CST 12-07: "not actually typed by me"): "[Tag] text", or a known
 // script line with no tag yet (the self-clear script's "Clear refused: …", its compact wake). Its label, or null.
 const AUTO_TAG = /^\[([A-Z][A-Za-z0-9 '·-]{0,38}[A-Za-z0-9])\]\s+\S/;
@@ -229,7 +233,7 @@ function clearAfterCommand(blocks) {
   // divider and the wake line, drawing the one clear twice (the user's 11:19 AM CST screenshot, 2026-11-10).
   for (let i = 0; i < out.length; i++) {
     const w = out[i];
-    if (!w || w.type !== "note" || w.divider || String(w.text || "").trim() !== WAKE) continue;
+    if (!w || w.type !== "note" || w.divider || !isWake(w.text)) continue;
     let near = false;
     for (let j = i - 1; j >= 0 && out[j]?.type !== "user" && !near; j--) near = Boolean(out[j]?.divider);
     if (!near) out[i] = { type: "note", text: "Cleared", divider: true, id: w.id, ts: w.ts || 0 };
@@ -326,7 +330,7 @@ function fold(items, opts = {}) {
     // A Sent note typed before it carried its tag (the email-draft cards' sentNoteText): the same quiet line.
     else if (it.kind === "user" && SENT_NOTE.test(String(it.text || "").trim())) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf("Email sent") });
     // The self-clear script's wake line is not the user's message: a quiet line under the "Cleared" divider (lib/pastchats.js).
-    else if (it.kind === "user" && String(it.text || "").trim() === WAKE) blocks.push({ type: "note", text: it.text, id: it.id, ts: it.ts || 0 });
+    else if (it.kind === "user" && isWake(it.text)) blocks.push({ type: "note", text: it.text, id: it.id, ts: it.ts || 0 });
     // An agent's wake-up typed into the pane ("continue D — the Mac rebooted…", the Integrator or agent-watchdog) is not
     // the user's message (his 7:28 AM CST 12-05): a quiet line that opens to the text, never his bubble or "↑ You".
     else if (it.kind === "user" && AGENT_WAKE.test(String(it.text || "").trim())) blocks.push({ type: "note", text: wakeLabel(String(it.text || "")), body: it.text, id: it.id, ts: it.ts || 0 });
@@ -439,7 +443,7 @@ function unarrived(items, pending) {
   return list.filter((p) => !arrivedIn(blocks, p));
 }
 
-const api = { fold, unarrived, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE, autoLabel, askSplit };
+const api = { fold, unarrived, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE, REPLY_WAKE, isWake, autoLabel, askSplit };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFold = api;
 }
