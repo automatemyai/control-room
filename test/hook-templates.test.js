@@ -38,8 +38,8 @@ test("_lib: optionsFor reads true, an object or off; segments keep quoted text w
 
 test("every template: off in config, a broken config or a broken input → exit 0, silent", (t) => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".mjs") && f !== "_lib.mjs" && f !== "run-one.mjs");
-  assert.equal(files.length, 11);
-  const off = sandbox(t, {}), broken = sandbox(t, "{not json"), on = sandbox(t, Object.fromEntries(["now", "noBlanks", "readFirst", "shellReads", "quietBrowser", "pushGate", "oneHeavy", "webSafety", "fileHolds", "flushHeld", "workflowStep"].map((k) => [k, true])));
+  assert.equal(files.length, 12);
+  const off = sandbox(t, {}), broken = sandbox(t, "{not json"), on = sandbox(t, Object.fromEntries(["now", "noBlanks", "readFirst", "shellReads", "quietBrowser", "pushGate", "oneHeavy", "webSafety", "fileHolds", "flushHeld", "workflowStep", "lockedAgent"].map((k) => [k, true])));
   for (const f of files) {
     for (const sb of [off, broken]) assert.deepEqual([f, run(sb, f, bash("npx vitest")).out], [f, ""]);
     assert.deepEqual([f, run(on, f, "not json").status, run(on, f, "not json").out], [f, 0, ""]);
