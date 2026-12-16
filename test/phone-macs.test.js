@@ -252,3 +252,12 @@ test("the screens are wired: the script tag, the Settings group and icon, the pi
   assert.match(pm, /if \(!CRPhoneMacs\.allowed\(host, pmMac\(\)\.home\)\) throw/);
   assert.match(pm, /localStorage\.setItem\(CRPhoneMacs\.scopeKey\(mac\.host\), "tailnet"\)/);
 });
+
+test("Add a Mac's code field takes the phone pairing code (letters and digits, as the sign-in page), at 16px so iOS never zooms", () => {
+  const fsx = require("fs"), px = require("path");
+  const macs = fsx.readFileSync(px.join(__dirname, "../src/phone/macs.js"), "utf8");
+  const field = /<input[^>]*data-pm-code[^>]*>/.exec(macs)[0];
+  assert.ok(!/numeric/.test(field), field);
+  for (const a of ['inputmode="text"', 'autocapitalize="characters"', 'maxlength="9"']) assert.ok(field.includes(a), a);
+  assert.match(fsx.readFileSync(px.join(__dirname, "../src/phone/extras.css"), "utf8"), /\.phone \.lk-in \{ font-size: 16px; \}/);
+});

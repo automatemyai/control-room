@@ -131,7 +131,7 @@ function pmShowAdd() {
     <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button></div>`; };
   const drawCode = () => {
     body.innerHTML = `<div class="run-quiet">On ${esc(mac.name)}: Settings › Devices › Pair a Phone…</div>
-      <label class="lk-field">Its code<input class="lk-in lk-code" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" data-pm-code></label>
+      <label class="lk-field">Its code<input class="lk-in lk-code" type="text" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="9" placeholder="ABCD EFGH" data-pm-code></label>
       <div class="run-msg" data-pm-msg role="status"></div>
       <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn primary" data-pm-go>Check code</button></div>`;
     body.querySelector("[data-pm-code]").focus();

@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.72
+- [phone] Add a Mac takes the 8-character code that Pair a Phone shows (letters and digits), and the phone no longer zooms in when you tap the box.
+
 ## 0.1.71
 - [phone] With phoneDirect on, each linked Mac sends its own lock-screen alerts, so they arrive with the home Mac off, and tapping one opens the Mac that sent it. Every Mac needs this version; the phone hands each Mac its alerts when you turn alerts on or open that Mac.
 - [everyone] Clear no longer gives up with "no live session" when it reads the agent's session at the moment it signs off.

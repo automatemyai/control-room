@@ -28,3 +28,6 @@
 .pmoff .btn { min-height: 48px; font-size: 16px; border-radius: 12px; }
 /* Signed out is not offline: the sheet says what happened, the reconnect banner stays hidden. */
 html.cr-signedout .poffline, html.cr-restarting .poffline { display: none !important; }
+
+/* Add a Mac's code: the phone pairing code (8 letters and digits, as the sign-in page takes it); 16px so iOS does not zoom on focus. */
+.phone .lk-in { font-size: 16px; }
