@@ -462,6 +462,10 @@ const SETUP_STEPS = [
   // answer is startCaps.live, true or false. Caps unset or off: the step above covers it.
   { guide: "lean-start.md § Size caps step 5", what: "a warning the moment a capped file grows past its cap",
     done: (c) => { const s = c.startCaps; return !s || typeof s !== "object" || s.on === false || !Array.isArray(s.files) || !s.files.length || "live" in s; } },
+  // Step 6 (the stop check, same hook on Stop; a keeper report 2026-12-16: Bash edits never reach step 5's warning): the
+  // answer is startCaps.stop, true or false. A Mac that answered step 5 before this shipped is asked again for this.
+  { guide: "lean-start.md § Size caps step 6", what: "an agent trims a capped file it pushed past its cap before it stops",
+    done: (c) => { const s = c.startCaps; return !s || typeof s !== "object" || s.on === false || !Array.isArray(s.files) || !s.files.length || "stop" in s; } },
   { guide: "hook-templates.md", what: "ready-made hooks for rules the user keeps repeating", done: (c) => "hookTemplates" in c },
 ];
 // Start-file caps (lean-start.md § Size caps; ruled 2026-12-09 4:43 PM CST): config startCaps.files = [{ path, cap }],

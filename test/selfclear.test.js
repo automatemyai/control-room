@@ -263,3 +263,23 @@ test("waitReason: names why the run waits, null when it may clear", () => {
   assert.match(S.waitReason({ r, sid: "abcdef1234", held: false, boxEmpty: false }), /input box has text/);
   assert.equal(S.IDLE_GIVE_UP_MS, 10 * 60_000);
 });
+
+// A keeper report 2026-12-16: the agent answered only in its note, cleared on CURRENT TASK: none, and the fresh session
+// sat idle. The user's last message with no turn ended since → wake with REPLY_WAKE_LINE.
+test("userWaiting: the user's last message is the clear turn's own, with no Stop between", () => {
+  const ev = (event, ts, sid = "s1") => JSON.stringify({ event, ts, session_id: sid });
+  const human = Date.parse("2026-12-16T15:30:00.000Z"), start = "2026-12-16T15:33:00.000Z";
+  assert.equal(S.userWaiting([], "s1", human, start), true, "no turn ended since he wrote");
+  assert.equal(S.userWaiting([ev("Stop", "2026-12-16T15:31:00.000Z")], "s1", human, start), false, "a turn answered him already");
+  assert.equal(S.userWaiting([ev("Stop", "2026-12-16T15:31:00.000Z", "other")], "s1", human, start), true, "another session's Stop");
+  assert.equal(S.userWaiting([ev("Stop", "2026-12-16T15:34:00.000Z")], "s1", human, start), true, "the clear turn's own Stop comes after the start");
+  assert.equal(S.userWaiting([], "s1", null, start), false, "no typed message");
+  assert.equal(S.userWaiting([], "s1", Date.parse("2026-12-16T15:35:00.000Z"), start), false, "written after the start: its own turn answered it");
+  assert.equal(S.promptKind(S.REPLY_WAKE_LINE), "lifecycle");
+});
+
+test("advice: the note is not a reply; an open question goes in the reply too", () => {
+  const a = S.advice({ tokens: 260000, clearAt: 250000, clearCmd: "C", notePath: "/n.md" });
+  assert.match(a, /The note is not a reply/);
+  assert.match(a, /put any open question to them in this reply and in the note/);
+});

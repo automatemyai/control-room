@@ -45,7 +45,7 @@ function contextTokens(lines) {
 
 // Control Room's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
 // WAKE_LINE —, a refusal) and the button tag before them.
-const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
+const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 
@@ -55,7 +55,9 @@ function clearSteps({ clearCmd, notePath }) {
   return `write \`${notePath}\` now, even if nothing changed (line 1 \`CURRENT TASK: …\`, or \`CURRENT TASK: none\` when idle; ` +
     "then NEXT STEP, IN FLIGHT with each output file, OPEN QUESTIONS, UNSAVED WORK), then as your last act run " +
     `\`${clearCmd}\` in the FOREGROUND (it detaches and prints STARTED; add \`--yes\` when the user just said yes). ` +
-    "`REFUSED <why>` → fix it and run it again this turn. End that reply with `Clearing now — back on <next step>.` or " +
+    "`REFUSED <why>` → fix it and run it again this turn. The note is not a reply: the user never sees it. If their " +
+    "last message has no answer on screen yet, this reply gives it in full first (the answer, or your question to them). " +
+    "End that reply with `Clearing now — back on <next step>.` or " +
     "`Clearing now — idle after.` Never compact yourself; never ask the user to type /clear.";
 }
 
@@ -64,7 +66,7 @@ function advice({ tokens, clearAt = DEFAULT_CLEAR_AT, human = false, clearCmd, n
   if (typeof tokens !== "number") return null;
   const b = band(tokens, clearAt), B = bands(clearAt).map(k), steps = clearSteps({ clearCmd, notePath });
   const head = `Context: ~${k(tokens)}k tokens`;
-  if (b >= 4) return `${head}, past ${B[3]}k. Clear yourself now, unasked: finish the tool call in flight (never mid-edit), tell the user in one line, put any open question to them in the note, then ${steps}`;
+  if (b >= 4) return `${head}, past ${B[3]}k. Clear yourself now, unasked: finish the tool call in flight (never mid-edit), answer the user's last message in this reply if it has no answer on screen yet, put any open question to them in this reply and in the note, then ${steps}`;
   if (human) {
     if (b === 3) return `${head}, past ${B[2]}k and the user is here. Finish this step, end the turn asking them "Can I clear?", then start the clear anyway: it holds until your note is newer than their last message. To clear: ${steps}`;
     if (b === 2) return `${head}, past ${B[1]}k and the user is here. End this turn asking them "Can I clear?" Ask each turn until they answer. On their yes: ${steps}`;
@@ -257,9 +259,27 @@ function paneOwner(records, { ttys = new Map(), paneTty = "", keepPid = 0 } = {}
 }
 
 const WAKE_LINE = "Cleared. Read your handoff note and continue.";
+// Typed instead when the user is waiting (userWaiting), whatever the note's line 1 says.
+const REPLY_WAKE_LINE = "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+
+// The user is waiting on the turn that started the clear: their last typed message came before the clear started and
+// no turn of this session ended (Stop in events.jsonl) between the two (a keeper report 2026-12-16: an agent answered
+// only in its note, cleared, and the fresh session sat idle on CURRENT TASK: none). A message after the start was
+// answered in a turn of its own (heldForNote): not waiting. lines: events.jsonl; startIso: when the clear started.
+function userWaiting(lines, sid, lastHumanMs, startIso) {
+  if (!lastHumanMs) return false;
+  const from = new Date(lastHumanMs).toISOString();
+  if (!(from < startIso)) return false;
+  for (const l of lines) {
+    let e;
+    try { e = JSON.parse(l); } catch { continue; }
+    if (e && e.session_id === sid && e.event === "Stop" && e.ts > from && e.ts < startIso) return false;
+  }
+  return true;
+}
 
 module.exports = {
-  DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
+  DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
   NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

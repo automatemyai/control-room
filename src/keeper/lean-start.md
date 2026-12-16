@@ -137,6 +137,14 @@ before this step shipped (the self-check's "Setup steps from updates" names it).
    Their no: `startCaps.live: false`. Either answer clears the self-check's setup row. Check: pipe
    `{"hook_event_name":"PostToolUse","tool_input":{"file_path":"<a capped file>"}}` into the command: it exits 0, and
    prints one line only when that file is over its cap. Running agents pick it up at their next restart.
+6. **The stop check (optional; recommend it).** Step 5 sees only Write and Edit; an agent that edits a capped file
+   with a shell command (sed, python) never hears it. The same hook on Stop refuses an agent's stop once when a capped
+   file this session named in a tool call and changed is over its cap, so it trims before it stops; the next stop goes
+   through whatever. Ask the user (it edits `~/.claude/settings.json`); on their yes back the file up, ADD this group
+   to `hooks.Stop` (keep every group there), read it back, set `startCaps.stop: true`:
+   `{ "hooks": [{ "type": "command", "command": "{{node}} \"{{crDir}}/hooks/cr-caps.mjs\"", "timeout": 5 }] }`.
+   Their no: `startCaps.stop: false`. Check: pipe `{"hook_event_name":"Stop","transcript_path":"<this agent's .jsonl>"}`
+   into the command: it exits 0 and prints a block only when a file this session touched is over its cap.
 
 **Weekly:** the Monday self-check's "Start files within their caps" fails naming each file over its cap. Sent to you
 from that line: tell the user which file and by how much, then ask its project's agent for a trim (the user approves

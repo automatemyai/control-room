@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.62
+- [self-clear] An agent that clears itself while you wait on an answer gives you the answer first, and if it still clears without one, the fresh agent wakes and gives it to you instead of sitting idle.
+
 ## 0.1.61
 - [everyone] With the background restarter on, an agent it is starting says so: "Starting…", "Restarting (why)…", "Starting your agents after the restart…" or "Picking up where it left off…", in its chat and on its row, instead of "isn't running" with a Start button. A start that takes over 3 minutes says it couldn't start and offers Retry. A message sent meanwhile waits and goes once the agent is back.
 - [everyone] Self-check: each card says its own specifics, one Check now runs them all, and success notes are muted. Restart now answers at once; Restart at next idle restarts each older agent as it goes idle. "Update Claude Code" now runs instead of answering "Unknown action.", and a new "Tools up to date" row checks git, gh, node and tmux.

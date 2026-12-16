@@ -5,7 +5,7 @@
 //   by the self-updating one; the old copy is left where it is.
 // - restart: the card's click only queues (lib/updatequeue.js, main.js updateQueue); each queued lane, once idle, goes
 //   through restartOne below: exits and resumes ITS OWN session (`--resume <id>`, never --continue: many lanes share one
-//   folder) on the newest binary. restartIdle (all idle ones at once, busy ones skipped) is the earlier shape, kept tested.
+//   folder) on the newest binary.
 //   Two pane shapes, measured 12-08: a desk lane is a shell pane (claude typed in; pane_start_command empty) → /exit,
 //   wait for the shell, type the resume line; a Start-card window runs claude directly (the window closes when it
 //   exits) → remain-on-exit for the pane first, /exit, wait for the dead pane, respawn-pane with the resume line.
@@ -13,7 +13,6 @@
 const { looksLikeClaude } = require("../lib/agents");
 const { inputBox } = require("../lib/prompt");
 const { shq, launchLine } = require("../lib/onboard");
-const { compareVersions } = require("../lib/selfcheck");
 
 // Every action main's claudeAct takes: the Claude Code card's three and the folder card's two. One list, so a new
 // button cannot ship refused (field report 2026-12-15: "update" was built without being added to main's own list, and
@@ -54,22 +53,6 @@ async function updateNpm(d, env = {}) {
   try { await d.run(npm, ["install", "-g", `${NPM_PKG}@${version}`], { timeout: INSTALL_TIMEOUT_MS, env: { ...env, PATH: `${bin}:${env.PATH || "/usr/bin:/bin"}` } }); }
   catch (e) { return { ok: false, error: "npm didn't finish the update.", out: tail(e && (e.stderr || e.stdout || e.message)) }; }
   return { ok: true, version };
-}
-
-// lanes: [{ key, pane, sessionId, cwd, version, idle, name?, env?, settings? }] (name: its roster session name, re-applied as --name; env/settings: its launch profile) (running lanes). newest: the stable version. claude: the binary.
-// deps: { tmux(args) → Promise<stdout>, sleep(ms), now(), lock(key, fn) → Promise (the pane's typing lock; throws if held) }
-// → { restarted: [keys], skipped: [{ key, why }], failed: [{ key, why }] }
-async function restartIdle(lanes, newest, claude, d) {
-  const out = { restarted: [], skipped: [], failed: [] };
-  if (!newest || !claude) return { ...out, error: !claude ? "Claude Code isn't found." : "The newest version couldn't be fetched." };
-  for (const l of lanes || []) {
-    if (!l || !l.version || compareVersions(l.version, newest) >= 0) continue; // already current: nothing to do
-    if (!l.idle) { out.skipped.push({ key: l.key, why: "busy" }); continue; }
-    if (!/^%\d+$/.test(String(l.pane || "")) || !/^[0-9a-f-]{36}$/i.test(String(l.sessionId || ""))) { out.failed.push({ key: l.key, why: "no pane or session" }); continue; }
-    try { await d.lock(l.key, () => restartOne(l, claude, d)); out.restarted.push(l.key); }
-    catch (e) { const why = String((e && e.message) || e); (why === BG_WORK ? out.skipped : out.failed).push({ key: l.key, why }); }
-  }
-  return out;
 }
 
 const show = (d, pane, fmt) => d.tmux(["display-message", "-p", "-t", pane, fmt]).then((s) => String(s || "").replace(/\n$/, ""));
@@ -131,17 +114,4 @@ async function restartOne(l, claude, d, extra = []) {
   await d.tmux(["send-keys", "-t", l.pane, "Enter"]);
 }
 
-// The note under the card: "Restarted 2 agents · 1 busy, skipped" (w: groupNames).
-function restartWords(r, w) {
-  if (r.error) return r.error;
-  const one = (w && w.one) || "agent", many = (w && w.many) || "agents", n = (k) => `${k} ${k === 1 ? one : many}`;
-  const parts = [];
-  if (r.restarted.length) parts.push(`Restarted ${n(r.restarted.length)}`);
-  const bg = r.skipped.filter((x) => x.why === BG_WORK).length, busy = r.skipped.length - bg;
-  if (busy) parts.push(`${busy} busy, skipped: try again when idle`);
-  if (bg) parts.push(`${bg} running background work, left as is`);
-  if (r.failed.length) parts.push(`${r.failed.length} couldn't restart (${r.failed.map((f) => f.key).join(", ")})`);
-  return parts.join(" · ") || `No ${many} on an older version`;
-}
-
-module.exports = { ACTS, boxClear, switchInstall, updateNpm, restartIdle, restartOne, restartWords, INSTALL_TIMEOUT_MS };
+module.exports = { ACTS, boxClear, switchInstall, updateNpm, restartOne, INSTALL_TIMEOUT_MS };

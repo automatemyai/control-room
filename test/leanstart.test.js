@@ -226,9 +226,11 @@ test("self-check setup-steps: a step an update added and nobody answered fails, 
   assert.equal(SC.setupStepsCheck({ keeper: "K", hookTemplates: {}, selfClear: { on: false }, leanStart: { on: false }, startCaps: { on: false } }).result, "pass");
   assert.equal(SC.setupStepsCheck({ keeper: "K", hookTemplates: {}, selfClear: {}, launchSettings: ["p", "{KEY}"], startCaps: { files: [] } }).result, "pass", "a project's own profile answers lean start");
   const capped = { keeper: "K", hookTemplates: {}, selfClear: {}, leanStart: { on: true }, startCaps: { files: [{ path: "~/a.md", cap: 9 }] } };
-  assert.equal(SC.setupStepsCheck(capped).reason, "not done yet: lean-start.md § Size caps step 5 (a warning the moment a capped file grows past its cap)", "caps with files, live warning never asked");
-  assert.equal(SC.setupStepsCheck({ ...capped, startCaps: { ...capped.startCaps, live: false } }).result, "pass", "a no to the live warning is an answer");
-  assert.equal(SC.setupStepsCheck({ ...capped, startCaps: { ...capped.startCaps, live: true } }).result, "pass");
+  const STEP6 = "lean-start.md § Size caps step 6 (an agent trims a capped file it pushed past its cap before it stops)";
+  assert.equal(SC.setupStepsCheck(capped).reason, `not done yet: lean-start.md § Size caps step 5 (a warning the moment a capped file grows past its cap); ${STEP6}`, "caps with files, live warning and stop check never asked");
+  assert.equal(SC.setupStepsCheck({ ...capped, startCaps: { ...capped.startCaps, live: true } }).reason, `not done yet: ${STEP6}`, "a Mac that answered step 5 before step 6 shipped is asked step 6");
+  assert.equal(SC.setupStepsCheck({ ...capped, startCaps: { ...capped.startCaps, live: false, stop: false } }).result, "pass", "a no to both is an answer");
+  assert.equal(SC.setupStepsCheck({ ...capped, startCaps: { ...capped.startCaps, live: true, stop: true } }).result, "pass");
 });
 
 test("self-check start-caps: left out with no caps; fails naming a file over its cap or unreadable; passes within", () => {

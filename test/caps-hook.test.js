@@ -62,3 +62,52 @@ test("a ~/ cap path matches the absolute path the tool wrote", () => {
     assert.match(JSON.parse(a.out).hookSpecificOutput.additionalContext, /30 characters/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// Stop (step 6): blocks once when this session pushed a capped file over its cap, whatever tool did the edit.
+function stopSetup(size, cap = 1000) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-caps-stop-"));
+  const transcript = path.join(dir, "s.jsonl");
+  const file = path.join(dir, "NEXT-STEPS.md");
+  const cfg = path.join(dir, "config.json");
+  fs.writeFileSync(cfg, JSON.stringify({ startCaps: { files: [{ path: file, cap }] } }));
+  return { dir, transcript, file, cfg, size };
+}
+const bashUse = (cmd) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: cmd } }] } });
+const stopEv = (t, active = false) => ({ hook_event_name: "Stop", stop_hook_active: active, transcript_path: t.transcript });
+
+test("Stop: a capped file this session grew past its cap with Bash is a block, once", () => {
+  const t = stopSetup(1500);
+  fs.writeFileSync(t.transcript, bashUse(`sed -i '' 's/a/b/' "${t.file}"`) + "\n");
+  fs.writeFileSync(t.file, "x".repeat(t.size));
+  const a = run(t, stopEv(t));
+  assert.equal(a.status, 0);
+  const j = JSON.parse(a.out);
+  assert.equal(j.decision, "block");
+  assert.match(j.reason, /NEXT-STEPS\.md is 1,500 characters, over its start cap of 1,000/);
+  assert.match(j.reason, /Never raise the cap yourself/);
+  assert.equal(run(t, stopEv(t, true)).out, "", "stop_hook_active: the next stop goes through");
+});
+
+test("Stop: silent within cap, for a file this session never named, or caps off", () => {
+  const within = stopSetup(900);
+  fs.writeFileSync(within.transcript, bashUse(`python3 edit.py NEXT-STEPS.md`) + "\n");
+  fs.writeFileSync(within.file, "x".repeat(within.size));
+  assert.equal(run(within, stopEv(within)).out, "");
+  const other = stopSetup(1500);
+  fs.writeFileSync(other.transcript, bashUse("ls") + "\n");
+  fs.writeFileSync(other.file, "x".repeat(other.size));
+  assert.equal(run(other, stopEv(other)).out, "", "another agent's file");
+  fs.writeFileSync(other.cfg, JSON.stringify({ startCaps: { on: false, files: [{ path: other.file, cap: 10 }] } }));
+  fs.writeFileSync(other.transcript, bashUse("cat NEXT-STEPS.md") + "\n");
+  assert.equal(run(other, stopEv(other)).out, "", "caps off");
+});
+
+test("Stop: a file over its cap since before this session began is not this session's", async () => {
+  const { stopBlockFor } = await import(HOOK);
+  const cfg = { startCaps: { files: [{ path: "/x/NEXT-STEPS.md", cap: 10 }] } };
+  const texts = ["sed -i '' 's/a/b/' NEXT-STEPS.md"];
+  const old = stopBlockFor({}, cfg, { texts, sessionStartMs: 2000, fileInfo: () => ({ len: 50, mtimeMs: 1000 }) });
+  assert.equal(old, null);
+  const fresh = stopBlockFor({}, cfg, { texts, sessionStartMs: 2000, fileInfo: () => ({ len: 50, mtimeMs: 3000 }) });
+  assert.equal(fresh.decision, "block");
+});

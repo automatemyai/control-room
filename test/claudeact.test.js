@@ -23,8 +23,7 @@ function fakeTmux({ start = "", afterExit = "zsh" } = {}) {
 
 test("restart: a shell pane exits, then the resume line names its own session (never --continue)", async () => {
   const f = fakeTmux();
-  const r = await CA.restartIdle([{ key: "h", pane: "%3", sessionId: SID, cwd: "/w", version: "2.1.322", idle: true }], "2.1.332", "/Users/x/.local/bin/claude", f.deps);
-  assert.deepEqual(r.restarted, ["h"]);
+  await CA.restartOne({ key: "h", pane: "%3", sessionId: SID, cwd: "/w" }, "/Users/x/.local/bin/claude", f.deps);
   const typed = f.calls.filter((c) => c[0] === "send-keys" && c.includes("-l")).map((c) => c[c.length - 1]);
   assert.deepEqual(typed, ["/exit", `/Users/x/.local/bin/claude --resume ${SID}`]);
   assert.ok(!f.calls.some((c) => c[0] === "respawn-pane"));
@@ -32,25 +31,15 @@ test("restart: a shell pane exits, then the resume line names its own session (n
 
 test("restart: a window running claude directly keeps its pane (remain-on-exit) and respawns it in its folder", async () => {
   const f = fakeTmux({ start: "claude" });
-  const r = await CA.restartIdle([{ key: "g", pane: "%9", sessionId: SID, cwd: "/w g", version: "2.1.322", idle: true }], "2.1.332", "/opt/c laude", f.deps);
-  assert.deepEqual(r.restarted, ["g"]);
+  await CA.restartOne({ key: "g", pane: "%9", sessionId: SID, cwd: "/w g" }, "/opt/c laude", f.deps);
   assert.ok(f.calls.some((c) => c.join(" ") === "set-option -p -t %9 remain-on-exit on"));
   const re = f.calls.find((c) => c[0] === "respawn-pane");
   assert.deepEqual(re, ["respawn-pane", "-t", "%9", "-c", "/w g", `'/opt/c laude' --resume ${SID}`]);
   assert.ok(f.calls.some((c) => c.join(" ") === "set-option -p -u -t %9 remain-on-exit"));
 });
 
-test("restart: busy lanes are skipped, current ones untouched, a pane that never exits fails", async () => {
-  const f = fakeTmux({ afterExit: "2.1.322" });
-  const r = await CA.restartIdle([
-    { key: "a", pane: "%1", sessionId: SID, cwd: "/w", version: "2.1.322", idle: false },
-    { key: "b", pane: "%2", sessionId: SID, cwd: "/w", version: "2.1.332", idle: true },
-    { key: "c", pane: "%4", sessionId: SID, cwd: "/w", version: "2.1.322", idle: true }], "2.1.332", "claude", f.deps);
-  assert.deepEqual(r.skipped, [{ key: "a", why: "busy" }]);
-  assert.deepEqual(r.restarted, []);
-  assert.equal(r.failed[0].key, "c");
-  assert.match(CA.restartWords(r, { one: "lane", many: "lanes" }), /^1 busy, skipped: try again when idle · 1 couldn't restart \(c\)$/);
-  assert.equal(CA.restartWords({ restarted: ["h", "g"], skipped: [], failed: [] }, null), "Restarted 2 agents");
+test("restart: a pane that never exits fails", async () => {
+  await assert.rejects(CA.restartOne({ key: "c", pane: "%4", sessionId: SID, cwd: "/w" }, "claude", fakeTmux({ afterExit: "2.1.322" }).deps), /it didn't exit/);
 });
 
 test("switch: the installer's result decides the words; a failure keeps its last lines", async () => {
@@ -80,13 +69,10 @@ test("restart: a lane whose /exit asks to stop background work is left as is (Es
     f.deps.tmux = async (args) => (args[0] === "capture-pane" && f.calls.some((c) => c.includes("/exit"))
       ? (f.calls.push(args), "Background work is running\n ❯ 1. Exit and stop tasks\n   2. Stay\n Enter to confirm · Esc to cancel")
       : base(args));
-    const r = await CA.restartIdle([{ key: "c", pane: "%4", sessionId: SID, cwd: "/w", version: "2.1.322", idle: true }], "2.1.332", "claude", f.deps);
-    assert.deepEqual(r.skipped, [{ key: "c", why: "background work running" }]);
-    assert.deepEqual([r.restarted, r.failed], [[], []]);
+    await assert.rejects(CA.restartOne({ key: "c", pane: "%4", sessionId: SID, cwd: "/w" }, "claude", f.deps), /^Error: background work running$/);
     const keys = f.calls.filter((c) => c[0] === "send-keys").map((c) => c[c.length - 1]);
     assert.deepEqual(keys, ["/exit", "Enter", "Escape"], "Esc once; Enter never answers the dialog");
     assert.ok(!f.calls.some((c) => c[0] === "respawn-pane"));
-    assert.equal(CA.restartWords(r, { one: "lane", many: "lanes" }), "1 running background work, left as is");
   }
 });
 

@@ -7,6 +7,7 @@
 // this session, line 1 CURRENT TASK:, the loop guard) and prints REFUSED <why> (exit 65), or detaches and prints
 // STARTED (exit 0). The detached run waits until the agent is idle with an empty input box, types /clear, confirms the
 // pane's session changed, and types the wake line unless the note says CURRENT TASK: none or the user already wrote.
+// When the user's last message was this final turn's (userWaiting) it wakes even an idle note, with REPLY_WAKE_LINE.
 // If the user writes after the start it holds until the note is re-saved (--yes: they just said yes). One run per pane.
 // Its result line goes to ~/.control-room/selfclear/run-<pane>.log. The Clear button runs it with CR_CLEAR_CHILD=1 and
 // no TMUX_PANE, in the foreground: then its last line is the result (CLEARED … | SKIP <why> | TIMEOUT …).
@@ -160,6 +161,7 @@ async function clearSelf(pane, yes) {
     }
     if (idleSince && Date.now() - idleSince >= giveUpMs) return tell(`gave up after ${Math.round(giveUpMs / 60000)} min with you idle and the clear still waiting (${wait})`);
   }
+  const waiting = !yes && S.userWaiting(events(), sid, S.lastHuman(tail(transcript, 8_000_000)), startIso);
   const sentIso = new Date(Date.now() - 2000).toISOString();
   await typeSlash(pane, "/clear");
   let fresh = null;
@@ -173,7 +175,7 @@ async function clearSelf(pane, yes) {
   writeFileSync(stateFile(agent), JSON.stringify({ at: Date.now(), from: sid, to: fresh }) + "\n");
   let idle = false;
   try { idle = S.noteIdle(readFileSync(notePath(agent), "utf8")); } catch {}
-  if (idle) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (idle note, not woken)`), 0;
+  if (idle && !waiting) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (idle note, not woken)`), 0;
   for (let i = 0; i < 90; i++) {
     await sleep(2000);
     const r = record(pane, r0.pid);
@@ -181,7 +183,7 @@ async function clearSelf(pane, yes) {
     try { screen = screenOf(pane); } catch {}
     const atPrompt = r && (r.status === "idle" || r.status === "shell" || (r.status === "busy" && S.noPromptSince(events(), fresh, sentIso)));
     if (S.heSpokeSince(events(), fresh, sentIso)) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (user already spoke, not woken)`), 0;
-    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, S.WAKE_LINE); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken`), 0; }
+    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, waiting ? S.REPLY_WAKE_LINE : S.WAKE_LINE); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken${waiting ? " (the user was waiting)" : ""}`), 0; }
   }
   return console.log(`CLEARED ${agent} ${sid} -> ${fresh}; NOT woken (pane never idle with an empty input box)`), 1;
 }
