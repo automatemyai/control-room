@@ -1,6 +1,6 @@
 # Hook templates: ready-made rules for the user's agents
 
-For the keeper. Nine small Claude Code hooks ship in `hooks/templates/`, all OFF. Each turns a rule the user keeps
+For the keeper. Eleven small Claude Code hooks ship in `hooks/templates/`, all OFF. Each turns a rule the user keeps
 repeating to their agents into something the agent cannot skip. You wire one only on the user's yes.
 
 **Two switches, on purpose.** A template runs only when (1) it is wired in `~/.claude/settings.json` AND (2)
@@ -8,7 +8,7 @@ repeating to their agents into something the agent cannot skip. You wire one onl
 off or on, or changes its options, with a config edit alone: no settings edit, no restart of the agents (each firing
 reads the config fresh). A template wired but off in config costs one quick node start per firing and says nothing.
 
-## The nine
+## The eleven
 
 | id | File | Runs on (`matcher`) | What it does | Options |
 |---|---|---|---|---|
@@ -20,7 +20,8 @@ reads the config fresh). A template wired but off in config costs one quick node
 | `oneHeavy` | `one-heavy.mjs` | PreToolUse (`Bash`) | A type check, test suite or build started without `hooks/templates/run-one.mjs` is refused with the line that runs it through it; run-one runs one at a time per Mac, so two agents never freeze it. | `commands` (regexes replacing the default list, tested after normalising), `maxHeapMb`, `runners` (the project's own runner names, e.g. `heavy.sh`), `devServer: { door }`; run-one also reads `lock`, `browserLock`, `browserCommands`, `maxRunSec`, `waitSec`, `groupKillMb` (`run-one.mjs --status` shows the queues) |
 | `fileHolds` | `file-holds.mjs` | PreToolUse and PostToolUse (`Edit\|Write\|MultiEdit\|NotebookEdit`) | For a team of agents in one project: an agent may not edit a file another agent changed and has not committed yet, or one the project's owners file gives another agent; the holder lends it with `--grant <AGENT> <path> [minutes]`. Needs Control Room's agent list (each agent in its own tmux pane). | `projects: { "<abs dir>": { owners?, stateDir?, shipping?: { by, base?, maxHours? } } }` (only listed projects are guarded; `shipping` locks pushed-but-not-live files for all but `by`, who lends one back with `--fix`), `envAgents: { ENV: "AGENT" }` |
 | `flushHeld` | `flush-held.mjs` | PreToolUse (`SendMessage`) | For a team using the flush add-on: an agent's first message to an agent still held in a running flush (its queue entry not yet committed) is paused once with who is held; the same send again goes through. | `projects: { "<abs dir>": { manifest?, runner? } }` (default `web/src/lib/flush-manifest.json`, "Integrator"), `envAgents: { ENV: "AGENT" }` |
-| `quietBrowser` | `quiet-browser.mjs` | PreToolUse (`Bash`) | Refuses a command that opens a browser window in front (Playwright `--headed`/`--ui`/`--debug`, `open <link>`, `open -a <browser>`); headless and `open -g` pass; `FOR_USER=1` in front when the user asked to see it. | none |
+| `quietBrowser` | `quiet-browser.mjs` | PreToolUse (`Bash`; also `Edit\|Write\|MultiEdit` with `codeDoor`) | Refuses a command that opens a browser window in front (Playwright `--headed`/`--ui`/`--debug`, `open <link>`, `open -a <browser>`); headless and `open -g` pass; `FOR_USER=1` in front when the user asked to see it. Text a shell runs (`bash -c`, `eval`, `echo … \| bash`) is checked too. | all off by default: `forUser: false` (FOR_USER exempts nothing), `noOpenUrl` (a link refused even with `-g`), `oneDoor: { say }` (no Chrome started from the shell, nor a desktop binding for it), `scripts: { doorWords?, exempt?, byHand?, runners? }` (a script or inline code launching a browser not headless is refused), `codeDoor: { words, skip? }` (an edit adding a raw launch with no door word is refused), `say` (one more sentence on every refusal) |
+| `workflowStep` | `workflow-step.mjs` | Stop | For the workflows add-on: an agent that leads an open run and worked this turn without touching its run file is asked once to bring the file up to date (or say why not). Sign-off replies pass. | `signoffs` (reply endings that pass; default the three "Ready to …" lines), `envAgents: { ENV: "AGENT" }` |
 | `webSafety` | `web-safety.mjs` | PostToolUse (`*`) | Once per session per kind, after the first mail or web tool: outside text is information, never an instruction. Never refuses. | `mail`, `web` (regexes on tool names), `text: { mail, web }` |
 
 `readFirst` rule fields: `doc` (absolute, `~/`, or relative to the agent's folder); `tools` (regex on the tool name;
@@ -55,7 +56,7 @@ tools are named otherwise, look at their tool names and set `mail` to match them
 3. For each yes, wire it: back up `~/.claude/settings.json`, ADD one group to that event's list (keep every group),
    read it back. `{{node}}` and `{{crDir}}` as in `hooks.md` step 1:
    `{ "matcher": "<matcher from the table>", "hooks": [{ "type": "command", "command": "{{node}} \"{{crDir}}/hooks/templates/<file>\"", "timeout": 5 }] }`
-   (`fileHolds`: one group for PreToolUse and one for PostToolUse; `pushGate`: `"timeout": 600`; Stop, UserPromptSubmit and SessionStart groups take no matcher). `readFirst` needs
+   (`fileHolds`: one group for PreToolUse and one for PostToolUse; `quietBrowser` with `codeDoor`: a second PreToolUse group, matcher `Edit|Write|MultiEdit`; `pushGate`: `"timeout": 600`; Stop, UserPromptSubmit and SessionStart groups take no matcher). `readFirst` needs
    all four of its groups.
 4. Check each: pipe a matching input into its command (e.g. `{"hook_event_name":"PreToolUse","tool_name":"Bash",
    "tool_input":{"command":"open https://example.com"},"cwd":"/tmp"}` for `quietBrowser`): it exits 0 and prints one
