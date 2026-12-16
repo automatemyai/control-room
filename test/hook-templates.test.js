@@ -66,6 +66,47 @@ test("noBlanks: a shell block with a blank is sent back; prose, other languages 
   assert.equal(B.decide({ stop_hook_active: true, last_assistant_message: "```bash\nYOUR_TOKEN\n```" }), null);
 });
 
+test("noBlanks keyHelpers: in a listed project a key written into an env file by hand is sent back, naming the helper", async (t) => {
+  const B = await load("no-blanks.mjs");
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), "cr-kh-"));
+  t.after(() => fs.rmSync(proj, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(proj, "web"));
+  const helper = path.join(fs.realpathSync(proj), "web/scripts/set-key.sh");
+  const opts = { keyHelpers: { [proj]: { helper: "web/scripts/set-key.sh", say: "Rule: docs/x.md." } } };
+  const go = (text, cwd = proj) => B.decide({ last_assistant_message: text, cwd }, opts);
+  // Ported from a project Stop guard's self-test.
+  const blocked = [
+    "```bash\nprintf 'PAYMENTS_SECRET_KEY=%s\\n' 'rk_live_PASTE_HERE' >> \"/a/web/.env.local\"\n```",
+    "```\ncurl -H 'Authorization: Bearer YOUR_API_TOKEN' https://x\n```",
+    "```zsh\nexport KEY=<your-key-here>\n```",
+    "```bash\necho 'FOO_KEY=abc' >> /a/web/.env.local\n```",
+    "```bash\nsed -i '' 's/^FOO_KEY=.*/FOO_KEY=abc/' /a/web/.env.local\n```",
+  ];
+  const passed = [
+    "```bash\n\"/x/web/scripts/set-key.sh\" STRIPE_KEY\n```",
+    "```bash\nread -rs \"V?Paste the secret key: \" && \"/x/web/scripts/set-key.sh\" K\n```",
+    "```bash\nnode \"/a/web/scripts/lanes.mjs\" who\n```",
+    "```ts\nconst k = process.env.YOUR_KEY\n```",
+    "Paste it where it says PASTE_HERE",
+    "```bash\ngrep -c '^API_KEY=' \"/a/web/.env.local\"\n```",
+  ];
+  for (const x of blocked) assert.equal(go(x)?.decision, "block", x);
+  for (const x of passed) assert.equal(go(x), null, x);
+  const hand = go(blocked[3]).reason;
+  assert.match(hand, /writes a key into an env file by hand/);
+  assert.ok(hand.includes(`"${helper}" NAME`), "names the helper by absolute path");
+  assert.match(hand, /Rule: docs\/x\.md\./);
+  assert.ok(go(blocked[1], path.join(proj, "web")).reason.includes(helper), "a subfolder of the project counts");
+  // Outside a listed project (and with no keyHelpers at all) the hand-env check is off; blanks still block.
+  assert.equal(go(blocked[3], "/tmp"), null);
+  assert.equal(B.decide({ last_assistant_message: blocked[3], cwd: proj }, {}), null);
+  assert.equal(go(blocked[1], "/tmp").decision, "block");
+  assert.ok(!go(blocked[1], "/tmp").reason.includes("set-key"));
+  // A broken entry turns that project off, never the hook.
+  assert.equal(B.decide({ last_assistant_message: blocked[3], cwd: proj }, { keyHelpers: { [proj]: { helper: 5 } } }), null);
+  assert.equal(B.decide({ last_assistant_message: blocked[1], cwd: proj }, { keyHelpers: "x" }).decision, "block");
+});
+
 test("readFirst: a matching edit is refused until the doc is Read in full; a slice does not count; compact forgets", async (t) => {
   const R = await load("read-first.mjs");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-rf-"));

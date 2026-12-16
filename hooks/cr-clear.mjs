@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // cr-clear: an agent clears itself (SPEC "Self-clear"; rules: src/lib/selfclear.js, the agent's words: src/keeper/self-clear.md).
 //
-//   cr-clear.mjs --self "$TMUX_PANE" [--yes]
+//   cr-clear.mjs --self "$TMUX_PANE" [--yes | --flush-end | --flush-mid]
 //
 // Run by the agent in the FOREGROUND as its turn's last act: it checks what the agent can still fix (a note written in
 // this session, line 1 CURRENT TASK:, the loop guard) and prints REFUSED <why> (exit 65), or detaches and prints
@@ -11,7 +11,11 @@
 // If the user writes after the start it holds until the note is re-saved (--yes: they just said yes). One run per pane.
 // Its result line goes to ~/.control-room/selfclear/run-<pane>.log. The Clear button runs it with CR_CLEAR_CHILD=1 and
 // no TMUX_PANE, in the foreground: then its last line is the result (CLEARED … | SKIP <why> | TIMEOUT …).
-// The agent's name is its tmux window's name; its note is ~/.control-room/handoff/<name>.md.
+// The agent's name is its tmux window's name; its note is ~/.control-room/handoff/<name>.md, or the pattern of the
+// selfClear.projects entry its folder is in (S.notePathFor). A listed project with a flush sender (its `flush` field): a
+// plain clear started while a flush runs (addons/flush/lib.js inFlush) waits for it to end and says HELD at launch;
+// --flush-end clears mid-flush and never wakes (a flush ends idle); --flush-mid clears mid-flush and wakes as usual.
+// A /clear typed as a new turn begins can be lost: no new session after it → wait for quiet again and type it once more.
 
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
@@ -25,7 +29,8 @@ const HOME = homedir();
 const EVENTS = process.env.CR_EVENTS_FILE || join(HOME, ".control-room", "events", "events.jsonl");
 const SESSIONS = join(HOME, ".claude", "sessions");
 const STATE = process.env.CR_SELFCLEAR_DIR || join(HOME, ".control-room", "selfclear");
-const HANDOFF = join(HOME, ".control-room", "handoff");
+const CONFIG = process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json");
+const F = createRequire(import.meta.url)("../src/addons/flush/lib.js");
 const TMUX = process.env.CR_TMUX || (existsSync("/opt/homebrew/bin/tmux") ? "/opt/homebrew/bin/tmux" : existsSync("/usr/local/bin/tmux") ? "/usr/local/bin/tmux" : "tmux");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmux = (...a) => execFileSync(TMUX, a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
@@ -78,7 +83,9 @@ function record(pane, keepPid = 0) {
   return null;
 }
 const agentOf = (pane) => { try { return S.noteName(tmux("display-message", "-p", "-t", pane, "#{window_name}").trim()); } catch { return null; } };
-const notePath = (agent) => join(HANDOFF, `${agent}.md`);
+const projectOf = (r) => { try { return S.projectFor(S.projectsOf(JSON.parse(readFileSync(CONFIG, "utf8"))), r && r.cwd); } catch { return null; } };
+const notePath = (agent, r) => S.notePathFor({ home: HOME, name: agent, project: projectOf(r) });
+const flushingIn = (r, transcript) => { const p = projectOf(r); return !!(p && p.flush) && F.inFlush(tail(transcript, 4_000_000), Date.now(), p.flush); };
 const transcriptOf = (r) => join(HOME, ".claude", "projects", r.cwd.replace(/[^A-Za-z0-9]/g, "-"), `${r.sessionId}.jsonl`);
 const birthMs = (f) => { try { return statSync(f).birthtimeMs; } catch { return 0; } };
 const screenOf = (pane) => S.plainScreen(tmux("capture-pane", "-p", "-e", "-t", pane));
@@ -86,7 +93,8 @@ const stateFile = (agent) => join(STATE, `${agent}.json`);
 
 function noteCheck(agent, r) {
   let note = "no handoff note", noteMs = 0;
-  if (agent) { try { noteMs = statSync(notePath(agent)).mtimeMs; note = S.noteProblem(readFileSync(notePath(agent), "utf8"), noteMs, birthMs(transcriptOf(r))); } catch {} }
+  const file = agent && notePath(agent, r);
+  if (file) { try { noteMs = statSync(file).mtimeMs; note = S.noteProblem(readFileSync(file, "utf8"), noteMs, birthMs(transcriptOf(r))); } catch {} }
   return { note, noteMs };
 }
 
@@ -114,7 +122,7 @@ async function tellPane(pane, sid, text, pid = 0) {
   }
 }
 
-async function clearSelf(pane, yes) {
+async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false } = {}) {
   let r0 = record(pane);
   if (!r0) return console.log("SKIP no live session"), 65;
   let sid = r0.sessionId, transcript = transcriptOf(r0);
@@ -129,7 +137,9 @@ async function clearSelf(pane, yes) {
   };
   // Every minute it waits, the run logs why; once the agent has sat idle giveUpMs without the clear going through, it
   // gives up and tells the agent (a run that waited silently forever: a report, 2026-12-11).
-  let idleSince = 0, saidAt = startMs;
+  let fresh = null, sentIso = "", waiting = false;
+  for (let attempt = 1; attempt <= 2 && !fresh; attempt++) {
+  let idleSince = 0, saidAt = Date.now();
   for (;; await sleep(1500)) {
     let r = record(pane, r0.pid);
     if (!r) return console.log(`SKIP the agent's session ended`), 65;
@@ -145,36 +155,40 @@ async function clearSelf(pane, yes) {
     if (S.clearedTo(events(), pane, sid, startIso)) return console.log(`SKIP this pane was already cleared`), 65;
     const lastHumanMs = yes ? null : S.lastHuman(tail(transcript, 8_000_000));
     const held = S.heldForNote({ yes, lastHumanMs, startMs, noteMs });
-    let wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: true });
+    // A flush is running: wait it out, however long (inFlush drops it after an hour); no give-up clock meanwhile.
+    const flushWait = !flushEnd && !flushMid && flushingIn(r0, transcript);
+    let wait = flushWait ? "a flush is running in this session (--flush-end or --flush-mid clears now)" : S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: true, turn: S.lastTurn(events(), sid) });
     if (!wait) {
       await sleep(1500);
       let screen = "";
       try { screen = screenOf(pane); } catch {}
       r = record(pane, r0.pid);
-      wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: S.inputEmpty(screen) });
+      wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: S.inputEmpty(screen), turn: S.lastTurn(events(), sid) });
       if (!wait) break;
     }
-    idleSince = r && (r.status === "idle" || r.status === "shell") ? idleSince || Date.now() : 0;
+    idleSince = !flushWait && r && S.quiet(r.status, S.lastTurn(events(), sid)) ? idleSince || Date.now() : 0;
     if (Date.now() - saidAt >= 60_000) {
       saidAt = Date.now();
       console.log(`${stamp()} WAITING ${pane}: ${wait} (status ${r ? r.status : "none"}, session ${sid}${idleSince ? `, idle since ${new Date(idleSince).toISOString()}` : ""})`);
     }
     if (idleSince && Date.now() - idleSince >= giveUpMs) return tell(`gave up after ${Math.round(giveUpMs / 60000)} min with you idle and the clear still waiting (${wait})`);
   }
-  const waiting = !yes && S.userWaiting(events(), sid, S.lastHuman(tail(transcript, 8_000_000)), startIso);
-  const sentIso = new Date(Date.now() - 2000).toISOString();
+  waiting = !yes && S.userWaiting(events(), sid, S.lastHuman(tail(transcript, 8_000_000)), startIso);
+  sentIso = new Date(Date.now() - 2000).toISOString();
   await typeSlash(pane, "/clear");
-  let fresh = null;
   for (let i = 0; i < 30 && !fresh; i++) {
     await sleep(2000);
     const r = record(pane, r0.pid);
     fresh = S.clearedTo(events(), pane, sid, sentIso) || (r && r.pid === r0.pid && r.sessionId !== sid ? r.sessionId : null);
   }
-  if (!fresh) return console.log("TIMEOUT /clear sent, no new session seen; not woken"), 1;
+  if (!fresh) console.log(`${stamp()} TIMEOUT /clear sent (try ${attempt} of 2), no new session seen`);
+  }
+  if (!fresh) { await tell(S.TIMEOUT_WHY); return console.log("TIMEOUT twice; told the agent, not woken"), 1; }
   mkdirSync(STATE, { recursive: true });
   writeFileSync(stateFile(agent), JSON.stringify({ at: Date.now(), from: sid, to: fresh }) + "\n");
+  if (flushEnd) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (flush end, not woken)`), 0;
   let idle = false;
-  try { idle = S.noteIdle(readFileSync(notePath(agent), "utf8")); } catch {}
+  try { idle = S.noteIdle(readFileSync(notePath(agent, r0), "utf8")); } catch {}
   if (idle && !waiting) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (idle note, not woken)`), 0;
   for (let i = 0; i < 90; i++) {
     await sleep(2000);
@@ -229,6 +243,9 @@ function detach(pane, args) {
   mkdirSync(STATE, { recursive: true });
   const log = join(STATE, `run-${pane.slice(1)}.log`), fd = openSync(log, "a");
   writeSync(fd, `${new Date().toISOString()} ${args.join(" ")}\n`);
+  // A plain clear started mid-flush waits for the flush, and that wait was silent once (the project copy, 2026-11-13).
+  const r0 = !args.includes("--flush-end") && !args.includes("--flush-mid") && record(pane);
+  if (r0 && flushingIn(r0, transcriptOf(r0))) { writeSync(fd, S.HELD_LINE + "\n"); console.log(S.HELD_LINE); }
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: ["ignore", fd, fd], env: { ...process.env, CR_CLEAR_CHILD: "1" } });
   child.unref();
   console.log(`STARTED pid ${child.pid}: runs once this turn ends; result in ${log}`);
@@ -236,8 +253,9 @@ function detach(pane, args) {
 }
 
 const args = process.argv.slice(2);
-if (args[0] !== "--self" || !/^%\d+$/.test(args[1] || "") || args.slice(2).some((a) => a !== "--yes")) {
-  console.error('usage: cr-clear.mjs --self "$TMUX_PANE" [--yes]');
+const FLAGS = ["--yes", "--flush-end", "--flush-mid"];
+if (args[0] !== "--self" || !/^%\d+$/.test(args[1] || "") || args.slice(2).some((a) => !FLAGS.includes(a)) || (args.includes("--flush-end") && args.includes("--flush-mid"))) {
+  console.error('usage: cr-clear.mjs --self "$TMUX_PANE" [--yes | --flush-end | --flush-mid]');
   process.exit(64);
 }
 if (process.env.TMUX_PANE && process.env.TMUX_PANE !== args[1]) {
@@ -245,4 +263,4 @@ if (process.env.TMUX_PANE && process.env.TMUX_PANE !== args[1]) {
   process.exit(64);
 }
 detach(args[1], args);
-process.exit(await clearSelf(args[1], args.includes("--yes")));
+process.exit(await clearSelf(args[1], { yes: args.includes("--yes"), flushEnd: args.includes("--flush-end"), flushMid: args.includes("--flush-mid") }));

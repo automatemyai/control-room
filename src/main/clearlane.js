@@ -47,6 +47,8 @@ function clearKind(cwd, deps = {}) {
     own = !!exists(path.join(cwd, SCRIPT));
     memo.set(cwd, { at: now, ok: own });
   }
+  // A project listed in selfClear.projects (deps.listed) is Control Room's even where its own script still sits.
+  if (deps.listed && deps.selfClearOn) return "cr";
   return own ? "project" : deps.selfClearOn ? "cr" : null;
 }
 const canClear = (cwd, deps = {}) => clearKind(cwd, deps) !== null;
@@ -57,7 +59,8 @@ function clearLane({ pane, cwd }, deps = {}) {
   if (!/^%\d+$/.test(String(pane || ""))) throw new Error("No terminal pane for that agent.");
   const exists = deps.exists || ((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
   const own = cwd && path.isAbsolute(cwd) ? path.join(cwd, SCRIPT) : "";
-  const script = own && exists(own) ? own : cwd && path.isAbsolute(cwd) && deps.selfClearOn ? CR_SCRIPT : "";
+  const abs = cwd && path.isAbsolute(cwd);
+  const script = abs && deps.listed && deps.selfClearOn ? CR_SCRIPT : own && exists(own) ? own : abs && deps.selfClearOn ? CR_SCRIPT : "";
   if (!script) throw new Error("Clear is not set up for this agent.");
   // No node on the Mac (a disk-image install): the app's own binary runs the script as node.
   const found = deps.node || findBin(NODE_CANDIDATES, "node", { env: deps.env || process.env, isFile: exists });

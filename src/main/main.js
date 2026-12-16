@@ -76,7 +76,10 @@ const { registerActions } = require("./actions");
 const { startPermit } = require("./permit");
 const { startNotesDoor } = require("./notesdoor");
 const { clearLane, clearNote, clearKind } = require("./clearlane");
-const { ringCtx, noteName } = require("../lib/selfclear");
+const { ringCtx, noteName, projectsOf, projectFor, notePathFor } = require("../lib/selfclear");
+// The selfClear.projects entry an agent's folder is in (move list R1), and the note Control Room's runner reads for it.
+const scProjectOf = (key) => projectFor(projectsOf(CONFIG.config()), (sessionInfo.get(key) || {}).cwd);
+const crNoteOf = (key) => notePathFor({ home: os.homedir(), name: noteName((tmuxAgents.get(key) || {}).windowName), project: scProjectOf(key) });
 const StartRead = require("../lib/startread");
 const { McpDrive } = require("./mcpdrive");
 const { serial } = require("../lib/serial");
@@ -1031,8 +1034,8 @@ function snapshot() {
     // Cut off by the plan limit: the turn it ended never sent Stop, so "working" is stale (no timer, no Thinking…).
     const limit = lanePause(a.key), raw = records[a.key] || initialRecord(), paused = !!limit && limitPaused({ ...raw, limit });
     const rec = paused && raw.status === "working" ? { ...raw, status: "read" } : raw;
-    const ta = tmuxAgents.get(a.key) || {}, ck = clearKind((sessionInfo.get(a.key) || {}).cwd, { selfClearOn: SC.on && !!ta.paneId });
-    const cn = ck === "cr" ? noteName(ta.windowName) : null, crNote = cn ? path.join(os.homedir(), ".control-room", "handoff", `${cn}.md`) : null;
+    const ta = tmuxAgents.get(a.key) || {}, ck = clearKind((sessionInfo.get(a.key) || {}).cwd, { selfClearOn: SC.on && !!ta.paneId, listed: !!scProjectOf(a.key) });
+    const crNote = ck === "cr" ? crNoteOf(a.key) : null;
     agents[a.key] = {
       ...rec,
       limit: paused ? limit : null,
@@ -1728,7 +1731,7 @@ app.whenReady().then(async () => {
     const log = (key, line) => fs.promises.appendFile(LOG, `${new Date().toISOString()} ${key} ${line}\n`, { mode: 0o600 }).catch(() => {});
     const queue = new Map(); // key → { at, sessionId, blockedSince, phase: "wait" | "going" | "waking", wakeBy?, oldPid? }
     const paneOf = (key) => (tmuxAgents.get(key) || {}).paneId || null;
-    const noteOf = (key) => { const n = noteName((tmuxAgents.get(key) || {}).windowName); return n ? path.join(os.homedir(), ".control-room", "handoff", `${n}.md`) : null; };
+    const noteOf = crNoteOf;
     const claudePath = () => require("./claudebin").findClaude();
     const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
       return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
@@ -1896,7 +1899,7 @@ app.whenReady().then(async () => {
     setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
     requestModel, modelStop: modelStopOf,
     clearLane: async (key) => {
-      const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd }, { selfClearOn: CONFIG.selfClear().on });
+      const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd }, { selfClearOn: CONFIG.selfClear().on, listed: !!scProjectOf(key) });
       return { ...r, note: clearNote(agentName(key), r) };
     },
     // The row menu's "Restart agent" (SPEC "Restart agent"): an idle agent with an empty box /exits and resumes its CURRENT

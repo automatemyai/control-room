@@ -4,7 +4,8 @@
 // this turn) and PostToolUse (once per band crossed, so an agent working on its own still hears it).
 //
 // Silent unless ~/.control-room/config.json has selfClear.on true, the agent runs in tmux (TMUX_PANE), and the project
-// has no context hook of its own (.claude/hooks/context-size.py: that project's rules win, no double advice).
+// either is listed in selfClear.projects (its note path, words and flush sender) or has no context hook of its own
+// (.claude/hooks/context-size.py unlisted: that project's rules win, no double advice).
 // A lifecycle prompt (the ring's notes message, a wake line) gets nothing: that turn's last line is already owned.
 // On a session's first prompt it also says who the other agents are and how to reach them (hooks/cr-roster.mjs), whatever
 // self-clear's switch says, and, once per session, that a self-check Restart queued it to restart on a newer Claude Code
@@ -58,11 +59,15 @@ function windowName(pane) {
 }
 
 export function adviceFor(input, env = process.env) {
-  const sc = S.settings(JSON.parse(readFileSync(CONFIG, "utf8")));
+  const cfg = JSON.parse(readFileSync(CONFIG, "utf8")), sc = S.settings(cfg);
   if (!sc.on || !env.TMUX_PANE || !input || typeof input.transcript_path !== "string") return null;
-  if (typeof input.cwd === "string" && existsSync(join(input.cwd, ".claude", "hooks", "context-size.py"))) return null;
+  // A listed project (selfClear.projects) is served here even if its own hook file is still on disk.
+  const project = S.projectFor(S.projectsOf(cfg), input.cwd);
+  const ownHook = typeof input.cwd === "string" && existsSync(join(input.cwd, ".claude", "hooks", "context-size.py"));
+  if (!S.served({ listed: !!project, ownHook })) return null;
   const event = input.hook_event_name || "UserPromptSubmit";
-  const tokens = S.contextTokens(tail(input.transcript_path));
+  const lines = tail(input.transcript_path);
+  const tokens = S.contextTokens(lines);
   if (typeof tokens !== "number") return null;
   let human = false;
   if (event === "PostToolUse") { if (!crossed(input.session_id || "x", S.band(tokens, sc.clearAt))) return null; }
@@ -70,9 +75,10 @@ export function adviceFor(input, env = process.env) {
   if (!S.band(tokens, sc.clearAt)) return null;
   const name = S.noteName(windowName(env.TMUX_PANE));
   if (!name) return null;
-  const notePath = join(HOME, ".control-room", "handoff", `${name}.md`);
+  const notePath = S.notePathFor({ home: HOME, name, project });
   const clearCmd = `${NODE} ${q(join(HERE, "cr-clear.mjs"))} --self "$TMUX_PANE"`;
-  const msg = S.advice({ tokens, clearAt: sc.clearAt, human, clearCmd, notePath });
+  const flushing = !!(project && project.flush) && createRequire(import.meta.url)("../src/addons/flush/lib.js").inFlush(lines, Date.now(), project.flush);
+  const msg = S.advice({ tokens, clearAt: sc.clearAt, human, clearCmd, notePath, heads: project && project.heads, rules: project && project.rules, flushing });
   return msg ? { hookSpecificOutput: { hookEventName: event, additionalContext: msg } } : null;
 }
 

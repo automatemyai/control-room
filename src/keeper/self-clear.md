@@ -11,9 +11,9 @@ and turn it off only if they say no.
 
 | Part | What it does |
 |---|---|
-| `hooks/cr-context.mjs` | Claude Code runs it on every prompt and after every tool call. Once the agent's context passes 40% of the clear point it adds one line of advice for the agent; past the clear point it says clear now, unasked. Prints nothing unless `selfClear.on`, the agent runs in tmux, and the project has no `.claude/hooks/context-size.py` of its own. |
+| `hooks/cr-context.mjs` | Claude Code runs it on every prompt and after every tool call. Once the agent's context passes 40% of the clear point it adds one line of advice for the agent; past the clear point it says clear now, unasked. Prints nothing unless `selfClear.on` and the agent runs in tmux. A project with its own `.claude/hooks/context-size.py` stays silent unless it is listed (below). |
 | `hooks/cr-clear.mjs` | The agent runs it as its turn's last act: `--self "$TMUX_PANE"` (add `--yes` when the user just said yes). It checks the note, prints `REFUSED <why>` (exit 65) or `STARTED`, then waits for the agent to go idle with an empty input box, types `/clear`, and types `Cleared. Read your handoff note and continue.` unless the note's line 1 is `CURRENT TASK: none`. When the user's last message had no turn end before the clear (they are waiting on it), it wakes the agent even on `CURRENT TASK: none`, telling it to give them the answer or question. The advice tells the agent the note is not a reply: it answers in the clearing reply first. Its result: `~/.control-room/selfclear/run-<pane>.log`. |
-| The note | `~/.control-room/handoff/<window name>.md` (the agent's tmux window name, lower case). Line 1 `CURRENT TASK: …`. Written in this session, or the clear refuses. Never inside the user's repo. |
+| The note | `~/.control-room/handoff/<window name>.md` (the agent's tmux window name, lower case), unless the project is listed (below). Line 1 `CURRENT TASK: …`. Written in this session, or the clear refuses. |
 | The ring's Clear button | Shown for every agent in tmux while self-clear is on. It asks the agent for its note, waits for `Ready to clear.`, then runs `cr-clear.mjs`. |
 
 The bands are 40/60/80/100% of the clear point; at 250k tokens: 100k (clear at the next piece, or ask if the user is
@@ -31,6 +31,31 @@ turns but more clears (each start rereads the agent's notes), higher = fewer cle
 answers slow down. Any clear point from 50000 to 2000000 is theirs to set; one above 75% of their compact point also
 needs step 2. They can change it later the same way (back up, set, read back; live, no restart). One clear point
 covers every agent on that Mac.
+
+## A project with its own rules (`selfClear.projects`)
+
+A project that kept its own handoff notes (in its repo, with its own headings) or runs a merge cycle can be served by
+Control Room instead of its own copy. List it in `config.json`, keyed by its absolute folder:
+
+```json
+"selfClear": { "on": true, "clearAt": 240000, "projects": {
+  "/Users/me/code/app": { "note": "tmp/handoff/{name}.md", "heads": "OPEN ASKS, UNCOMMITTED FILES",
+                          "rules": "docs/self-clear.md", "flush": "Integrator" } } }
+```
+
+- `note` (required, must hold `{name}`): relative to the folder, or absolute. `{name}` = the window name, lower case.
+- `heads`: the note's headings after IN FLIGHT. `rules`: a doc the advice points at. Both optional.
+- `flush`: the agent name whose `flush N: full|notes|released` messages mean a merge cycle is running (the flush
+  add-on's words; a flush with no word for 1 hour counts as over). While one runs, the advice never asks the user and
+  the agent clears with `--flush-end` (signing off, not woken) or `--flush-mid` (a pivot mid-step, woken). A plain
+  clear mid-flush waits for it to end and says `HELD` at launch.
+- A listed project is served even when it has its own context hook: drop that hook from its settings in the same step,
+  or the agent gets advice twice. An unlisted project with its own hook stays silent, as before.
+- The ring's Clear button uses `cr-clear.mjs` for a listed project, never the project's own script.
+
+Two rules hold everywhere: an agent whose turn ended with a background task still running counts as idle (a watcher
+left running never blocks its clear), and a typed `/clear` that did not go through is tried once more before the
+agent is told.
 
 ## Turning it on (the onboarding step)
 

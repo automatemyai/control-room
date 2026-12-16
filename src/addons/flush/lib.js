@@ -28,6 +28,38 @@ function parseFlushLine(text) {
   return m ? { n: Number(m[1]), kind: m[2].toLowerCase().replace("canceled", "cancelled") } : null;
 }
 
+// Is a flush running for this session, from its own transcript lines (self-clear's advice and runner; moved from the
+// project copy, ruled 2026-12-16)? Newest first: a compact ends it; else the newest "flush N: …" first line that `sender`
+// sent this session (a cross-session message naming it) or this session sent with SendMessage (it is the sender) decides:
+// released/cancelled = over, any other part = running unless older than FLUSH_STALE_MS. Prose quoting a flush line is not one.
+const FLUSH_STALE_MS = 60 * 60 * 1000;
+function inFlush(lines, now = Date.now(), sender = "Integrator") {
+  if (!sender) return false;
+  const tag = `from-name="${sender}"`;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const raw = lines[i];
+    if (!raw || (raw.indexOf("compact_boundary") < 0 && raw.indexOf("flush ") < 0)) continue;
+    let e;
+    try { e = JSON.parse(raw); } catch { continue; }
+    if (!e) continue;
+    if (e.subtype === "compact_boundary") return false;
+    let mark = null;
+    const c = e.message && e.message.content;
+    if (e.type === "user") {
+      const text = typeof c === "string" ? c : Array.isArray(c) ? c.filter((x) => x && x.type === "text").map((x) => x.text).join("\n") : "";
+      const at = text.indexOf(tag);
+      if (at >= 0) mark = parseFlushLine(text.slice(text.indexOf(">", at) + 1).slice(0, 200));
+    } else if (e.type === "assistant" && Array.isArray(c)) {
+      for (const x of c) if (x && x.type === "tool_use" && x.name === "SendMessage" && x.input) mark = parseFlushLine(x.input.message) || mark;
+    }
+    if (!mark) continue;
+    const t = Date.parse(e.timestamp);
+    if (!Number.isFinite(t)) return false;
+    return mark.kind !== "released" && mark.kind !== "cancelled" && now - t < FLUSH_STALE_MS;
+  }
+  return false;
+}
+
 // ---------- per-agent track, fed every transcript item in order ----------
 
 function createTrack() {
@@ -389,4 +421,4 @@ function durationText(ms) {
 }
 
 module.exports = { STEPS, DONE, STALE_MS, SETTLE_MS, HOLD_MS, readCommits, parseManifest, parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf,
-  entryKeys, deriveFlush, partDone, holdOf, durationText };
+  entryKeys, deriveFlush, partDone, holdOf, durationText, inFlush, FLUSH_STALE_MS };

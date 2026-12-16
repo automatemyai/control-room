@@ -49,23 +49,81 @@ const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clea
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 
+// selfClear.projects (move list R1, ruled 2026-12-16): a project that had its own self-clear copy is served by this one,
+// with its own note path and words. { "<absolute project dir>": { note: "tmp/handoff/{name}.md" (relative to the dir, or
+// absolute; {name} = the agent's note name), heads?: the note's headings after IN FLIGHT, rules?: a doc the advice points
+// at, flush?: the name whose "flush N: …" messages mean a flush is running (addons/flush/lib.js inFlush) } }.
+const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+function projectsOf(cfg) {
+  const p = cfg && typeof cfg === "object" && cfg.selfClear && typeof cfg.selfClear === "object" ? cfg.selfClear.projects : null;
+  if (!p || typeof p !== "object") return [];
+  const out = [];
+  for (const [dir, e] of Object.entries(p)) {
+    if (!dir.startsWith("/") || !e || typeof e !== "object" || !str(e.note) || !e.note.includes("{name}")) continue;
+    out.push({ dir: dir.replace(/\/+$/, "") || "/", note: str(e.note), heads: str(e.heads), rules: str(e.rules), flush: str(e.flush) });
+  }
+  return out;
+}
+// The listed project a working folder is in (the deepest listed folder), or null.
+function projectFor(projects, cwd) {
+  if (typeof cwd !== "string") return null;
+  let best = null;
+  for (const p of projects || []) if ((cwd === p.dir || cwd.startsWith(p.dir + "/")) && (!best || p.dir.length > best.dir.length)) best = p;
+  return best;
+}
+// The note an agent writes before it clears: Control Room's folder, or the listed project's pattern.
+function notePathFor({ home, name, project = null }) {
+  if (!name) return null;
+  if (!project) return `${home}/.control-room/handoff/${name}.md`;
+  const rel = project.note.split("{name}").join(name);
+  return rel.startsWith("/") ? rel : `${project.dir}/${rel}`;
+}
+// A project with a context hook of its own keeps it unless it is listed (a keeper on another Mac never gets two voices).
+const served = ({ listed, ownHook }) => Boolean(listed) || !ownHook;
+
+// Free to clear: idle, idle with background shells, or a turn that ended (Stop) with background tasks still running
+// (the project copy's rule: a Monitor or watcher left running keeps the record "busy" after the turn ended).
+const quiet = (status, turn) => status === "idle" || status === "shell" || Boolean(turn && turn.event === "Stop" && turn.bg > 0);
+// A session's newest turn event in events.jsonl: { event, ts, bg } or null.
+function lastTurn(lines, sid) {
+  let t = null;
+  for (const l of lines) {
+    let e;
+    try { e = JSON.parse(l); } catch { continue; }
+    if (!e || e.session_id !== sid || (e.event !== "UserPromptSubmit" && e.event !== "Stop")) continue;
+    t = { event: e.event, ts: e.ts, bg: Number(e.bg_tasks != null ? e.bg_tasks : e.extra && e.extra.bg_tasks) || 0 };
+  }
+  return t;
+}
+
+const DEFAULT_HEADS = "OPEN QUESTIONS, UNSAVED WORK";
 // The command an agent runs to clear itself, and the note it writes first. clearCmd: the shell line that starts
-// hooks/cr-clear.mjs; notePath: absolute.
-function clearSteps({ clearCmd, notePath }) {
+// hooks/cr-clear.mjs; notePath: absolute; heads, rules: the listed project's words.
+function clearSteps({ clearCmd, notePath, heads = null, rules = null }) {
   return `write \`${notePath}\` now, even if nothing changed (line 1 \`CURRENT TASK: …\`, or \`CURRENT TASK: none\` when idle; ` +
-    "then NEXT STEP, IN FLIGHT with each output file, OPEN QUESTIONS, UNSAVED WORK), then as your last act run " +
+    `then NEXT STEP, IN FLIGHT with each output file, ${heads || DEFAULT_HEADS}), then as your last act run ` +
     `\`${clearCmd}\` in the FOREGROUND (it detaches and prints STARTED; add \`--yes\` when the user just said yes). ` +
     "`REFUSED <why>` → fix it and run it again this turn. The note is not a reply: the user never sees it. If their " +
     "last message has no answer on screen yet, this reply gives it in full first (the answer, or your question to them). " +
     "End that reply with `Clearing now — back on <next step>.` or " +
-    "`Clearing now — idle after.` Never compact yourself; never ask the user to type /clear.";
+    "`Clearing now — idle after.` Never compact yourself; never ask the user to type /clear." + (rules ? ` Rules: ${rules}.` : "");
 }
 
-// The advice for this size, or null. human: the user wrote this prompt.
-function advice({ tokens, clearAt = DEFAULT_CLEAR_AT, human = false, clearCmd, notePath }) {
+// Mid-flush the clear is part of the cycle, never the user's question (the project copy's rule, 2026-11-06/11-10).
+function flushAdvice({ b, head, clearCmd, notePath }) {
+  if (b >= 2) return `${head} and a flush is running: if you still have flush work, clear NOW at this step boundary so you keep helping: ` +
+    `write \`${notePath}\` (the flush number, your part, the step you are on), then run \`${clearCmd} --flush-mid\` in the FOREGROUND. ` +
+    `Never ask the user. Nothing left but the sign-off? Sign off with \`${clearCmd} --flush-end\` instead.`;
+  return `${head}, but a flush is running: do NOT ask the user to clear or compact, and do not clear yourself mid-step. Finish your ` +
+    `flush step; at your sign-off clear yourself with \`${clearCmd} --flush-end\`, then end with the bare line "Ready to clear."`;
+}
+
+// The advice for this size, or null. human: the user wrote this prompt. flushing: a flush is running (inFlush).
+function advice({ tokens, clearAt = DEFAULT_CLEAR_AT, human = false, clearCmd, notePath, heads = null, rules = null, flushing = false }) {
   if (typeof tokens !== "number") return null;
-  const b = band(tokens, clearAt), B = bands(clearAt).map(k), steps = clearSteps({ clearCmd, notePath });
+  const b = band(tokens, clearAt), B = bands(clearAt).map(k), steps = clearSteps({ clearCmd, notePath, heads, rules });
   const head = `Context: ~${k(tokens)}k tokens`;
+  if (flushing) return b ? flushAdvice({ b, head, clearCmd, notePath }) : null;
   if (b >= 4) return `${head}, past ${B[3]}k. Clear yourself now, unasked: finish the tool call in flight (never mid-edit), answer the user's last message in this reply if it has no answer on screen yet, put any open question to them in this reply and in the note, then ${steps}`;
   if (human) {
     if (b === 3) return `${head}, past ${B[2]}k and the user is here. Finish this step, end the turn asking them "Can I clear?", then start the clear anyway: it holds until your note is newer than their last message. To clear: ${steps}`;
@@ -138,6 +196,10 @@ function clearRefusal({ agent, note, lastClearMs, noteMs = 0 }) {
   return null;
 }
 const refusedLine = (why) => `Clear refused: ${why}. Fix it and run the clear again.`;
+// A typed /clear that never ran twice (a new turn began as it landed: a peer message, the user's own input).
+const TIMEOUT_WHY = "the typed /clear never ran twice (a new turn began as it landed); re-save your note";
+// Said at launch when a plain clear starts while a flush runs (hooks/cr-clear.mjs).
+const HELD_LINE = "HELD: a flush is open in this session, so this clear waits until it ends. To clear now, re-run with --flush-end (signing off a flush) or --flush-mid (a mid-flush pivot).";
 
 // The user wrote after the clear started: hold until the note is re-saved after it (--yes skips this).
 const heldForNote = ({ yes, lastHumanMs, startMs, noteMs }) => !yes && Boolean(lastHumanMs) && lastHumanMs > startMs && !(noteMs > lastHumanMs);
@@ -154,11 +216,11 @@ function sessionSwitch(r0, r) {
 
 // Why the clear run still waits, or null when it may type /clear now. Logged every minute while it waits.
 const short = (id) => String(id || "?").slice(0, 8);
-function waitReason({ r, sid, held, lastHumanMs, boxEmpty }) {
+function waitReason({ r, sid, held, lastHumanMs, boxEmpty, turn = null }) {
   if (!r) return "no live session in the pane";
   if (r.sessionId !== sid) return `the pane's session is ${short(r.sessionId)}, not ${short(sid)}`;
   if (held) return `held: the user wrote at ${new Date(lastHumanMs).toISOString()}, after the clear started; waiting for the note to be re-saved`;
-  if (r.status !== "idle" && r.status !== "shell") return `the agent is ${r.status || "in an unknown state"}`;
+  if (!quiet(r.status, turn)) return `the agent is ${r.status || "in an unknown state"}`;
   if (!boxEmpty) return "the input box has text";
   return null;
 }
@@ -279,6 +341,7 @@ function userWaiting(lines, sid, lastHumanMs, startIso) {
 }
 
 module.exports = {
+  projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
   DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
   NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,

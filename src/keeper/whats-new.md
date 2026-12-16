@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.63
+- [self-clear] A project that kept its own clear rules can now hand them to Control Room: its own note folder and headings, and a merge cycle that should not be interrupted (a clear then waits, or signs off without waking). Setup is one entry per project in the config (self-clear.md § A project with its own rules); once it is listed, drop the project's own clear hook. An agent whose turn ended with a watcher still running now counts as free to clear, and a /clear that did not take is tried once more.
+- [everyone] The "no blanks" hook template can also catch a command that writes a key into a settings file by hand, in projects that have their own save-a-key script, and points the agent at that script instead. Ideas it opens: one script per project for any value only you hold, so no command ever asks you to edit a file.
+
 ## 0.1.62
 - [self-clear] An agent that clears itself while you wait on an answer gives you the answer first, and if it still clears without one, the fresh agent wakes and gives it to you instead of sitting idle.
 
