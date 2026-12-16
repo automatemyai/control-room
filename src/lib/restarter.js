@@ -52,12 +52,13 @@ const ROUND_END_MS = 90 * 60 * 1000;   // the round closes: whoever wasn't woken
 const PROFILE_RETRY_MS = 30 * 60 * 1000;
 const STARTING_KEEP_MS = 60 * 60 * 1000; // a start's record (st.starting) at most this long
 
+// Every line typed into a pane starts "[Tag] " (his 2:38 PM CST 12-16): the chat draws it as a quiet line, never his.
 const WAKE = Object.freeze({
-  reboot: "Your Mac restarted and you were started again. Pick up where you left off.",
-  limit: "Your usage limit has reset. Your last turn was cut off — continue where you stopped.",
-  limitSwitched: "Your last turn was cut off by the usage limit; you were moved to another account, so you can go on now — continue where you stopped.",
-  restarted: "You were started again. Pick up where you left off.",
-  profile: "You were started again on your new launch profile, as you asked. Pick up where you left off.",
+  reboot: "[Mac restarted] Your Mac restarted and you were started again. Pick up where you left off.",
+  limit: "[Limit reset] Your usage limit has reset. Your last turn was cut off — continue where you stopped.",
+  limitSwitched: "[Account switched] Your last turn was cut off by the usage limit; you were moved to another account, so you can go on now — continue where you stopped.",
+  restarted: "[Restarted] You were started again. Pick up where you left off.",
+  profile: "[Restarted] You were started again on your new launch profile, as you asked. Pick up where you left off.",
 });
 // A team lead's line names why it was woken ({reason}).
 const REASON = Object.freeze({ reboot: "the Mac restarted", limit: "the usage limit reset", limitSwitched: "the account changed", restarted: "it was started again" });
@@ -102,8 +103,10 @@ function isOwnLine(typed, templates, min = OWN_MIN) {
     return (parts.length === 1 || parts[0].length >= min) && walk(t, parts, 0);
   });
 }
-// Every line this restarter types: the core ones and a team's.
-const ownLines = (team) => [...Object.values(WAKE), ...Object.values((team && team.lines) || {}).filter((x) => typeof x === "string" && x)];
+// A team's line (config restarterTeam.lines) as typed: its own "[Tag] " if it has one, else "[Restarted] ".
+const tagged = (line) => (/^\[[^\]\n]+\]\s/.test(line) ? line : `[Restarted] ${line}`);
+// Every line this restarter types: the core ones and a team's (tagged, and as typed before the tags, 12-16).
+const ownLines = (team) => { const t = Object.values((team && team.lines) || {}).filter((x) => typeof x === "string" && x); return [...Object.values(WAKE), ...t.map(tagged), ...t]; };
 
 // A wake act's `done`, applied to the state once its line landed.
 function applyDone(st, done, now) {
@@ -214,8 +217,8 @@ function plan(inp) {
   const lead = (team && team.lead) || null, tl = (team && team.lines) || {};
   // The line for one wake: the lead's own (naming why), the team's boot line, else the core line.
   const lineFor = (key, kind, reason) => {
-    if (lead && key === lead && tl.lead) return tl.lead.replace("{reason}", reason || REASON[kind] || "it was started again");
-    if (kind === "reboot" && team && tl.boot) return tl.boot;
+    if (lead && key === lead && tl.lead) return tagged(tl.lead.replace("{reason}", reason || REASON[kind] || "it was started again"));
+    if (kind === "reboot" && team && tl.boot) return tagged(tl.boot);
     return WAKE[kind] || WAKE.reboot;
   };
   // First run ever counts Control Room as seen, so turning this on never holds a running Mac.
@@ -498,7 +501,7 @@ function plan(inp) {
       const tried = t && t.pane === a.pane && t.want === (a.wantId || "") && now - t.at < PROFILE_RETRY_MS;
       if (!tried && restartable(a)) {
         st.profTried[a.key] = { pane: a.pane, want: a.wantId || "", at: now };
-        restart(a, `its launch profile changed (${a.drift})`, pw ? { then: (tl.profile || WAKE.profile).replace("{profile}", pw.profile), done: { profWoke: [a.key, pw.at] } } : {});
+        restart(a, `its launch profile changed (${a.drift})`, pw ? { then: (tl.profile ? tagged(tl.profile) : WAKE.profile).replace("{profile}", pw.profile), done: { profWoke: [a.key, pw.at] } } : {});
         continue;
       }
     } else if (pw && team && team.drift) st.profWoke[a.key] = pw.at; // already on the profile asked for: nothing to wake

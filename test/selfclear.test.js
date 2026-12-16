@@ -106,7 +106,12 @@ test("clearRefusal: no agent, a note problem, the loop guard", () => {
   assert.match(S.clearRefusal({ agent: "k", lastClearMs: 500, noteMs: 500 }), /loop guard/);
   assert.equal(S.clearRefusal({ agent: "k", lastClearMs: 500, noteMs: 600 }), null);
   assert.equal(S.clearRefusal({ agent: "k" }), null);
-  assert.match(S.refusedLine("why"), /^Clear refused: why\./);
+  assert.match(S.refusedLine("why"), /^\[Clear refused\] why\./);
+  // Every line it types leads with its "[Tag] " (his 12-16), and is a lifecycle prompt, never the user's.
+  for (const l of [S.WAKE_LINE, S.REPLY_WAKE_LINE, S.refusedLine("why")]) { assert.match(l, /^\[[A-Z][^\]]*\] \S/); assert.equal(S.promptKind(l), "lifecycle"); }
+  assert.equal(S.promptKind("[Compacted] Resume from your notes."), "lifecycle");
+  assert.equal(S.promptKind("[Updated] Restarted on the newer Claude Code. Continue where you left off."), "lifecycle");
+  assert.equal(S.promptKind("[Robot check] nightly-bills failed."), "human", "only Control Room's own lifecycle tags");
   assert.equal(S.promptKind(S.refusedLine("why")), "lifecycle");
 });
 

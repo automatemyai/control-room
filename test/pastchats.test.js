@@ -172,3 +172,16 @@ test("the wake typed when he is waiting is the script's too: a quiet note under 
   const lone = fold([{ kind: "user", text: SC.REPLY_WAKE_LINE, ts: 2, id: "w" }]);
   assert.deepEqual(lone.map((b) => [b.type, b.text, !!b.divider]), [["note", "Cleared", true]], "no divider seen: it becomes the divider");
 });
+
+test("the wake lines lead with [Cleared] (his 12-16); the untagged ones in old transcripts are still the script's", () => {
+  const SC = require("../src/lib/selfclear"), F = require("../src/lib/fold"), CA = require("../src/lib/clearask");
+  assert.equal(P.WAKE, SC.WAKE_LINE); assert.equal(F.WAKE, SC.WAKE_LINE); assert.equal(CA.WAKE, SC.WAKE_LINE);
+  for (const l of [SC.WAKE_LINE, SC.REPLY_WAKE_LINE]) assert.ok(l.startsWith("[Cleared] "));
+  const old = ["Cleared. Read your handoff note and continue.", "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request."];
+  for (const o of old) {
+    assert.ok(P.isWake(o) && F.isWake(o), o);
+    assert.equal(SC.promptKind(o), "lifecycle");
+    assert.ok(!fold([{ kind: "user", text: o, ts: 2, id: "w" }]).some((b) => b.type === "user"));
+    assert.deepEqual(CA.askBeforeClear([{ kind: "assistant", text: "Which one?", ts: 1 }, P.dividerItem("Cleared", 2, 3), { kind: "user", text: o, ts: 4 }]), CA.askBeforeClear([{ kind: "assistant", text: "Which one?", ts: 1 }, P.dividerItem("Cleared", 2, 3), { kind: "user", text: SC.WAKE_LINE, ts: 4 }]));
+  }
+});

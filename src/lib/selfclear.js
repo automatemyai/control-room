@@ -67,8 +67,8 @@ function contextTokens(lines) {
 }
 
 // Control Room's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
-// WAKE_LINE —, a refusal) and the button tag before them.
-const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
+// WAKE_LINE —, a refusal) and the button tag before them; tagged ("[Cleared] …", 12-16) or the untagged lines before.
+const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 
@@ -231,7 +231,7 @@ function clearRefusal({ agent, note, lastClearMs, noteMs = 0 }) {
   if (lastClearMs && !(noteMs > lastClearMs)) return "no new handoff note since the last self-clear (loop guard)";
   return null;
 }
-const refusedLine = (why) => `Clear refused: ${why}. Fix it and run the clear again.`;
+const refusedLine = (why) => `[Clear refused] ${why}. Fix it and run the clear again.`;
 // A typed /clear that never ran twice (a new turn began as it landed: a peer message, the user's own input).
 const TIMEOUT_WHY = "the typed /clear never ran twice (a new turn began as it landed); re-save your note";
 // Said at launch when a plain clear starts while a flush runs (hooks/cr-clear.mjs).
@@ -357,9 +357,10 @@ function paneOwner(records, { ttys = new Map(), paneTty = "", keepPid = 0 } = {}
   return best;
 }
 
-const WAKE_LINE = "Cleared. Read your handoff note and continue.";
+// Every line Control Room types into a pane starts "[Tag] " (his 2:38 PM CST 12-16); the chat draws it as a quiet line.
+const WAKE_LINE = "[Cleared] Read your handoff note and continue.";
 // Typed instead when the user is waiting (userWaiting), whatever the note's line 1 says.
-const REPLY_WAKE_LINE = "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+const REPLY_WAKE_LINE = "[Cleared] The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 
 // The user is waiting on the turn that started the clear: their last typed message came before the clear started and
 // no turn of this session ended (Stop in events.jsonl) between the two (a keeper report 2026-12-16: an agent answered

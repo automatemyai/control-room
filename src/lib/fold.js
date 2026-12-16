@@ -11,11 +11,13 @@ const AGENT_WAKE = /^continue(?: [A-Z][A-Za-z]*)? — \S/;
 // Who typed it, from its own words (ruled 2026-12-11: a reboot wake is the watchdog's, not an agent's): Control Room's
 // restarter and a "<name>-watchdog" script name themselves in their fixed lines; anything else is another agent's.
 const wakeLabel = (t) => (/Control Room's restarter/.test(t) ? "Wake-up from Control Room" : /\b[a-z]+-watchdog\b/.test(t) ? "Wake-up from the watchdog" : "Wake-up from an agent");
-const WAKE = "Cleared. Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
+const WAKE = "[Cleared] Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
 // Typed instead when he is waiting on the cleared turn (lib/selfclear.js REPLY_WAKE_LINE; a test holds them equal). His
 // 12-16 report: drawn as his own bubble. Both are the script's, never his.
-const REPLY_WAKE = "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
-const isWake = (t) => { const s = String(t || "").trim(); return s === WAKE || s === REPLY_WAKE; };
+const REPLY_WAKE = "[Cleared] The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+// The untagged lines typed before 12-16 (old transcripts).
+const OLD_WAKES = ["Cleared. Read your handoff note and continue.", "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request."];
+const isWake = (t) => { const s = String(t || "").trim(); return s === WAKE || s === REPLY_WAKE || OLD_WAKES.includes(s); };
 // A script's message typed into the pane (his 1:38 PM CST 12-07: "not actually typed by me"): "[Tag] text", or a known
 // script line with no tag yet (the self-clear script's "Clear refused: …", its compact wake). Its label, or null.
 const AUTO_TAG = /^\[([A-Z][A-Za-z0-9 '·-]{0,38}[A-Za-z0-9])\]\s+\S/;

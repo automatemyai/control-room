@@ -73,7 +73,7 @@ of the screen) are built and not turned on. `hooks.md` does not install it. Leav
 - With the user's yes (it shortens the agent's memory of the session): click the ring, Compact. The agent signs off
   `Ready to compact.` and `/compact` goes in by itself.
 - Clear: only with the user's yes (it ends the agent's session): click the ring, Clear. The agent signs off
-  `Ready to clear.`, its row goes quiet, then wakes with `Cleared. Read your handoff note and continue.` Not done →
+  `Ready to clear.`, its row goes quiet, then wakes with `[Cleared] Read your handoff note and continue.` Not done →
   say Clear was not checked.
 
 ## Turning it off

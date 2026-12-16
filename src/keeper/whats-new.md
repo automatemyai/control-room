@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.76
+- [everyone] Every line Control Room types into an agent's chat now starts with a tag such as "[Cleared]" or "[Restarted]", and shows as a quiet labelled line, never as your own message.
+
 ## 0.1.75
 - [phone] Switching Macs no longer flashes a blank page: the tank stays and the other Mac's list fades in once it is ready.
 

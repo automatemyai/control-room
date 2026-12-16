@@ -13,7 +13,7 @@
 const DIR = "update-wait";
 const WAKE_WAIT_MS = 3 * 60 * 1000; // the resumed chat must show idle with an empty box within this, else no wake
 const PANE_RE = /^%(\d+)$/, SESSION_RE = /^[0-9a-f-]{36}$/i;
-const WAKE_LINE = "Restarted on the newer Claude Code. Continue where you left off.";
+const WAKE_LINE = "[Updated] Restarted on the newer Claude Code. Continue where you left off."; // "[Tag] " first (his 12-16)
 
 const paneNum = (pane) => { const m = PANE_RE.exec(String(pane || "")); return m ? m[1] : null; };
 const files = (pane) => { const n = paneNum(pane); return n ? { marker: `${n}.json`, wake: `${n}.wake`, told: `${n}.told` } : null; };

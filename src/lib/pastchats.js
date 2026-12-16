@@ -5,7 +5,7 @@
 
 const MAX_PAST = 200; // earlier sessions remembered per lane (paths only: cheap)
 const LOAD_AT_START = 4; // how many of them the app reads at start; the rest load as the user scrolls up (splitLoad)
-const WAKE = "Cleared. Read your handoff note and continue."; // the self-clear script's wake line (the project's docs/self-clear.md)
+const WAKE = "[Cleared] Read your handoff note and continue."; // the self-clear script's wake line (the project's docs/self-clear.md)
 
 // The divider between two sessions: "Cleared" when the same process went on (a /clear), "New session" otherwise.
 // tokens: the ended session's last context reading, shown as "148k cleared" (ruled 2026-11-10 9:09 AM CST).
@@ -115,7 +115,9 @@ function capSessions(list, max, pastOf) {
 const capped = (list, max) => (list.length > max ? list.slice(list.length - max) : list);
 
 // Or the wake typed when he is waiting (lib/selfclear.js REPLY_WAKE_LINE; a test holds them equal).
-const REPLY_WAKE = "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
-const isWake = (text) => { const t = String(text || "").trim(); return t === WAKE || t === REPLY_WAKE; };
+const REPLY_WAKE = "[Cleared] The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+// The untagged lines typed before 12-16 (old transcripts).
+const OLD_WAKES = ["Cleared. Read your handoff note and continue.", "Cleared. The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request."];
+const isWake = (text) => { const t = String(text || "").trim(); return t === WAKE || t === REPLY_WAKE || OLD_WAKES.includes(t); };
 
 module.exports = { MAX_PAST, LOAD_AT_START, splitLoad, carryLoad, backfill, panePaths, seqsBelow, capSessions, SWITCH_MS, WAKE, REPLY_WAKE, dividerItem, labelFor, remember, capped, isWake };
