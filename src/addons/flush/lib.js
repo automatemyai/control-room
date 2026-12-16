@@ -185,6 +185,36 @@ function entryKeys(names) {
   return keys;
 }
 
+// ---------- who a queue read holds (the one source: this view and hooks/templates/flush-held.mjs) ----------
+
+// An entry's commit is in: a subject equal to it, or (a very long one) a subject git cut that starts with its first 80.
+const committedIn = (subject, subjects) => subjects.has(subject) || (subject.length > 80 && [...subjects].some((s) => s.startsWith(subject.slice(0, 80))));
+
+// The entries a queue read froze (parseManifest's list), each with whether HEAD carries its commit since the read:
+// [{ key, done }], or null when the list is unknown.
+function landedIn(list, head, read) {
+  if (!Array.isArray(list)) return null;
+  const subjects = new Set((head || []).filter((c) => c.at >= read).map((c) => c.subject));
+  return list.map((e) => ({ key: e.key, done: committedIn(e.subject, subjects) }));
+}
+
+// The newest queue read that still holds lanes: { n, at, sha }, or null when a close is newer, the read is HOLD_MS old,
+// or there is none. head: parseGitLog of HEAD with hashes, newest first.
+function openRead(head, now = Date.now()) {
+  for (const c of head || []) {
+    if (CLOSE.test(c.subject)) return null;
+    const m = c.subject.match(READ);
+    if (m) return now - c.at < HOLD_MS ? { n: Number(m[1]), at: c.at, sha: c.sha || "" } : null;
+  }
+  return null;
+}
+
+// The keys with at least one entry of that read not yet committed (free at COMMIT, ruled 2026-12-15).
+function heldKeys(list, head, read) {
+  const l = landedIn(list, head, read);
+  return new Set((l || []).filter((e) => !e.done).map((e) => e.key));
+}
+
 // ---------- the view ----------
 
 // Each agent's part in flush n from its messages: "full" (held) or "notes", the time it was told, and when it
@@ -277,12 +307,7 @@ function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new S
   const count = (list, ok) => `${list.filter(ok).length} of ${list.length}`;
   // The entries a queue read froze, each with whether HEAD carries its commit since: [{ key, done }], or null when that
   // read's manifest is unknown (not read yet, or an older project with none).
-  const landed = (read) => {
-    const m = read && manifests ? manifests[read] : null;
-    if (!Array.isArray(m)) return null;
-    const subjects = new Set((head || []).filter((c) => c.at >= read).map((c) => c.subject));
-    return m.map((e) => ({ key: e.key, done: subjects.has(e.subject) }));
-  };
+  const landed = (read) => landedIn(read && manifests ? manifests[read] : null, head, read);
   // Is lane k out of the lock a queue read put on it? Its entries are all committed, the queue is closed, or the read is
   // an hour old. An unknown manifest holds it until the close.
   const unheld = (k, read, close) => {
@@ -421,4 +446,4 @@ function durationText(ms) {
 }
 
 module.exports = { STEPS, DONE, STALE_MS, SETTLE_MS, HOLD_MS, readCommits, parseManifest, parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf,
-  entryKeys, deriveFlush, partDone, holdOf, durationText, inFlush, FLUSH_STALE_MS };
+  entryKeys, deriveFlush, partDone, holdOf, durationText, inFlush, FLUSH_STALE_MS, landedIn, openRead, heldKeys };

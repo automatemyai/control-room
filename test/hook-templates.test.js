@@ -38,8 +38,8 @@ test("_lib: optionsFor reads true, an object or off; segments keep quoted text w
 
 test("every template: off in config, a broken config or a broken input → exit 0, silent", (t) => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".mjs") && f !== "_lib.mjs" && f !== "run-one.mjs");
-  assert.equal(files.length, 8);
-  const off = sandbox(t, {}), broken = sandbox(t, "{not json"), on = sandbox(t, Object.fromEntries(["now", "noBlanks", "readFirst", "shellReads", "quietBrowser", "pushGate", "oneHeavy", "webSafety"].map((k) => [k, true])));
+  assert.equal(files.length, 10);
+  const off = sandbox(t, {}), broken = sandbox(t, "{not json"), on = sandbox(t, Object.fromEntries(["now", "noBlanks", "readFirst", "shellReads", "quietBrowser", "pushGate", "oneHeavy", "webSafety", "fileHolds", "flushHeld"].map((k) => [k, true])));
   for (const f of files) {
     for (const sb of [off, broken]) assert.deepEqual([f, run(sb, f, bash("npx vitest")).out], [f, ""]);
     assert.deepEqual([f, run(on, f, "not json").status, run(on, f, "not json").out], [f, 0, ""]);
@@ -203,6 +203,24 @@ test("oneHeavy: a heavy job without the runner is refused with the runner's line
   assert.ok(denied(H.decide(bash("make all"), { commands: ["^make\\b"] })));
 });
 
+test("oneHeavy: words are normalised, shell-fed text is checked, a project's runner passes, the dev server door", async () => {
+  const H = await load("one-heavy.mjs");
+  const opts = { runners: ["heavy.sh"], devServer: { door: "node /x/devserver.js up" } };
+  for (const c of ["npx tsc --noEmit", "cd web && npx tsc --noEmit -p .", "npm --prefix web run test", "npm run test:unit", "node ./node_modules/.bin/tsc --noEmit",
+    "npx next build", "npx playwright test e2e/x.spec.ts", "nohup npx tsc --noEmit &", "env CI=1 time npm test", "nice -n 5 npx vitest run",
+    "bash -c 'cd web && npx tsc --noEmit'", "eval \"npm run build\"", "echo 'a' && npx vitest run", "pnpm --filter web test"])
+    assert.ok(denied(H.decide(bash(c), opts)), c);
+  for (const c of ["web/scripts/heavy.sh npm --prefix web run test", "scripts/heavy.sh npx tsc --noEmit", "bash web/scripts/heavy.sh npx vitest run x",
+    "web/scripts/heavy.sh bash -c 'npx tsc --noEmit'", "ELECTRON_RUN_AS_NODE=1 \"/A/Electron\" \"/x/run-one.mjs\" npx tsc", "grep -n tsc web/package.json",
+    "npm run lint", "git log --oneline -1", 'grep -rn "bash" docs | head', "npm run devtools", "node /x/devserver.js up", "curl -s http://localhost:3000"])
+    assert.equal(H.decide(bash(c), opts), null, c);
+  for (const c of ["cd web && npm run dev", "npm --prefix web run dev", "npx next dev -p 3001", "node node_modules/.bin/next dev", "web/scripts/heavy.sh npm --prefix web run dev"]) {
+    const d = H.decide(bash(c), opts);
+    assert.match(d.hookSpecificOutput.permissionDecisionReason, /never start their own dev server[\s\S]*node \/x\/devserver\.js up/, c);
+  }
+  assert.equal(H.decide(bash("npm run dev"), {}), null, "no door set: dev servers are not this template's business");
+});
+
 test("run-one: runs the command with its exit code; a second waits for the first", (t) => {
   const sb = sandbox(t, {});
   const RUN = path.join(DIR, "run-one.mjs");
@@ -218,7 +236,68 @@ test("run-one: runs the command with its exit code; a second waits for the first
   fs.writeFileSync(path.join(sb.dir, "lock", "owner.json"), JSON.stringify({ pid: process.pid, cmd: "busy" }));
   const w = spawnSync(process.execPath, [RUN, "true"], { env: sb.env, timeout: 1500 });
   assert.equal(w.signal, "SIGTERM", "still waiting when killed");
-  assert.match(w.stderr.toString(), /waiting for "busy"/);
+  assert.match(w.stderr.toString(), /waiting for pid \d+: busy/);
+});
+
+test("run-one: shares a shell runner's lock format, --status names holder and waiters, a dead or pid-less lock is taken", async (t) => {
+  const sb = sandbox(t, {});
+  const RUN = path.join(DIR, "run-one.mjs");
+  const R = await load("run-one.mjs");
+  const lock = path.join(sb.dir, "lock");
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, "pid"), String(process.pid));
+  fs.writeFileSync(path.join(lock, "cmd"), "npx tsc --noEmit");
+  fs.writeFileSync(path.join(lock, "start"), String(Math.floor(Date.now() / 1000) - 5));
+  fs.mkdirSync(lock + ".wait");
+  fs.writeFileSync(path.join(lock + ".wait", String(process.pid)), "npm test");
+  fs.writeFileSync(path.join(lock + ".wait", "999999"), "gone");
+  const st = spawnSync(process.execPath, [RUN, "--status"], { env: sb.env, timeout: 5000 }).stdout.toString();
+  assert.match(st, new RegExp(`^heavy: pid ${process.pid} for \\d+s: npx tsc --noEmit`, "m"));
+  assert.match(st, /^  waiting: pid \d+: npm test$/m);
+  assert.match(st, /^browser: free$/m);
+  assert.ok(!fs.existsSync(path.join(lock + ".wait", "999999")), "a dead waiter is cleared");
+  fs.writeFileSync(path.join(lock, "pid"), "999999");
+  assert.equal(spawnSync(process.execPath, [RUN, "true"], { env: sb.env, timeout: 10000 }).status, 0, "a dead holder is taken over");
+  fs.mkdirSync(lock);
+  const old = new Date(Date.now() - 60000);
+  fs.utimesSync(lock, old, old);
+  assert.equal(spawnSync(process.execPath, [RUN, "true"], { env: sb.env, timeout: 10000 }).status, 0, "no pid after 30 s is taken over");
+  assert.equal(R.browserLockFor("/tmp/team-heavy.lock"), "/tmp/team-heavy-browser.lock");
+  const big = ["--max-old-space-size", "12288"].join("=");
+  assert.equal(R.withHeap(`--x ${big}`, 6144), "--x --max-old-space-size=6144");
+});
+
+test("run-one: past its time limit the job stops with 124 and leaves nothing; a busy queue gives up with 75", (t) => {
+  const sb = sandbox(t, {});
+  const RUN = path.join(DIR, "run-one.mjs");
+  const tag = `cr-ro-${process.pid}-${Date.now()}`;
+  const r = spawnSync(process.execPath, [RUN, "sh", "-c", `sleep 30 & exec -a ${tag} sleep 30`], { env: { ...sb.env, CR_RUN_ONE_MAX_S: "1" }, timeout: 15000 });
+  assert.equal(r.status, 124);
+  assert.match(r.stderr.toString(), /TIMED OUT after 1s/);
+  assert.equal(spawnSync("pgrep", ["-f", tag]).status, 1, "nothing left running");
+  assert.ok(!fs.existsSync(path.join(sb.dir, "lock")), "lock released");
+  fs.mkdirSync(path.join(sb.dir, "lock"));
+  fs.writeFileSync(path.join(sb.dir, "lock", "pid"), String(process.pid));
+  const w = spawnSync(process.execPath, [RUN, "true"], { env: { ...sb.env, CR_RUN_ONE_WAIT_S: "1" }, timeout: 10000 });
+  assert.equal(w.status, 75);
+  assert.match(w.stderr.toString(), /gave up after 1s/);
+});
+
+test("run-one: a browser job takes its own queue beside a heavy one; maxHeapMb sets node's cap", (t) => {
+  const sb = sandbox(t, {});
+  const lock = path.join(sb.dir, "q.lock");
+  fs.writeFileSync(path.join(sb.dir, "config.json"), JSON.stringify({ hookTemplates: { oneHeavy: { on: false, lock, maxHeapMb: 2048 } } }));
+  const env = { ...sb.env };
+  delete env.CR_RUN_ONE_LOCK;
+  const RUN = path.join(DIR, "run-one.mjs");
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, "pid"), String(process.pid));
+  const b = spawnSync(process.execPath, [RUN, "sh", "-c", "echo playwright >/dev/null; echo ran"], { env, timeout: 10000 });
+  assert.equal(b.stdout.toString(), "ran\n", "the browser queue is free while the heavy one is held");
+  fs.rmSync(lock, { recursive: true });
+  const h = spawnSync(process.execPath, [RUN, process.execPath, "-e", "console.log(require('v8').getHeapStatistics().heap_size_limit/1048576|0)"],
+    { env: { ...env, NODE_OPTIONS: ["--max-old-space-size", "12288"].join("=") }, timeout: 10000 });
+  assert.ok(Number(h.stdout.toString()) <= 2048 + 512, h.stdout.toString());
 });
 
 test("webSafety: once per session per kind, by tool name only", async () => {

@@ -23,6 +23,11 @@ export function optionsFor(cfg, id) {
   return v && typeof v === "object" && !Array.isArray(v) && v.on !== false ? v : null;
 }
 
+// The template's options from the live config (a CLI half reads them this way), or null when off or unreadable.
+export function readOptions(id) {
+  try { return optionsFor(JSON.parse(readFileSync(CONFIG(), "utf8")), id); } catch { return null; }
+}
+
 // "~/x" → under home; relative → against cwd; else as given.
 export function expand(p, cwd) {
   if (typeof p !== "string" || !p) return "";
