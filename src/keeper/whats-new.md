@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.65
+- [self-clear] New read gate: list the docs a project's agents must read after a clear, a compact or a resume (option reads, beside the note path), and until each is read in full the agent cannot edit, write or message; after a clear its handoff note is owed too. Setup: add reads to the project's entry (self-clear.md § A project with its own rules) and run the hooks step again so the gate is wired; a project that had its own gate drops it in the same step. Ideas: a rules doc every agent re-reads before touching code; a per-agent notes file ({name}) so each one picks up its own commitments; a Fixer that checks something at a set time, may only do a short list of things, and re-reads its rule list before each run.
+- [everyone] The message check now also stops a message asking another agent who it is (it points at the lookup that answers it here) and a send to a name with "&amp;" in it, which would reach no one. A project with its own message hook keeps it; once it drops that hook, these checks and the roster line serve it.
+- [everyone] The agent list file (registry.json) now carries each agent's tmux pane, which survives a clear: a project's own hooks can tell which agent they run in without a registry of their own.
+
 ## 0.1.64
 - [phone] New alert kind "An agent waits an hour": an agent that has asked you something, or finished a turn you have not opened, for an hour sends one alert, opening its chat. It has its own switch in Settings › Alerts on both doors, and follows the usual rules (only while you are away, never in quiet hours, never sent late). Muted agents' finished turns and rows you marked or snoozed yourself never count. Ideas: leave an agent a long job that ends in a question before you step away; if it stalls on you, you hear within the hour.
 - [self-clear] A project listed with its own band list now keeps it (option bands, in tokens) instead of the clear point's fractions, and a project's own context hook is found from any of its subfolders.

@@ -19,10 +19,10 @@ test("projectsOf: only absolute dirs with a note pattern holding {name}; the res
     "/Users/x/NoName": { note: "tmp/handoff/note.md" },
     "/Users/x/Bad": "nope",
   } } };
-  assert.deepEqual(S.projectsOf(cfg), [{ dir: "/Users/x/Repo", note: "tmp/handoff/{name}.md", heads: "OPEN ASKS, UNCOMMITTED FILES", rules: "docs/self-clear.md", flush: "Integrator", bands: null }]);
+  assert.deepEqual(S.projectsOf(cfg), [{ dir: "/Users/x/Repo", note: "tmp/handoff/{name}.md", heads: "OPEN ASKS, UNCOMMITTED FILES", rules: "docs/self-clear.md", flush: "Integrator", bands: null, reads: null }]);
   assert.deepEqual(S.projectsOf({}), []);
   assert.deepEqual(S.projectsOf(null), []);
-  assert.deepEqual(S.projectsOf({ selfClear: { projects: { "/a": { note: "/abs/{name}.md", flush: 7 } } } }), [{ dir: "/a", note: "/abs/{name}.md", heads: null, rules: null, flush: null, bands: null }]);
+  assert.deepEqual(S.projectsOf({ selfClear: { projects: { "/a": { note: "/abs/{name}.md", flush: 7 } } } }), [{ dir: "/a", note: "/abs/{name}.md", heads: null, rules: null, flush: null, bands: null, reads: null }]);
   assert.deepEqual(S.settings(cfg), { on: true, clearAt: 250000 }, "settings stays { on, clearAt }");
 });
 
@@ -191,4 +191,12 @@ test("ring and bar: a project's last band is 100%; its marks are its own", () =>
   const bar = U.ctxBar(r);
   assert.deepEqual(bar.marks.map((m) => m.at), [52, 80]);
   assert.match(bar.marks[0].label, /^130k: clears at the next step/);
+});
+
+test("a project's read list: relative paths only, blanks, absolute and .. dropped, at most 12", () => {
+  const of = (reads) => S.projectsOf({ selfClear: { projects: { "/a": { note: "n/{name}.md", reads } } } })[0].reads;
+  assert.deepEqual(of(["docs/a.md", " ", "/etc/x", "../up.md", "docs/{name}.md", 5]), ["docs/a.md", "docs/{name}.md"]);
+  assert.equal(of([]), null);
+  assert.equal(of("docs/a.md"), null);
+  assert.equal(of(Array.from({ length: 20 }, (_, i) => `d${i}.md`)).length, 12);
 });

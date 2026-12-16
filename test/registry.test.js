@@ -8,12 +8,12 @@ const path = require("node:path");
 const { VERSION, registryRows, writeRegistry } = require("../src/lib/registry");
 
 const AGENTS = [{ key: "hymnal", name: "Hymnal", letter: "H" }, { key: "web", name: "Church Website" }, { key: "far", name: "Far", remote: { host: "mini" } }];
-const INFO = new Map([["hymnal", { pid: 42, sessionId: "11111111-1111-4111-8111-111111111111", cwd: "/p", name: "H: Hymnal" }], ["far", { pid: 7 }]]);
+const INFO = new Map([["hymnal", { pid: 42, sessionId: "11111111-1111-4111-8111-111111111111", cwd: "/p", name: "H: Hymnal", pane: "%3" }], ["far", { pid: 7 }]]);
 
 test("rows: every local roster agent, every field present, null when not running; a remote row is left out", () => {
   assert.deepEqual(registryRows(AGENTS, INFO), [
-    { key: "hymnal", letter: "H", name: "Hymnal", running: true, session: "H: Hymnal", sessionId: "11111111-1111-4111-8111-111111111111", pid: 42, cwd: "/p" },
-    { key: "web", letter: null, name: "Church Website", running: false, session: null, sessionId: null, pid: null, cwd: null },
+    { key: "hymnal", letter: "H", name: "Hymnal", running: true, session: "H: Hymnal", sessionId: "11111111-1111-4111-8111-111111111111", pid: 42, cwd: "/p", pane: "%3" },
+    { key: "web", letter: null, name: "Church Website", running: false, session: null, sessionId: null, pid: null, cwd: null, pane: null },
   ]);
   assert.deepEqual(registryRows(null, null), []);
 });

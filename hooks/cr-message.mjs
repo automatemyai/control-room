@@ -10,6 +10,11 @@
 //   - names nothing on the roster → allowed (a peer this Mac does not manage), unless it reads as a linked Mac or one
 //     of its agents ("LBC Graphics Mac" for Graphics@LBC Graphics Mac Mini) and no live session here has that name:
 //     refused ONCE per session and name with the cr-send line; the same send again passes (it may be a helper's name)
+// Two checks read the message itself (moved from the desk Mac's project guard, 2026-12-16; SPEC § Agent lookup):
+//   - a `to` carrying an HTML-escaped "&" (&amp;) → refused: such a send is accepted and reaches no one (measured)
+//   - a message asking the recipient who it is ("who are you?", "which lane are you", "identify yourself") → refused
+//     with the cr-agents lines that answer it locally. Lines starting ">", backticked spans and fenced blocks are
+//     skipped first, so quoting the rule or a transcript passes.
 // A no-op in a project that has its own SendMessage guard in .claude/settings.json or settings.local.json (the
 // Integrator's condition 2026-12-10: one send never gets two different refusals). Any error allows the send: the
 // check may never be the reason a message is lost.
@@ -37,6 +42,27 @@ export function projectGuards(dir) {
   }
   return false;
 }
+
+const ASKS = [
+  /who\s+are\s+you\s*[?.!]/i, /who\s+are\s+you\s*$/im, /wh(?:ich|at)\s+(?:lane|agent)\s+(?:are|is)\s+(?:you|this)/i,
+  /wh(?:ich|at)\s+(?:lane|agent)\s+am\s+i\s+(?:talking|speaking)\s+to/i, /what(?:'s|\s+is)\s+your\s+(?:lane|agent\s+name)/i,
+  /your\s+lane\s+letter/i, /are\s+you\s+lane\s+[a-z]\b/i, /identify\s+yourself/i, /confirm\s+(?:your|which)\s+(?:lane|agent)/i,
+];
+export const ESCAPED = /&(?:amp|#38|#x26);/i;
+// The text with quoted lines, fenced blocks and backticked spans removed (fences first: the inline rule would eat them).
+export function unquoted(message) {
+  const body = String(message ?? "").split("\n").filter((l) => !l.trimStart().startsWith(">")).join("\n");
+  return body.replace(/```[\s\S]*?```/g, " ").replace(/`[^`]*`/g, " ");
+}
+// The refusal for what the message itself says (an escaped `to`, an identity ask), or null.
+export function textVerdict(to, message) {
+  if (ESCAPED.test(String(to ?? ""))) return `the recipient name is HTML-escaped (${to}), so the send would be accepted and reach no one. Send to the raw "&", exactly as ListAgents printed the name.`;
+  const body = unquoted(message);
+  const hit = ASKS.map((re) => body.match(re)).find(Boolean);
+  if (!hit) return null;
+  return `this message asks a peer who it is ("${hit[0].trim()}"). Answer it here instead, without spending the peer's turn: node ${CMD} resolve <agent> (someone else's live address) or node ${CMD} who (your own). Names change at a restart or a clear, so a peer's self-report is the weaker answer. Quoting the phrase? Put it after a leading ">" or in backticks.`;
+}
+const CMD = JSON.stringify(fileURLToPath(new URL("./cr-agents.mjs", import.meta.url)));
 
 // The verdict for one `to`. → null (allow) or the reason to refuse.
 export function verdict(to, rows, device) {
@@ -101,14 +127,18 @@ async function main(raw, env) {
   if (typeof to !== "string" || !to.trim()) return;
   const dir = env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
   if (projectGuards(dir)) return;
+  let why = textVerdict(to, input.tool_input.message);
+  if (why) { deny(why); return; }
   const { rows, device } = readRows(env);
-  let why = verdict(to, rows, device);
+  why = verdict(to, rows, device);
   if (!why && !match(rows, splitAddress(to).word, { exact: true }).length) {
     const app = await askApp(env, 1200);
     why = app && !app.off ? farVerdict(to, app.macs, liveNames(env.CR_SESSIONS_DIR || join(homedir(), ".claude", "sessions")), device) : null;
     if (why && !firstRefusal(env.CR_MESSAGE_DIR || join(homedir(), ".control-room", "selfclear", "message-once"), input.session_id, to)) why = null;
   }
-  if (!why) return;
+  if (why) deny(why);
+}
+function deny(why) {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `Control Room: ${why}` } }) + "\n");
 }
 

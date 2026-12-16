@@ -19,7 +19,8 @@ function sessionsByKey(pidToKey, sessionsDir) {
     if (!s || typeof s.sessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(s.sessionId) || typeof s.cwd !== "string" || !path.isAbsolute(s.cwd)) continue;
     const name = typeof s.name === "string" && s.name.trim() && s.name.length <= 120 ? s.name.trim() : null;
     found.set(key, { pid, sessionId: s.sessionId, cwd: s.cwd, startedAt: typeof s.startedAt === "number" ? s.startedAt : 0, name,
-      status: typeof s.status === "string" ? s.status : null, statusAt: typeof s.statusUpdatedAt === "number" ? s.statusUpdatedAt : 0 });
+      status: typeof s.status === "string" ? s.status : null, statusAt: typeof s.statusUpdatedAt === "number" ? s.statusUpdatedAt : 0,
+      pane: (parseTmuxField(s.tmux) || {}).pane || null });
   }
   return found;
 }

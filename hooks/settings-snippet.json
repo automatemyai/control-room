@@ -72,6 +72,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{node}} \"{{crDir}}/hooks/cr-canon.mjs\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -87,6 +97,28 @@
           {
             "type": "command",
             "command": "{{node}} \"{{crDir}}/hooks/cr-context.mjs\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{node}} \"{{crDir}}/hooks/cr-canon.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{node}} \"{{crDir}}/hooks/cr-canon.mjs\"",
             "timeout": 5
           }
         ]

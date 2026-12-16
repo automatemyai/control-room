@@ -76,15 +76,23 @@ const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEE
 // with its own note path and words. { "<absolute project dir>": { note: "tmp/handoff/{name}.md" (relative to the dir, or
 // absolute; {name} = the agent's note name), heads?: the note's headings after IN FLIGHT, rules?: a doc the advice points
 // at, flush?: the name whose "flush N: …" messages mean a flush is running (addons/flush/lib.js inFlush), bands?: its own
-// band list in tokens (bandList; unset or malformed = the four fractions of clearAt) } }.
+// band list in tokens (bandList; unset or malformed = the four fractions of clearAt), reads?: the docs an agent reads in
+// full after a clear, compact or resume before it may Edit, Write or SendMessage (hooks/cr-canon.mjs; paths relative to
+// the dir, {name} allowed; readList) } }.
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+// A project's read list: relative paths inside the project, at most 12; anything else dropped. → array or null.
+function readList(v) {
+  if (!Array.isArray(v)) return null;
+  const out = v.map(str).filter((p) => p && !p.startsWith("/") && !p.split("/").includes("..")).slice(0, 12);
+  return out.length ? out : null;
+}
 function projectsOf(cfg) {
   const p = cfg && typeof cfg === "object" && cfg.selfClear && typeof cfg.selfClear === "object" ? cfg.selfClear.projects : null;
   if (!p || typeof p !== "object") return [];
   const out = [];
   for (const [dir, e] of Object.entries(p)) {
     if (!dir.startsWith("/") || !e || typeof e !== "object" || !str(e.note) || !e.note.includes("{name}")) continue;
-    out.push({ dir: dir.replace(/\/+$/, "") || "/", note: str(e.note), heads: str(e.heads), rules: str(e.rules), flush: str(e.flush), bands: bandList(e.bands) });
+    out.push({ dir: dir.replace(/\/+$/, "") || "/", note: str(e.note), heads: str(e.heads), rules: str(e.rules), flush: str(e.flush), bands: bandList(e.bands), reads: readList(e.reads) });
   }
   return out;
 }

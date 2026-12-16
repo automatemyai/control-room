@@ -56,6 +56,12 @@ Control Room instead of its own copy. List it in `config.json`, keyed by its abs
   or the agent gets advice twice. An unlisted project with its own hook stays silent, as before.
 - The ring's Clear button uses `cr-clear.mjs` for a listed project, never the project's own script.
 
+- `reads`: docs an agent must read in full after a clear, a compact or a resume before it may Edit, Write or
+  SendMessage, e.g. `["docs/rules.md", "docs/context/{name}.md"]` (relative, up to 12). After a clear its fresh note
+  (written in the last hour) is owed too. The read gate (`hooks/cr-canon.mjs`) is wired by the hooks step; with no
+  `reads` it does nothing. A project that had its own gate for this drops that part in the same step, or the agent is
+  told twice.
+
 Two rules hold everywhere: an agent whose turn ended with a background task still running counts as idle (a watcher
 left running never blocks its clear), and a typed `/clear` that did not go through is tried once more before the
 agent is told.

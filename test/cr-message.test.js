@@ -78,3 +78,28 @@ test("any error allows the send: an unreadable settings file, bad input", () => 
   assert.equal(r.status, 0);
   assert.equal(r.stdout.toString(), "");
 });
+
+// The two message checks moved from the desk Mac's project guard (2026-12-16): its eleven cases, kept as they were.
+function say(m, to, message) {
+  const ti = message === undefined ? { to } : { to, message };
+  const r = spawnSync(process.execPath, [HOOK], { env: m.env, input: JSON.stringify({ tool_name: "SendMessage", tool_input: ti }), timeout: 10000 });
+  assert.equal(r.status, 0);
+  const out = r.stdout.toString().trim();
+  return out ? JSON.parse(out).hookSpecificOutput : null;
+}
+test("asking a peer who it is is refused with the lookup lines; quoting it passes", () => {
+  const m = mac();
+  for (const msg of ["who are you?", "Before I reply -- which lane are you", "are you lane d, or C?", "identify yourself please", "which agent are you"]) {
+    const v = say(m, "some-peer", msg);
+    assert.equal(v && v.permissionDecision, "deny", msg);
+    assert.match(v.permissionDecisionReason, /^Control Room: this message asks a peer who it is .*cr-agents\.mjs" resolve <agent>.*cr-agents\.mjs" who/, msg);
+  }
+  for (const msg of ["who are you sending the ledger note to", "New hook:\n> who are you?\nis now blocked.", "The phrase `who are you?` now blocks.",
+    "Example:\n```\nwho are you?\n```\ndone", "Your two register lines are still open at 17d.", undefined]) assert.equal(say(m, "some-peer", msg), null, String(msg));
+});
+test("an HTML-escaped recipient is refused: it would reach no one", () => {
+  const v = say(mac(), "opus &amp; sonnet", "hello");
+  assert.equal(v.permissionDecision, "deny");
+  assert.match(v.permissionDecisionReason, /HTML-escaped \(opus &amp; sonnet\)/);
+  assert.equal(say(mac(), "opus & sonnet", "hello"), null);
+});
