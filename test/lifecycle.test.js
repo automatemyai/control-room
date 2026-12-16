@@ -294,7 +294,14 @@ test("D: the waiting chip clears only on the answer, a new session, or 3 hours; 
 
 test("D: alerts read only needs-you and the flush, so looking can neither raise nor hide one", () => {
   // alertwatch.js reads who needs him through lib/alerts.js settledNeeds, so both files are held to it.
-  const src = ["main/alertwatch.js", "lib/alerts.js"].map((f) => fs.readFileSync(path.join(SRC, f), "utf8")).join("\n");
+  // One exception, by design (SPEC "A lane waits an hour", 2026-12-16): waitingKeys reads a finished turn's unread, since
+  // the alert is for a wait he has not seen. It is cut out here and held to that one status.
+  const all = ["main/alertwatch.js", "lib/alerts.js"].map((f) => fs.readFileSync(path.join(SRC, f), "utf8")).join("\n");
+  const wk = /\nfunction waitingKeys\([\s\S]*?\n}\n/.exec(all);
+  assert.ok(wk, "waitingKeys found");
+  assert.deepEqual([...new Set([...wk[0].matchAll(/status === "(\w+)"/g)].map((m) => m[1]))].sort(), ["needs", "unread"]);
+  assert.doesNotMatch(wk[0], /\.seen\b|unseen|peerAsk|compacted/);
+  const src = all.replace(wk[0], "\n");
   assert.deepEqual([...new Set([...src.matchAll(/status === "(\w+)"/g)].map((m) => m[1]))], ["needs"]);
   assert.doesNotMatch(src, /unread|\.seen\b|unseen|peerAsk|compacted/);
 });

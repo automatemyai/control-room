@@ -154,7 +154,7 @@ const LEAD = ADDON_ON.has("integrator") ? require("../addons/integrator/main").l
 const LETTERS = AGENTS.map((a) => a.letter).filter(Boolean); // the roster's lane letters
 const Themes = require("../lib/themes");
 const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidth: null, railShut: [true, false], layout: null, phoneServer: [true, false],
-  alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertNotify: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
+  alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertWaiting: [true, false], alertNotify: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
   notesOpen: [true, false], notesWidth: null, paneWeights: null, rowShare: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
   lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false],
   openAtLogin: [true, false], // open Control Room when the user logs in to this Mac (SPEC "Quit and restart" › Open at login; loginjob.js); Mac only, unset = off
@@ -1049,7 +1049,7 @@ function snapshot() {
       modelSwitches: modelPick.switchNotes((store.get("modelSwitches") || {})[a.key]), // note lines in the chat (chat.js logHtml)
       dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, clearHold: actionsApi ? actionsApi.clearHoldOf(a.key) : null, clearSaid: actionsApi ? actionsApi.clearSaidOf(a.key) : null, // Clear: the project's self-clear script, or Control Room's own when selfClear is on (clearlane.js); crNote: the note that runner reads
       live: liveOf(t, rec.status === "working"),
-      ctx: withStart(ringCtx((statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t), SC), a.key), // one scale for label and percent (lib/selfclear.js ringCtx)
+      ctx: withStart(ringCtx((statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t), { ...SC, bands: (scProjectOf(a.key) || {}).bands || null }), a.key), // one scale for label and percent (lib/selfclear.js ringCtx)
       subagents: t ? listSubs(t.subs) : [],
       // Background tasks still running (the row's "1 task" chip; the account switch), padded to the lane's own Stop count.
       bgTasks: withCount(t ? listBg(t.bg) : [], bgCount(t ? t.bg : null, raw.lastStop, (sessionInfo.get(a.key) || {}).startedAt || 0), raw.lastStop && raw.lastStop.bgIds && raw.lastStop.bgIds.filter((id) => !(t && t.bg && t.bg.ended && t.bg.ended.has(id))), raw.lastStop && raw.lastStop.bgNames),
@@ -2049,7 +2049,7 @@ app.whenReady().then(async () => {
   // This Mac's own notifications: never from the dev snapshot or a Mac with no window.
   if (!devSnapshot.snapshotMode() && !DEVICE_ONLY) macNotify = require("./macnotify").createMacNotify({ Notification: require("electron").Notification, open: openAlert });
   alertWatch = createAlertWatch({ notify: macNotify ? (a) => macNotify.send(a) : null, focused: () => !!win && !win.isDestroyed() && win.isFocused(), powerMonitor, push: phone.alerts, clock: waitClock, settings: () => store.get("settings"), flushView: () => (flushWatch ? flushWatch.view() : null),
-    records, isRunning, nameOf: agentName, keys: AGENTS.map((a) => a.key), proposals: proposalDoor ? liveProposalIds(proposalDoor) : null,
+    records, isRunning, muted: () => store.get("muted") || {}, nameOf: agentName, keys: AGENTS.map((a) => a.key), proposals: proposalDoor ? liveProposalIds(proposalDoor) : null,
     signedOut: () => (signedOutNow ? signedOutNow.alertedAt : ""),
     // A sign-in ending within 3 days (lib/acctview.js endsCard): one alert per account and date.
     ending: () => { try { const c = account ? require("../lib/acctview").endsCard(account.view().ends) : null; return c ? { tag: c.tag, title: c.title } : null; } catch { return null; } } });

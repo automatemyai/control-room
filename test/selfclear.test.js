@@ -214,6 +214,9 @@ test("cr-context hook: silent when off, outside tmux, at a lifecycle prompt, und
   fs.writeFileSync(path.join(dir, ".claude", "hooks", "context-size.py"), "");
   fs.writeFileSync(tr, call(260000) + "\n");
   assert.equal(adviceFor(input(), env), null, "a project's own context hook wins");
+  const sub = path.join(dir, "web", "src");
+  fs.mkdirSync(sub, { recursive: true });
+  assert.equal(adviceFor({ ...input(), cwd: sub }, env), null, "also from a subfolder of that project");
 });
 
 test("panePids: the pane's own process, then its direct children only", () => {

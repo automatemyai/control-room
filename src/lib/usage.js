@@ -41,7 +41,12 @@ function ctxBar(c) {
   if (!c || typeof c.tokens !== "number" || typeof c.size !== "number" || c.size <= 0) return null;
   const pct = Math.max(0, Math.min(100, typeof c.pct === "number" ? c.pct : (c.tokens / c.size) * 100));
   const f = typeof c.clearAt === "number" && c.clearAt > 0 ? c.clearAt / 250000 : 1;
-  const marks = LINES.map((l) => ({ n: Math.round(l.k * 1000 * f), label: l.label.replace(/^\d+k/, tokens(Math.round(l.k * 1000 * f))) }))
+  // A listed project's own band list (c.bands, lib/selfclear.js ringCtx) fills the steps from the top; a short list
+  // leaves out the mildest ones.
+  const own = Array.isArray(c.bands) && c.bands.length ? c.bands : null, pad = own ? LINES.length - own.length : 0;
+  const at = (l, i) => (own ? (i < pad ? null : own[i - pad]) : Math.round(l.k * 1000 * f));
+  const marks = LINES.map((l, i) => ({ n: at(l, i), label: l.label }))
+    .filter((l) => typeof l.n === "number").map((l) => ({ n: l.n, label: l.label.replace(/^\d+k/, tokens(l.n)) }))
     .filter((l) => l.n < c.size).map((l) => ({ at: +((l.n / c.size) * 100).toFixed(2), label: l.label }));
   return { pct, text: `${tokens(c.tokens)} of ${tokens(c.size)} tokens`, marks };
 }

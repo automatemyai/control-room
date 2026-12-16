@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.64
+- [phone] New alert kind "An agent waits an hour": an agent that has asked you something, or finished a turn you have not opened, for an hour sends one alert, opening its chat. It has its own switch in Settings › Alerts on both doors, and follows the usual rules (only while you are away, never in quiet hours, never sent late). Muted agents' finished turns and rows you marked or snoozed yourself never count. Ideas: leave an agent a long job that ends in a question before you step away; if it stalls on you, you hear within the hour.
+- [self-clear] A project listed with its own band list now keeps it (option bands, in tokens) instead of the clear point's fractions, and a project's own context hook is found from any of its subfolders.
+- [everyone] A draft's history line in a thread chat no longer ends in a list of reference codes.
+
 ## 0.1.63
 - [self-clear] A project that kept its own clear rules can now hand them to Control Room: its own note folder and headings, and a merge cycle that should not be interrupted (a clear then waits, or signs off without waking). Setup is one entry per project in the config (self-clear.md § A project with its own rules); once it is listed, drop the project's own clear hook. An agent whose turn ended with a watcher still running now counts as free to clear, and a /clear that did not take is tried once more.
 - [everyone] The "no blanks" hook template can also catch a command that writes a key into a settings file by hand, in projects that have their own save-a-key script, and points the agent at that script instead. Ideas it opens: one script per project for any value only you hold, so no command ever asks you to edit a file.

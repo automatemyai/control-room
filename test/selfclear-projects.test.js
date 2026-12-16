@@ -19,10 +19,10 @@ test("projectsOf: only absolute dirs with a note pattern holding {name}; the res
     "/Users/x/NoName": { note: "tmp/handoff/note.md" },
     "/Users/x/Bad": "nope",
   } } };
-  assert.deepEqual(S.projectsOf(cfg), [{ dir: "/Users/x/Repo", note: "tmp/handoff/{name}.md", heads: "OPEN ASKS, UNCOMMITTED FILES", rules: "docs/self-clear.md", flush: "Integrator" }]);
+  assert.deepEqual(S.projectsOf(cfg), [{ dir: "/Users/x/Repo", note: "tmp/handoff/{name}.md", heads: "OPEN ASKS, UNCOMMITTED FILES", rules: "docs/self-clear.md", flush: "Integrator", bands: null }]);
   assert.deepEqual(S.projectsOf({}), []);
   assert.deepEqual(S.projectsOf(null), []);
-  assert.deepEqual(S.projectsOf({ selfClear: { projects: { "/a": { note: "/abs/{name}.md", flush: 7 } } } }), [{ dir: "/a", note: "/abs/{name}.md", heads: null, rules: null, flush: null }]);
+  assert.deepEqual(S.projectsOf({ selfClear: { projects: { "/a": { note: "/abs/{name}.md", flush: 7 } } } }), [{ dir: "/a", note: "/abs/{name}.md", heads: null, rules: null, flush: null, bands: null }]);
   assert.deepEqual(S.settings(cfg), { on: true, clearAt: 250000 }, "settings stays { on, clearAt }");
 });
 
@@ -147,4 +147,48 @@ test("cr-context hook: serves a listed project with a context hook of its own, a
   const f = adviceFor(input, env).hookSpecificOutput.additionalContext;
   assert.match(f, /a flush is running/);
   assert.match(f, /--flush-mid/);
+});
+
+// Per-project bands (round 0.1.64): a project keeps its own thresholds when Control Room serves it.
+test("bandList: 1 to 4 rising whole counts within the clear-point limits; anything else is null", () => {
+  assert.deepEqual(S.bandList([130000, 200000, 250000]), [130000, 200000, 250000]);
+  assert.deepEqual(S.bandList([300000]), [300000]);
+  for (const bad of [[], [1, 2, 3, 4, 5].map((n) => n * 100000), [200000, 130000], [130000, 130000], [130000.5], [10000], ["130000"], "130000", null]) {
+    assert.equal(S.bandList(bad), null, JSON.stringify(bad));
+  }
+  const cfg = { selfClear: { on: true, projects: { "/r": { note: "{name}.md", bands: [130000, 200000, 250000] }, "/s": { note: "{name}.md", bands: [5] } } } };
+  assert.deepEqual(S.projectsOf(cfg).map((p) => p.bands), [[130000, 200000, 250000], null], "a malformed list falls back to the fractions");
+});
+
+test("three bands: the mildest step is left out; the top band still clears unasked", () => {
+  const B = [130000, 200000, 250000], o = { clearCmd: "CLEAR", notePath: "/n.md" };
+  assert.deepEqual(S.levelBands(B), [null, 130000, 200000, 250000]);
+  assert.equal(S.band(129000, B), 0);
+  assert.equal(S.advice({ tokens: 129000, clearAt: B, human: true, ...o }), null, "no 100k word for this project");
+  assert.equal(S.advice({ tokens: 129000, clearAt: B, ...o }), null);
+  assert.equal(S.bandLevel(140000, B), 2);
+  assert.match(S.advice({ tokens: 140000, clearAt: B, human: true, ...o }), /past 130k and the user is here\. End this turn asking them "Can I clear\?"/);
+  assert.match(S.advice({ tokens: 140000, clearAt: B, ...o }), /past 130k\. Clear at your next step boundary/);
+  assert.match(S.advice({ tokens: 210000, clearAt: B, human: true, ...o }), /past 200k and the user is here\. Finish this step/);
+  assert.match(S.advice({ tokens: 260000, clearAt: B, human: true, ...o }), /past 250k\. Clear yourself now, unasked/);
+  assert.match(S.advice({ tokens: 140000, clearAt: B, flushing: true, ...o }), /--flush-mid/, "level 2 mid-flush clears at the step boundary");
+  // The default is untouched.
+  assert.match(S.advice({ tokens: 110000, human: true, ...o }), /past 100k and the user is here/);
+  assert.equal(S.bandLevel(110000), 1);
+});
+
+test("scaleFor: a listed project's list, else the clear point", () => {
+  assert.deepEqual(S.scaleFor({ clearAt: 300000 }, { bands: [130000, 200000, 250000] }), [130000, 200000, 250000]);
+  assert.equal(S.scaleFor({ clearAt: 300000 }, { bands: null }), 300000);
+  assert.equal(S.scaleFor({ clearAt: 300000 }, null), 300000);
+});
+
+test("ring and bar: a project's last band is 100%; its marks are its own", () => {
+  const r = S.ringCtx({ tokens: 130000, size: 1000000, pct: 13 }, { on: true, clearAt: 400000, bands: [130000, 200000, 250000] });
+  assert.equal(r.size, 250000); assert.equal(r.pct, 52); assert.equal(r.clearAt, 250000); assert.deepEqual(r.bands, [130000, 200000, 250000]);
+  assert.equal(S.ringCtx({ tokens: 130000, size: 1000000 }, { on: false, bands: [130000, 200000, 250000] }).size, 1000000, "off: the window");
+  const U = require("../src/lib/usage");
+  const bar = U.ctxBar(r);
+  assert.deepEqual(bar.marks.map((m) => m.at), [52, 80]);
+  assert.match(bar.marks[0].label, /^130k: clears at the next step/);
 });

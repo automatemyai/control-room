@@ -11,11 +11,11 @@
 // event(alert): something that happened rather than a state (an agent's own notification). It waits for the next tick and
 // takes the same road as the rest; one the tick cannot send is dropped with them, never sent late.
 
-const { nextAlerts, stuckKeys, allowed, settledNeeds, quietNow, routeOf, macKinds } = require("../lib/alerts");
+const { nextAlerts, waitingKeys, stuckKeys, allowed, settledNeeds, quietNow, routeOf, macKinds } = require("../lib/alerts");
 const { notePhone, presence } = require("../lib/presence");
 const MAX_NOTES = 10, MAX_EVENTS = 20;
 
-// deps: { notify?(alert) (this Mac's own notification), focused?() (Control Room's window is in front), powerMonitor, push (phone/push.js) | null, proposals?() (live proposal ids), signedOut?() (the watchdog's alertedAt or ""), clock (waitclock.js), settings() (the store's), flushView(), records, isRunning(key), nameOf(key),
+// deps: { notify?(alert) (this Mac's own notification), focused?() (Control Room's window is in front), powerMonitor, push (phone/push.js) | null, proposals?() (live proposal ids), signedOut?() (the watchdog's alertedAt or ""), clock (waitclock.js), settings() (the store's), flushView(), records, muted?() (key → true), isRunning(key), nameOf(key),
 //         keys: [agent keys], now?, log? }
 function createAlertWatch(d) {
   const now = d.now || Date.now;
@@ -40,9 +40,10 @@ function createAlertWatch(d) {
     const proposals = d.proposals ? d.proposals() : [];
     const signedOut = d.signedOut ? d.signedOut() : "";
     const ending = d.ending ? d.ending() : null;
+    const waiting = waitingKeys(d.keys, d.records, d.muted ? d.muted() : {}, d.isRunning, t);
     // Asked as if away, so what is new is known wherever the user is; routeOf then decides the door. What is new while
     // no door takes it is dropped: state has moved on, so nothing is ever sent late.
-    const r = nextAlerts(state, { needs, flush: view, stuck, proposals, signedOut, ending }, true, names);
+    const r = nextAlerts(state, { needs, waiting, flush: view, stuck, proposals, signedOut, ending }, true, names);
     state = r.state;
     const happened = events; events = [];
     const s = d.settings ? d.settings() || {} : {};

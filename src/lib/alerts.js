@@ -12,6 +12,10 @@
 //   outage: the same alertedAt never alerts twice. The Mac's own notification is the watchdog's, never this app's.
 // - An account's sign-in ends within 3 days or has ended (lib/acctview.js endsCard) → "Sign-in ending" · its card title
 //   ("me@'s sign-in ends Tue 3:15 AM"), opens the app. One per account and date; under the Signed out setting.
+// - A lane has waited on the user an hour (WAITING_MS: needs-you, or a finished turn not yet opened; never a muted lane's
+//   finished turn, nor a row the user marked or snoozed) → "<lane>" · "has waited on you 1 h", opens its chat. One per
+//   episode: it goes again only after the lane stops waiting and starts again (ruled 2026-12-16: two lanes sat waiting
+//   overnight).
 // - An agent sends the user a notification of its own (its PushNotification call, read from its transcript: an event,
 //   not a state; noticeAlert, fed through alertwatch.js event) → "<lane>" · "sent you a notification", opens its chat.
 //   Never the agent's words: they are message text. The chat's card shows them.
@@ -31,11 +35,23 @@ function stuckKeys(episodes, clickAt, now, waitMs = WAIT_MS) {
   }).sort();
 }
 
-// cur: { needs: [keys], flush: { n, phase } | null, stuck: [keys], proposals?: [live proposal ids], signedOut?: alertedAt | "" }; prev: the state this returned last time,
+// Lanes waiting on the user WAITING_MS or more: needs-you (any lane), or a finished turn not yet opened (an unmuted lane
+// only). A row the user marked or snoozed is the user's own reminder, never this one. muted: key → true.
+const WAITING_MS = 60 * 60 * 1000;
+function waitingKeys(keys, records, muted, isRunning, now, waitMs = WAITING_MS) {
+  return keys.filter((k) => {
+    const r = records[k];
+    if (!r || !Number.isFinite(r.since) || now - r.since < waitMs) return false;
+    if (r.status === "needs") return isRunning(k);
+    return r.status === "unread" && !r.markedUnread && !(muted || {})[k];
+  }).sort();
+}
+
+// cur: { needs: [keys], waiting?: [keys], flush: { n, phase } | null, stuck: [keys], proposals?: [live proposal ids], signedOut?: alertedAt | "" }; prev: the state this returned last time,
 // or null on the first call (an app start: nothing is "new" yet). away: the user is away from the desktop now.
 // names: key → "A Data Ingest". → { alerts: [{ tag, title, body, open }], state }
 function nextAlerts(prev, cur, away, names = {}) {
-  const state = { needs: [...new Set(cur.needs || [])].sort(), stuck: [...new Set(cur.stuck || [])].sort(),
+  const state = { needs: [...new Set(cur.needs || [])].sort(), waiting: [...new Set(cur.waiting || [])].sort(), stuck: [...new Set(cur.stuck || [])].sort(),
     proposals: [...new Set(cur.proposals || [])].sort(),
     flush: cur.flush ? { n: cur.flush.n, phase: cur.flush.phase } : null, signedOut: String(cur.signedOut || ""),
     ending: cur.ending && cur.ending.tag ? { tag: String(cur.ending.tag), title: String(cur.ending.title || "") } : null };
@@ -44,6 +60,9 @@ function nextAlerts(prev, cur, away, names = {}) {
   const name = (k) => names[k] || k;
   for (const k of state.needs) {
     if (!prev.needs.includes(k)) alerts.push({ tag: "needs-" + k, title: name(k), body: "needs you", open: "chat:" + k });
+  }
+  for (const k of state.waiting) {
+    if (!(prev.waiting || []).includes(k)) alerts.push({ tag: "waiting-" + k, title: name(k), body: "has waited on you 1 h", open: "chat:" + k });
   }
   for (const id of state.proposals) {
     if (!(prev.proposals || []).includes(id)) alerts.push({ tag: "proposal-" + id, title: "Thread agent", body: "A thread agent is asking you to confirm something", open: "inbox" });
@@ -72,6 +91,7 @@ const KINDS = [
   { kind: "stuck", setting: "alertStuck", label: "Flush delayed", prefix: "stuck-" },
   { kind: "done", setting: "alertDone", label: "Flush done", prefix: "flush-" },
   { kind: "needs", setting: "alertNeeds", label: "A lane needs you", prefix: "needs-" },
+  { kind: "waiting", setting: "alertWaiting", label: "A lane waits an hour", prefix: "waiting-" },
   { kind: "notify", setting: "alertNotify", label: "A lane notifies you", prefix: "notify-" },
   { kind: "proposal", setting: "alertProposal", label: "A thread agent asks you", prefix: "proposal-" },
   { kind: "signedout", setting: "alertSignedOut", label: "Signed out", prefix: "signedout-" },
@@ -129,4 +149,4 @@ function routeOf({ quiet, macAway, focused, macNotify }) {
   return macNotify && !focused ? "mac" : "none";
 }
 
-module.exports = { QUIET_FROM, QUIET_TO, validClock, quietSpan, quietNow, macKinds, routeOf, settledNeeds, NEEDS_SETTLE_MS, WAIT_MS, AWAY_IDLE_S, KINDS, noticeAlert, noticeIsNew, FRESH_MS, stuckKeys, nextAlerts, allowed, isAway, openTarget };
+module.exports = { QUIET_FROM, QUIET_TO, validClock, quietSpan, quietNow, macKinds, routeOf, settledNeeds, NEEDS_SETTLE_MS, WAIT_MS, WAITING_MS, waitingKeys, AWAY_IDLE_S, KINDS, noticeAlert, noticeIsNew, FRESH_MS, stuckKeys, nextAlerts, allowed, isAway, openTarget };

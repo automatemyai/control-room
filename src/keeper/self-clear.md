@@ -44,6 +44,9 @@ Control Room instead of its own copy. List it in `config.json`, keyed by its abs
 ```
 
 - `note` (required, must hold `{name}`): relative to the folder, or absolute. `{name}` = the window name, lower case.
+- `bands`: the project's own thresholds in tokens, e.g. `[130000, 200000, 250000]` (1 to 4, rising; the last is
+  where it clears unasked and the ring's 100%). Fewer than four drop the mildest steps: with three, the first one
+  means "clear at the next step" (ask the user each turn when they are here). Unset = the four parts of `clearAt`.
 - `heads`: the note's headings after IN FLIGHT. `rules`: a doc the advice points at. Both optional.
 - `flush`: the agent name whose `flush N: full|notes|released` messages mean a merge cycle is running (the flush
   add-on's words; a flush with no word for 1 hour counts as over). While one runs, the advice never asks the user and

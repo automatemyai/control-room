@@ -9,7 +9,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { EventEmitter } = require("events");
-const { nextAlerts, stuckKeys, allowed, isAway, openTarget, KINDS, WAIT_MS, AWAY_IDLE_S, noticeAlert, noticeIsNew, FRESH_MS } = require("../src/lib/alerts");
+const { nextAlerts, stuckKeys, allowed, isAway, openTarget, KINDS, WAIT_MS, WAITING_MS, waitingKeys, AWAY_IDLE_S, noticeAlert, noticeIsNew, FRESH_MS } = require("../src/lib/alerts");
 const { createAlertWatch } = require("../src/main/alertwatch");
 const { createPush, cleanSub } = require("../src/main/phone/push");
 
@@ -81,7 +81,7 @@ test("a delayed flush alerts once per lane episode, in plain words, only while t
 
 test("each kind has its own switch (absent = on); an unknown kind never goes", () => {
   assert.deepEqual(KINDS.map((k) => [k.setting, k.label]),
-    [["alertStuck", "Flush delayed"], ["alertDone", "Flush done"], ["alertNeeds", "A lane needs you"], ["alertNotify", "A lane notifies you"], ["alertProposal", "A thread agent asks you"], ["alertSignedOut", "Signed out"]]);
+    [["alertStuck", "Flush delayed"], ["alertDone", "Flush done"], ["alertNeeds", "A lane needs you"], ["alertWaiting", "A lane waits an hour"], ["alertNotify", "A lane notifies you"], ["alertProposal", "A thread agent asks you"], ["alertSignedOut", "Signed out"]]);
   assert.deepEqual(allowed([{ tag: "proposal-x" }], { alertProposal: false }), []);
   assert.equal(allowed([{ tag: "proposal-x" }], {}).length, 1);
   const all = [{ tag: "stuck-7-G" }, { tag: "flush-7" }, { tag: "needs-A" }, { tag: "other-1" }];
@@ -512,4 +512,36 @@ test("the new settings: the Mac's own switch never from the phone; quiet hours f
   assert.match(api, /\(name === "quietFrom" \|\| name === "quietTo"\) && !require\("\.\.\/lib\/alerts"\)\.validClock\(value\)\) return;/);
   assert.match(main, /if \(!devSnapshot\.snapshotMode\(\) && !DEVICE_ONLY\) macNotify = /, "never from the dev snapshot or a Mac with no window");
   assert.match(main, /if \(!r\.ok\) \{ store\.set\("settings", \{ \.\.\.\(store\.get\("settings"\) \|\| \{\}\), macNotify: false \}\); notifyError = /);
+});
+
+test("a lane waiting on him an hour: needs-you or an unread finished turn, never his own reminder or a muted finish", () => {
+  const now = 10 * WAITING_MS, old = now - WAITING_MS, fresh = now - WAITING_MS + 1;
+  const on = () => true;
+  const recs = {
+    A: { status: "needs", since: old }, // asking an hour
+    B: { status: "unread", since: old }, // finished an hour ago, unseen
+    C: { status: "unread", since: fresh }, // not an hour yet
+    D: { status: "unread", since: old, markedUnread: true }, // he marked it himself
+    E: { status: "unread", since: old }, // muted lane's finish
+    F: { status: "needs", since: old }, // muted, but asking: still waits on him
+    G: { status: "read", since: old }, H: { status: "working", since: old },
+  };
+  const keys = Object.keys(recs);
+  assert.deepEqual(waitingKeys(keys, recs, { E: true, F: true }, on, now), ["A", "B", "F"]);
+  assert.deepEqual(waitingKeys(keys, recs, {}, (k) => k !== "A", now), ["B", "E", "F"], "a needs-you lane that is not running never alerts");
+  assert.deepEqual(waitingKeys(["Z"], {}, {}, on, now), []);
+  assert.deepEqual(waitingKeys(["A"], { A: { status: "needs" } }, {}, on, now), [], "no since: no clock");
+});
+
+test("a waited-an-hour alert goes once per episode, by name, opening the chat; no message text", () => {
+  let st = nextAlerts(null, { needs: [], waiting: [] }, true, names).state;
+  let r = nextAlerts(st, { needs: [], waiting: ["G"] }, true, names);
+  assert.deepEqual(r.alerts, [{ tag: "waiting-G", title: "G Field Ops", body: "has waited on you 1 h", open: "chat:G" }]);
+  r = nextAlerts(r.state, { needs: [], waiting: ["G"] }, true, names);
+  assert.deepEqual(r.alerts, [], "still waiting is not new");
+  r = nextAlerts(r.state, { needs: [], waiting: [] }, true, names);
+  r = nextAlerts(r.state, { needs: [], waiting: ["G"] }, true, names);
+  assert.equal(r.alerts.length, 1, "a new episode alerts again");
+  assert.deepEqual(allowed(r.alerts, { alertWaiting: false }), [], "its own switch");
+  assert.equal(nextAlerts(null, { needs: [], waiting: ["G"] }, true, names).alerts.length, 0, "an app start never alerts");
 });

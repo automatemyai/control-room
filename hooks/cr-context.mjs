@@ -58,27 +58,38 @@ function windowName(pane) {
   return execFileSync(tmux, ["display-message", "-p", "-t", pane, "#{window_name}"], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] }).trim();
 }
 
+// The project's own context hook, in the working folder or any folder above it (an agent that cd'd into a
+// subfolder still belongs to its project: a field report 2026-12-16 had both voices in one turn).
+export function hasOwnHook(cwd) {
+  if (typeof cwd !== "string" || !cwd.startsWith("/")) return false;
+  for (let d = cwd.replace(/\/+$/, ""); d; d = d.slice(0, d.lastIndexOf("/"))) {
+    if (existsSync(join(d, ".claude", "hooks", "context-size.py"))) return true;
+  }
+  return false;
+}
+
 export function adviceFor(input, env = process.env) {
   const cfg = JSON.parse(readFileSync(CONFIG, "utf8")), sc = S.settings(cfg);
   if (!sc.on || !env.TMUX_PANE || !input || typeof input.transcript_path !== "string") return null;
   // A listed project (selfClear.projects) is served here even if its own hook file is still on disk.
   const project = S.projectFor(S.projectsOf(cfg), input.cwd);
-  const ownHook = typeof input.cwd === "string" && existsSync(join(input.cwd, ".claude", "hooks", "context-size.py"));
+  const ownHook = hasOwnHook(input.cwd);
   if (!S.served({ listed: !!project, ownHook })) return null;
   const event = input.hook_event_name || "UserPromptSubmit";
   const lines = tail(input.transcript_path);
   const tokens = S.contextTokens(lines);
   if (typeof tokens !== "number") return null;
+  const scale = S.scaleFor(sc, project); // a listed project's own band list, else the clear point
   let human = false;
-  if (event === "PostToolUse") { if (!crossed(input.session_id || "x", S.band(tokens, sc.clearAt))) return null; }
+  if (event === "PostToolUse") { if (!crossed(input.session_id || "x", S.band(tokens, scale))) return null; }
   else { const kind = S.promptKind(input.prompt); if (kind === "lifecycle") return null; human = kind === "human"; }
-  if (!S.band(tokens, sc.clearAt)) return null;
+  if (!S.band(tokens, scale)) return null;
   const name = S.noteName(windowName(env.TMUX_PANE));
   if (!name) return null;
   const notePath = S.notePathFor({ home: HOME, name, project });
   const clearCmd = `${NODE} ${q(join(HERE, "cr-clear.mjs"))} --self "$TMUX_PANE"`;
   const flushing = !!(project && project.flush) && createRequire(import.meta.url)("../src/addons/flush/lib.js").inFlush(lines, Date.now(), project.flush);
-  const msg = S.advice({ tokens, clearAt: sc.clearAt, human, clearCmd, notePath, heads: project && project.heads, rules: project && project.rules, flushing });
+  const msg = S.advice({ tokens, clearAt: scale, human, clearCmd, notePath, heads: project && project.heads, rules: project && project.rules, flushing });
   return msg ? { hookSpecificOutput: { hookEventName: event, additionalContext: msg } } : null;
 }
 

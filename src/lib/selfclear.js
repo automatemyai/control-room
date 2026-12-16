@@ -19,13 +19,36 @@ function settings(cfg) {
   return { on: s.on === true, clearAt };
 }
 
-const bands = (clearAt = DEFAULT_CLEAR_AT) => FRACTIONS.map((f) => Math.round(f * clearAt));
+// The bands in tokens: a listed project's own list (selfClear.projects[dir].bands), else the four fractions of clearAt.
+// Either argument may be the list itself, so every caller passes what it has.
+const bands = (clearAt = DEFAULT_CLEAR_AT) => (Array.isArray(clearAt) ? clearAt.slice() : FRACTIONS.map((f) => Math.round(f * clearAt)));
 const k = (n) => Math.round(n / 1000);
 
-// 0..4: how many bands the size has reached.
+// A project's own band list: 1 to 4 whole token counts, strictly rising, each within MIN/MAX_CLEAR_AT; else null.
+// The last one is that project's clear point. Fewer than four drop the mildest steps: the top band always means
+// "clear now, unasked", the one under it "clear now" (ask first when the user is here), and so on down (bandLevel).
+function bandList(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > FRACTIONS.length) return null;
+  for (let i = 0; i < v.length; i++) {
+    if (!Number.isInteger(v[i]) || v[i] < MIN_CLEAR_AT || v[i] > MAX_CLEAR_AT || (i && v[i] <= v[i - 1])) return null;
+  }
+  return v.slice();
+}
+
+// 0..n: how many bands the size has reached (n = 4 at the default, a project's list length otherwise).
 function band(tokens, clearAt = DEFAULT_CLEAR_AT) {
   if (typeof tokens !== "number") return 0;
   return bands(clearAt).filter((b) => tokens >= b).length;
+}
+// The band reached, on the four-step scale the advice speaks (0 = nothing yet, 4 = clear now unasked).
+function bandLevel(tokens, clearAt = DEFAULT_CLEAR_AT) {
+  const b = band(tokens, clearAt);
+  return b ? b + FRACTIONS.length - bands(clearAt).length : 0;
+}
+// The four-step scale's thresholds in tokens, null for a step a short list leaves out: [piece, step, now-away, now].
+function levelBands(clearAt = DEFAULT_CLEAR_AT) {
+  const B = bands(clearAt), pad = FRACTIONS.length - B.length;
+  return FRACTIONS.map((_, i) => (i < pad ? null : B[i - pad]));
 }
 
 // The size of the context now: the last API call's input (fresh + cache read + cache write), read from the
@@ -52,7 +75,8 @@ const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEE
 // selfClear.projects (move list R1, ruled 2026-12-16): a project that had its own self-clear copy is served by this one,
 // with its own note path and words. { "<absolute project dir>": { note: "tmp/handoff/{name}.md" (relative to the dir, or
 // absolute; {name} = the agent's note name), heads?: the note's headings after IN FLIGHT, rules?: a doc the advice points
-// at, flush?: the name whose "flush N: …" messages mean a flush is running (addons/flush/lib.js inFlush) } }.
+// at, flush?: the name whose "flush N: …" messages mean a flush is running (addons/flush/lib.js inFlush), bands?: its own
+// band list in tokens (bandList; unset or malformed = the four fractions of clearAt) } }.
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 function projectsOf(cfg) {
   const p = cfg && typeof cfg === "object" && cfg.selfClear && typeof cfg.selfClear === "object" ? cfg.selfClear.projects : null;
@@ -60,7 +84,7 @@ function projectsOf(cfg) {
   const out = [];
   for (const [dir, e] of Object.entries(p)) {
     if (!dir.startsWith("/") || !e || typeof e !== "object" || !str(e.note) || !e.note.includes("{name}")) continue;
-    out.push({ dir: dir.replace(/\/+$/, "") || "/", note: str(e.note), heads: str(e.heads), rules: str(e.rules), flush: str(e.flush) });
+    out.push({ dir: dir.replace(/\/+$/, "") || "/", note: str(e.note), heads: str(e.heads), rules: str(e.rules), flush: str(e.flush), bands: bandList(e.bands) });
   }
   return out;
 }
@@ -71,6 +95,9 @@ function projectFor(projects, cwd) {
   for (const p of projects || []) if ((cwd === p.dir || cwd.startsWith(p.dir + "/")) && (!best || p.dir.length > best.dir.length)) best = p;
   return best;
 }
+// What one session's bands are measured against: its listed project's band list, else the clear point. Pass it as
+// advice/band/bands' clearAt.
+const scaleFor = (sc, project) => (project && project.bands) || (sc && sc.clearAt) || DEFAULT_CLEAR_AT;
 // The note an agent writes before it clears: Control Room's folder, or the listed project's pattern.
 function notePathFor({ home, name, project = null }) {
   if (!name) return null;
@@ -118,10 +145,11 @@ function flushAdvice({ b, head, clearCmd, notePath }) {
     `flush step; at your sign-off clear yourself with \`${clearCmd} --flush-end\`, then end with the bare line "Ready to clear."`;
 }
 
-// The advice for this size, or null. human: the user wrote this prompt. flushing: a flush is running (inFlush).
+// The advice for this size, or null. clearAt: the clear point, or a project's band list. human: the user wrote this
+// prompt. flushing: a flush is running (inFlush).
 function advice({ tokens, clearAt = DEFAULT_CLEAR_AT, human = false, clearCmd, notePath, heads = null, rules = null, flushing = false }) {
   if (typeof tokens !== "number") return null;
-  const b = band(tokens, clearAt), B = bands(clearAt).map(k), steps = clearSteps({ clearCmd, notePath, heads, rules });
+  const b = bandLevel(tokens, clearAt), B = levelBands(clearAt).map((n) => (n == null ? null : k(n))), steps = clearSteps({ clearCmd, notePath, heads, rules });
   const head = `Context: ~${k(tokens)}k tokens`;
   if (flushing) return b ? flushAdvice({ b, head, clearCmd, notePath }) : null;
   if (b >= 4) return `${head}, past ${B[3]}k. Clear yourself now, unasked: finish the tool call in flight (never mid-edit), answer the user's last message in this reply if it has no answer on screen yet, put any open question to them in this reply and in the note, then ${steps}`;
@@ -269,15 +297,16 @@ function heSpokeSince(lines, sid, sinceIso) {
 }
 
 // The ring's one scale (label and percent from the same number). Self-clear on: the clear point is 100%.
-// Off: the model's window, the percent recomputed from tokens and size (Claude Code's own percent is of another
+// sc.bands (a listed project's own list): its last band is the 100%. Off: the model's window, the percent recomputed from tokens and size (Claude Code's own percent is of another
 // window, so "126k of 1M · 63%" was drawn). Without tokens the reading passes through.
 function ringCtx(ctx, sc) {
   if (!ctx || typeof ctx !== "object") return ctx || null;
   const t = ctx.tokens;
   if (typeof t !== "number" || !Number.isFinite(t)) return ctx;
-  const size = sc && sc.on ? sc.clearAt : ctx.size;
+  const own = sc && sc.on && Array.isArray(sc.bands) && sc.bands.length ? sc.bands : null; // a listed project's list
+  const size = own ? own[own.length - 1] : sc && sc.on ? sc.clearAt : ctx.size;
   if (typeof size !== "number" || size <= 0) return ctx;
-  return { ...ctx, size, pct: Math.min(100, +((t / size) * 100).toFixed(1)), ...(sc && sc.on ? { clearAt: sc.clearAt } : {}) };
+  return { ...ctx, size, pct: Math.min(100, +((t / size) * 100).toFixed(1)), ...(sc && sc.on ? { clearAt: size } : {}), ...(own ? { bands: own.slice() } : {}) };
 }
 
 // A pane's Claude Code by process when no session file names the pane (a Claude Code whose session file has no tmux
@@ -342,7 +371,7 @@ function userWaiting(lines, sid, lastHumanMs, startIso) {
 
 module.exports = {
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
-  DEFAULT_CLEAR_AT, FRACTIONS, WAKE_LINE, REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
+  DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
   NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };
