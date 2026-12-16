@@ -73,12 +73,14 @@ function holdKind({ locked = false, prompt = false, afterTurn = false, working =
 }
 
 // Has the turn a held entry waits for begun? after is this page's clock, since the Mac's: a phone even a second ahead
-// of its Mac never sees that turn begin (the phone list's Clear that never cleared, 2026-12-11). A held clear or
-// compact also carries sinceAt, the Mac's own since when it was held: any later since is a new turn, by one clock.
+// of its Mac never sees that turn begin (the phone list's Clear that never cleared, 2026-12-11). So an entry also
+// carries sinceAt, the Mac's own since when it was held (a clear or compact) or when the send before it went (any
+// entry, compose.js flushHeld): any later since is a new turn, by one clock. sinceAt 0 means the Mac's since was not
+// known then, and proves nothing.
 function turnBegan(h, since) {
   if (!h || !h.after) return true;
   const s = since || 0;
-  return s > h.after || (!!h.note && Number.isFinite(h.sinceAt) && s > h.sinceAt);
+  return s > h.after || (Number.isFinite(h.sinceAt) && h.sinceAt > 0 && s > h.sinceAt);
 }
 
 // May the first held entry go out now? Never during a prompt; one held for a prompt goes as soon as the prompt is

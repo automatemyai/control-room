@@ -399,15 +399,11 @@ function fold(items, opts = {}) {
   // The oldest loaded row's time. A refresh loads only the newest page (phone pull: 80 rows), so a send older than all
   // of it has landed off-screen; matching its text would miss it and redraw it at the bottom as new (the user
   // 2026-11-06 5:16 PM CST, the Integrator chat).
-  // A held send's answer can come back slowly and the phone's clock can run ahead of the Mac's: a row up to a minute
-  // before the echo is still its arrival (ruled 2026-11-10 8:11 AM CST: an older message stuck at the bottom).
-  const ARRIVED_SLACK_MS = 60 * 1000;
   const oldest = (items || []).reduce((m, it) => (it && it.ts && (!m || it.ts < m) ? it.ts : m), 0);
   for (const p of opts.pending || []) {
     if (p.at !== Infinity && !p.held && oldest && oldest > p.at + 5000) continue;
-    // A slash command arrives as a note ("/compact"), not as the user's message.
-    // Compared without whitespace: Claude Code stores line breaks and spacing a little differently than typed.
-    const arrived = blocks.some((x) => (x.type === "user" || x.type === "note" || x.type === "ran" || x.type === "sent") && hisKey(x.text) === hisKey(p.text) && (!x.ts || x.ts >= p.at - ARRIVED_SLACK_MS));
+    // A slash command arrives as a note ("/compact"), not as the user's message (arrivedIn).
+    const arrived = arrivedIn(blocks, p);
     // Dim only while it really waits: sent to a busy agent (Claude Code queues it) or held for the turn's end.
     // held: the caption for one not sent yet ("Waiting · sends …"), so it never reads as already sent.
     // A sent slash command shows as the quiet command line it will become, never first as the user's bubble (2026-11-05).
@@ -426,7 +422,24 @@ function fold(items, opts = {}) {
   return clearAfterCommand(blocks);
 }
 
-const api = { fold, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE, autoLabel, askSplit };
+// Has this app's send landed in the folded rows? A slash command arrives as a note, a button's send as its line.
+// Compared without whitespace: Claude Code stores line breaks and spacing a little differently than typed. A held send's
+// answer can come back slowly and the phone's clock can run ahead of the Mac's: a row up to a minute before the echo is
+// still its arrival (ruled 2026-11-10 8:11 AM CST: an older message stuck at the bottom).
+const ARRIVED_SLACK_MS = 60 * 1000;
+function arrivedIn(blocks, p) {
+  return blocks.some((x) => (x.type === "user" || x.type === "note" || x.type === "ran" || x.type === "sent") && hisKey(x.text) === hisKey(p.text) && (!x.ts || x.ts >= p.at - ARRIVED_SLACK_MS));
+}
+// The sends of `pending` the transcript does not hold yet. compact.js readyNow: a Clear's notes message that already
+// arrived no longer blocks the second tap's shortcut (it sent a second notes round within 10 min, 2026-12-11 audit).
+function unarrived(items, pending) {
+  const list = Array.isArray(pending) ? pending : [];
+  if (!list.length) return [];
+  const blocks = fold(items || [], {});
+  return list.filter((p) => !arrivedIn(blocks, p));
+}
+
+const api = { fold, unarrived, thoughtLabel, elapsed, peerText, PEER_CAP, WAKE, autoLabel, askSplit };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFold = api;
 }

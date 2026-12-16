@@ -52,7 +52,7 @@ function compactBlocked(k) {
 // The shortcut (ruled 2026-11-05 6:35 PM CST): its latest reply already said "Ready to compact." and nothing
 // happened since (lib/turns.js readySignOff; the record's lastStop first), nothing sent from here is still waiting → { at }, else null.
 function readyNow(k, word = "compact") {
-  if (compactBlocked(k) || (held[k] || []).length || (sentPending[k] || []).length) return null;
+  if (compactBlocked(k) || (held[k] || []).length || CRFold.unarrived(items[k], pendingFor(k)).length) return null;
   return CRTurns.readySignOff(items[k], rec(k), word);
 }
 

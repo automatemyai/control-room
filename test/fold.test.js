@@ -422,3 +422,15 @@ test("an agent's notification is found by search and is never the user's prompt"
   const main = require("fs").readFileSync(require("path").join(__dirname, "../src/main/main.js"), "utf8");
   assert.match(main, /LIMIT_ENDERS = new Set\(\[[^\]]*"notice", "plan", "findings"\]\)/);
 });
+
+test("unarrived: a send the transcript already holds no longer counts as pending (Clear's second tap)", () => {
+  const { unarrived } = require("../src/lib/fold");
+  const note = "Write your handoff note,\nthen sign off.", other = { text: "still going", at: 9000 };
+  const sent = { text: note, at: 5000, button: { name: "clear" } };
+  assert.deepEqual(unarrived([], [sent, other]), [sent, other], "nothing landed yet: both pending");
+  const items = [{ kind: "user", text: "Write your handoff note, then  sign off.", ts: 5200 }, { kind: "text", text: "Ready to clear.", ts: 6000 }];
+  assert.deepEqual(unarrived(items, [sent, other]), [other], "the notes message landed (spacing aside): only the other waits");
+  assert.deepEqual(unarrived(items, []), []);
+  assert.deepEqual(unarrived(undefined, [sent]), [sent], "no transcript loaded: still pending");
+  assert.deepEqual(unarrived([{ kind: "user", text: note, ts: 1000 }], [{ ...sent, at: 500000 }]).length, 1, "a copy of the same words older than the minute of slack is not its arrival");
+});

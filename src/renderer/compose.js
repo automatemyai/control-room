@@ -392,7 +392,9 @@ async function flushHeld(k) {
   flushHeld.busy[k] = false; flushHeld.sending[k] = null;
   if (r.ok) {
     const at = Date.now();
-    held[k] = (held[k] || []).filter((h) => !going.has(h.id)).map((h) => ({ ...h, after: Math.max(h.after || 0, at) }));
+    const macSince = rec(k).since || 0; // the Mac's clock too: a phone ahead of its Mac never saw the next turn begin
+    held[k] = (held[k] || []).filter((h) => !going.has(h.id)).map((h) => ({ ...h, after: Math.max(h.after || 0, at),
+      ...(macSince > 0 ? { sinceAt: Math.max(h.sinceAt || 0, macSince) } : {}) }));
     addPending(k, text, sentAt, button); renderLog(k, { forceBottom: true });
   } else if (r.offline) { // gone again before it went: back to "when back", in the same place
     held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, whenBack: true } : h));

@@ -70,7 +70,20 @@ const SAFE_REDIRECTS = /(\d?>&\d|\d?>\s*\/dev\/null|&>\s*\/dev\/null)/g;
 const SEPARATORS = new Set([";", "&&", "||", "|", "&", "\n"]);
 
 const list = (v, d) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? v : d);
-const res = (v) => list(v, []).map((s) => regex(s)).filter(Boolean);
+// A configured pattern that will not compile, is over _lib's 500-character cap, or a pattern list that is not a list
+// of strings REFUSES the call: dropping it would let through exactly what the list was written to keep out (the
+// protected list of 635 characters that vanished, 2026-12-16).
+class BadPattern extends Error {}
+const rx = (s, flags = "") => {
+  const r = regex(s, flags);
+  if (!r) throw new BadPattern(`its configured pattern ${JSON.stringify(String(s).slice(0, 60))}${String(s).length > 60 ? "…" : ""} does not compile or is over 500 characters (split it)`);
+  return r;
+};
+const res = (v) => {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || !v.every((x) => typeof x === "string")) throw new BadPattern("a configured pattern list is not a list of strings");
+  return v.map((s) => rx(s));
+};
 // The whole word matches (anchored, so "a|ab" against "ab" is a match).
 const full = (re, s) => new RegExp(`^(?:${re.source})$`, re.flags.replace("g", "")).test(String(s));
 const readJson = (f, d) => { try { const v = JSON.parse(readFileSync(f, "utf8")); return v && typeof v === "object" ? v : d; } catch { return d; } };
@@ -147,7 +160,7 @@ function commandFit(words, c) {
   if (!prefix.length || prefix.length !== list(c.prefix, []).length || words.length < prefix.length) return [false];
   if (!prefix.every((re, i) => full(re, words[i]))) return [false];
   const rest = words.slice(prefix.length), shown = "`" + words.slice(0, prefix.length).join(" ") + "`";
-  const args = c.args ? regex(c.args) : null;
+  const args = c.args ? rx(c.args) : null;
   if (Number.isInteger(c.maxArgs) && rest.length > c.maxArgs) return [true, `${shown} takes at most ${c.maxArgs} more words`];
   if (c.args && (!args || !rest.every((a) => full(args, a)))) return [true, `${shown} is allowed only with its listed arguments`];
   for (const re of res(c.noArgs)) { const bad = rest.find((a) => full(re, a)); if (bad !== undefined) return [true, `${shown} ${bad} is refused`]; }
@@ -189,19 +202,19 @@ export function exactFit(cmd, e) {
   const words = t.map((x) => x.w);
   if (!e.words.every((w, i) => words[i] === w)) return false;
   const a = words.slice(e.words.length);
-  const pos = list(e.args, []).map((s) => regex(s));
+  const pos = list(e.args, []).map((s) => rx(s));
   if (pos.some((re) => !re)) return false;
   const min = Number.isInteger(e.minArgs) ? e.minArgs : pos.length;
   if (a.length < min || (Number.isInteger(e.maxArgs) && a.length > e.maxArgs)) return false;
   if (!pos.every((re, i) => i >= a.length || full(re, a[i]))) return false;
   const more = a.slice(pos.length);
   if (more.length) {
-    const extra = e.extra ? regex(e.extra) : null;
+    const extra = e.extra ? rx(e.extra) : null;
     if (!extra || !more.every((w) => full(extra, w))) return false;
   }
   if (res(e.once).some((re) => more.filter((w) => full(re, w)).length > 1)) return false;
   for (const p of Array.isArray(e.pairs) ? e.pairs : []) {
-    const x = p && regex(p.extra), f = p && regex(p.first);
+    const x = p && rx(p.extra), f = p && rx(p.first);
     if (!x || !f) return false;
     if (more.some((w) => full(x, w)) && !full(f, a[0] || "")) return false;
   }
@@ -245,7 +258,7 @@ export function busyRefusal(r, opts, project) {
   const me = String(opts.agent).toUpperCase();
   if (String((holdsOf(opts, project)[r] || {}).lane || "").toUpperCase() === me) return null;
   if (typeof b.queueDir === "string" && b.queueDir) {
-    const dir = fromProject(project, b.queueDir), skip = b.queueSkip ? regex(b.queueSkip) : null;
+    const dir = fromProject(project, b.queueDir), skip = b.queueSkip ? rx(b.queueSkip) : null;
     let names = [];
     try { names = readdirSync(dir).sort(); } catch { /* no queue */ }
     const esc = r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -329,7 +342,7 @@ export function messageRefusal(to, message, opts, project, now = Date.now(), wak
   if (/^[A-Za-z]$/.test(stripRef(to))) return `no session is named ${JSON.stringify(to)}: address it by its session name, ${JSON.stringify(lanes[lane])}`;
   const must = typeof m.mustStart === "string" ? m.mustStart : "";
   if (must && !String(message || "").trimStart().toUpperCase().startsWith(must.toUpperCase())) return `a message that does not start with ${must} wakes nobody: record it and send nothing`;
-  const keyRe = m.keyRe ? regex(m.keyRe) : null;
+  const keyRe = m.keyRe ? rx(m.keyRe) : null;
   if (!keyRe) return null;
   const key = keyRe.exec(message || "");
   if (!key) return `the message must name its item (${m.keyRe})`;
@@ -339,7 +352,7 @@ export function messageRefusal(to, message, opts, project, now = Date.now(), wak
   if (cap > 0 && inNight(now, m)) {
     const windowMs = (Number(m.windowHours) > 0 ? Number(m.windowHours) : 12) * 3600_000;
     const recent = ((w.lanes || {})[lane] || []).filter((t) => inNight(t * 1000, m) && now - t * 1000 < windowMs);
-    const exempt = m.exemptRe ? regex(m.exemptRe, "i") : null;
+    const exempt = m.exemptRe ? rx(m.exemptRe, "i") : null;
     if (recent.length >= cap && !(exempt && exempt.test(message || ""))) return `${lanes[lane]} already had ${cap} wakes tonight: record the item, it waits for the morning`;
   }
   return null;
@@ -351,7 +364,7 @@ export function sendSucceeded(r) {
 }
 
 function recordWake(to, message, m, project, now) {
-  const key = regex(m.keyRe).exec(message)[0], file = wakesFile(m, project);
+  const key = rx(m.keyRe).exec(message)[0], file = wakesFile(m, project);
   const w = readJson(file, { keys: [], lanes: {} });
   w.keys = [...list(w.keys, []), key].slice(-500);
   w.lanes = w.lanes && typeof w.lanes === "object" ? w.lanes : {};
@@ -387,14 +400,15 @@ export function decide(input, opts, env = process.env, now = Date.now()) {
   if (!isLocked(opts, env, input.session_id)) return null;
   if (input.hook_event_name === "PostToolUse") {
     const ti = input.tool_input || {}, m = opts.messages && typeof opts.messages === "object" ? opts.messages : null;
-    const key = m && m.keyRe ? regex(m.keyRe) : null;
+    const key = m && m.keyRe ? rx(m.keyRe) : null;
     if (input.tool_name === "SendMessage" && key && (m.lanes || {})[laneOf(ti.to, m)] && key.test(textOf(ti)) && sendSucceeded(input.tool_response)) {
       recordWake(ti.to, textOf(ti), m, projectDir(opts, input.cwd), now);
     }
     return null;
   }
   if (input.hook_event_name && input.hook_event_name !== "PreToolUse") return null;
-  const why = refusal(input, opts, now);
+  let why;
+  try { why = refusal(input, opts, now); } catch (e) { if (!(e instanceof BadPattern)) throw e; why = e.message; }
   return why ? refuse(opts, why) : null;
 }
 

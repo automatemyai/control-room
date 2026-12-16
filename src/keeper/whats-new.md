@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.69
+- [phone] Clear's second tap clears right away, and a held message on a phone whose clock runs ahead of the Mac now goes when the turn ends.
+- [everyone] lockedAgent refuses the locked agent's call when one of its rules can't be read (a pattern that won't compile, is too long, or a list that isn't words), instead of letting the call through.
+
 ## 0.1.68
 - [everyone] New hook template lockedAgent: one named agent, such as a fixer that checks a feed and makes small safe fixes on its own, runs on an allowlist. Every tool, command, file edit and message it makes is refused unless the options name it, and every other agent passes untouched. Setup: set its options in config (who the agent is, what it may run, edit and message) and wire it on PreToolUse for every tool and PostToolUse for SendMessage (hook-templates.md step 3); a project with its own lock guard copies that guard's rules into the options and drops it. Ideas: a read-only watcher that may only report to one agent; a nightly fixer limited to one folder and a line cap, which wakes an owner only for urgent items.
 

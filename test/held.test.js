@@ -147,7 +147,9 @@ test("turnBegan: a held clear sees its turn begin by the Mac's own clock, even w
   assert.equal(H.turnBegan(h, 9_500), true, "the Mac's since moved past the one held: a new turn, whatever the phone's clock says");
   assert.equal(H.turnBegan(h, 4_000), false, "the same since as when held: not begun");
   assert.equal(H.turnBegan({ ...h, sinceAt: undefined }, 9_500), false, "no sinceAt: the page's clock alone, as before");
-  assert.equal(H.turnBegan({ text: "hi", after: 10_000, sinceAt: 4_000 }, 9_500), false, "a plain held message keeps the old rule");
+  assert.equal(H.turnBegan({ text: "hi", after: 10_000, sinceAt: 4_000 }, 9_500), true, "a plain held message reads the Mac's clock too");
+  assert.equal(H.turnBegan({ text: "hi", after: 10_000, sinceAt: 4_000 }, 4_000), false, "plain, same since: not begun");
+  assert.equal(H.turnBegan({ ...h, sinceAt: 0 }, 9_500), false, "sinceAt 0 (the Mac's since unknown) proves nothing");
   assert.equal(H.turnBegan({ text: "hi" }, 0), true, "nothing to wait for");
   assert.equal(H.turnBegan(h, 10_001), true, "past after: begun");
 });

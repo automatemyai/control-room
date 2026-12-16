@@ -211,6 +211,35 @@ test("lockedAgent: every other agent passes untouched; the refusal names the rul
   assert.equal(L.decide({ ...input, hook_event_name: "Stop" }, s.opts, s.env), null);
 });
 
+test("lockedAgent: a configured pattern that will not compile or is too long refuses, never drops", async (t) => {
+  const L = await load();
+  const s = setup(t);
+  const edit = (opts, f) => L.decide({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: `${s.d}/${f}` },
+    cwd: s.d, session_id: "s1" }, opts, s.env);
+  const why = (o) => o && o.hookSpecificOutput.permissionDecisionReason;
+  const long = "^web/src/(" + Array.from({ length: 60 }, (_, i) => `lib/x${i}/`).join("|") + ")";
+  assert.ok(long.length > 500);
+  const withProt = (p) => ({ ...s.opts, files: { ...s.opts.files, protected: p } });
+  for (const f of ["web/src/lib/accounting/x.ts", "web/src/app/api/x/route.ts", "web/src/types/database.ts", "web/src/app/new.tsx"]) {
+    assert.match(why(edit(withProt([long]), f)), /does not compile or is over 500 characters \(split it\)/, f);
+    assert.match(why(edit(withProt(["(unclosed"]), f)), /does not compile/, f);
+    assert.match(why(edit(withProt([PROTECTED, 5]), f)), /not a list of strings/, f);
+  }
+  // Split into entries under the cap, the same list still refuses each protected file and lets the rest through.
+  const parts = ["^web/src/(lib/(accounting|books|invoices|invoicing|payments|pricing|costs)/|app/api/)",
+    "^web/src/(types/database\\.ts$|middleware\\.ts$)"];
+  assert.match(why(edit(withProt(parts), "web/src/lib/accounting/x.ts")), /is protected/);
+  assert.match(why(edit(withProt(parts), "web/src/app/api/x/route.ts")), /is protected/);
+  assert.match(why(edit(withProt(parts), "web/src/types/database.ts")), /is protected/);
+  assert.equal(edit(withProt(parts), "web/src/app/new.tsx"), null);
+  // A bad pattern on a list the call never reaches still refuses only the locked agent; others pass.
+  const bad = { ...s.opts, messages: { ...s.opts.messages, keyRe: "(" } };
+  assert.match(why(L.decide({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to: "B: Platform", message: "URGENT feedback:1" },
+    cwd: s.d, session_id: "s1" }, bad, s.env)), /does not compile/);
+  assert.equal(L.decide({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: `${s.d}/x` }, cwd: s.d, session_id: "s1" },
+    withProt([long]), { CR_REGISTRY_FILE: path.join(s.d, "none.json") }), null);
+});
+
 test("lockedAgent: defaults are tight (scratch-only edits, read commands, no listed scripts)", async (t) => {
   const L = await load();
   const s = setup(t);
