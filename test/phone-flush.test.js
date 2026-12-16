@@ -25,7 +25,7 @@ const H = { esc, disc: (a) => `<span class="disc xs">${esc(a.letter || a.name[0]
 const order = ["Integrator", "A", "B", "C", "D", "E", "F", "G", "Researcher"].map((key) => ({ key, letter: key.length === 1 ? key : "", name: "Lane " + key }));
 const L = (group, stage, tone, extra) => ({ group, stage, tone, ...extra });
 const flush = { n: 9, phase: "running", lanes: {
-  A: L("flush", "Waiting on push", "lock"), B: L("flush", "Signed off", "lock"), C: L("flush", "Needs you", "needs"),
+  A: L("flush", "Waiting on commit", "lock"), B: L("flush", "Signed off", "lock"), C: L("flush", "Needs you", "needs"),
   D: L("flush", "Compacting", "spin"), E: L("flush", "Getting ready", "go"), F: L("free", null, null), G: L("flush", "Compacted", "done"),
   Researcher: L("notes", "Writing notes", "go"), Integrator: L("flush", "Running the flush", "go") } };
 const classesOf = (html) => [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/));
@@ -39,7 +39,7 @@ test("Flush screen: one row per lane in the flush, Integrator first, then needs-
 test("Flush screen rows: the lane's own stage in the desktop's words; needs-you orange and tappable", () => {
   const html = F.lanesHtml(flush, order, H);
   assert.match(html, /<button type="button" class="pfr t-needs" data-ag="C">.*Needs you</);
-  assert.match(html, /data-ag="A">.*Waiting on push</);
+  assert.match(html, /data-ag="A">.*Waiting on commit</);
   assert.match(html, /data-ag="D">.*<span class="spin"[^>]*><\/span>.*Compacting</);
   assert.equal((html.match(/data-ag=/g) || []).length, 8, "every row opens that lane's chat");
 });

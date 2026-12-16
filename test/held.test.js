@@ -59,7 +59,8 @@ test("a Send while a prompt is open is never refused: held until the prompt is a
 test("compose.js holds on a prompt (also when main refuses for one) and never shows main's refusal", () => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "../src/renderer/compose.js"), "utf8");
   assert.match(src, /CRHeld\.holdKind\(\{ offline, locked: !anyway && !!lockOf\(k\), prompt: promptOpen\(k\)/);
-  assert.match(src, /if \(!r\.ok && PROMPT_REFUSAL\.test\(r\.error \|\| ""\)\) \{[^}]*holdDraft\(k, text, \{ afterPrompt: true, \.\.\.tagged \}(, saved)?\)/);
+  // Coming up, the refusal is its start screen: held for when it is up instead (SPEC § Coming up).
+  assert.match(src, /if \(!r\.ok && PROMPT_REFUSAL\.test\(r\.error \|\| ""\)\) \{[^\n]*\s*removePending\(k, entry\);\s*holdDraft\(k, text, \{ \.\.\.\(rec\(k\)\.coming \? \{ whenUp: true \} : \{ afterPrompt: true \}\), \.\.\.tagged \}, saved\)/);
   const PROMPT_REFUSAL = new RegExp(src.match(/const PROMPT_REFUSAL = \/(.*)\/;/)[1]);
   const actions = require("fs").readFileSync(require("path").join(__dirname, "../src/main/actions.js"), "utf8");
   const composer = require("fs").readFileSync(require("path").join(__dirname, "../src/main/composer.js"), "utf8");
@@ -149,4 +150,17 @@ test("turnBegan: a held clear sees its turn begin by the Mac's own clock, even w
   assert.equal(H.turnBegan({ text: "hi", after: 10_000, sinceAt: 4_000 }, 9_500), false, "a plain held message keeps the old rule");
   assert.equal(H.turnBegan({ text: "hi" }, 0), true, "nothing to wait for");
   assert.equal(H.turnBegan(h, 10_001), true, "past after: begun");
+});
+
+test("coming up: held until its agent is up, then out like a send-now", () => {
+  assert.deepEqual(H.holdKind({ coming: true }), { whenUp: true });
+  assert.deepEqual(H.holdKind({ coming: true, offline: true }), { whenBack: true });
+  assert.deepEqual(H.holdKind({ coming: true, locked: true }), { whenUp: true });
+  const h = { id: "1", text: "hi", whenUp: true };
+  assert.equal(H.mayPush(h), false);
+  assert.equal(H.mayFlush(h, { status: "read", coming: true }), false);
+  assert.equal(H.mayFlush(h, { status: "working", coming: false }), true);
+  assert.equal(H.mayFlush(h, { status: "read", coming: false, dialog: { kind: "menu" } }), false);
+  const back = H.backOnline([{ id: "2", text: "x", whenBack: true }], () => H.holdKind({ coming: true }));
+  assert.deepEqual(back[0], { id: "2", text: "x", whenUp: true });
 });

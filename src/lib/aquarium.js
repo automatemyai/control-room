@@ -384,8 +384,8 @@ function tinSpot(tre, box, W) {
 }
 
 // The flush's moments, each once per flush and only to a window that watched it run (prev: what this window saw
-// last, null after a reload). pearl: the push went live (the Live check step passed); finale: the flush is done.
-const LIVE_STEP = 3; // addons/flush/lib.js STEPS: … "Pushing", "Live check", "Notes round" …
+// last, null after a reload). pearl: the push went live (the Checks step began); finale: the flush is done.
+const LIVE_STEP = 3; // addons/flush/lib.js STEPS: … "Pushing", "Checks", "Notes round" …
 function flushMoments(prev, flush) {
   const out = [];
   if (!prev || !flush || prev.n !== flush.n || prev.phase !== "running") return out;

@@ -38,10 +38,10 @@ test("order: problems first, each group keeping its own order", () => {
 });
 
 test("every check the app produces has a plain name and a meaning in the one table", () => {
-  const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.clearWiringCheck(null, true), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
+  const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.agentsWiringCheck(null), SC.clearWiringCheck(null, true), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
     ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false),
-    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0), SC.setupStepsCheck({ keeper: "K" }), SC.tailnetCheck({ backend: "Running" }), SC.startCapsCheck({ startCaps: { files: [{ path: "a", cap: 1 }] } }, () => 0)].map((c) => c.id);
-  assert.equal(ids.length, 23);
+    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0), SC.setupStepsCheck({ keeper: "K" }), SC.tailnetCheck({ backend: "Running" }), SC.toolsCheck({ installed: "git 1.0\n", outdated: '{"formulae":[]}', listAt: 0, now: 0 }), SC.startCapsCheck({ startCaps: { files: [{ path: "a", cap: 1 }] } }, () => 0)].map((c) => c.id);
+  assert.equal(ids.length, 25);
   for (const id of ids) {
     const p = V.PLAIN[id];
     assert.ok(p && p.name && p.bad, `plain words for ${id}`);
@@ -73,7 +73,7 @@ test("the panel: summary, version small, plain words; detail text is never the v
   assert.doesNotMatch(html, /Changed/);
   assert.match(html, /2 checks passing · 1 with nothing to check yet/);
   assert.match(html, />Check now</);
-  assert.match(html, />Check again</);
+  assert.doesNotMatch(html, />Check again</, "one Check now for the page, none per card");
   assert.doesNotMatch(html, /sk-foot|Runs Mondays/, "no footnote under the checks");
   for (const c of checks) assert.ok(!html.includes(c.reason), `${c.id}'s detail hidden by default`);
   assert.doesNotMatch(html, /Compacting shows in chats/, "the passing list is folded");
@@ -193,7 +193,7 @@ test("the up-to-date card draws its own button: switch, or restart idle in the t
   const sw = V.bodyHtml(V.model(d("switch"), NOW), {});
   assert.match(sw, /data-sk-act="switch">Switch to the self-updating version</);
   const re = V.bodyHtml(V.model(d("restart"), NOW), { words: { one: "lane", many: "lanes" } });
-  assert.match(re, /data-sk-act="restart">Restart idle lanes</);
+  assert.match(re, /data-sk-act="restart">Restart lanes</);
   assert.match(V.bodyHtml(V.model(d("restart"), NOW), { acting: "restart" }), /data-sk-act="restart" disabled>Restarting…</);
   assert.doesNotMatch(V.bodyHtml(V.model(d("bogus"), NOW), {}), /data-sk-act/);
 });
@@ -208,13 +208,13 @@ test("the rail banner's words: a title and one line, setup words when every fail
   assert.equal(V.banner(null), null);
 });
 
-test("read only (the phone): the same cards and passing list, Check again and Check now (his 2026-12-12), no fix or switch button", () => {
+test("read only (the phone): the same cards and passing list, Check now (his 2026-12-12), no per-card Check again, no fix or switch button", () => {
   const m = V.model(details([fail("hooks"), fail("version-current"), pass("events")]), NOW);
   const full = V.bodyHtml(m, { fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } });
   assert.match(full, /data-sc-run/);
   const ro = V.bodyHtml(m, { readOnly: true, fixes: { "control-room.selfcheck": { busy: false, text: "Have H fix it" } } });
   assert.doesNotMatch(ro, /data-sk-fix|data-sk-act/);
-  assert.match(ro, />Check again</);
+  assert.doesNotMatch(ro, />Check again</);
   assert.match(ro, /<button class="btn primary" data-sc-run>Check now<\/button>/);
   assert.match(ro, /data-run-cancel/);
   assert.doesNotMatch(ro, /Self-check on the Mac|shapes and counts/);
@@ -230,4 +230,14 @@ test("a failing log check shows Mark reviewed (secondary), busy while marking, n
   assert.doesNotMatch(html, /data-sk-reviewed="cant-read"/, "a passing card has no button");
   assert.match(V.bodyHtml(m, { reviewing: "held-sends" }), /data-sk-reviewed="held-sends" disabled>Marking…</);
   assert.doesNotMatch(V.bodyHtml(m, { readOnly: true }), /data-sk-reviewed/);
+});
+
+test("a card's own line (say) replaces the general one; a note from a step that worked is muted, a failed one red", () => {
+  const c = { ...fail("version-current"), say: "3 agents still run a version older than 2.1.350." };
+  const m = V.model(details([c]), NOW);
+  const ok = V.bodyHtml(m, { note: { "version-current": "Updated to 2.1.350." }, noteOk: new Set(["version-current"]) });
+  assert.match(ok, /3 agents still run a version older than 2\.1\.350\./);
+  assert.match(ok, /class="sk-note sk-note-ok">Updated to 2\.1\.350\./);
+  const bad = V.bodyHtml(m, { note: { "version-current": "Not sent: x" } });
+  assert.match(bad, /class="sk-note">Not sent: x/);
 });

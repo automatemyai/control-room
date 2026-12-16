@@ -657,6 +657,9 @@ new MutationObserver(() => {
 // The keyboard going down puts a lock note opened to its full text back to one line.
 function onKeyboard(kb) {
   if (!kb) document.querySelectorAll(".lock-slot.full").forEach((el) => el.classList.remove("full"));
+  // The keyboard gone: a card this file scrolled to show its answer box goes back to its question's first line
+  // (2026-12-15 recording: the question stayed cut off at the top after typing).
+  if (!kb) document.querySelectorAll("[data-ans-moved]").forEach((el) => { el.scrollTop = 0; el.removeAttribute("data-ans-moved"); });
   showAnswerBoxSoon();
 }
 
@@ -667,14 +670,18 @@ function showAnswerBox() {
   if (!inp || !inp.matches?.("[data-ans-other]")) return;
   const part = inp.closest(".ask-stack") || inp.closest(".ask"); if (!part) return;
   const by = CRSpace.scrollToShow(inp.getBoundingClientRect(), part.getBoundingClientRect());
-  if (by) part.scrollTop += by;
+  if (by) { part.scrollTop += by; part.setAttribute("data-ans-moved", ""); }
 }
 // Now, once the keyboard's guessed height is in the layout, and once its measured height is.
 function showAnswerBoxSoon() { requestAnimationFrame(showAnswerBox); setTimeout(showAnswerBox, 350); setTimeout(showAnswerBox, 1150); }
 // The pane says so while that box has focus (a class, not :focus, which a page that is not the focused window never
 // matches); a redraw of the card that puts the focus back fires focusin again.
-document.addEventListener("focusin", (e) => { if (!e.target.matches?.("[data-ans-other]")) return; e.target.closest(".pane")?.classList.add("ans-typing"); showAnswerBoxSoon(); });
-document.addEventListener("focusout", (e) => { if (e.target.matches?.("[data-ans-other]")) e.target.closest(".pane")?.classList.remove("ans-typing"); setTimeout(syncAnsTyping, 0); });
+// The mark is an attribute, never a class: every state push rewrites the pane's class list (app.js refreshPanes), which
+// took a class mark away about a second into typing, with nothing to set it again until the keyboard next moved
+// (reported 2026-12-15 4:59 PM CST, a screen recording: the card folded to its head, the composer came back under the
+// keyboard, the chat kept its no-keyboard floor).
+document.addEventListener("focusin", (e) => { if (!e.target.matches?.("[data-ans-other]")) return; e.target.closest(".pane")?.setAttribute("data-ans-typing", ""); showAnswerBoxSoon(); });
+document.addEventListener("focusout", (e) => { if (e.target.matches?.("[data-ans-other]")) e.target.closest(".pane")?.removeAttribute("data-ans-typing"); setTimeout(syncAnsTyping, 0); });
 // The mark never rests on those two events alone (reported 2026-12-13 8:00 PM CST on a real phone: keyboard up, the
 // card's box focused, the composer still drawn, so the mark was not there). Every fit of the shell (viewport.js: each
 // focus change, each keyboard move) sets it again from where the focus really is, and while that box is typed in under
@@ -684,10 +691,10 @@ document.addEventListener("focusout", (e) => { if (e.target.matches?.("[data-ans
 var lastAns = ""; // var: viewport.js fits (and calls this) while this file is still loading, before a let would exist
 function syncAnsTyping() {
   const a = document.activeElement, inp = a && a.matches?.("[data-ans-other]") ? a : null, own = inp ? inp.closest(".pane") : null;
-  document.querySelectorAll(".pane.ans-typing").forEach((p) => { if (p !== own) p.classList.remove("ans-typing"); });
+  document.querySelectorAll(".pane[data-ans-typing]").forEach((p) => { if (p !== own) p.removeAttribute("data-ans-typing"); });
   if (!own) { lastAns = ""; return; }
-  const had = own.classList.contains("ans-typing");
-  if (!had) { own.classList.add("ans-typing"); showAnswerBoxSoon(); }
+  const had = own.hasAttribute("data-ans-typing");
+  if (!had) { own.setAttribute("data-ans-typing", ""); showAnswerBoxSoon(); }
   const part = inp.closest(".ask-stack") || inp.closest(".ask"), comp = own.querySelector(".composer");
   const r = (el) => { const b = el ? el.getBoundingClientRect() : null; return b ? `${Math.round(b.top)}-${Math.round(b.bottom)}` : "none"; };
   const line = `ans mark=${had ? 1 : 0} kb=${document.body.classList.contains("kb") ? 1 : 0} composer=${comp && comp.offsetHeight ? 1 : 0} part=${r(part)} box=${r(inp)} card=${r(inp.closest(".ask"))}`;

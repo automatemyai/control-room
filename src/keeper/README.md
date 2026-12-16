@@ -74,7 +74,7 @@ A new setup step is not news: self-check's "Setup steps from updates" brings it 
 Traps Control Room can't fix from inside the app. Run each; tell the user only what fails and the fix.
 
 1. **Claude Code is current.** Settings › Self-check… › Run self-check: "Claude Code up to date" passes, or its row
-   offers "Switch to the self-updating version" or a "Restart idle …" button. Ask before pressing either (both
+   offers "Switch to the self-updating version" or a "Restart …" button. Ask before pressing either (both
    restart something). An old CLI rejects hook signals and stalls sends.
 2. **Every hook's output fits the installed Claude Code.** For each hook in `~/.claude/settings.json` and in each
    agent folder's `.claude/settings*.json` that is NOT Control Room's (its command does not name the source folder's

@@ -38,9 +38,9 @@ the old one, and only when a step changes, never every turn.
   "helpers": [{ "name", "state"?, "for"? }],
   "current_step": a step's id,
   "steps": [{ "id", "title", "status": "todo" | "current" | "done" | "skipped" | "blocked",
-              "applies_to"?, "done"?, "retry"? }],
+              "applies_to"?, "done"?, "retry"?, "started_at"? }],
   "waiting_on": [{ "who": "user" | an agent, "step"?, "what", "since" }],
-  "updated_at": an ISO time }
+  "updated_at": an ISO time, "started_at"?: an ISO time }
 ```
 
 - Unknown fields are ignored, so the lead may keep its own data in the same file.
@@ -58,6 +58,10 @@ the old one, and only when a step changes, never every turn.
   `applies_to` (what THAT step applies to, never everyone), "blocked", and its retry.
 - **Bar**: one solid line the full width, a slice a step (done, skipped faint, current breathing, blocked amber).
 - **Needs you**: while any `waiting_on` row's `who` is `user`; it takes the place's slot and the place leads the step line.
+  With a `since` on that row it reads "Needs you · 47m".
+- **Times**: a row under the bar, "12m on this step" and "1h 48m total". Both are optional: the first needs
+  `started_at` on the current step (the lead writes it when the step begins), the second `started_at` on the run.
+  A lead that writes neither gets no row.
 - **Stale**: a file last updated more than a day before its lead's last finished turn reads "No update in N days"
   and is dimmed. When `lead` matches no roster key or name, the day is counted from now.
 

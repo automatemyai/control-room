@@ -50,7 +50,7 @@ function renderNotice() {
 // status icon, problems first as cards (plain name, what it means, the action), passing checks folded into one row,
 // and the raw detail only behind "Details". The words and markup are lib/selfcheckview.js (tested); this file keeps the
 // open/fold state, follows a run, and asks Robots for each problem's "Have X fix it" (its robot's own button).
-const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, acting: null, words: null, readOnly: false, keeper: null, keeperBusy: null, reviewing: null };
+const scUi = { open: new Set(), passOpen: false, fixes: {}, note: {}, noteOk: new Set(), acting: null, words: null, readOnly: false, keeper: null, keeperBusy: null, reviewing: null };
 let scData = null, scEl = null;
 
 function scDraw() {
@@ -96,14 +96,15 @@ async function scFix(id) {
 // if it still fails (a fixed one clears: "Already fixed."); the chat stays closed.
 async function scKeeper(id, follow) {
   if (scUi.keeperBusy || typeof window.cr.selfCheckKeeper !== "function") return;
-  scUi.keeperBusy = id; delete scUi.note[id]; scDraw();
+  scUi.keeperBusy = id; delete scUi.note[id]; scUi.noteOk.delete(id); scDraw();
   let r = null;
   try { r = await window.cr.selfCheckKeeper(id); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
   scUi.keeperBusy = null;
   // A phone page newer than the Mac's running app (the server's 404 "No such call."): the Mac needs its Update first.
   const err = r && /no such call/i.test(String(r.error || "")) ? "update the Mac first (tap Update)." : (r && r.error) || "the Mac did not answer.";
-  if (r && r.cleared) { scUi.note[id] = "Already fixed."; if (follow) await follow(); return; }
+  if (r && r.cleared) { scUi.note[id] = "Already fixed."; scUi.noteOk.add(id); if (follow) await follow(); return; }
   scUi.note[id] = r && r.ok !== false ? `Sent to ${scUi.keeper}.` : `Not sent: ${err}`;
+  if (r && r.ok !== false) scUi.noteOk.add(id);
   scDraw();
   if (follow) await follow();
 }
@@ -114,11 +115,12 @@ async function scKeeper(id, follow) {
 async function scAct(act, follow) {
   if (scUi.acting || typeof window.cr.claudeAct !== "function") return;
   const card = act === "folders" || act === "fsettings" ? "folders" : "version-current";
-  scUi.acting = act; delete scUi.note[card]; scDraw();
+  scUi.acting = act; delete scUi.note[card]; scUi.noteOk.delete(card); scDraw();
   let r = null;
   try { r = await window.cr.claudeAct(act); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
   scUi.acting = null;
   scUi.note[card] = (r && (r.note || r.error)) || "The Mac did not answer.";
+  if (r && r.ok && r.note) scUi.noteOk.add(card); // a step that worked reads as a plain line, never in red
   scDraw();
   await new Promise((res) => setTimeout(res, 300));
   await follow();
@@ -144,7 +146,7 @@ async function scReviewed(id, follow) {
 // which starts nothing), with Check now and Send to <keeper> but no fix or switch button.
 let scCtx = null; // { el, fake, follow }: the details now shown
 async function scMount(el, fake) {
-  scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.acting = null; scUi.keeper = null; scUi.keeperBusy = null; scData = fake || null;
+  scUi.open = new Set(); scUi.passOpen = false; scUi.fixes = {}; scUi.note = {}; scUi.noteOk = new Set(); scUi.acting = null; scUi.keeper = null; scUi.keeperBusy = null; scData = fake || null;
   scUi.readOnly = !!window.CR_PHONE;
   scEl = el;
   const read = () => (scUi.readOnly ? window.cr.selfCheckView() : window.cr.selfCheckDetails());

@@ -7,7 +7,7 @@
 
 const MIN = 60000;
 
-function fakeDetails(now, { problem = false, running = false } = {}) {
+function fakeDetails(now, { problem = false, running = false, three = false } = {}) {
   const c = (id, name, reason, result = "pass") => ({ id, name, result, reason });
   const checks = [
     c("version", "Claude Code version", "2.1.285"),
@@ -27,6 +27,10 @@ function fakeDetails(now, { problem = false, running = false } = {}) {
   const signals = problem
     ? c("signals", "Claude Code signals (version 2.1.285)", "Version 2.1.285: plan: no SessionStart; no StopFailure; no SessionEnd · r429: no SessionStart · not seen yet: StopFailure", "fail")
     : c("signals", "Claude Code signals (version 2.1.285)", "4 of 4 mock scenarios, live fields, Integrator self-tests and PermissionDenied wiring OK · not seen yet: StopFailure");
+  // Three cards at once, each with its own line (`say`), and the Claude Code card's button under a note.
+  if (three) checks.push({ ...c("version-current", "Claude Code up to date", "installed 2.1.350 · newest 2.1.350; 3 agents on an older version: restart when idle", "fail"), act: "restart", say: "3 agents still run a version older than 2.1.350." },
+    { ...c("start-caps", "Start files within their caps", "~/project/CLAUDE.md is 41,200 characters, cap 40,000", "fail"), say: "CLAUDE.md is 41,200 characters, cap 40,000." },
+    { ...c("tools", "Tools up to date", "git 2.51.0 → 2.52.0; tmux 3.5a → 3.6 (Homebrew's list is from today). To update: brew update, then brew upgrade git tmux", "fail"), say: "Behind: git 2.51.0 → 2.52.0, tmux 3.5a → 3.6." });
   return { running: false, signalsRunning: running, due: now + 3 * 24 * 60 * MIN, signalsAt: now - 6 * MIN,
     result: { runId: now - 6 * MIN, at: now - 6 * MIN, version: "2.1.285", trigger: "launch", checks }, signals };
 }
@@ -49,6 +53,9 @@ async function runSelfCheckSteps({ win, wait, shot: rawShot, errors }) {
     await open({ problem: true }, fixUi); await wait(600); await shot(`selfcheck-problem${suffix}.png`);
     await open({ problem: true }, fixUi + ` scUi.open.add("signals");`); await wait(600); await shot(`selfcheck-problem-details${suffix}.png`);
     await open({ problem: true, running: true }); await wait(600); await shot(`selfcheck-checking${suffix}.png`);
+    const threeUi = `scUi.keeper = "Keeper"; scUi.note = { "version-current": "Updated to 2.1.350." }; scUi.noteOk = new Set(["version-current"]);`;
+    await open({ three: true }, threeUi); await wait(600); await shot(`selfcheck-three${suffix}.png`);
+    await open({ three: true }, threeUi + " scUi.readOnly = true;"); await wait(600); await shot(`selfcheck-three-readonly${suffix}.png`);
   };
   await js(`document.documentElement.style.background = "var(--side)"`); // capturePage can't see vibrancy
   for (const mode of ["light", "dark"]) {

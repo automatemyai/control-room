@@ -60,15 +60,15 @@ changes their repo, since nothing here writes.
 
 ## What the user sees while a flush runs
 
-- **The sidebar** gets a one-line tracker ("FLUSH 12 · Testing · 3 of 5") with an 8-part bar, and the rows regroup
-  under IN THIS FLUSH, NOTES ONLY and FREE. Each row shows its own stage: Getting ready, Waiting on push, Notes
+- **The sidebar** gets a one-line tracker ("FLUSH 12 · Committing · 3 of 5") with an 8-part bar, and the rows regroup
+  under IN THIS FLUSH, NOTES ONLY and FREE. Each row shows its own stage: Getting ready, Waiting on commit, Committed, Notes
   round, Signed off, Compacting, Compacted or Cleared; Writing notes for a notes-only agent.
-- **The steps**, in order: Getting ready, Testing, Pushing, Live check, Notes round, Pushing notes, Clearing lanes,
+- **The steps**, in order: Getting ready, Committing, Pushing, Checks, Notes round, Pushing notes, Clearing lanes,
   Clearing Integrator, Done. On Done the bar fills, "Flush 12 done" shows a summary line for about 6 seconds, and
   the rows go back.
 - **The lead's own row** reads "Running the flush". If its tmux window is gone it reads "Integrator not running";
   if it has had no turn for 5 minutes mid-flush, "Integrator idle N min".
-- **The composer of a held agent** shows one line: "Waiting on the push" beside a softly pulsing amber dot, or
+- **The composer of a held agent** shows one line: "Waiting on the commit" beside a softly pulsing amber dot, or
   "Signed off · …". Send then asks "Send now" or "Send when free"; the second holds the message until that agent's
   part is over, then sends it by itself.
 - **After its part**, an agent's first turn reads "Back from flush" and does not mark the row unread, until the
@@ -109,8 +109,10 @@ or not. A flush with nothing new for 6 hours leaves the view. A flush seen Done 
 - **Flush, off a real flush only.** Do not send a `flush N:` line or make a queue commit to test it: the other
   agents would act on it. Until the team's next flush, say plainly that the view was not checked.
 - **At the next flush:** the tracker appears when the lead's first `flush N: full` message lands; the count moves
-  as queue entries appear; "Testing" follows the `read flush N` commit on `HEAD`; "Live check" follows the
-  `close flush N` commit reaching `origin/main`; every held agent ends on Cleared or Compacted; the bar ends on Done.
+  as queue entries appear; "Committing" follows the `read flush N` commit on `HEAD` (its count and each agent's release from
+  "Waiting on commit" come from `web/src/lib/flush-manifest.json` as committed at that read: `{ entries: [{ agent,
+  msg }] }`, an entry done once `HEAD` has a commit whose subject is its `msg`; with no such file an agent stays held
+  until the close); "Checks" follows the `close flush N` commit reaching `origin/main`; every held agent ends on Cleared or Compacted; the bar ends on Done.
 - **Stuck on Getting ready** with commits made: compare one commit subject against the two patterns above, letter
   for letter, and `git -C <project> log -n 3 origin/main`.
 - **An agent missing from IN THIS FLUSH:** the first line of the lead's message to it was not `flush N: …`, or the

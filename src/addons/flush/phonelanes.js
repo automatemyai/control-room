@@ -6,7 +6,7 @@
 
 (function () {
   // How far along a stage is (lib/flush.js's lane stages; the Integrator's "Running the flush" sits with Notes round).
-  const RANK = { "Getting ready": 0, "Writing notes": 1, "Waiting on push": 2, "Running the flush": 3, "Notes round": 3,
+  const RANK = { "Getting ready": 0, "Writing notes": 1, "Waiting on commit": 2, "Committed": 2, "Running the flush": 3, "Notes round": 3,
     "Signed off": 4, "Compacting": 5, "Compacted": 6, "Cleared": 6 };
   const TONES = ["go", "lock", "spin", "done", "needs"];
   // A lib/flush.js tone becomes t-<tone>, never the bare word: a bare "spin" is the desktop's spinner class and turned

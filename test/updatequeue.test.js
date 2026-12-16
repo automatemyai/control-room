@@ -1,0 +1,92 @@
+"use strict";
+// Restart at next idle (SPEC "Self-check" › Restart): the rules (lib/updatequeue.js), the busy agent's one-time word from
+// hooks/cr-context.mjs, the wake line as a lifecycle prompt, and the card while every older agent is queued.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const UQ = require("../src/lib/updatequeue");
+const SC = require("../src/lib/selfcheck");
+const { promptKind } = require("../src/lib/selfclear");
+
+const SID = "11111111-1111-1111-1111-111111111111";
+const CTX = path.join(__dirname, "..", "hooks", "cr-context.mjs");
+
+test("files: one marker, wake and told file per pane number; anything else is not a pane", () => {
+  assert.deepEqual(UQ.files("%12"), { marker: "12.json", wake: "12.wake", told: "12.told" });
+  assert.equal(UQ.files("12"), null);
+  assert.equal(UQ.files("%1; rm"), null);
+  assert.equal(UQ.files(undefined), null);
+});
+
+test("plan: only agents older than the target are queued; one with no pane or chat can't be", () => {
+  const lanes = [
+    { key: "a", pane: "%1", sessionId: SID, pid: 101, version: "2.1.300" },
+    { key: "b", pane: "%2", sessionId: SID, pid: 102, version: "2.1.350" },
+    { key: "c", pane: null, sessionId: SID, pid: 103, version: "2.1.300" },
+    { key: "d", pane: "%4", sessionId: "Fixer", pid: 104, version: "2.1.300" },
+    { key: "e", pane: "%5", sessionId: SID, pid: 105, version: null },
+  ];
+  const p = UQ.plan(lanes, "2.1.350", SC.compareVersions, 5);
+  assert.deepEqual(p.queue, [{ pane: "%1", marker: { key: "a", version: "2.1.350", at: 5, pid: 101 } }]);
+  assert.deepEqual(p.failed, ["c", "d"]);
+});
+
+test("readMarker: only a marker of ours", () => {
+  assert.deepEqual(UQ.readMarker({ key: "a", version: "2.1.350", at: 5, pid: 101 }), { key: "a", version: "2.1.350", at: 5, pid: 101 });
+  for (const bad of [null, [], {}, { key: "a", version: "x", pid: 1 }, { key: "a", version: "2.1.3", pid: "1" }, { key: "", version: "2.1.3", pid: 1 }]) assert.equal(UQ.readMarker(bad), null);
+});
+
+test("step: idle goes, busy waits, a replaced process is done, a dead one dropped, an unseen one waits", () => {
+  const m = { key: "a", version: "2.1.350", at: 0, pid: 101 };
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: true }), "go");
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: false }), "wait");
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 202, idle: true }), "done");
+  assert.match(UQ.step(m, { alive: false, known: true, pid: 101, idle: true }), /^drop:/);
+  assert.equal(UQ.step(m, { alive: true, known: false, pid: undefined, idle: false }), "wait", "the app just started: never dropped for that");
+});
+
+test("queuedWords: the note under the card", () => {
+  assert.equal(UQ.queuedWords({ queued: 3, failed: [] }, { one: "lane", many: "lanes" }), "3 lanes restart as each goes idle");
+  assert.equal(UQ.queuedWords({ queued: 1, failed: ["c"] }, null), "1 agent restart as each goes idle · 1 couldn't restart (c)");
+  assert.equal(UQ.queuedWords({ queued: 0, failed: [] }, null), "No agents on an older version");
+});
+
+test("the wake line is a lifecycle prompt: no self-clear advice on it", () => {
+  assert.equal(promptKind(UQ.WAKE_LINE), "lifecycle");
+});
+
+test("currentCheck: every older agent queued → its line says so and no button; one not queued keeps Restart", () => {
+  const all = SC.currentCheck("2.1.350", "2.1.350", ["2.1.300", "2.1.350", "2.1.300"], null, null, [true, false, true]);
+  assert.equal(all.act, undefined);
+  assert.equal(all.say, "2 agents restart as each goes idle.");
+  const some = SC.currentCheck("2.1.350", "2.1.350", ["2.1.300", "2.1.300"], null, null, [true, false]);
+  assert.equal(some.act, "restart");
+  assert.equal(SC.currentCheck("2.1.350", "2.1.350", ["2.1.300"]).act, "restart", "no queue: the button");
+});
+
+function hook(dir, pane, sid, event = "PostToolUse") {
+  const cfg = path.join(dir, "config.json");
+  if (!fs.existsSync(cfg)) fs.writeFileSync(cfg, JSON.stringify({ selfClear: { on: false } }));
+  const r = spawnSync(process.execPath, [CTX], { input: JSON.stringify({ hook_event_name: event, session_id: sid, transcript_path: path.join(dir, "none.jsonl"), cwd: dir }),
+    env: { ...process.env, CR_CONFIG_FILE: cfg, CR_UPDATE_DIR: path.join(dir, "uw"), CR_SELFCLEAR_DIR: path.join(dir, "sc"), TMUX_PANE: pane }, encoding: "utf8", timeout: 10000 });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : "";
+}
+
+test("cr-context: a queued busy agent is told once per session, with its own wake line; no marker says nothing", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-uq-"));
+  try {
+    fs.mkdirSync(path.join(dir, "uw"));
+    assert.equal(hook(dir, "%7", SID), "", "no marker: silent");
+    fs.writeFileSync(path.join(dir, "uw", "7.json"), JSON.stringify({ key: "a", version: "2.1.350", at: 1, pid: 101 }));
+    const said = hook(dir, "%7", SID);
+    assert.match(said, /restart you on Claude Code 2\.1\.350 as soon as this turn ends/);
+    assert.ok(said.includes(`touch ${path.join(dir, "uw", "7.wake")}`), said);
+    assert.equal(hook(dir, "%7", SID), "", "once per session");
+    assert.match(hook(dir, "%7", "22222222-2222-2222-2222-222222222222"), /restart you/, "a new session hears it again");
+    assert.equal(hook(dir, "%8", SID), "", "another pane's marker is not this agent's");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

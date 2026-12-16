@@ -352,9 +352,9 @@ test("row model: one time on line 1, the label in its tone and the preview on li
   assert.deepEqual(pick(comp), ["1m", "Compacting…", "muted", null]);
   assert.equal(comp.time.fmt, "step");
 
-  const stage = row({ ...base, flushBack: { n: 1, woke: true } }, { stage: "Waiting on push" });
-  assert.deepEqual(pick(stage), ["7:30", "Waiting on push", "stage", null]);
-  assert.equal(headText(stage), "Waiting on push");
+  const stage = row({ ...base, flushBack: { n: 1, woke: true } }, { stage: "Waiting on commit" });
+  assert.deepEqual(pick(stage), ["7:30", "Waiting on commit", "stage", null]);
+  assert.equal(headText(stage), "Waiting on commit");
 
   // Waiting on a lane never changes line 1 or 2 (ruled 2026-11-05 10:16 PM CST): the idle row as ever, plus the pill.
   const wait = row({ ...base, waitingOn: { E: at(12) } });

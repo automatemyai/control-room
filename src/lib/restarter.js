@@ -50,6 +50,7 @@ const GAIN_HOLD_MS = 30 * 1000;         // the session's window count unchanged 
 const ROUND_LEAD_MS = 20 * 60 * 1000;  // the lead's boot wake waits for the others this long at most
 const ROUND_END_MS = 90 * 60 * 1000;   // the round closes: whoever wasn't woken is logged and dropped
 const PROFILE_RETRY_MS = 30 * 60 * 1000;
+const STARTING_KEEP_MS = 60 * 60 * 1000; // a start's record (st.starting) at most this long
 
 const WAKE = Object.freeze({
   reboot: "Your Mac restarted and you were started again. Pick up where you left off.",
@@ -246,6 +247,9 @@ function plan(inp) {
     // key -> why it is not back, this tick only ("consent": its account question is the user's; "rc": Remote Control
     // didn't come back): the account switch's card reads it (main/account-io.js watchdog).
     waits: {},
+    // key -> { at, do, why, pid }: a launch or restart this restarter made, until its new process is seen (the app's
+    // "coming up" words, lib/comingup.js); kept at most STARTING_KEEP_MS.
+    starting: { ...((prev && prev.starting) || {}) },
     at: new Date(now).toISOString(),
   };
   const acts = [], log = [];
@@ -260,6 +264,10 @@ function plan(inp) {
   const out = () => {
     st.wins = (sessionUp ? (inp.windows || []).length : 0) + acts.filter((x) => x.do === "launch" && !(sessionUp && windows.has(x.key))).length;
     st.winsAt = st.wins === (inp.windows || []).length && sessionUp ? winsAt : now; // its own launches change the count too
+    for (const x of acts) if (x.do === "launch" || x.do === "restart") {
+      const r = st.rows[x.key], l = liveBy.get(x.key);
+      st.starting[x.key] = { at: now, do: x.do, why: x.why, pid: (l && l.pid) || (r && r.pid) || 0 };
+    }
     return { state: st, acts: lead ? [...acts.filter((x) => x.key !== lead), ...acts.filter((x) => x.key === lead)] : acts, log, mode };
   };
   for (const [k, t] of Object.entries(st.profTried)) if (!(now - t.at < WOKE_KEEP_MS)) delete st.profTried[k];
@@ -282,6 +290,11 @@ function plan(inp) {
     st.rows[a.key] = cleanRow({ ...a, rc: w !== null ? w : !!a.rc || !!(old && old.rc), account: acct, boxSum: b ? sum(b) : null, boxEmpty: b === "" });
   }
   st.stopped = st.stopped.filter((k) => !liveBy.has(k) && st.rows[k]);
+  // A start seen through: its agent runs on a new process. A start never seen through is dropped after STARTING_KEEP_MS.
+  for (const [k, s] of Object.entries(st.starting)) {
+    const l = liveBy.get(k);
+    if (!s || !(now - s.at < STARTING_KEEP_MS) || (l && l.pid !== s.pid)) delete st.starting[k];
+  }
   // A window gone while the session lives: closed by hand, so forgotten. One still open but not yet running Claude Code
   // (just started, or Claude Code exited in a shell pane) keeps its row and any wake owed to it.
   const windows = new Set(inp.windows || []);
@@ -668,4 +681,4 @@ function plistXml({ label, exec, script, logFile }) {
 `;
 }
 
-module.exports = { plan, bootBusy, FAST_TICK_MS, FAST_BOOT_MS, GAIN_HOLD_MS, SHELL_HOLD_MS, shadowSeen, applyDone, isOwnLine, ownLines, OWN_MIN, movedPick, menuOf, consentOf, consentPick, rcMenuOf, SWITCH_KEEP_MS, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };
+module.exports = { plan, bootBusy, STARTING_KEEP_MS, FAST_TICK_MS, FAST_BOOT_MS, GAIN_HOLD_MS, SHELL_HOLD_MS, shadowSeen, applyDone, isOwnLine, ownLines, OWN_MIN, movedPick, menuOf, consentOf, consentPick, rcMenuOf, SWITCH_KEEP_MS, limitNotice, readPower, turnEnds, plistXml, sum, sameAccount, signedOutPlan, SIGNED_OUT_TICKS, WAKE, REASON, ROUND_LEAD_MS, ROUND_END_MS, PROFILE_RETRY_MS, GRACE_MS, LIMIT_GRACE_MS, TRIES, RC_GRACE_MS, BG_GRACE_MS, SHELL_RETRY_MS, NOTICE_AHEAD_MS };

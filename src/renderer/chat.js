@@ -216,7 +216,7 @@ function logHtml(k, keepTop = false) {
   const working = rec(k).status === "working", subagents = rec(k).subagents || [];
   const waiting = CRState.waitingChip(rec(k), Date.now(), shortName);
   if (!list.length && !working && !subagents.length && !waiting) {
-    const why = esc(CRUi.emptyChat({ transcript: !!rec(k).transcriptPath, running: !!rec(k).running, restarts: typeof lanesRestart === "undefined" || lanesRestart }, typeof groupNames === "undefined" ? null : groupNames));
+    const why = rec(k).coming && rec(k).coming.kind !== "failed" ? "This chat appears once it's up." : esc(CRUi.emptyChat({ transcript: !!rec(k).transcriptPath, running: !!rec(k).running, restarts: typeof lanesRestart === "undefined" || lanesRestart }, typeof groupNames === "undefined" ? null : groupNames));
     return `<div class="empty">${why}</div>`;
   }
   // Each block carries data-bid (a stable key) so only blocks new since the last draw animate in. Only the newest
@@ -326,7 +326,7 @@ function removePending(k, e) { sentPending[k] = (sentPending[k] || []).filter((p
 // ⌘+Enter and the ring's compact: held here and sent when the agent's turn ends (Claude Code has no
 // end-of-turn-only queue). after: a turn must also end after this time (the compact waits for the turn
 // its notes message starts, not the idle state it was sent from).
-const held = {}; // key -> [{ id, text, after, whenFree?, whenBack?, now?, afterPrompt?, note?, draft? }] (draft: the text and attachments it came from)
+const held = {}; // key -> [{ id, text, after, whenFree?, whenBack?, whenUp?, now?, afterPrompt?, note?, draft? }] (draft: the text and attachments it came from)
 // Each carries its caption, so a held bubble never looks already sent, and its id (hid) for its × (compose.js unhold).
 let heldSeq = 0;
 // fail: the red line under it (his 12-09: a failure shows on the thing that failed): a refused send's why, or why a
@@ -358,6 +358,7 @@ function heldCaption(k, h) {
   const name = byKey[k]?.name || k;
   if (h.note) return h.clear ? "Waiting · clears after 'Ready to clear.'" : "Waiting · sends after 'Ready to compact.'";
   if (h.whenBack) return "Waiting · sends when the Mac is back";
+  if (h.whenUp) return `Waiting · sends once ${name} is back`; // its agent coming up (SPEC § Coming up)
   if (h.afterPrompt) return promptOpen(k) ? `Waiting · sends when you answer ${name}` : `Waiting · answer ${name}'s prompt in Terminal`;
   if (h.now) return `Sending to ${name}…`;
   return h.whenFree ? `Waiting · sends when ${name} is free` : `Waiting · sends when ${name} finishes`;

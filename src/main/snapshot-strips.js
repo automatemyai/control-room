@@ -11,8 +11,8 @@ const { fakeFlush } = require("./snapshot-flush");
 const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts", "runs", "deskStatus", "searchChats", "phoneUpdateStatus"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch", "setSetting"]);
 const RUNS = [
-  { name: "Weekly report · Dec 15 run", pos: "Step 11 of 23", line: "Transfer owner funds", segs: "d".repeat(10) + "c" + "t".repeat(12), lead: "Lead" },
-  { name: "Month-end close · November books, second pass", pos: "Step 3 of 6", line: "Reconcile the bank · 5 of 7 · retry 2", needs: true, what: "Approve the journal", segs: "dsctbt", lead: "Lead" },
+  { name: "Weekly report · Dec 15 run", pos: "Step 11 of 23", line: "Transfer owner funds", segs: "d".repeat(10) + "c" + "t".repeat(12), lead: "Lead", stepFor: "12m", total: "1h 48m" },
+  { name: "Month-end close · November books, second pass", pos: "Step 3 of 6", line: "Reconcile the bank · 5 of 7 · retry 2", needs: true, what: "Approve the journal", segs: "dsctbt", lead: "Lead", stepFor: "2h 5m", total: "1d 3h", wait: "47m" },
   { name: "Release · 4.2", pos: "", line: "No update in 3 days", stale: true, segs: "dct", lead: "Lead" },
 ];
 // Runs inside the page: the made-up runs stay through every later push.

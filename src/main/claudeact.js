@@ -3,8 +3,9 @@
 // user's click only:
 // - switch: Anthropic's installer (the first-open page's same command), so a copy that never updates itself is replaced
 //   by the self-updating one; the old copy is left where it is.
-// - restart: every IDLE lane whose running Claude Code is older than the newest one exits and resumes ITS OWN session
-//   (`--resume <id>`, never --continue: many lanes share one folder) on the newest binary. A busy lane is skipped.
+// - restart: the card's click only queues (lib/updatequeue.js, main.js updateQueue); each queued lane, once idle, goes
+//   through restartOne below: exits and resumes ITS OWN session (`--resume <id>`, never --continue: many lanes share one
+//   folder) on the newest binary. restartIdle (all idle ones at once, busy ones skipped) is the earlier shape, kept tested.
 //   Two pane shapes, measured 12-08: a desk lane is a shell pane (claude typed in; pane_start_command empty) → /exit,
 //   wait for the shell, type the resume line; a Start-card window runs claude directly (the window closes when it
 //   exits) → remain-on-exit for the pane first, /exit, wait for the dead pane, respawn-pane with the resume line.
@@ -14,6 +15,10 @@ const { inputBox } = require("../lib/prompt");
 const { shq, launchLine } = require("../lib/onboard");
 const { compareVersions } = require("../lib/selfcheck");
 
+// Every action main's claudeAct takes: the Claude Code card's three and the folder card's two. One list, so a new
+// button cannot ship refused (field report 2026-12-15: "update" was built without being added to main's own list, and
+// the card's "Update Claude Code" answered "Unknown action.").
+const ACTS = ["update", "switch", "restart", "folders", "fsettings"];
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const EXIT_WAIT_MS = 30 * 1000, POLL_MS = 500;
 const EXIT_DIALOG = /Exit and stop tasks/;
@@ -139,4 +144,4 @@ function restartWords(r, w) {
   return parts.join(" · ") || `No ${many} on an older version`;
 }
 
-module.exports = { boxClear, switchInstall, updateNpm, restartIdle, restartOne, restartWords, INSTALL_TIMEOUT_MS };
+module.exports = { ACTS, boxClear, switchInstall, updateNpm, restartIdle, restartOne, restartWords, INSTALL_TIMEOUT_MS };

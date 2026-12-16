@@ -294,7 +294,7 @@ test("phone CSS: the Broadcast sheet takes the shell's visible box and keeps Sen
 
 test("the card's answer box under the keyboard: the card gets the room, and its scrolling part shows the box", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.css"), "utf8");
-  const when = String.raw`\.phone\.kb \.pane\.ans-typing`;
+  const when = String.raw`\.phone\.kb \.pane\[data-ans-typing\]`;
   assert.match(css, new RegExp(when + String.raw` \.composer \{ display: none; \}`));
   assert.match(css, new RegExp(when + String.raw` \.log-wrap \{ min-height: 0; \}`));
   assert.match(css, new RegExp(when + String.raw` \.ask \{ max-height: none; margin-bottom: 8px; \}`));
@@ -303,15 +303,22 @@ test("the card's answer box under the keyboard: the card gets the room, and its 
   assert.equal(S.scrollToShow({ top: 60, bottom: 104 }, { top: 100, bottom: 250 }), -48, "above: up to its top edge less the pad");
   assert.equal(S.scrollToShow({ top: 120, bottom: 164 }, { top: 100, bottom: 250 }), 0, "in sight: nothing moves");
   const phone = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.js"), "utf8");
-  assert.match(phone, /closest\("\.pane"\)\?\.classList\.add\("ans-typing"\)/);
-  assert.match(phone, /closest\("\.pane"\)\?\.classList\.remove\("ans-typing"\)/);
+  assert.match(phone, /closest\("\.pane"\)\?\.setAttribute\("data-ans-typing", ""\)/);
+  assert.match(phone, /closest\("\.pane"\)\?\.removeAttribute\("data-ans-typing"\)/);
+  // 2026-12-15: an attribute, never a class. Every state push rewrites the pane's class list, which took the mark away.
+  const appJs = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "app.js"), "utf8");
+  assert.match(appJs, /function refreshPanes\(\) \{[\s\S]{0,400}?p\.className = `pane /, "why: refreshPanes owns the pane's classes");
+  assert.doesNotMatch(phone + css, /classList\.\w+\("ans-typing"\)|\.pane\.ans-typing/, "no class mark is left");
+  assert.doesNotMatch(appJs, /data-ans-typing|removeAttribute\(/, "refreshPanes leaves the pane's attributes alone");
   assert.match(phone, /const part = inp\.closest\("\.ask-stack"\) \|\| inp\.closest\("\.ask"\)/);
-  assert.match(phone, /classList\.remove\("full"\)\);\n  showAnswerBoxSoon\(\);\n\}/, "the keyboard arriving or leaving looks again");
+  assert.match(phone, /removeAttribute\("data-ans-moved"\); \}\);\n  showAnswerBoxSoon\(\);\n\}/, "the keyboard arriving or leaving looks again");
+  assert.match(phone, /if \(by\) \{ part\.scrollTop \+= by; part\.setAttribute\("data-ans-moved", ""\); \}/, "a part it scrolled is marked");
+  assert.match(phone, /if \(!kb\) document\.querySelectorAll\("\[data-ans-moved\]"\)\.forEach\(\(el\) => \{ el\.scrollTop = 0;/, "and goes back to the top when the keyboard leaves");
   // 0.1.43: the mark follows the real focus on every fit of the shell, and the phone log says what it found.
   const view = fs.readFileSync(path.join(__dirname, "..", "src", "phone", "viewport.js"), "utf8");
   assert.match(view, /if \(typeof syncAnsTyping === "function"\) syncAnsTyping\(\);/, "every fit sets the mark again");
   assert.match(phone, /^var lastAns = "";/m, "a var: viewport.js fits while phone.js is still loading");
-  assert.match(phone, /forEach\(\(p\) => \{ if \(p !== own\) p\.classList\.remove\("ans-typing"\); \}\)/, "no other pane keeps it");
-  assert.match(phone, /if \(!had\) \{ own\.classList\.add\("ans-typing"\); showAnswerBoxSoon\(\); \}/);
+  assert.match(phone, /forEach\(\(p\) => \{ if \(p !== own\) p\.removeAttribute\("data-ans-typing"\); \}\)/, "no other pane keeps it");
+  assert.match(phone, /if \(!had\) \{ own\.setAttribute\("data-ans-typing", ""\); showAnswerBoxSoon\(\); \}/);
   assert.match(phone, /const line = `ans mark=/, "one ans line for the phone log");
 });

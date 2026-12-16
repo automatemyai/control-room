@@ -118,9 +118,9 @@ test("undo: 3 s for every send but Hold", () => {
 test("one lock line names the held lanes by stage", () => {
   const { lockLine } = require("../src/lib/broadcast");
   assert.equal(lockLine([]), "");
-  assert.equal(lockLine([{ name: "A", stage: "Waiting on push" }, { name: "C", stage: "Waiting on push" }]),
-    "A and C are waiting on the push. “Send when free” gives it to them after; the rest get it now.");
-  assert.match(lockLine([{ name: "A", stage: "Waiting on push" }, { name: "B", stage: "Signed off" }]), /^A is waiting on the push; B is signed off/);
+  assert.equal(lockLine([{ name: "A", stage: "Waiting on commit" }, { name: "C", stage: "Waiting on commit" }]),
+    "A and C are waiting on the commit. “Send when free” gives it to them after; the rest get it now.");
+  assert.match(lockLine([{ name: "A", stage: "Waiting on commit" }, { name: "B", stage: "Signed off" }]), /^A is waiting on the commit; B is signed off/);
 });
 
 test("pill: n of m replied, need-you count, failures out of the total; sidebar marks", () => {

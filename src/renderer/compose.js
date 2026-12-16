@@ -66,7 +66,7 @@ function suggestHtml(k) {
   return `<button class="suggest" data-suggest="${esc(k)}" data-prompt="${m.id}" title="Put this prompt in the message">${esc(m.label)}</button>`;
 }
 
-// During a flush, a lane in a lock stage (Waiting on push, Signed off; flushview.js) gets friction: one compact amber
+// During a flush, a lane in a lock stage (Waiting on commit, Signed off; flushview.js) gets friction: one compact amber
 // line saying why (a tap shows the whole sentence, the Mac's tooltip too), and Send asks "Send now" or "Send when free"
 // (sendpop.js).
 function lockbarHtml(k) {
@@ -275,7 +275,7 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
   const text = [d.text.trim(), d.files.map((f) => f.path).join("\n")].filter(Boolean).join("\n\n");
   const fill = d.fill, button = CRButton.forDraft(fill, d.text, d.files.length), tagged = button ? { button, fill } : {};
   // A prompt open (needs-you, or its card): never refused, held until it is answered (CRHeld.holdKind).
-  const kind = CRHeld.holdKind({ offline, locked: !anyway && !!lockOf(k), prompt: promptOpen(k), afterTurn, working: rec(k).status === "working" });
+  const kind = CRHeld.holdKind({ offline, locked: !anyway && !!lockOf(k), prompt: promptOpen(k), afterTurn, working: rec(k).status === "working", coming: !!rec(k).coming });
   if (kind) { holdDraft(k, text, { ...kind, ...tagged }); return; }
   // The user's bubble goes up the instant the user presses Enter (before the typing into the pane finishes), so it is
   // never beaten on screen by the "Thinking…" line; a refused send takes it back and restores the draft.
@@ -296,7 +296,7 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
   // refused one comes back ahead of the new typing (CRHeld.restore), never over it.
   if (!r.ok && PROMPT_REFUSAL.test(r.error || "")) { // the prompt opened while it was going out: hold it after all
     removePending(k, entry);
-    holdDraft(k, text, { afterPrompt: true, ...tagged }, saved);
+    holdDraft(k, text, { ...(rec(k).coming ? { whenUp: true } : { afterPrompt: true }), ...tagged }, saved); // coming up: its start screen
     return;
   }
   if (!r.ok && r.offline) { // the Mac stopped answering as it went out (it never got it): held for when it is back
@@ -362,7 +362,7 @@ async function flushHeld(k) {
   if (connOffline() || flushHeld.busy?.[k]) return;
   // Back from offline: "when back" entries become what a Send now would be, decided on the fresh state.
   if ((held[k] || []).some((h) => h.whenBack)) {
-    held[k] = CRHeld.backOnline(held[k], () => CRHeld.holdKind({ locked: !!lockOf(k), prompt: promptOpen(k) }));
+    held[k] = CRHeld.backOnline(held[k], () => CRHeld.holdKind({ locked: !!lockOf(k), prompt: promptOpen(k), coming: !!rec(k).coming }));
     renderLog(k);
   }
   // A refused send (failed) waits at the end for its Retry; it never goes by itself.
@@ -371,8 +371,8 @@ async function flushHeld(k) {
   // Before mayFlush: it holds a note back while the lane works, and the idle clock must restart on every working tick, or a
   // long notes turn ran it out and the clear was dropped the moment the turn ended.
   if (list && list.length && list[0].note && (st === "working" || r0.dialog)) list[0].idleSeen = 0;
-  if (!list || !list.length || list[0].failed || !CRHeld.mayFlush(list[0], { status: st, dialog: r0.dialog })) return;
-  if (list[0].whenFree && lockOf(k)) return; // still waiting on the push, or signed off
+  if (!list || !list.length || list[0].failed || !CRHeld.mayFlush(list[0], { status: st, dialog: r0.dialog, coming: !!r0.coming })) return;
+  if (list[0].whenFree && lockOf(k)) return; // still waiting on the commit, or signed off
   if (!CRHeld.turnBegan(list[0], r0.since)) { if (list[0].note) heldWaitIdle(k, list[0]); return; }
   if (list[0].note) { // the ring's compact or clear: only after "Ready to compact." / "Ready to clear." (compact.js)
     const why = compactGate(k, list[0]);
@@ -381,7 +381,7 @@ async function flushHeld(k) {
     if (list[0].clear) { held[k] = list.slice(1); renderLog(k); clearGo(k); return; } // nothing typed: main clears it
   }
   let n = 1;
-  if (!isCommand(list[0])) while (n < list.length && !list[n].failed && !isCommand(list[n]) && !list[n].after && !list[n].whenFree === !list[0].whenFree && !list[n].afterPrompt === !list[0].afterPrompt && !list[n].now === !list[0].now) n++;
+  if (!isCommand(list[0])) while (n < list.length && !list[n].failed && !isCommand(list[n]) && !list[n].after && !list[n].whenFree === !list[0].whenFree && !list[n].afterPrompt === !list[0].afterPrompt && !list[n].now === !list[0].now && !list[n].whenUp === !list[0].whenUp) n++;
   const text = list.slice(0, n).map((h) => h.text).join("\n\n");
   // The ones being typed now can no longer be pulled back (their × answers "Already sent").
   const going = new Set(list.slice(0, n).map((h) => (h.id ||= "h" + (++heldSeq))));

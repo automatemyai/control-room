@@ -288,10 +288,13 @@ const FISH_ID = /^[a-z]{1,24}$/;
 // A linked Mac's run strips (its workflows add-on's lib.js stripOf, already words): each field checked and cut, at most 8,
 // so that Mac's open runs show atop its agents here. Read only there and here: a strip is not a button.
 const STRIP_SEGS = /^[bcdst]{0,64}$/;
+const STRIP_TIME = /^(<1m|\d{1,2}m|\d{1,2}h( \d{1,2}m)?|\d{1,4}d( \d{1,2}h)?)$/; // lib/ui.js runAgo's words, nothing else
 function stripsOf(list) {
   const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const time = (v) => (typeof v === "string" && STRIP_TIME.test(v) ? v : "");
   return (Array.isArray(list) ? list : []).filter((w) => w && typeof w === "object" && !Array.isArray(w)).slice(0, 8).map((w) => ({
     name: str(w.name, 120), pos: str(w.pos, 40), line: str(w.line, 200), needs: w.needs === true, stale: w.stale === true, what: str(w.what, 200), lead: str(w.lead, 64),
+    stepFor: time(w.stepFor), total: time(w.total), wait: time(w.wait),
     helpers: (Array.isArray(w.helpers) ? w.helpers : []).filter((h) => typeof h === "string").slice(0, 12).map((h) => h.slice(0, 80)),
     segs: typeof w.segs === "string" && STRIP_SEGS.test(w.segs) ? w.segs : "" })).filter((w) => w.name);
 }
@@ -301,11 +304,11 @@ function stripsOf(list) {
 const FLUSH_SEGS = 8;
 function flushOf(f, keys) {
   if (!f || f.phase !== "running" || !Number.isFinite(f.n) || !Number.isInteger(f.step) || f.step < 0 || f.step > FLUSH_SEGS) return null;
-  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : ""), time = (v) => (typeof v === "string" && STRIP_TIME.test(v) ? v : "");
   const lanes = f.lanes && typeof f.lanes === "object" && !Array.isArray(f.lanes) ? f.lanes : {};
   return { n: f.n, step: f.step,
     strip: { name: str(f.title, 120) || "Flush " + f.n, pos: `Step ${Math.min(f.step, FLUSH_SEGS - 1) + 1} of ${FLUSH_SEGS}`, line: [str(f.label, 120), str(f.count, 60)].filter(Boolean).join(" · "),
-      needs: false, stale: false, what: "", lead: "", helpers: [], segs: Array.from({ length: FLUSH_SEGS }, (_, i) => (i < f.step ? "d" : i === f.step ? "c" : "t")).join("") },
+      needs: false, stale: false, what: "", lead: "", stepFor: time(f.stepFor), total: time(f.total), wait: "", helpers: [], segs: Array.from({ length: FLUSH_SEGS }, (_, i) => (i < f.step ? "d" : i === f.step ? "c" : "t")).join("") },
     keys: Object.keys(lanes).filter((key) => keys.has(key) && lanes[key] && lanes[key].group === "flush") };
 }
 // A linked Mac's robots running or needing a look (its robots add-on's `shown`): a name, a health this page draws and

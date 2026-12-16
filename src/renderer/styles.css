@@ -453,6 +453,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 /* ---------- Phase 3: permission / question card above the composer ---------- */
 .ask-slot:empty, .conn-slot:empty, .start-slot:empty { display: none; }
 .start-card .start-err { margin-top: 4px; color: var(--red-ink); } /* main's refusal (agentstart.js), under the folder line */
+.start-coming .spin { align-self: center; } /* coming up (agentstart.js): the spinner stands where the dot is */
 .ask { margin: 8px max(12px, calc((100% - 784px) / 2)) 0; border: .5px solid var(--line-strong); border-radius: 14px; background: var(--panel); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 24px -14px rgba(0,0,0,.28); max-height: 55vh; overflow-y: auto; user-select: text; }
 /* The permission sheet (card.js permissionHtml): calm, sentence case, one accent dot by the lane. */
 .ask-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); align-self: center; }
@@ -1034,5 +1035,6 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .rs-b { background: var(--amber); }
 .rs-c b { display: block; height: 100%; background: var(--mint); animation: rs-breathe 1.8s ease-in-out infinite; }
 .rstrip.needs .rs-c b { background: var(--orange); animation: none; }
+.rs-foot { display: flex; justify-content: space-between; margin-top: 5px; font-family: var(--mono); font-size: 10.5px; line-height: 14px; color: var(--faint-text); font-variant-numeric: tabular-nums; }
 .rstrip.stale { opacity: .55; }
 @keyframes rs-breathe { 0%,100% { opacity: 1 } 50% { opacity: .4 } }

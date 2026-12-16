@@ -130,11 +130,11 @@ const ROW_MODES = {
 };
 function rowModeBadge(shown, labels) {
   const v = shown || {};
-  if (v.switching) return { icon: "", asks: false, cls: "switching", tip: "Switching…" };
+  if (v.switching) return { icon: "", asks: false, cls: "switching", tip: "Switching…", label: "Switching…" };
   const m = ROW_MODES[v.mode];
   if (!m) return null;
   const name = (labels && labels[v.mode]) || v.mode, to = (labels && labels[nextMode(v.mode)]) || nextMode(v.mode);
-  return { icon: m.icon, asks: m.asks, cls: m.asks ? "asks" : "free", tip: `${name}: ${m.says}. Click to switch to ${to}.` };
+  return { icon: m.icon, asks: m.asks, cls: m.asks ? "asks" : "free", label: `${name}: ${m.says}.`, tip: `${name}: ${m.says}. Click to switch to ${to}.` }; // label: the phone's words, where the mark takes no tap
 }
 
 // The model picker, both doors (SPEC "Model switch"; ruled 2026-11-12). Main writes a request the lanes watchdog
@@ -282,16 +282,29 @@ function runBar(segs, nowAttr = "", extra = "") {
   if (!runs.length) return "";
   return `<span class="rs-bar" aria-hidden="true">${runs.map((r) => `<i class="rs-seg rs-${r[0]}" style="flex-grow:${r.length}">${r[0] === "c" ? `<b${nowAttr}></b>` : ""}</i>`).join("")}${extra}</span>`;
 }
+// How long, in a strip's few characters: "<1m", "12m", "1h 48m", "2h", "1d 3h", "4d". "" when not a time that has passed.
+function runAgo(ms) {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "";
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (m < 1) return "<1m";
+  if (h < 1) return `${m}m`;
+  if (d < 1) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+  return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
+}
+// o.wait: how long it has waited on the user ("47m"), beside "Needs you". o.stepFor / o.total: the caption under the bar,
+// "12m on this step" left and "1h 48m total" right (ruled 2026-12-15, mockup addons/workflows/mockups/strip-times-*.html
+// option E); either alone keeps its side; neither, or a stale strip: no caption, and the strip is one line shorter.
 function runStrip(o, esc) {
   const tag = o.tag === "button" ? "button" : "div";
-  const side = o.needs ? `<span class="rs-needs">Needs you</span>` : o.pos ? `<span class="rs-pos">${esc(o.pos)}</span>` : "";
+  const foot = !o.stale && (o.stepFor || o.total) ? `<span class="rs-foot"><span>${o.stepFor ? esc(o.stepFor) + " on this step" : ""}</span><span>${o.total ? esc(o.total) + " total" : ""}</span></span>` : "";
+  const side = o.needs ? `<span class="rs-needs">Needs you${o.wait ? " · " + esc(o.wait) : ""}</span>` : o.pos ? `<span class="rs-pos">${esc(o.pos)}</span>` : "";
   const line = [o.needs ? o.pos : "", o.line].filter(Boolean).join(" · ");
   return `<${tag}${tag === "button" ? ` type="button"` : ""} class="rstrip${o.cls ? " " + o.cls : ""}${o.stale ? " stale" : ""}${o.needs ? " needs" : ""}"${o.tip ? ` title="${esc(o.tip)}"` : ""}${o.attrs || ""}>` +
     `<span class="rs-head"><span class="rs-name">${esc(o.name)}</span>${side}${o.tail || ""}</span>` +
-    (line ? `<span class="rs-line">${esc(line)}</span>` : "") + (o.stale ? "" : runBar(o.segs, o.nowAttr)) + `</${tag}>`;
+    (line ? `<span class="rs-line">${esc(line)}</span>` : "") + (o.stale ? "" : runBar(o.segs, o.nowAttr)) + foot + `</${tag}>`;
 }
 
-const api = { runBar, runStrip, attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
+const api = { runBar, runAgo, runStrip, attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
   nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
 if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -43,8 +43,9 @@ function contextTokens(lines) {
   return null;
 }
 
-// Control Room's lifecycle lines (the ring's notes message, a wake line, a refusal) and the button tag before them.
-const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Clear refused:)/;
+// Control Room's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
+// WAKE_LINE —, a refusal) and the button tag before them.
+const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 

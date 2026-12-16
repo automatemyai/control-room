@@ -115,14 +115,17 @@ function compareVersions(a, b) {
 // this Mac runs a copy that never updates itself and is not npm's (the first-open page's same installer), "update" when
 // it is npm's (the same package, at the newest stable version, where it already is), else "restart"
 // when lanes still run an older binary (idle ones restart on the click). Updates turned off: no button (a setting).
-function currentCheck(version, newest, laneVersions = [], w = null, inst = null) {
+// queued[i]: lane i is already in the update queue (lib/updatequeue.js): while every older lane is, the card says so
+// and offers no button.
+function currentCheck(version, newest, laneVersions = [], w = null, inst = null, queued = []) {
   const name = "Claude Code up to date";
   if (!version || !newest) return check("version-current", name, "unknown", !version ? "no installed version" : "the newest version could not be fetched");
   // An npm install can run ahead of the stable channel (12-08: installed 2.1.337, stable 2.1.332), and the card then
   // read "newest 2.1.332". A lane is behind when it runs older than what a restart would give it: the newer of the two.
   const ahead = compareVersions(version, newest) > 0;
   const target = ahead ? version : newest;
-  const older = laneVersions.filter((v) => typeof v === "string" && v && compareVersions(v, target) < 0).length;
+  const olderAt = laneVersions.map((v, i) => (typeof v === "string" && v && compareVersions(v, target) < 0 ? i : -1)).filter((i) => i >= 0);
+  const older = olderAt.length, waiting = older > 0 && olderAt.every((i) => queued[i]);
   const lanes = older ? `; ${plural(older, wordsOf(w).one, wordsOf(w).many)} on an older version: restart when idle` : "";
   const how = inst && !inst.ok && inst.why ? `; install: ${inst.why}` : "";
   const stale = compareVersions(version, newest) < 0;
@@ -131,8 +134,12 @@ function currentCheck(version, newest, laneVersions = [], w = null, inst = null)
   const c = check("version-current", name, "fail", `${head}${lanes}${how}`);
   // An npm copy is updated where it is (field report 2026-12-15: launchers that start `claude` from PATH keep running the
   // npm copy after a switch, so the switch alone fixed nothing there); any other copy that can't update itself: switch.
+  // `say`: the card's one line, this Mac's own numbers instead of the table's general sentence (ruled 2026-12-15: the
+  // card repeated itself). Versions, counts and names only, as every reason.
+  c.say = stale ? `Installed ${version}; the newest is ${newest}.` : `${plural(older, wordsOf(w).one, wordsOf(w).many)} still ${older === 1 ? "runs" : "run"} a version older than ${target}.`;
   if (stale && inst && !inst.ok && inst.why === "npm") c.act = "update";
   else if (stale && inst && !inst.ok && inst.why === "other") c.act = "switch";
+  else if (waiting) c.say = `${plural(older, wordsOf(w).one, wordsOf(w).many)} restart as each goes idle.`;
   else if (older) c.act = "restart";
   return c;
 }
@@ -219,6 +226,24 @@ function clearWiringCheck(settings, on) {
   return missing.length
     ? check("hooks-clear", name, "fail", "self-clear is on but cr-context.mjs is not wired on " + missing.join(", ") + " (agents get no advice to clear)")
     : check("hooks-clear", name, "pass", "cr-context.mjs on UserPromptSubmit and PostToolUse");
+}
+
+// What lets agents find each other (SPEC "Agent lookup"): cr-message.mjs on PreToolUse for SendMessage (a send to a
+// stale name is stopped with the right one) and cr-context.mjs on UserPromptSubmit (it tells each agent the others at
+// its first prompt). A Mac wired before 2026-12-10 lacks the first (field report 12-15); add-listen-hooks.mjs adds both.
+const MESSAGE_FILE = /cr-message\.mjs/;
+function agentsWiringCheck(settings) {
+  const name = "Agent messaging hook wiring";
+  if (!settings || typeof settings !== "object") return check("hooks-agents", name, "fail", "~/.claude/settings.json could not be read");
+  const hooks = settings.hooks && typeof settings.hooks === "object" ? settings.hooks : {};
+  if (unwired(hooks, HOOK_WIRING).length === HOOK_WIRING.length) return { ...check("hooks-agents", name, "unknown", "the hooks are not set up on this Mac (see Hook wiring)"), note: "Waits on setup" };
+  const has = (ev, tool, file) => (Array.isArray(hooks[ev]) ? hooks[ev] : []).some((g) =>
+    g && covers(g.matcher, tool) && Array.isArray(g.hooks) && g.hooks.some((h) => h && typeof h.command === "string" && file.test(h.command)));
+  const missing = [];
+  if (!has("PreToolUse", "SendMessage", MESSAGE_FILE)) missing.push("cr-message.mjs is not wired on PreToolUse(SendMessage): a message to an old or wrong name is not caught");
+  if (!has("UserPromptSubmit", "*", CONTEXT_FILE)) missing.push("cr-context.mjs is not wired on UserPromptSubmit: agents are not told who the other agents are");
+  return missing.length ? check("hooks-agents", name, "fail", missing.join("; "))
+    : check("hooks-agents", name, "pass", "cr-message.mjs on SendMessage, cr-context.mjs on UserPromptSubmit");
 }
 
 // A transcript's last turn: the newest user or assistant row's time (ms), or 0. Not the file's mtime: an idle 2.1.285
@@ -446,14 +471,14 @@ function startCapsCheck(cfg, chars) {
   const files = cfg && cfg.startCaps && Array.isArray(cfg.startCaps.files) ? cfg.startCaps.files.filter((f) => f && typeof f.path === "string" && f.cap > 0) : [];
   if (!files.length) return null;
   const name = "Start files within their caps";
-  const bad = [];
+  const bad = [], said = []; // said: the same, by file name alone (the card's line; the whole path stays behind Details)
   for (const f of files) {
-    const n = chars(f.path);
-    if (n == null) bad.push(`${f.path} can't be read`);
-    else if (n > f.cap) bad.push(`${f.path} is ${n.toLocaleString("en-US")} characters, cap ${Number(f.cap).toLocaleString("en-US")}`);
+    const n = chars(f.path), base = f.path.split("/").filter(Boolean).pop() || f.path;
+    if (n == null) { bad.push(`${f.path} can't be read`); said.push(`${base} can't be read`); }
+    else if (n > f.cap) { const size = `is ${n.toLocaleString("en-US")} characters, cap ${Number(f.cap).toLocaleString("en-US")}`; bad.push(`${f.path} ${size}`); said.push(`${base} ${size}`); }
   }
   if (!bad.length) return check("start-caps", name, "pass", `${plural(files.length, "file")} within their caps`);
-  return check("start-caps", name, "fail", bad.join("; "));
+  return { ...check("start-caps", name, "fail", bad.join("; ")), say: said.join("; ") + "." };
 }
 
 // Tailscale, where the phone door is set up (lib/tailnet.js). t: { backend (tailnet backendOf, null = no answer),
@@ -469,6 +494,41 @@ function tailnetCheck(t) {
   if (t.backend == null) return check("tailnet", name, "unknown", "Tailscale did not answer");
   if (t.backend === "NeedsLogin") return check("tailnet", name, "fail", "Tailscale is signed out on this Mac: sign in from its menu");
   return check("tailnet", name, "fail", "Tailscale is off on this Mac, so your phone and other views can't reach it: turn it on from its menu" + (rec && rec.why === "failed" ? " (it would not turn on by itself after the last restart)" : ""));
+}
+
+// Tools up to date (ruled 2026-12-15 4:19 PM CST): the few command-line tools the app and its agents lean on, where
+// Homebrew installed them. t: { installed: `brew list --versions <TOOLS>` output (null: no answer), outdated: `brew
+// outdated --json=v2` output (null: no answer), listAt: when Homebrew's own list was last fetched (ms, null: unknown),
+// now } or null (no Homebrew) → the row is left out, as it is when Homebrew installed none of them. Homebrew compares
+// against its LOCAL list (nothing is fetched here), so the reason says how old that list is, and a list past
+// TOOLS_OLD_MS with nothing behind is unknown, never a pass. Nothing is installed from here: the reason names the
+// commands for the keeper (the running agents live in tmux and run node, so those two wait for idle agents). Reasons hold tool names and versions only.
+const TOOLS = ["git", "gh", "node", "tmux"];
+const TOOLS_OLD_MS = 30 * DAY_MS;
+const toolWord = (s) => String(s).replace(/[^\w.@+-]/g, "").slice(0, 40);
+function toolsCheck(t) {
+  if (!t) return null;
+  const name = "Tools up to date";
+  if (typeof t.installed !== "string") return check("tools", name, "unknown", "Homebrew did not answer");
+  const have = new Map();
+  for (const line of t.installed.split("\n")) {
+    const p = line.trim().split(/\s+/);
+    if (p.length >= 2 && TOOLS.includes(p[0])) have.set(p[0], toolWord(p[p.length - 1]));
+  }
+  if (!have.size) return null;
+  let out = null;
+  try { out = JSON.parse(t.outdated); } catch { out = null; }
+  if (!out || !Array.isArray(out.formulae)) return check("tools", name, "unknown", "Homebrew did not answer");
+  const behind = out.formulae.filter((f) => f && have.has(f.name) && !f.pinned && f.current_version);
+  const days = Number.isFinite(t.listAt) && Number.isFinite(t.now) ? Math.max(0, Math.floor((t.now - t.listAt) / DAY_MS)) : null;
+  const age = days == null ? "the age of Homebrew's list is not known" : days === 0 ? "Homebrew's list is from today" : `Homebrew's list is ${plural(days, "day")} old`;
+  if (behind.length) {
+    const names = TOOLS.filter((n) => behind.some((f) => f.name === n));
+    const lines = names.map((n) => `${n} ${have.get(n)} → ${toolWord(behind.find((f) => f.name === n).current_version)}`);
+    return { say: `Behind: ${lines.join(", ")}.`, ...check("tools", name, "fail", `${lines.join("; ")} (${age}). To update: brew update, then brew upgrade ${names.join(" ")}${names.some((n) => n === "tmux" || n === "node") ? " (tmux and node only while no agent is working)" : ""}`) };
+  }
+  if (days == null || days * DAY_MS > TOOLS_OLD_MS) return { ...check("tools", name, "unknown", `${age}: run brew update, then check again`), note: "Homebrew's list is old" };
+  return check("tools", name, "pass", `${TOOLS.filter((n) => have.has(n)).map((n) => `${n} ${have.get(n)}`).join(", ")} (${age})`);
 }
 
 // cfg: the whole config.json object. No keeper in it → null (no one to run the steps; the row is left out). Config
@@ -512,6 +572,6 @@ function noticeText(view) {
 
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
-  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, listenWiringCheck, clearWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
+  nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, agentsWiringCheck, listenWiringCheck, clearWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, TOOLS, toolsCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
 };

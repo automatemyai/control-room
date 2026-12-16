@@ -787,3 +787,17 @@ test("shadow trace: Remote Control turned off in Settings is not held and not sa
   const one = shadow({ power: RCP(null, { a: "off" }), live: [agent("a", { age: OLD }), agent("b", { age: OLD })] });
   assert.deepEqual(one.lines, ["seen: b: Remote Control is off; held (never linked here, so not this restarter's to bring back)"]);
 });
+
+test("a launch or restart is recorded as starting until its new process is seen", () => {
+  const s1 = tick({ live: [agent("a")] }).state;
+  const r = tick({ prev: s1, account: "n@y.z", live: [agent("a")] });
+  assert.deepEqual(does(r), ["restart:a"]);
+  const s = r.state.starting.a;
+  assert.deepEqual([s.at, s.do, s.pid], [T0, "restart", 100]);
+  // Same process next tick: still starting. A new process: dropped.
+  assert.ok(tick({ prev: r.state, account: "n@y.z", now: T0 + 1000, live: [agent("a")] }).state.starting.a);
+  assert.equal(tick({ prev: r.state, account: "n@y.z", now: T0 + 1000, live: [agent("a", { pid: 200 })] }).state.starting.a, undefined);
+  // Never seen through: dropped after STARTING_KEEP_MS.
+  const old = { ...r.state, starting: { a: { at: T0 - R.STARTING_KEEP_MS, do: "launch", pid: 0 } } };
+  assert.equal(tick({ prev: old, account: "n@y.z", live: [] }).state.starting.a, undefined);
+});

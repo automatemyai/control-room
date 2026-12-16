@@ -37,14 +37,14 @@ test("parseRun: tolerant of bad JSON, unknown fields ignored, another workflow's
   assert.equal(r.runId, "4-2");
   assert.equal(r.owners, undefined);
   assert.equal(r.steps.length, 4);
-  assert.deepEqual(r.steps[2], { id: "8b", title: "Gates", status: "current", appliesTo: 7, done: 5, retry: 2 });
+  assert.deepEqual(r.steps[2], { id: "8b", title: "Gates", status: "current", appliesTo: 7, done: 5, retry: 2, startedAt: null });
   assert.deepEqual(r.helpers, [{ name: "One", state: "ready", for: "" }, { name: "Two", state: "", for: "" }]);
   // The barest file: only a status. The run id is the file's name; every list is empty.
   const bare = W.parseRun('{"status":"open"}', ENTRY, "2026-01");
   assert.deepEqual([bare.runId, bare.steps, bare.helpers, bare.waiting, bare.updatedAt], ["2026-01", [], [], [], null]);
   // Wrong types never throw: a bad step status reads as to do, bad rows are dropped.
   const odd = W.parseRun(JSON.stringify({ status: "open", steps: [3, null, { id: 7, title: ["x"], status: "nope" }], helpers: "x", waiting_on: [{ what: "no who" }, "x"], updated_at: {} }), ENTRY, "f");
-  assert.deepEqual(odd.steps, [{ id: "7", title: "", status: "todo", appliesTo: null, done: null, retry: 0 }]);
+  assert.deepEqual(odd.steps, [{ id: "7", title: "", status: "todo", appliesTo: null, done: null, retry: 0, startedAt: null }]);
   assert.deepEqual([odd.helpers, odd.waiting], [[], []]);
 });
 
@@ -211,4 +211,22 @@ test("core's seams: the page takes every push, main carries the strips, the conf
   assert.equal(typeof require("../../../main/config").workflows, "function");
   assert.match(read("keeper/README.md"), /`workflows\.md`/);
   assert.match(read("keeper/workflows.md"), /template\.json/);
+});
+
+// Ruled 2026-12-15 (option E of mockups/strip-times-*.html): a caption under the bar and how long it has waited.
+test("times: the step's and the run's from optional started_at, the wait from the earliest since; none on a stale strip", () => {
+  const at = (min) => new Date(T0 - min * 60000).toISOString();
+  const steps = run().steps.map((s) => (s.id === "8b" ? { ...s, started_at: at(12) } : s));
+  const s = strip({ steps, started_at: at(108), waiting_on: [{ who: "user", what: "a", since: at(20) }, { who: "Two", what: "b", since: at(300) }, { who: "user", what: "c", since: at(47) }] });
+  assert.deepEqual([s.stepFor, s.total, s.wait], ["12m", "1h 48m", "47m"]);
+  // A lead that writes no times (every run file before this): the strip is as it was.
+  assert.deepEqual([strip().stepFor, strip().total, strip().wait], ["", "", ""]);
+  assert.equal(strip({ waiting_on: [{ who: "user", what: "a" }] }).wait, "");
+  // A time ahead of now, or not a time: no words, never a negative or NaN.
+  assert.deepEqual([strip({ started_at: new Date(T0 + 60000).toISOString() }).total, strip({ started_at: "soon" }).total, strip({ started_at: {} }).total], ["", "", ""]);
+  // Only the CURRENT step's start counts.
+  assert.equal(strip({ steps: run().steps.map((x) => (x.id === "1" ? { ...x, started_at: at(500) } : x)) }).stepFor, "");
+  const stale = strip({ steps, started_at: at(108), updated_at: "2026-01-07T00:00:00Z", waiting_on: [{ who: "user", what: "a", since: at(20) }] });
+  assert.deepEqual([stale.stale, stale.stepFor, stale.total, stale.wait], [true, "", "", ""]);
+  assert.match(fs.readFileSync(path.join(DIR, "renderer.js"), "utf8"), /stepFor: w\.stepFor, total: w\.total, wait: w\.wait/);
 });

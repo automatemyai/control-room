@@ -54,10 +54,13 @@ window.addEventListener("blur", railRelease);
 
 // The mode mark on every row, both doors (CRUi.rowModeBadge; SPEC "Mode on every row"): the bolt runs without stopping
 // to ask, the pencil or hand stops for his OK; a click flips it as the composer's Mode button does (compose.js).
+// On the phone it only shows (reported 2026-12-15 7:51 PM CST: a thumb aiming for the row flipped the mode): no
+// data-rowmode, so the tap opens the agent like the rest of its row; the mode changes in the chat's + sheet.
 function rowModeHtml(k) {
   const b = CRUi.rowModeBadge(shownMode(k), MODE_LABEL);
   if (!b) return "";
   const inner = b.cls === "switching" ? '<span class="spin"></span>' : ICON[b.icon];
+  if (window.CR_PHONE) return `<span class="rmode ${b.cls}" role="img" aria-label="${esc(b.label || b.tip)}">${inner}</span>`;
   return `<span class="rmode ${b.cls}" role="button" tabindex="0" data-rowmode="${esc(k)}" title="${esc(b.tip)}" aria-label="${esc(b.tip)}">${inner}</span>`;
 }
 

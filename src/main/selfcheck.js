@@ -65,6 +65,32 @@ async function newestVersion(url = NEWEST_URL) {
   } catch { return null; }
 }
 
+// The Tools row's reads (lib/selfcheck.js toolsCheck): two questions to Homebrew and the age of its own list. READ ONLY:
+// HOMEBREW_NO_AUTO_UPDATE keeps Homebrew from fetching anything (measured 2026-12-15 on 7.0.19: its cached list's
+// files kept their times), so the answer compares against the list it already has. null: no Homebrew on this Mac.
+const BREW_BINS = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"];
+async function toolsNow(env = process.env, home = os.homedir()) {
+  const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+  const bin = findBin(BREW_BINS, "brew", { env, isFile });
+  if (!bin) return null;
+  const quiet = { ...env, HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_ANALYTICS: "1", HOMEBREW_NO_ENV_HINTS: "1" };
+  // `list --versions` exits 1 when one of the names is not installed and still prints the rest: only a kill is no answer.
+  const ask = (args) => new Promise((resolve) => execFile(bin, args, { timeout: 15000, maxBuffer: 4 << 20, env: quiet, cwd: os.tmpdir() },
+    (err, stdout) => resolve(err && (err.killed || typeof err.code !== "number") ? null : String(stdout || ""))));
+  const installed = await ask(["list", "--versions", ...SC.TOOLS]);
+  const outdated = installed == null ? null : await ask(["outdated", "--json=v2"]);
+  // When Homebrew last fetched its list: the newest of its checkout's FETCH_HEAD and its cached API files.
+  let listAt = null;
+  const seen = (p) => { try { const st = fs.statSync(p); if (st.isFile() && !(st.mtimeMs <= listAt)) listAt = st.mtimeMs; } catch { /* none */ } };
+  try { seen(path.join(path.dirname(path.dirname(fs.realpathSync(bin))), ".git", "FETCH_HEAD")); } catch { /* none */ }
+  for (const dir of [path.join(env.HOMEBREW_CACHE || path.join(home, "Library", "Caches", "Homebrew"), "api")].flatMap((a) => [a, path.join(a, "internal")])) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { /* none */ }
+    for (const n of names) seen(path.join(dir, n));
+  }
+  return { installed, outdated, listAt, now: Date.now() };
+}
+
 // The self-check code this app runs: a hash of its two files, read once at load (an install replaces the app; the
 // next launch reads the new ones). A stored result from other code is stale and runs again at launch, so a fail a fix
 // already cleared never lingers in the banner after the user's Update click (ruled 2026-11-12 12:48 PM CST).
@@ -82,7 +108,8 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 //         claudeBins?, signals? (signalcheck.js: run(trigger), running, check()), install?() (claudebin.js install shape),
 //         folderAccess?() → the stored folder answer (lib/folders.js), keeper?() → the keeper's roster key or null,
 //         startReads?() → [{ name, list }] (lib/startread.js, per agent),
-//         tailnet?() → Promise of lib/selfcheck.js tailnetCheck's input, or null (no phone door) }
+//         tailnet?() → Promise of lib/selfcheck.js tailnetCheck's input, or null (no phone door),
+//         tools?() → Promise of lib/selfcheck.js toolsCheck's input, or null (no Homebrew; toolsNow) }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
   const log = d.log || ((m) => console.log("selfcheck: " + m));
@@ -108,7 +135,14 @@ function createSelfCheck(d) {
     const version = await installedVersion();
     checks.push(SC.versionCheck(version, sessions.map((s) => s && s.version), w));
     const newest = await (d.newest ? d.newest() : newestVersion());
-    checks.push(SC.currentCheck(version, newest, sessions.map((s) => s && s.version), w, installOf()));
+    // The pids the update queue holds (lib/updatequeue.js markers): those agents are already set to restart.
+    let queuedPids = new Set();
+    try {
+      const UQ = require("../lib/updatequeue"), dir = path.join(home, ".control-room", UQ.DIR);
+      const ms = await Promise.all((await fs.promises.readdir(dir)).filter((n) => /^\d+\.json$/.test(n)).map((n) => readJson(path.join(dir, n))));
+      queuedPids = new Set(ms.map((m) => UQ.readMarker(m)).filter(Boolean).map((m) => m.pid));
+    } catch { queuedPids = new Set(); }
+    checks.push(SC.currentCheck(version, newest, sessions.map((s) => s && s.version), w, installOf(), lanes.map((l) => queuedPids.has(l.pid))));
     // The field report's evidence logs (main.js): counts only, never the saved screens.
     // A "Mark reviewed" time (reviewed-through.json) later than 24 h ago starts that check's count instead.
     const daySince = start - SC.EVENTS_WINDOW_MS, rev = SC.reviewedTimes(await readJson(path.join(home, ".control-room", SC.REVIEWED_FILE)));
@@ -120,7 +154,7 @@ function createSelfCheck(d) {
     // 2. hook wiring (settings read, never written)
     const settingsFile = path.join(home, ".claude", "settings.json");   // no file at all = no hooks yet (a new Mac), not "could not be read"
     const settings = await readJson(settingsFile) || await fs.promises.access(settingsFile).then(() => null, (e) => (e && e.code === "ENOENT" ? {} : null));
-    checks.push(SC.hookWiringCheck(settings), SC.listenWiringCheck(settings));
+    checks.push(SC.hookWiringCheck(settings), SC.listenWiringCheck(settings), SC.agentsWiringCheck(settings));
     // Self-clear's advice hook, only while self-clear is on (config selfClear.on)
     if (d.setupConfig) { const c = SC.clearWiringCheck(settings, require("../lib/selfclear").settings(d.setupConfig()).on); if (c) checks.push(c); }
 
@@ -178,6 +212,9 @@ function createSelfCheck(d) {
     if (d.setupConfig) { const c = SC.startCapsCheck(d.setupConfig(), d.fileChars || fileChars); if (c) checks.push(c); }
     // 10. Tailscale, where the phone door is set up (one read of its status; never changed here)
     if (d.tailnet) { const c = SC.tailnetCheck(await d.tailnet().catch(() => null)); if (c) checks.push(c); }
+
+    // 11. the command-line tools Homebrew installed (two reads of Homebrew, nothing fetched, nothing installed)
+    if (d.tools) { const c = SC.toolsCheck(await d.tools().catch(() => null)); if (c) checks.push(c); }
 
     const sum = SC.summarize(checks);
     const result = { runId: start, at: start, atCentral: centralText(start), trigger, version, codeId, ...(d.appVersion ? { appVersion: d.appVersion } : {}), ms: now() - start, ...sum, checks };
@@ -302,4 +339,4 @@ function createSelfCheck(d) {
   };
 }
 
-module.exports = { createSelfCheck, claudeVersion, newestVersion, LAUNCH_DELAY_MS };
+module.exports = { createSelfCheck, claudeVersion, newestVersion, toolsNow, LAUNCH_DELAY_MS };

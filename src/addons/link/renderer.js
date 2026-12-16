@@ -200,7 +200,7 @@ function lkStrips(list) {
   let el = document.getElementById("lkwf");
   if (!el) { el = document.createElement("div"); el.id = "lkwf"; el.className = "lkwf"; el.hidden = true; after.parentNode.insertBefore(el, after.nextSibling); }
   const tip = (w) => [w.lead ? `Lead: ${w.lead}` : "", w.helpers && w.helpers.length ? `Helpers: ${w.helpers.join(", ")}` : "", w.needs && w.what ? `Needs you: ${w.what}` : ""].filter(Boolean).join("\n");
-  const html = (Array.isArray(list) ? list : []).map((w) => CRUi.runStrip({ name: w.name, pos: w.pos, line: w.line, needs: w.needs, stale: w.stale, segs: w.segs, tip: tip(w), cls: "wf-strip" }, esc)).join("");
+  const html = (Array.isArray(list) ? list : []).map((w) => CRUi.runStrip({ name: w.name, pos: w.pos, line: w.line, needs: w.needs, stale: w.stale, segs: w.segs, stepFor: w.stepFor, total: w.total, wait: w.wait, tip: tip(w), cls: "wf-strip" }, esc)).join("");
   if (html === lkStripsDrawn) return;
   lkStripsDrawn = html; el.innerHTML = html; el.hidden = !html;
 }

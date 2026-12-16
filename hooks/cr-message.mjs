@@ -7,16 +7,19 @@
 //   - names a roster agent another way (key, letter, name, an old session name) → refused with the name to send to
 //   - names a roster agent that is not running → refused: a message would reach no one
 //   - "<agent>@<Mac>" for another Mac → refused: SendMessage reaches this Mac only (hooks/cr-send.mjs is the way to another Mac)
-//   - names nothing on the roster → allowed (a peer this Mac does not manage)
+//   - names nothing on the roster → allowed (a peer this Mac does not manage), unless it reads as a linked Mac or one
+//     of its agents ("LBC Graphics Mac" for Graphics@LBC Graphics Mac Mini) and no live session here has that name:
+//     refused ONCE per session and name with the cr-send line; the same send again passes (it may be a helper's name)
 // A no-op in a project that has its own SendMessage guard in .claude/settings.json or settings.local.json (the
 // Integrator's condition 2026-12-10: one send never gets two different refusals). Any error allows the send: the
 // check may never be the reason a message is lost.
-// Tests: test/cr-message.test.js (CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX, CR_HOSTNAME as cr-agents).
+// Tests: test/cr-message.test.js (CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX, CR_HOSTNAME, CR_SEND_SOCK as cr-agents; CR_MESSAGE_DIR).
 
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readRows, match, preferLive, splitAddress, line } from "./cr-agents.mjs";
+import { readRows, match, preferLive, splitAddress, line, askApp, farRows } from "./cr-agents.mjs";
 
 const norm = (s) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -48,7 +51,49 @@ export function verdict(to, rows, device) {
   return `"${word}" is not the name of a running session. ${line(left[0])}`;
 }
 
-function main(raw, env) {
+// A name that matches nothing here but reads as a linked Mac's agent, or as that Mac itself. macs: askApp's; liveNames:
+// the (normalised) names of every live session on this Mac. → null or the reason to refuse.
+export function farVerdict(to, macs, liveNames, device) {
+  const { word, mac } = splitAddress(to);
+  const w = norm(word);
+  if (!w || mac || liveNames.has(w)) return null;
+  const open = (macs || []).filter((m) => !m.gone);
+  const how = (rs) => rs.map((r) => `${r.key}@${r.mac} (${r.label})`).join(", ");
+  const tail = `SendMessage reaches this Mac (${device}) only: another Mac's agent takes hooks/cr-send.mjs "<agent>@<Mac>" --file <text file>, and hooks/cr-agents.mjs resolve "<agent>@<Mac>" says whether it is idle. If you do mean a helper or session of your own with this name, send again: this stops a name only once.`;
+  const agents = open.flatMap(farRows).filter((r) => norm(r.key) === w || norm(r.name) === w || norm(r.label) === w);
+  if (agents.length) return `"${word}" is no session on this Mac. It reads as ${how(agents)}. ${tail}`;
+  const near = open.filter((m) => { const n = norm(m.name); return n === w || (w.length >= 4 && n.length >= 4 && (n.startsWith(w) || w.startsWith(n))); });
+  if (near.length) return `"${word}" is no session on this Mac. It reads as the linked Mac ${near.map((m) => m.name).join(" or ")}, whose agents are: ${how(near.flatMap(farRows)) || "none shared"}. ${tail}`;
+  return null;
+}
+
+// The names of every live Claude Code session on this Mac (any project, roster or not).
+function liveNames(dir) {
+  const out = new Set();
+  let files = [];
+  try { files = readdirSync(dir); } catch { return out; }
+  for (const f of files) {
+    const m = f.match(/^(\d+)\.json$/);
+    if (!m) continue;
+    try { process.kill(Number(m[1]), 0); } catch (e) { if (!e || e.code !== "EPERM") continue; }
+    try { const s = JSON.parse(readFileSync(join(dir, f), "utf8")); if (s && typeof s.name === "string") out.add(norm(s.name)); } catch {}
+  }
+  return out;
+}
+
+// True the first time this session sends to this name (the far refusal is said once).
+function firstRefusal(dir, sid, to) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const p = join(dir, String(sid || "x").replace(/[^A-Za-z0-9-]/g, "_"));
+  let seen = [];
+  try { seen = JSON.parse(readFileSync(p, "utf8")); } catch {}
+  if (!Array.isArray(seen)) seen = [];
+  if (seen.includes(norm(to))) return false;
+  writeFileSync(p, JSON.stringify([...seen, norm(to)].slice(-50)));
+  return true;
+}
+
+async function main(raw, env) {
   let input;
   try { input = JSON.parse(raw); } catch { return; }
   if (!input || input.tool_name !== "SendMessage") return;
@@ -57,7 +102,12 @@ function main(raw, env) {
   const dir = env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
   if (projectGuards(dir)) return;
   const { rows, device } = readRows(env);
-  const why = verdict(to, rows, device);
+  let why = verdict(to, rows, device);
+  if (!why && !match(rows, splitAddress(to).word, { exact: true }).length) {
+    const app = await askApp(env, 1200);
+    why = app && !app.off ? farVerdict(to, app.macs, liveNames(env.CR_SESSIONS_DIR || join(homedir(), ".claude", "sessions")), device) : null;
+    if (why && !firstRefusal(env.CR_MESSAGE_DIR || join(homedir(), ".control-room", "selfclear", "message-once"), input.session_id, to)) why = null;
+  }
   if (!why) return;
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `Control Room: ${why}` } }) + "\n");
 }
@@ -66,5 +116,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let raw = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (c) => { raw += c; });
-  process.stdin.on("end", () => { try { main(raw, process.env); } catch { /* any error: allow */ } process.exit(0); });
+  process.stdin.on("end", () => { main(raw, process.env).catch(() => { /* any error: allow */ }).then(() => process.exit(0)); });
 }

@@ -432,11 +432,11 @@ test("lib: viewOf carries each row's creature under its linked key, and only a r
 });
 
 test("lib: viewOf carries the other Mac's run strips, each field checked and cut", () => {
-  const strip = { key: "flush/1", name: "Owner cycle · December", pos: "Step 3 of 8", line: "Gates · 5 of 7", count: "5 of 7", needs: true, what: "Approve the list", stale: false, lead: "A", helpers: ["B (working)", 5], segs: "ddcttttt", dir: "/Users/x/secret" };
-  const v = L.viewOf({ roster: [], workflows: [strip, { name: "", segs: "c" }, "x", null, { name: "Bad bar", segs: "<i>", needs: "yes", helpers: "B" }] }, "Desk");
+  const strip = { key: "flush/1", name: "Owner cycle · December", pos: "Step 3 of 8", line: "Gates · 5 of 7", count: "5 of 7", needs: true, what: "Approve the list", stale: false, lead: "A", helpers: ["B (working)", 5], segs: "ddcttttt", dir: "/Users/x/secret", stepFor: "12m", total: "1h 48m", wait: "<1m" };
+  const v = L.viewOf({ roster: [], workflows: [strip, { name: "", segs: "c" }, "x", null, { name: "Bad bar", segs: "<i>", needs: "yes", helpers: "B", stepFor: "<b>", total: 5, wait: "12m on /Users/x" }] }, "Desk");
   assert.deepEqual(v.workflows, [
-    { name: "Owner cycle · December", pos: "Step 3 of 8", line: "Gates · 5 of 7", needs: true, stale: false, what: "Approve the list", lead: "A", helpers: ["B (working)"], segs: "ddcttttt" },
-    { name: "Bad bar", pos: "", line: "", needs: false, stale: false, what: "", lead: "", helpers: [], segs: "" }]);
+    { name: "Owner cycle · December", pos: "Step 3 of 8", line: "Gates · 5 of 7", needs: true, stale: false, what: "Approve the list", lead: "A", stepFor: "12m", total: "1h 48m", wait: "<1m", helpers: ["B (working)"], segs: "ddcttttt" },
+    { name: "Bad bar", pos: "", line: "", needs: false, stale: false, what: "", lead: "", stepFor: "", total: "", wait: "", helpers: [], segs: "" }]);
   assert.equal(L.viewOf({ roster: [], workflows: Array.from({ length: 20 }, (_x, i) => ({ name: "Run " + i })) }, "Desk").workflows.length, 8);
   assert.equal(L.viewOf({ roster: [], workflows: [{ name: "x".repeat(500) }] }, "Desk").workflows[0].name.length, 120);
   assert.equal("workflows" in L.viewOf({ roster: [], workflows: [] }, "Desk"), false);
@@ -449,10 +449,16 @@ test("lib: viewOf carries the other Mac's run strips, each field checked and cut
 test("lib: viewOf carries the other Mac's running flush (strip first, its lanes), its lead and its robots", () => {
   const roster = [{ key: "A", name: "Alpha" }, { key: "B", name: "Beta" }, { key: "I", name: "Lead" }];
   const flush = { n: 12, title: "", phase: "running", step: 2, label: "Pushing", count: "3 of 5", startedAt: 5, summary: { text: "x" },
-    lanes: { A: { group: "flush", stage: "Waiting on push", tone: "lock" }, B: { group: "notes" }, I: { group: "flush" }, Z: { group: "flush" }, __proto__: { Q: { group: "flush" } } } };
+    lanes: { A: { group: "flush", stage: "Waiting on commit", tone: "lock" }, B: { group: "notes" }, I: { group: "flush" }, Z: { group: "flush" }, __proto__: { Q: { group: "flush" } } } };
   const bots = { total: 9, alert: true, shown: [{ id: "com.x.sync", name: "Sync", health: "failed", line: "Failed · 2 h ago", purpose: "p" }, { name: "Ok one", health: "ok" }, { name: "", health: "running" }, { name: "Odd", health: "<b>" }, null, { name: "Run", health: "running", line: 5 }] };
   const v = L.viewOf({ roster, flush, lead: "I", robots: bots, workflows: [{ name: "Owner cycle", segs: "c" }] }, "Desk");
-  assert.deepEqual(v.workflows[0], { name: "Flush 12", pos: "Step 3 of 8", line: "Pushing · 3 of 5", needs: false, stale: false, what: "", lead: "", helpers: [], segs: "ddcttttt" });
+  assert.deepEqual(v.workflows[0], { name: "Flush 12", pos: "Step 3 of 8", line: "Pushing · 3 of 5", needs: false, stale: false, what: "", lead: "", stepFor: "", total: "", wait: "", helpers: [], segs: "ddcttttt" });
+  // Its two times cross as lib/ui.js runAgo's words only; anything else is dropped.
+  const timed = L.viewOf({ roster, flush: { ...flush, stepFor: "12m", total: "1h 48m" } }, "Desk").workflows[0];
+  assert.deepEqual([timed.stepFor, timed.total], ["12m", "1h 48m"]);
+  const odd = L.viewOf({ roster, flush: { ...flush, stepFor: "<b>", total: 5 } }, "Desk").workflows[0];
+  assert.deepEqual([odd.stepFor, odd.total], ["", ""]);
+  assert.notEqual(L.stateSig({ roster, agents: {}, muted: {}, flush: { ...flush, total: "1m" } }), L.stateSig({ roster, agents: {}, muted: {}, flush: { ...flush, total: "2m" } }), "a minute passing reaches the Mac looking");
   assert.equal(v.workflows[1].name, "Owner cycle");
   assert.deepEqual(v.flush, { n: "12@Desk", phase: "running", step: 2, keys: ["A@Desk", "I@Desk"] }, "only its rows in the flush group; a number never this Mac's own");
   assert.equal(v.lead, "I@Desk");
@@ -527,7 +533,7 @@ test("page: the Mac in view's flush, lead and robots are drawn from its read alo
   p.ctx.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   assert.equal(p.get("lkExtras()"), null, "This Mac: the scene reads this Mac's own flush and lead");
   assert.equal(p.get("lkRobotsHtml()"), "");
-  p.answers.there = { ...p.answers.there, flush: { n: 4, phase: "running", step: 1, label: "Testing", lanes: { a: { group: "flush" }, b: { group: "free" } } },
+  p.answers.there = { ...p.answers.there, flush: { n: 4, phase: "running", step: 1, label: "Committing", lanes: { a: { group: "flush" }, b: { group: "free" } } },
     robots: { shown: [{ id: "com.x.one", name: "One <b>", health: "running", line: "Running · 5 min" }, { name: "Two", health: "failed", line: "Failed" }] } };
   await p.get('lkPick("Laptop")');
   assert.deepEqual(p.val("lkExtras()"), { flush: { n: "4@Laptop", phase: "running", step: 1, keys: ["a@Laptop"] }, lead: "a@Laptop" });

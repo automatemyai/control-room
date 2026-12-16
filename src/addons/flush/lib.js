@@ -6,8 +6,9 @@
 // Pure: main feeds it transcript items (one small track per agent) and git log text.
 
 const { isSignedOff } = require("../../lib/turns");
+const { runAgo } = require("../../lib/ui");
 
-const STEPS = ["Getting ready", "Testing", "Pushing", "Live check", "Notes round", "Pushing notes",
+const STEPS = ["Getting ready", "Committing", "Pushing", "Checks", "Notes round", "Pushing notes",
   "Clearing lanes", "Clearing Integrator", "Done"];
 const DONE = 8;
 const STALE_MS = 6 * 60 * 60 * 1000;      // a flush with nothing new for 6 hours is history, not a flush
@@ -16,7 +17,9 @@ const COMPACTING_MS = 30 * 60 * 1000;     // a /compact with no boundary after t
 // 1202 came back as "Compacting lanes 0 of 2" after the lanes restarted; A and the Integrator never compacted).
 const SETTLE_MS = 30 * 60 * 1000;
 const MAX_MSGS = 40;
+const MAX_INT_ATS = 200;                  // the Integrator's newest message times kept per lane (when the notes round began)
 const IDLE_WARN_MS = 5 * 60 * 1000;     // the Integrator with no turn this long while its flush runs: say so
+const HOLD_MS = 60 * 60 * 1000;         // a queue read this old holds nobody (the project's own held-lane rule, ruled 2026-12-15)
 
 // "flush 1200: full" on the first line → { n, kind }; anything else → null. "cancelled" (or "canceled") ends that flush.
 function parseFlushLine(text) {
@@ -28,7 +31,7 @@ function parseFlushLine(text) {
 // ---------- per-agent track, fed every transcript item in order ----------
 
 function createTrack() {
-  return { msgs: [], integratorAt: 0, userAt: 0, reply: "", replyAt: 0, compactAt: 0, compactCmdAt: 0 };
+  return { msgs: [], intAts: [], integratorAt: 0, userAt: 0, reply: "", replyAt: 0, compactAt: 0, compactCmdAt: 0 };
 }
 
 const fromIntegrator = (it) => !it.idle && /^Integrator\b/.test(String(it.from || "")); // an idle notice names it too: not a message
@@ -39,6 +42,7 @@ function applyTrackItem(t, it) {
   const at = it.ts;
   if (it.kind === "note" && it.peer && fromIntegrator(it)) {
     t.integratorAt = Math.max(t.integratorAt, at);
+    (t.intAts ||= []).push(at); if (t.intAts.length > MAX_INT_ATS) t.intAts.shift();
     const f = parseFlushLine(it.head);
     if (f) { t.msgs.push({ ...f, at }); if (t.msgs.length > MAX_MSGS) t.msgs.shift(); }
     return true;
@@ -69,12 +73,30 @@ const compacting = (t, since, now, hookAt = 0) => !!t && ((hookAt > Math.max(t.c
 
 // ---------- git ----------
 
-// `git log --format=%ct%x09%s` → [{ at (ms), subject }], newest first.
+// `git log --format=%ct%x09%H%x09%s` (the hash is optional) → [{ at (ms), subject, sha? }], newest first.
 function parseGitLog(text) {
   const out = [];
   for (const line of String(text ?? "").split("\n")) {
-    const m = line.match(/^(\d{9,11})\t(.*)$/);
-    if (m) out.push({ at: Number(m[1]) * 1000, subject: m[2] });
+    const m = line.match(/^(\d{9,11})\t(?:([0-9a-f]{40})\t)?(.*)$/);
+    if (m) out.push(m[2] ? { at: Number(m[1]) * 1000, subject: m[3], sha: m[2] } : { at: Number(m[1]) * 1000, subject: m[3] });
+  }
+  return out;
+}
+
+// The queue-read commits in a parsed log that carry a hash, newest first (main reads each one's manifest once).
+const readCommits = (log) => (log || []).filter((c) => c.sha && READ.test(c.subject));
+
+// The flush manifest as committed at a queue read (`{ entries: [{ agent, msg }] }`) → [{ key, subject }], or null when it
+// is not one. key: the agent's roster key ("a" → "A", "integrator" → "Integrator"). subject: the commit subject git
+// will show for that entry (its message's first paragraph on one line).
+function parseManifest(text) {
+  let j; try { j = JSON.parse(String(text ?? "")); } catch { return null; }
+  if (!j || !Array.isArray(j.entries)) return null;
+  const out = [];
+  for (const e of j.entries.slice(0, 400)) {
+    const a = String((e && e.agent) ?? "").trim(), subject = String((e && e.msg) ?? "").split(/\n\s*\n/)[0].replace(/\s*\n\s*/g, " ").trim();
+    if (!a || !subject) continue;
+    out.push({ key: a.length === 1 ? a.toUpperCase() : a[0].toUpperCase() + a.slice(1).toLowerCase(), subject });
   }
   return out;
 }
@@ -153,7 +175,8 @@ const lane = (group, stage, tone) => ({ group, stage, tone });
 // input: { tracks: {key: track}, head: parsed `git log HEAD`, origin: parsed `git log origin/main`,
 //          entries: Set of keys with a push-queue entry, needs: {key: true}, hookCompacting: {key: PreCompact ms}, now }
 // → null (no flush, or a cancelled one), or { n, title, phase: "running" | "done", step, label, count, startedAt, doneAt, summary, lanes,
-//   fix (push three only: its git number, or true before git has one) }.
+//   fix (push three only: its git number, or true before git has one),
+//   stepFor, total (running only: "12m" on this step, "1h 48m" in all, lib/ui.js runAgo's words; "" when unknown) }.
 // lanes[key] = { group: "flush" | "notes" | "free", stage, tone: go | lock | spin | done | needs }; stage null = its
 // normal row. Integrator first in its group is the renderer's job.
 // doneN: the highest flush main has already seen Done (kept in its store). It stays Done, so a lane restart or an
@@ -162,7 +185,9 @@ const lane = (group, stage, tone) => ({ group, stage, tone });
 // the hooks saw counts as the track's compactAt at once (compactedAfter, the stages, partDone); the transcript boundary
 // stays the fallback. stops: {key: lastStop} for signedOffAt. hookCleared: {key: ms} of each lane's last SessionStart
 // clear (lib/state.js clearStart): a clear ends a lane's part exactly like a compact, and its stage reads "Cleared".
-function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new Set(), needs = {}, hookCompacting = {}, hookCompacted = {}, hookCleared = {}, stops = {}, now = Date.now(), doneN = 0, integrator = null } = {}) {
+// manifests: { [queue-read commit time, ms]: parseManifest's list }: what that read froze. A held lane is locked only
+// until every entry of its own has a commit in HEAD with that subject (ruled 2026-12-15: free at COMMIT, not at push).
+function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new Set(), manifests = {}, needs = {}, hookCompacting = {}, hookCompacted = {}, hookCleared = {}, stops = {}, now = Date.now(), doneN = 0, integrator = null } = {}) {
   const tracks = withHookCompacts(raw, hookCompacted, hookCleared);
   const ended = (t) => (t && t.clearedAt && t.clearedAt >= t.compactAt ? "Cleared" : "Compacted");
   const msgsOf = (k) => Object.values(tracks).flatMap((t) => (t.msgs || []).filter((m) => m.n === k));
@@ -218,13 +243,32 @@ function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new S
   const heldNow = held.filter((k) => !isFree(k));
   const stepList = third ? heldNow.filter((k) => fixLanes.has(k)) : heldNow;
   const count = (list, ok) => `${list.filter(ok).length} of ${list.length}`;
+  // The entries a queue read froze, each with whether HEAD carries its commit since: [{ key, done }], or null when that
+  // read's manifest is unknown (not read yet, or an older project with none).
+  const landed = (read) => {
+    const m = read && manifests ? manifests[read] : null;
+    if (!Array.isArray(m)) return null;
+    const subjects = new Set((head || []).filter((c) => c.at >= read).map((c) => c.subject));
+    return m.map((e) => ({ key: e.key, done: subjects.has(e.subject) }));
+  };
+  // Is lane k out of the lock a queue read put on it? Its entries are all committed, the queue is closed, or the read is
+  // an hour old. An unknown manifest holds it until the close.
+  const unheld = (k, read, close) => {
+    if (close || now - read > HOLD_MS) return true;
+    const l = landed(read);
+    return !!l && l.filter((e) => e.key === k).every((e) => e.done);
+  };
   let step, cnt = "", settled = false;
   // A flush main saw Done stays Done, unless a push three opened after it (flush 1204, fix after 1202, came 2.5 hours on).
   if (n <= doneN && !third) step = DONE;
   else if (!cyc.read && !cyc.pushOne) { step = 0; cnt = count(stepList, (k) => entries.has(k)); }
-  else if (!cyc.pushOne) step = cyc.close ? 2 : 1;
+  else if (!cyc.pushOne) {
+    step = cyc.close ? 2 : 1;
+    const l = step === 1 ? landed(cyc.read) : null;
+    if (l && l.length) cnt = count(l, (e) => e.done); // "Committing · 3 of 11": entries, not lanes
+  }
   else if (!cyc.docsRead && !cyc.pushTwo) {
-    // Live check until the Integrator writes to a held lane again (its docs-round message).
+    // Checks (the project's tests and build run after the push) until the Integrator writes to a held lane again (its docs-round message).
     const told = stepList.some((k) => tracks[k].integratorAt > cyc.pushOne);
     step = told ? 4 : 3;
     if (told) cnt = count(stepList, (k) => entries.has(k));
@@ -253,7 +297,8 @@ function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new S
       if (compactedAfter(t, r.at)) lanes[k] = lane("free", null, null);
       else lanes[k] = compacting(t, r.at, now, hookCompacting[k] || 0) ? lane("notes", "Compacting", "spin") : lane("notes", "Writing notes", "go");
     } else if (isFree(k)) lanes[k] = lane("free", null, null);
-    else if (!p1) lanes[k] = read || entries.has(k) ? lane("flush", "Waiting on push", "lock") : lane("flush", "Getting ready", "go");
+    else if (!p1 && read) lanes[k] = unheld(k, read, fixLanes.has(k) ? fixA.close : base.close) ? lane("flush", "Committed", "go") : lane("flush", "Waiting on commit", "lock");
+    else if (!p1) lanes[k] = entries.has(k) ? lane("flush", "Waiting on commit", "lock") : lane("flush", "Getting ready", "go");
     else if (compactedAfter(t, p2)) lanes[k] = lane("flush", ended(t), "done");
     else if (compacting(t, p1, now, hookCompacting[k] || 0)) lanes[k] = lane("flush", "Compacting", "spin");
     else if (signedOffAt(t, stops[k] || null) > p1) lanes[k] = lane("flush", "Signed off", "lock");
@@ -282,6 +327,19 @@ function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new S
   const label = third && step !== DONE ? `Fix · ${STEPS[step]}` : STEPS[step];
   const view = { n, title: (emergency ? "Fix flush " : "Flush ") + n, phase: step === DONE ? "done" : "running", step, label, count: cnt, startedAt, lanes };
   if (third) view.fix = fl || fo ? (fl || fo).k : true;
+  // The strip's two times (SPEC "Run strips" › The caption), from the signals above; a running view only, so the done
+  // moment is never rebuilt by a minute passing. Each step's beginning: 0 the flush's start · 1 the queue read · 2 the
+  // close · 3 push one · 4 the Integrator's first message to a held lane after push one · 5 the docs read · 6 push two ·
+  // 7 the last lane's compact (else push two). A push three counts from the fix's own start.
+  if (step !== DONE) {
+    const fixAt = Math.min(...[...fixLanes].map((k) => roles[k].at));
+    const began = third ? (Number.isFinite(fixAt) && fixAt) || fixA.read || 0 : startedAt;
+    const toldAt = Math.min(...stepList.flatMap((k) => ((tracks[k] && tracks[k].intAts) || []).filter((a) => a > cyc.pushOne)));
+    const lastCompact = Math.max(0, ...compactList.map((k) => (tracks[k] && tracks[k].compactAt) || 0));
+    const at = [began, cyc.read, cyc.close, cyc.pushOne, Number.isFinite(toldAt) ? toldAt : 0, cyc.docsRead, cyc.pushTwo, Math.max(cyc.pushTwo, lastCompact)][step] || 0;
+    const ago = (t) => (t ? runAgo(now - t) : "");
+    view.stepFor = ago(at); view.total = ago(began);
+  }
   if (step === DONE) {
     const done = [I, R].filter(Boolean).map((t) => t.compactAt);
     view.doneAt = Math.max(cyc.pushTwo, ...done);
@@ -330,5 +388,5 @@ function durationText(ms) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}`;
 }
 
-module.exports = { STEPS, DONE, STALE_MS, SETTLE_MS, parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf,
+module.exports = { STEPS, DONE, STALE_MS, SETTLE_MS, HOLD_MS, readCommits, parseManifest, parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf,
   entryKeys, deriveFlush, partDone, holdOf, durationText };

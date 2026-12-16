@@ -167,3 +167,18 @@ test("update: an npm copy is updated where it is, to the exact newest stable ver
   const bad = await CA.updateNpm(d({ run: async () => { throw Object.assign(new Error("x"), { stderr: "a\nb" }); } }));
   assert.deepEqual([bad.ok, bad.out], [false, "a\nb"]);
 });
+
+// Field report 2026-12-15: the card's "Update Claude Code" answered "Unknown action." because main kept its own list.
+test("every action a card can ask for is one main accepts: the check's, main's branches, one shared list", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
+  const lib = read("lib/selfcheck.js"), main = read("main/main.js");
+  const asked = [...lib.matchAll(/\bc\.act = "([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(asked)].sort(), ["restart", "switch", "update"]);
+  const body = main.slice(main.indexOf("claudeAct = async (act) => {"));
+  const branches = [...body.slice(0, body.indexOf("\n  };")).matchAll(/\bact === "([a-z]+)"/g)].map((m) => m[1]);
+  assert.ok(branches.includes("update"));
+  for (const a of [...asked, ...branches]) assert.ok(CA.ACTS.includes(a), a);
+  assert.match(body.slice(0, 400), /if \(!CA\.ACTS\.includes\(act\)\) return \{ ok: false, error: "Unknown action\." \};/);
+  assert.doesNotMatch(body.slice(0, 400), /\]\.includes\(act\)/);
+});

@@ -297,6 +297,21 @@ test("keeperAsk: measures again first; a still-failing check (or the signals che
   assert.deepEqual(await sc.keeperAsk("nope"), { cleared: true });
 });
 
+test("agent messaging wiring: the snippet passes; a Mac wired before the message check fails and says which hook", () => {
+  const snippet = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hooks", "settings-snippet.json"), "utf8"));
+  assert.equal(SC.agentsWiringCheck(snippet).result, "pass");
+  const old = JSON.parse(JSON.stringify(snippet));
+  old.hooks.PreToolUse = old.hooks.PreToolUse.filter((g) => !g.hooks.some((h) => /cr-message/.test(h.command)));
+  const r = SC.agentsWiringCheck(old);
+  assert.equal(r.result, "fail");
+  assert.match(r.reason, /cr-message\.mjs is not wired on PreToolUse\(SendMessage\)/);
+  assert.doesNotMatch(r.reason, /cr-context/);
+  for (const g of old.hooks.UserPromptSubmit) g.hooks = g.hooks.filter((h) => !/cr-context/.test(h.command));
+  assert.match(SC.agentsWiringCheck(old).reason, /cr-context\.mjs is not wired on UserPromptSubmit/);
+  assert.equal(SC.agentsWiringCheck({}).result, "unknown", "never set up: counted once, on the hook wiring row");
+  assert.equal(SC.agentsWiringCheck(null).result, "fail");
+});
+
 test("a run adds the self-clear hook row only while self-clear is on", async (t) => {
   const { home, lanes } = fakeHome(t);
   const mk = (cfg) => createSelfCheck({ newest: async () => null, store: memStore(), home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => {}, setupConfig: () => cfg });
@@ -550,4 +565,49 @@ test("markReviewed writes only that id's time (0600), keeps the other, refuses o
   assert.equal(c["held-sends"].reason, "none since marked reviewed");
   assert.equal(c["cant-read"].result, "fail");
   assert.ok(fs.readFileSync(path.join(cr, "phantom-holds.log"), "utf8").includes("screen"), "the evidence stays on disk");
+});
+
+test("Tools up to date: Homebrew's own answer, names and versions only; no Homebrew or none of its tools leaves the row out", () => {
+  const DAY = 24 * 3600000, now = Z("2026-12-15T22:00:00Z");
+  const installed = "gh 2.96.0\ngit 2.55.0\nnode 26.3.0 26.4.0\ntmux 3.7c\n";
+  const outdated = (list) => JSON.stringify({ formulae: list.map(([name, v, pinned = false]) => ({ name, installed_versions: ["0"], current_version: v, pinned })), casks: [] });
+  assert.equal(SC.toolsCheck(null), null, "no Homebrew: no row");
+  assert.equal(SC.toolsCheck({ installed: "", outdated: outdated([]), listAt: now, now }), null, "Homebrew installed none of them: no row");
+  assert.equal(SC.toolsCheck({ installed: null, outdated: null, listAt: now, now }).result, "unknown");
+  assert.equal(SC.toolsCheck({ installed, outdated: "Error: nope", listAt: now, now }).result, "unknown");
+
+  const ok = SC.toolsCheck({ installed, outdated: outdated([["fmt", "12.2.1"]]), listAt: now - 4 * DAY, now });
+  assert.deepEqual([ok.id, ok.result], ["tools", "pass"]);
+  assert.equal(ok.reason, "git 2.55.0, gh 2.96.0, node 26.4.0, tmux 3.7c (Homebrew's list is 4 days old)", "another formula behind is not this row's; the newest installed version of each");
+
+  const bad = SC.toolsCheck({ installed, outdated: outdated([["tmux", "3.8a"], ["fmt", "12.2.1"], ["git", "2.56.1"], ["node", "27.0.0", true]]), listAt: now - 12 * DAY, now });
+  assert.equal(bad.result, "fail");
+  assert.equal(bad.reason, "git 2.55.0 → 2.56.1; tmux 3.7c → 3.8a (Homebrew's list is 12 days old). To update: brew update, then brew upgrade git tmux (tmux and node only while no agent is working)", "a pinned tool is the user's choice");
+  assert.equal(bad.act, undefined, "no button of its own: the keeper's ask is the fix");
+
+  const old = SC.toolsCheck({ installed, outdated: outdated([]), listAt: now - 45 * DAY, now });
+  assert.deepEqual([old.result, old.note], ["unknown", "Homebrew's list is old"], "an old list with nothing behind is not a pass");
+  assert.equal(SC.toolsCheck({ installed, outdated: outdated([]), listAt: null, now }).result, "unknown");
+  assert.equal(SC.toolsCheck({ installed, outdated: outdated([["gh", "2.107.0"]]), listAt: now - 45 * DAY, now }).result, "fail", "behind is behind, however old the list");
+  assert.equal(SC.toolsCheck({ installed: "git 2.55.0\n", outdated: outdated([["git", "9`rm -rf`;$(x)"]]), listAt: now, now }).reason, "git 2.55.0 → 9rm-rfx (Homebrew's list is from today). To update: brew update, then brew upgrade git", "a version is cut to version characters");
+});
+
+test("the runner adds the Tools row only where its read gives one", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cr-sc-tools-"));
+  const mk = (tools) => createSelfCheck({ newest: async () => null, store: { get: () => null, set: () => {} }, home, lanes: () => [], tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => {}, ...(tools ? { tools } : {}) });
+  const ids = async (sc) => (await sc.run("manual")).checks.map((c) => c.id);
+  assert.ok(!(await ids(mk(null))).includes("tools"));
+  assert.ok(!(await ids(mk(async () => null))).includes("tools"), "no Homebrew");
+  assert.ok(!(await ids(mk(async () => { throw new Error("x"); }))).includes("tools"), "a failed read is no row, never a throw");
+  const r = await mk(async () => ({ installed: "gh 2.96.0\n", outdated: '{"formulae":[{"name":"gh","current_version":"2.107.0","pinned":false}]}', listAt: Date.now(), now: Date.now() })).run("manual");
+  assert.equal(r.checks.find((c) => c.id === "tools").result, "fail");
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("say: a failing card's own line, this Mac's numbers and file names, never the whole path", () => {
+  assert.equal(SC.currentCheck("2.1.322", "2.1.332").say, "Installed 2.1.322; the newest is 2.1.332.");
+  assert.match(SC.currentCheck("2.1.339", "2.1.332", ["2.1.283", "2.1.283"]).say, /^2 \w+ still run a version older than 2\.1\.339\.$/);
+  const caps = SC.startCapsCheck({ startCaps: { files: [{ path: "/a/b/CLAUDE.md", cap: 10 }] } }, () => 12);
+  assert.equal(caps.say, "CLAUDE.md is 12 characters, cap 10.");
+  assert.match(caps.reason || caps.detail || JSON.stringify(caps), /\/a\/b\/CLAUDE\.md/);
 });

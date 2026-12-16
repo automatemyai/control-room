@@ -19,7 +19,8 @@ function cancel(list, id, sending) {
 // "Send now" on a waiting bubble (ruled 2026-11-20 3:53 PM CST): only a message waiting for the lane to be free
 // or to finish. Never the ring's compact or clear, one waiting on a prompt (nothing can be typed into it), one
 // waiting for the Mac to be back, or one already told to go.
-function mayPush(h) { return !!h && !h.note && !h.whenBack && !h.afterPrompt && !h.now; }
+// Nor one waiting for its agent to come up (whenUp): there is nothing to type into yet.
+function mayPush(h) { return !!h && !h.note && !h.whenBack && !h.whenUp && !h.afterPrompt && !h.now; }
 
 // The user's click on it: the entry stops waiting and moves ahead of every other held message (behind any being typed
 // now). prompt: a prompt opened meanwhile, so it waits for the user's answer instead. → { list, entry } | { error }.
@@ -30,7 +31,7 @@ function sendNow(list, id, sending, { prompt = false } = {}) {
   if (!entry || typing(entry)) return { error: ALREADY };
   if (!mayPush(entry)) return { list: all, entry };
   const next = { ...entry, after: 0 };
-  for (const f of ["whenFree", "now", "afterPrompt", "failed", "err", "clearable"]) delete next[f]; // a Retry starts clean
+  for (const f of ["whenFree", "whenUp", "now", "afterPrompt", "failed", "err", "clearable"]) delete next[f]; // a Retry starts clean
   Object.assign(next, prompt ? { afterPrompt: true } : { now: true });
   const rest = all.filter((h) => h !== entry);
   return { list: [...rest.filter(typing), next, ...rest.filter((h) => !typing(h))], entry: next };
@@ -59,10 +60,12 @@ function compactCancelNote(name, word = "Compact") { return `${word} cancelled. 
 // How a Send is held, if at all (compose.js sendDraft). locked: a flush lock (unless "Send anyway"); prompt: the lane
 // waits on a prompt (needs-you, or its card), so the message is never refused but held until it is answered (the user
 // 2026-11-05); afterTurn: ⌘⏎ on a working lane; offline: the phone can't reach the Mac ("Send when back", the user
-// 2026-11-05 6:10 PM CST), which wins: what the page knows of a lock or prompt is stale until it is back.
-// → { whenBack } | { whenFree } | { afterPrompt } | {} (after the turn) | null (send now).
-function holdKind({ locked = false, prompt = false, afterTurn = false, working = false, offline = false } = {}) {
+// 2026-11-05 6:10 PM CST), which wins: what the page knows of a lock or prompt is stale until it is back. coming: the
+// background restarter is starting the agent (lib/comingup.js), so the message waits until it is up (SPEC § Coming up).
+// → { whenBack } | { whenUp } | { whenFree } | { afterPrompt } | {} (after the turn) | null (send now).
+function holdKind({ locked = false, prompt = false, afterTurn = false, working = false, offline = false, coming = false } = {}) {
   if (offline) return { whenBack: true };
+  if (coming) return { whenUp: true };
   if (locked) return { whenFree: true };
   if (prompt) return { afterPrompt: true };
   if (afterTurn && working) return {};
@@ -80,9 +83,11 @@ function turnBegan(h, since) {
 
 // May the first held entry go out now? Never during a prompt; one held for a prompt goes as soon as the prompt is
 // gone (the lane may be working: Claude Code takes it at its next step); the others wait for the turn to end.
-// Nothing goes while offline; a "when back" entry is first re-decided on fresh state (backOnline).
-function mayFlush(first, { status, dialog, offline = false } = {}) {
+// Nothing goes while offline; a "when back" entry is first re-decided on fresh state (backOnline). A "when up" entry
+// waits while its agent is coming up, then goes like a send-now.
+function mayFlush(first, { status, dialog, offline = false, coming = false } = {}) {
   if (!first || offline || first.whenBack || status === "needs") return false;
+  if (first.whenUp) return !coming && !dialog;
   return first.afterPrompt || first.now ? !dialog : status !== "working";
 }
 
@@ -93,7 +98,7 @@ function backOnline(list, kindNow) {
   return (Array.isArray(list) ? list : []).map((h) => {
     if (!h || !h.whenBack) return h;
     const rest = { ...h };
-    for (const f of ["whenBack", "whenFree", "afterPrompt", "now"]) delete rest[f];
+    for (const f of ["whenBack", "whenUp", "whenFree", "afterPrompt", "now"]) delete rest[f];
     return { ...rest, ...(kindNow() || { now: true }) };
   });
 }

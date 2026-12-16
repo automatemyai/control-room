@@ -202,6 +202,13 @@ test("Row mode mark: which lanes stop to ask, a switch in flight, no mark before
   assert.equal(U.rowModeBadge({ mode: "bypassPermissions" }, L).asks, false);
   assert.equal(U.rowModeBadge({ mode: "acceptEdits", switching: true }, L).cls, "switching");
   assert.equal(U.rowModeBadge({ mode: null }, L), null);
+  // The phone's mark only shows (reported 2026-12-15): its words never say "Click", and its markup takes no tap.
+  assert.equal(auto.label, "Auto mode: works without stopping to ask.");
+  const fs = require("node:fs"), path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "app.js"), "utf8");
+  const phoneMark = app.match(/if \(window\.CR_PHONE\) return `([^`]*)`/);
+  assert.ok(phoneMark && /class="rmode /.test(phoneMark[1]) && !/data-rowmode|role="button"|tabindex/.test(phoneMark[1]), "the phone's mark is not a button");
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "phone", "phone.css"), "utf8"), /\.ag-n \.rmode \{[^}]*pointer-events: none/);
   assert.equal(U.rowModeBadge({ mode: "somethingNew" }, L), null, "an unknown mode shows no mark rather than a guess");
   assert.equal(U.rowModeBadge(null, L), null);
 });
@@ -281,6 +288,16 @@ test("runStrip: one layout for the flush tracker and every workflow run; the bar
   assert.doesNotMatch(UI.runStrip({ name: "A", line: "No update in 3 days", stale: true, segs: "dct" }, esc), /rs-bar|rs-pos/);
   // Both doors draw through it, and neither add-on keeps a layout of its own.
   const read = (rel) => require("fs").readFileSync(require("path").join(__dirname, "..", "src", rel), "utf8");
+  // Times (ruled 2026-12-15): a caption under the bar, each side alone keeps its side; the wait beside Needs you.
+  const t = UI.runStrip({ name: "A", pos: "Step 2 of 3", line: "Gates", segs: "dct", stepFor: "12m", total: "1h 48m" }, esc);
+  assert.match(t, /<\/span><span class="rs-foot"><span>12m on this step<\/span><span>1h 48m total<\/span><\/span><\/div>$/);
+  assert.match(UI.runStrip({ name: "A", segs: "dct", total: "3m" }, esc), /<span class="rs-foot"><span><\/span><span>3m total<\/span><\/span>/);
+  assert.match(UI.runStrip({ name: "A", segs: "dct", needs: true, wait: "<1m" }, esc), /<span class="rs-needs">Needs you · &lt;1m<\/span>/);
+  assert.doesNotMatch(h + n, /rs-foot|Needs you ·/);
+  assert.doesNotMatch(UI.runStrip({ name: "A", line: "No update in 3 days", stale: true, segs: "dct", stepFor: "1m", total: "2m" }, esc), /rs-foot/);
+  assert.deepEqual([0, 59e3, 12 * 6e4, 108 * 6e4, 120 * 6e4, 27 * 36e5, 96 * 36e5, -1, NaN, "5"].map(UI.runAgo), ["<1m", "<1m", "12m", "1h 48m", "2h", "1d 3h", "4d", "", "", ""]);
+  assert.match(read("renderer/styles.css"), /^\.rs-foot \{ display: flex; justify-content: space-between; margin-top: 5px; font-family: var\(--mono\); font-size: 10\.5px; line-height: 14px; color: var\(--faint-text\);/m);
+  assert.match(read("phone/phone.css"), /^\.phone \.rs-foot \{ font-family: inherit; font-size: 12px; line-height: 16px; color: var\(--muted\); margin-top: 8px; \}/m);
   assert.match(read("addons/flush/renderer.js"), /CRUi\.runStrip\(/);
   assert.match(read("addons/workflows/renderer.js"), /CRUi\.runStrip\(/);
   assert.doesNotMatch(read("addons/flush/flush.css") + read("addons/workflows/workflows.css"), /\.fl-head|\.fl-bar|\.wf-bar|\.wf-head/);

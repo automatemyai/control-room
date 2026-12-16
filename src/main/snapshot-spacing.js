@@ -146,7 +146,7 @@ function chatSetup(k, tall) {
   agents[k] = { ...agents[k], status: "working", since: now - 3000, subagents: [{ id: "snapsub1", label: "Explore", since: now - 2000 }] };
   // The real flush state with this lane's entry replaced (a bare object would miss the fields the flush view reads).
   if (!("snapFlush" in window)) window.snapFlush = flush;
-  const real = window.snapFlush || {}, lane = tall ? { group: "flush", stage: "Waiting on push", tone: "lock" } : { group: "free", stage: null, tone: null };
+  const real = window.snapFlush || {}, lane = tall ? { group: "flush", stage: "Waiting on commit", tone: "lock" } : { group: "free", stage: null, tone: null };
   flush = tall || window.snapFlush ? { ...real, phase: tall ? "running" : real.phase, lanes: { ...(real.lanes || {}), [k]: lane } } : null;
   draft(k).text = "";
   const ta = document.querySelector("textarea[data-ta]"); if (ta) ta.value = "";

@@ -6,6 +6,9 @@
 // Silent unless ~/.control-room/config.json has selfClear.on true, the agent runs in tmux (TMUX_PANE), and the project
 // has no context hook of its own (.claude/hooks/context-size.py: that project's rules win, no double advice).
 // A lifecycle prompt (the ring's notes message, a wake line) gets nothing: that turn's last line is already owned.
+// On a session's first prompt it also says who the other agents are and how to reach them (hooks/cr-roster.mjs), whatever
+// self-clear's switch says, and, once per session, that a self-check Restart queued it to restart on a newer Claude Code
+// when its turn ends (src/lib/updatequeue.js; the marker main wrote for its pane), whatever self-clear's switch says.
 // Fails open: any error prints nothing and exits 0. CR_CONFIG_FILE / CR_SELFCLEAR_DIR / CR_TMUX override paths (tests).
 
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
@@ -20,9 +23,11 @@ bail.unref();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const S = createRequire(import.meta.url)("../src/lib/selfclear.js");
+const UQ = createRequire(import.meta.url)("../src/lib/updatequeue.js");
 const HOME = homedir();
 const CONFIG = process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json");
 const STATE = process.env.CR_SELFCLEAR_DIR || join(HOME, ".control-room", "selfclear");
+const UPDATE = process.env.CR_UPDATE_DIR || join(HOME, ".control-room", UQ.DIR);
 const TAIL = 4 * 1024 * 1024;
 
 function tail(file) {
@@ -71,13 +76,41 @@ export function adviceFor(input, env = process.env) {
   return msg ? { hookSpecificOutput: { hookEventName: event, additionalContext: msg } } : null;
 }
 
+// The update queue's word to this agent (SPEC "Self-check"), once per session: its pane has a marker and this session
+// id is not yet in the pane's .told file. Both events, so an agent working on its own hears it on its next tool call.
+export function updateWaitFor(input, env = process.env) {
+  const f = UQ.files(env.TMUX_PANE);
+  if (!f || !input) return null;
+  let m = null;
+  try { m = UQ.readMarker(JSON.parse(readFileSync(join(UPDATE, f.marker), "utf8"))); } catch { return null; }
+  if (!m) return null;
+  const sid = String(input.session_id || "x").replace(/[^A-Za-z0-9-]/g, "_"), toldPath = join(UPDATE, f.told);
+  let told = [];
+  try { told = readFileSync(toldPath, "utf8").split("\n").filter(Boolean); } catch {}
+  if (told.includes(sid)) return null;
+  writeFileSync(toldPath, [...told, sid].join("\n") + "\n", { mode: 0o600 });
+  return UQ.waitWords(m.version, `touch ${q(join(UPDATE, f.wake))}`);
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     const chunks = [];
     process.stdin.on("data", (c) => chunks.push(c));
     process.stdin.on("end", () => {
-      try { const out = adviceFor(JSON.parse(Buffer.concat(chunks).toString("utf8"))); if (out) process.stdout.write(JSON.stringify(out) + "\n"); } catch {}
-      process.exit(0);
+      let input = null, out = null, roster = null, wait = null;
+      try { input = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch {}
+      try { out = adviceFor(input); } catch {}
+      try { wait = updateWaitFor(input); } catch {}
+      // Who the other agents are, once per session (hooks/cr-roster.mjs); its own switch, not self-clear's.
+      const done = () => {
+        try {
+          const text = [roster, wait, out && out.hookSpecificOutput.additionalContext].filter(Boolean).join("\n\n");
+          if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: (input && input.hook_event_name) || "UserPromptSubmit", additionalContext: text } }) + "\n");
+        } catch {}
+        process.exit(0);
+      };
+      if (!input || (input.hook_event_name || "UserPromptSubmit") !== "UserPromptSubmit") return done();
+      import("./cr-roster.mjs").then((m) => m.rosterFor(input, process.env, NODE)).then((t) => { roster = t; }, () => {}).then(done);
     });
     process.stdin.on("error", () => process.exit(0));
   } catch { process.exit(0); }

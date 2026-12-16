@@ -202,7 +202,7 @@ function lockLine(locked) {
   const signed = locked.filter((l) => l.stage === "Signed off").map((l) => l.name);
   const waiting = locked.filter((l) => l.stage !== "Signed off").map((l) => l.name);
   const parts = [];
-  if (waiting.length) parts.push(`${joinNames(waiting)} ${waiting.length > 1 ? "are" : "is"} waiting on the push`);
+  if (waiting.length) parts.push(`${joinNames(waiting)} ${waiting.length > 1 ? "are" : "is"} waiting on the commit`);
   if (signed.length) parts.push(`${joinNames(signed)} ${signed.length > 1 ? "are" : "is"} signed off and would sign off again`);
   return parts.join("; ") + ". \u201cSend when free\u201d gives it to them after; the rest get it now.";
 }

@@ -12,7 +12,7 @@ small scripts in the source folder's `hooks/` that Claude Code runs on its event
 |---|---|---|
 | `cr-hook.mjs` | prompts, stops, notifications, tool calls, and the listening events | Appends one line to `~/.control-room/events/events.jsonl`: the event, the session, the tmux pane, the tool's name, the first 200 characters of a prompt. Never a tool's input (except a question's choices and who a message was sent to) and never a reply's text. Always exits 0; it cannot block Claude Code. |
 | `cr-status.mjs` | Claude Code's status line | Saves numbers only (context used, plan usage, the model's name) to `~/.control-room/status/<session>.json` and prints one short line in the terminal. |
-| `cr-context.mjs` | prompts and tool calls | Self-clear's advice (`self-clear.md`): reads the size of the agent's own conversation and, once it is big, adds one line telling the agent to write its note and clear itself. Prints nothing unless self-clear is on. Not async: its output is the advice. |
+| `cr-context.mjs` | prompts and tool calls | Two things. At a conversation's first prompt it tells the agent who the other agents are and how to reach them (`agents.md` § Talking to an agent; off with `"agentRoster": false`). And self-clear's advice (`self-clear.md`): once the agent's own conversation is big, one line telling it to write its note and clear itself, only while self-clear is on. Not async: its output is what the agent reads. |
 | `cr-ghost.mjs` | Stop | The one script that can send a turn back: when a background task is still running that this conversation never started (it survived a clear), it names the task to the agent once so the agent can stop it. Silent on any error or doubt. |
 | `cr-message.mjs` | a message to another agent (SendMessage) | Checks who the message is for against the agents running now. One named by its short name, letter or an old name, or one not running, is stopped with the name to send to; anyone else passes. Does nothing in a project that has its own message check, and lets the message through on any error. |
 
@@ -41,8 +41,8 @@ steps: do not wire it.
 4. **Add the listening events:** `node scripts/add-listen-hooks.mjs` from the source folder. It backs the file up
    again (it prints the backup's path), adds `cr-hook.mjs` on PermissionRequest, StopFailure, PreCompact, PostCompact,
    SessionStart, SessionEnd, SubagentStart, SubagentStop, PermissionDenied and PostToolUseFailure, and
-   `cr-context.mjs` on UserPromptSubmit and PostToolUse when it is missing (a Mac wired before self-clear), and keeps
-   every other key. It names the folder it is run from and the node that runs it. Running it twice adds nothing twice. It
+   `cr-context.mjs` on UserPromptSubmit and PostToolUse when it is missing (a Mac wired before self-clear),
+   `cr-message.mjs` on SendMessage when it is missing (a Mac wired before 2026-12-10), and keeps every other key. It names the folder it is run from and the node that runs it. Running it twice adds nothing twice. It
    fails if the settings file is missing, which is why step 2 comes first.
 5. **Restart the agents** so they pick the hooks up (a running Claude Code session keeps the hooks it started with).
    Ask the user when; a restart ends an agent's turn.
@@ -57,6 +57,8 @@ steps: do not wire it.
   missing from `UserPromptSubmit` or `PostToolUse`. A Mac first set up on an early version can lack it, and its
   agents then get no advice to clear as they grow: step 4's `add-listen-hooks.mjs` adds it (with the user's yes;
   agents pick it up at their next start).
+- "Agent messaging hook wiring" (shown as "can find each other") fails when `cr-message.mjs` is missing from
+  PreToolUse for SendMessage or `cr-context.mjs` from UserPromptSubmit: step 4 adds both, with the user's yes.
 - Send any agent a prompt: `~/.control-room/events/events.jsonl` gains lines, and the agent's row in Control Room
   shows it working.
 

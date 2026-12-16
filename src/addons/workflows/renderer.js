@@ -31,7 +31,7 @@ function wfTip(w) {
 
 // The one run-strip layout (lib/ui.js runStrip), shared with the flush tracker.
 function wfStripHtml(w) {
-  return CRUi.runStrip({ name: w.name, pos: w.pos, line: w.line, needs: w.needs, stale: w.stale, segs: w.segs, tip: wfTip(w), cls: "wf-strip" }, esc);
+  return CRUi.runStrip({ name: w.name, pos: w.pos, line: w.line, needs: w.needs, stale: w.stale, segs: w.segs, stepFor: w.stepFor, total: w.total, wait: w.wait, tip: wfTip(w), cls: "wf-strip" }, esc);
 }
 
 function wfDraw() {

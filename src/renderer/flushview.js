@@ -22,7 +22,7 @@ function stageClass() { return ""; }        // the row's stage classes
 function renderTracker() {}                 // the tracker atop the sidebar
 function afterFlushState() {}               // held "Send when free" messages go out once their lane is free
 
-// A lane's stage words, the same on the desktop rows and the phone's Flush screen: "Waiting on push", "Needs you".
+// A lane's stage words, the same on the desktop rows and the phone's Flush screen: "Waiting on commit", "Needs you".
 function stageText(l) {
   return l.stage;
 }

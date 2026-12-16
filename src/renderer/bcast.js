@@ -109,7 +109,7 @@ function syncBc() {
     if (badge.dataset.k !== want) { badge.dataset.k = want; badge.innerHTML = lock ? ICON.lock : BC_ICON.tick; }
   });
   const sub = !n ? "No one picked yet" : hold && n === roster.length ? `To all ${n} agents`
-    : `To ${n} agent${n > 1 ? "s" : ""}` + (!locked.length ? "" : locked.some((k) => lockOf(k) === "Signed off") ? ` · ${locked.length} held by the flush` : ` · ${locked.length} waiting on the push`);
+    : `To ${n} agent${n > 1 ? "s" : ""}` + (!locked.length ? "" : locked.some((k) => lockOf(k) === "Signed off") ? ` · ${locked.length} held by the flush` : ` · ${locked.length} waiting on the commit`);
   const set = (sel, html) => { const x = el.querySelector(sel); if (x && x.innerHTML !== html) x.innerHTML = html; };
   set("[data-bc-sub]", esc(sub));
   set("[data-bc-note]", esc(B.recipNote(bc.kind, leadKey)));

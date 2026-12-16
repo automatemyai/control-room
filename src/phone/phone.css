@@ -105,6 +105,7 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .phone .rs-pos { font-family: inherit; color: var(--muted); }
 .phone .rs-line { margin-top: 2px; }
 .phone .rs-bar { height: 4px; margin-top: 10px; }
+.phone .rs-foot { font-family: inherit; font-size: 12px; line-height: 16px; color: var(--muted); margin-top: 8px; }
 .pfl { width: calc(100% - 32px); margin: 0 16px 16px; }
 #pflush:not([hidden]) + .wf { margin-top: -8px; } /* the Flush strip and the runs under it: one stack, one gap */
 .pfl .rs-head svg { color: var(--muted); flex: none; }
@@ -140,8 +141,8 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
 .ag-n b { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* One row, as the desktop's (styles.css .lbl / .pv / .rt): line 1 the name, ONE time on the right (it never gives way)
    and the unread dot; line 2 the label in its tone, the newest message, the chips at its right. */
-/* The mode mark (app.js rowModeHtml): a thumb-sized target around the 11px glyph, the row's tap never reached. */
-.ag-n .rmode { flex: none; padding: 6px; margin: -6px -2px; }
+/* The mode mark (app.js rowModeHtml): shown only, never a target of its own; a tap on it opens the row. */
+.ag-n .rmode { flex: none; padding: 0; cursor: inherit; pointer-events: none; }
 /* A muted row says so: a small crossed bell after the name (ruled 2026-12-15). */
 .ag-mu { flex: none; display: grid; place-items: center; color: var(--faint-text); }
 .ag-tm { font-size: 13px; line-height: 18px; color: var(--muted); }
@@ -308,12 +309,12 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
    behind the keyboard. */
 .phone .ask-slot:not(:empty) { min-height: calc(var(--vvh) * .2); }
 /* Typing an answer in the card (ruled 2026-12-13, a screen recording: the keyboard squeezed the card until its own
-   answer box was out of sight and the letters went in unseen). While that box has focus (phone.js marks its pane ans-typing) under the keyboard, the
+   answer box was out of sight and the letters went in unseen). While that box has focus (phone.js marks its pane data-ans-typing: an attribute, which a state push cannot rewrite) under the keyboard, the
    composer leaves and the chat gives up its share, so the card has the visible height; phone.js showAnswerBox keeps
    the box in the card's scrolling part in view. */
-.phone.kb .pane.ans-typing .composer { display: none; }
-.phone.kb .pane.ans-typing .log-wrap { min-height: 0; }
-.phone.kb .pane.ans-typing .ask { max-height: none; margin-bottom: 8px; }
+.phone.kb .pane[data-ans-typing] .composer { display: none; }
+.phone.kb .pane[data-ans-typing] .log-wrap { min-height: 0; }
+.phone.kb .pane[data-ans-typing] .ask { max-height: none; margin-bottom: 8px; }
 .phead { display: flex; align-items: center; gap: 10px; flex: none; padding: calc(var(--top-safe) + 6px) 12px 8px; border-bottom: .5px solid var(--line); }
 .phead-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .phead-t b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

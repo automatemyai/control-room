@@ -7,13 +7,17 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 const { WaitClock } = require("./waitclock");
-const { createTrack, applyTrackItem, parseGitLog, entryKeys, deriveFlush, partDone, holdOf } = require("./lib");
+const { createTrack, applyTrackItem, parseGitLog, readCommits, parseManifest, entryKeys, deriveFlush, partDone, holdOf } = require("./lib");
 const { markFlushBack, compactingNow } = require("../../lib/state");
 const { projectPath } = require("../../main/config");
 
 const PROJECT = projectPath(); // "" → no project: the flush view stays empty
 const GIT_EVERY_MS = 5000;
-const GIT_ARGS = (ref) => ["-C", PROJECT, "log", "--format=%ct%x09%s", "-n", "120", ref, "--"];
+const GIT_ARGS = (ref) => ["-C", PROJECT, "log", "--format=%ct%x09%H%x09%s", "-n", "120", ref, "--"];
+// The flush manifest as committed at a queue read: what that read froze (lib.js parseManifest). Read once per commit.
+const MANIFEST = "web/src/lib/flush-manifest.json";
+const SHOW_ARGS = (sha) => ["-C", PROJECT, "show", `${sha}:${MANIFEST}`];
+const READS_KEPT = 4;
 
 class FlushWatch {
   // deps: { exec(bin, args, opts) → Promise<stdout>, clock (waitclock.js), records, isRunning(key), now(), saveRecords()?, doneN?, saveDoneN(n)?, derive? (tests) }
@@ -21,6 +25,8 @@ class FlushWatch {
     this.d = deps;
     this.tracks = {};
     this.head = []; this.origin = []; this.entries = new Set();
+    this.shown = new Map();   // queue-read sha → { at, list | null }: each manifest is read once (a commit never changes)
+    this.manifests = {};      // { [read commit time]: list } for deriveFlush
     this.gitAt = 0;
     this.last = "null";
     this.cur = null;
@@ -42,6 +48,18 @@ class FlushWatch {
     try { this.head = parseGitLog(await this.d.exec("/usr/bin/git", GIT_ARGS("HEAD"), opts)); } catch { /* keep the last read */ }
     try { this.origin = parseGitLog(await this.d.exec("/usr/bin/git", GIT_ARGS("origin/main"), opts)); } catch { /* keep */ }
     try { this.entries = entryKeys(fs.readdirSync(path.join(PROJECT, "docs", "push-queue"))); } catch { this.entries = new Set(); }
+    // The newest few queue reads' manifests. A read with no manifest (or a failed show) is kept as null and not asked
+    // again: its lanes stay held until the close, as before.
+    const reads = readCommits(this.head).slice(0, READS_KEPT);
+    for (const c of reads) {
+      if (this.shown.has(c.sha)) continue;
+      let list = null;
+      try { list = parseManifest(await this.d.exec("/usr/bin/git", SHOW_ARGS(c.sha), opts)); } catch { /* none at that commit */ }
+      this.shown.set(c.sha, { at: c.at, list });
+    }
+    for (const sha of [...this.shown.keys()]) if (!reads.some((c) => c.sha === sha)) this.shown.delete(sha);
+    this.manifests = {};
+    for (const v of this.shown.values()) if (v.list) this.manifests[v.at] = v.list;
   }
 
   // Recomputes the view; returns true when it changed. Called about once a second.
@@ -61,7 +79,7 @@ class FlushWatch {
     // The Integrator's live state: its row says "not running" / "idle N min" instead of a "Running the flush" that is not true.
     const ir = this.d.records.Integrator;
     const integrator = ir ? { running: !!this.d.isRunning("Integrator"), working: ir.status === "working" || ir.status === "needs", since: ir.since } : null;
-    const view = (this.d.derive || deriveFlush)({ tracks: this.tracks, head: this.head, origin: this.origin, entries: this.entries, needs, hookCompacting, hookCompacted, hookCleared, stops, now: this.d.now(), doneN: this.doneN, integrator });
+    const view = (this.d.derive || deriveFlush)({ tracks: this.tracks, head: this.head, origin: this.origin, entries: this.entries, manifests: this.manifests, needs, hookCompacting, hookCompacted, hookCleared, stops, now: this.d.now(), doneN: this.doneN, integrator });
     if (view && view.phase === "done" && view.n > this.doneN) { this.doneN = view.n; if (this.d.saveDoneN) this.d.saveDoneN(view.n); }
     // The delayed clock runs only for a lane IN THIS FLUSH, while the flush runs.
     const inFlush = {};

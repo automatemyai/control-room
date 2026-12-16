@@ -1,0 +1,66 @@
+"use strict";
+// Restart at next idle (SPEC "Self-check" › the Claude Code card's Restart; field report 2026-12-15: the button waited
+// up to 30 s per agent and a busy agent was only skipped). The click only QUEUES every agent on an older Claude Code and
+// returns at once; main's 1 s tick (main.js updateQueue) restarts each when it is idle with an empty box
+// (claudeact.js restartOne: `--resume <current id>`, its launch profile, Remote Control as the row menu's restart). It
+// never wakes an agent on its own. A busy agent hears it once per session (hooks/cr-context.mjs, from the marker) and
+// may ask for a wake line after the restart by touching its `.wake` file.
+//
+// The markers ARE the queue, so a queue survives an app restart: ~/.control-room/update-wait/<pane number>.json
+// { key, version, at, pid }. `<n>.wake`: the agent asked to be woken; `<n>.told`: the session ids already told.
+// Deleted on done or drop. Pure rules here, so the tests need no app.
+
+const DIR = "update-wait";
+const WAKE_WAIT_MS = 3 * 60 * 1000; // the resumed chat must show idle with an empty box within this, else no wake
+const PANE_RE = /^%(\d+)$/, SESSION_RE = /^[0-9a-f-]{36}$/i;
+const WAKE_LINE = "Restarted on the newer Claude Code. Continue where you left off.";
+
+const paneNum = (pane) => { const m = PANE_RE.exec(String(pane || "")); return m ? m[1] : null; };
+const files = (pane) => { const n = paneNum(pane); return n ? { marker: `${n}.json`, wake: `${n}.wake`, told: `${n}.told` } : null; };
+
+// A marker's parsed object → it, or null when it is not one of ours.
+function readMarker(o) {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  if (typeof o.key !== "string" || !o.key || !/^\d+\.\d+\.\d+/.test(String(o.version || "")) || !Number.isInteger(o.pid)) return null;
+  return { key: o.key, version: o.version, at: Number(o.at) || 0, pid: o.pid };
+}
+
+// The click: lanes [{ key, pane, sessionId, pid, version }] (running, this Mac) and the version a restart gives →
+// { queue: [{ pane, marker }], failed: [keys] }. Only the older ones; one with no pane or chat can't be queued.
+function plan(lanes, target, cmp, now) {
+  const out = { queue: [], failed: [] };
+  for (const l of lanes || []) {
+    if (!l || !l.version || cmp(l.version, target) >= 0) continue;
+    if (!paneNum(l.pane) || !SESSION_RE.test(String(l.sessionId || "")) || !Number.isInteger(l.pid)) { out.failed.push(l.key); continue; }
+    out.queue.push({ pane: l.pane, marker: { key: l.key, version: target, at: now, pid: l.pid } });
+  }
+  return out;
+}
+
+// One tick for one marker m. facts: { alive (m.pid still runs), known (the app sees the agent running in that pane
+// with a session), pid (its process now), idle } → "go" | "wait" | "done" (another restart or a /exit already replaced
+// the process) | "drop:<why>". Not yet known (the app just started) waits: a reloaded queue is never dropped for that.
+function step(m, f) {
+  if (!f.alive) return "drop:it stopped running.";
+  if (!f.known) return "wait";
+  if (f.pid !== m.pid) return "done";
+  return f.idle ? "go" : "wait";
+}
+
+// The note under the card after the click (w: groupNames).
+function queuedWords(r, w) {
+  const one = (w && w.one) || "agent", many = (w && w.many) || "agents", n = (k) => `${k} ${k === 1 ? one : many}`;
+  const parts = [];
+  if (r.queued) parts.push(`${n(r.queued)} restart as each goes idle`);
+  if (r.failed && r.failed.length) parts.push(`${r.failed.length} couldn't restart (${r.failed.join(", ")})`);
+  return parts.join(" · ") || `No ${many} on an older version`;
+}
+
+// What a busy agent is told once per session (hooks/cr-context.mjs). wakeCmd: the shell line that asks for the wake.
+function waitWords(version, wakeCmd) {
+  return `Control Room will restart you on Claude Code ${version} as soon as this turn ends: the same chat, resumed, ` +
+    `nothing lost. Nothing to do now; it never interrupts a turn. If you will have more work to continue after the ` +
+    `restart, run this once and you are told to continue when you're back: ${wakeCmd}`;
+}
+
+module.exports = { DIR, WAKE_WAIT_MS, WAKE_LINE, paneNum, files, readMarker, plan, step, queuedWords, waitWords };

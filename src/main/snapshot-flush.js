@@ -1,7 +1,7 @@
 "use strict";
 // Dev snapshot of the flush view (CR_SNAPSHOT_FLUSH=1 with CR_SNAPSHOT): a fake derived view injected into the
 // renderer only (main, tmux and git never see it, nothing is clicked or sent): the grouped sidebar with A
-// waiting on the push and its composer's friction, a mid-slide frame, A signed off, the broadcast friction,
+// waiting on the commit and its composer's friction, a mid-slide frame, A signed off, the broadcast friction,
 // the done tracker, and the sidebar back to normal.
 
 async function runFlushSteps({ win, wait, shot, errors }) {
@@ -25,15 +25,15 @@ function fakeFlush(which) {
   const now = Date.now();
   const L = (group, stage, tone, extra) => ({ group, stage, tone, ...extra });
   const views = {
-    waiting: { n: 1200, phase: "running", step: 0, label: "Getting ready", count: "4 of 4", startedAt: now - 300000, lanes: {
-      Integrator: L("flush", "Running the flush", "go"), A: L("flush", "Waiting on push", "lock"), B: L("flush", "Waiting on push", "lock"),
+    waiting: { n: 1200, phase: "running", step: 0, label: "Getting ready", count: "4 of 4", startedAt: now - 300000, stepFor: "5m", total: "5m", lanes: {
+      Integrator: L("flush", "Running the flush", "go"), A: L("flush", "Waiting on commit", "lock"), B: L("flush", "Waiting on commit", "lock"),
       C: L("flush", "Needs you", "needs"), E: L("flush", "Getting ready", "go"),
       D: L("notes", "Compacting", "spin"), G: L("notes", "Writing notes", "go"), F: L("free", null, null), Researcher: L("free", null, null) } },
-    signed: { n: 1200, phase: "running", step: 6, label: "Clearing lanes", count: "2 of 4", startedAt: now - 1200000, lanes: {
+    signed: { n: 1200, phase: "running", step: 6, label: "Clearing lanes", count: "2 of 4", startedAt: now - 1200000, stepFor: "3m", total: "20m", lanes: {
       Integrator: L("flush", "Running the flush", "go"), A: L("flush", "Signed off", "lock"), B: L("flush", "Cleared", "done"),
       C: L("flush", "Compacting", "spin"), E: L("flush", "Compacted", "done"), D: L("free", null, null), G: L("free", null, null) } },
   };
-  views.done = { ...views.signed, phase: "done", step: 8, label: "Done", count: "", doneAt: now,
+  views.done = { ...views.signed, stepFor: "", total: "", phase: "done", step: 8, label: "Done", count: "", doneAt: now,
     summary: { ms: 1380000, pushes: 2, compacted: 9, cleared: 8, text: "23 min · 2 pushes · 8 cleared · 1 compacted" },
     lanes: { Integrator: L("flush", "Compacted", "done"), A: L("flush", "Compacted", "done"), B: L("flush", "Cleared", "done"), C: L("flush", "Compacted", "done"), E: L("flush", "Compacted", "done") } };
   const fake = which ? views[which] : null;

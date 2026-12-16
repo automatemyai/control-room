@@ -90,21 +90,53 @@ test("getting ready: held lanes wait on the push once queued; notes-only lanes w
   const v = flushAt(1, { entries: ["A"] });
   assert.equal(v.n, 1200);
   assert.deepEqual([v.phase, v.step, v.label, v.count], ["running", 0, "Getting ready", "1 of 2"]);
-  assert.deepEqual(stage(v, "A"), ["flush", "Waiting on push", "lock"]);
+  assert.deepEqual(stage(v, "A"), ["flush", "Waiting on commit", "lock"]);
   assert.deepEqual(stage(v, "B"), ["flush", "Getting ready", "go"]);
   assert.deepEqual(stage(v, "D"), ["notes", "Writing notes", "go"]);
   assert.deepEqual(stage(v, "Integrator"), ["flush", "Running the flush", "go"]);
   assert.equal(v.lanes.C, undefined, "untouched: its normal row");
 });
 
+test("a held lane is free once its own entries are committed, not at the push (ruled 2026-12-15)", () => {
+  const { parseManifest, readCommits, HOLD_MS } = require("../src/addons/flush/lib");
+  const list = parseManifest(JSON.stringify({ entries: [
+    { agent: "A", msg: "feat(a): one" }, { agent: "a", msg: "fix(a): two\nwrapped\n\nbody" }, { agent: "B", msg: "feat(b): three" },
+    { agent: "integrator", msg: "chore: four" }, { agent: "", msg: "x" }, { agent: "C" }] }));
+  assert.deepEqual(list, [{ key: "A", subject: "feat(a): one" }, { key: "A", subject: "fix(a): two wrapped" }, { key: "B", subject: "feat(b): three" }, { key: "Integrator", subject: "chore: four" }]);
+  assert.equal(parseManifest("not json"), null);
+  assert.equal(parseManifest("{}"), null);
+  const sha = "a".repeat(40), parsed = parseGitLog(`1700000300\t${sha}\tchore(queue): read flush 7 — x\n1700000200\tfeat: y`);
+  assert.deepEqual(parsed, [{ at: 1700000300000, subject: "chore(queue): read flush 7 — x", sha }, { at: 1700000200000, subject: "feat: y" }]);
+  assert.deepEqual(readCommits(parsed).map((c) => c.sha), [sha]);
+
+  const at = (m, extra) => { const tracks = { A: track([peer("flush 1200: full", min(0))]), B: track([peer("flush 1200: full", min(0))]), Integrator: track([]) };
+    return deriveFlush({ tracks, head: parseGitLog(log(...extra.head)), origin: parseGitLog(log(...(extra.origin || []))), manifests: extra.manifests === null ? {} : { [READ[0]]: list }, now: m }); };
+  const c = (m, subject) => [min(m), subject];
+  let v = at(min(6), { head: [READ] });
+  assert.deepEqual([v.label, v.count], ["Committing", "0 of 4"]);
+  assert.deepEqual(stage(v, "A"), ["flush", "Waiting on commit", "lock"]);
+  v = at(min(7), { head: [c(6.5, "feat(b): three"), c(6, "feat(a): one"), READ, c(1, "fix(a): two wrapped")] });
+  assert.equal(v.count, "2 of 4", "a commit from before the read does not count");
+  assert.deepEqual(stage(v, "A"), ["flush", "Waiting on commit", "lock"], "one of A's two entries is still to commit");
+  assert.deepEqual(stage(v, "B"), ["flush", "Committed", "go"], "B's only entry is in: free, before any push");
+  v = at(min(8), { head: [c(7, "fix(a): two wrapped"), c(6.5, "feat(b): three"), c(6, "feat(a): one"), READ] });
+  assert.deepEqual(stage(v, "A"), ["flush", "Committed", "go"]);
+  v = at(min(11), { head: [CLOSE, READ] });
+  assert.deepEqual(stage(v, "A"), ["flush", "Committed", "go"], "nobody is held after the close");
+  v = at(min(7), { head: [READ], manifests: null });
+  assert.deepEqual([v.count, stage(v, "A")[1]], ["", "Waiting on commit"], "no manifest: held until the close, no count");
+  v = at(READ[0] + HOLD_MS + 1000, { head: [READ] });
+  assert.deepEqual(stage(v, "A"), ["flush", "Committed", "go"], "a read an hour old holds nobody");
+});
+
 test("testing, pushing, live check, notes round, pushing notes from the queue commits", () => {
   let v = flushAt(6, { head: [READ] });
-  assert.deepEqual([v.step, v.label], [1, "Testing"]);
-  assert.deepEqual(stage(v, "B"), ["flush", "Waiting on push", "lock"], "the queue is read: every held lane waits on the push");
+  assert.deepEqual([v.step, v.label], [1, "Committing"]);
+  assert.deepEqual(stage(v, "B"), ["flush", "Waiting on commit", "lock"], "the queue is read: every held lane waits on the push");
   v = flushAt(11, { head: [CLOSE, READ] });
   assert.deepEqual([v.step, v.label], [2, "Pushing"], "closed locally, not on origin/main yet");
   v = flushAt(12, { head: [CLOSE, READ], origin: [CLOSE, READ] });
-  assert.deepEqual([v.step, v.label, v.count], [3, "Live check", ""]);
+  assert.deepEqual([v.step, v.label, v.count], [3, "Checks", ""]);
   assert.deepEqual(stage(v, "A"), ["flush", "Notes round", "go"]);
   v = flushAt(14, { head: [CLOSE, READ], origin: [CLOSE, READ], entries: ["B"],
     lanes: { A: [peer("Flush 1200 pushed; docs round now.", min(13))] } });
@@ -135,7 +167,7 @@ test("a docs round pushed after a push one git never closed still ends the flush
   let v = flushAt(17, { head: [DREAD, READ], origin: [DREAD, READ] });
   assert.deepEqual([v.step, v.label], [5, "Pushing notes"], "the docs round's read stands in for the missing close");
   v = flushAt(21, { head: [DCLOSE, DREAD, READ], origin: [DCLOSE, DREAD, READ] });
-  assert.notEqual(v && v.label, "Testing");
+  assert.notEqual(v && v.label, "Committing");
   v = flushAt(60, { head: [DCLOSE, DREAD, READ], origin: [DCLOSE, DREAD, READ] });
   assert.ok(!v || v.step === 8, "30 minutes after the docs round: Done");
 });
@@ -215,7 +247,7 @@ test("a notes-only lane slides to FREE once compacted; a released lane is free a
   v = flushAt(10, { lanes: { D: [typedCompact(min(8)), boundary(min(9))] } });
   assert.deepEqual(stage(v, "D"), ["free", null, null]);
   v = flushAt(10, { entries: ["A", "B"], lanes: { B: [peer("flush 1200: released\nNothing of yours ships.", min(3))] } });
-  assert.deepEqual(stage(v, "B"), ["flush", "Waiting on push", "lock"], "released but not compacted yet: still held");
+  assert.deepEqual(stage(v, "B"), ["flush", "Waiting on commit", "lock"], "released but not compacted yet: still held");
   assert.equal(v.count, "2 of 2");
   v = flushAt(10, { entries: ["A"], lanes: { B: [peer("flush 1200: released", min(3)), boundary(min(4))] } });
   assert.deepEqual(stage(v, "B"), ["free", null, null]);
@@ -366,10 +398,10 @@ test("push three: a fix after the flush is Done reopens it for the named lanes o
   assert.deepEqual(stage(v, "A"), ["flush", "Getting ready", "go"]);
   assert.deepEqual(stage(v, "B"), ["flush", "Compacted", "done"], "a lane the fix does not name stays done");
   v = at(41, [FREAD, ...base], base);
-  assert.deepEqual([v.label, v.fix], ["Fix · Testing", 1202]);
-  assert.deepEqual(stage(v, "A"), ["flush", "Waiting on push", "lock"]);
+  assert.deepEqual([v.label, v.fix], ["Fix · Committing", 1202]);
+  assert.deepEqual(stage(v, "A"), ["flush", "Waiting on commit", "lock"]);
   v = at(43, [FCLOSE, FREAD, ...base], [FCLOSE, FREAD, ...base]);
-  assert.equal(v.label, "Fix · Live check");
+  assert.equal(v.label, "Fix · Checks");
   assert.deepEqual(stage(v, "A"), ["flush", "Notes round", "go"]);
   const all = [FDCLOSE, FDREAD, FCLOSE, FREAD, ...base];
   v = at(49, all, all);
@@ -384,7 +416,7 @@ test("push three: a fix after the flush is Done reopens it for the named lanes o
 
 test("a fix before push one is part of the flush, not push three", () => {
   const v = flushAt(6, { head: [READ], lanes: { A: [peer("flush 1200: fix\nAlso this.", min(4))] } });
-  assert.deepEqual([v.title, v.label, v.fix], ["Flush 1200", "Testing", undefined]);
+  assert.deepEqual([v.title, v.label, v.fix], ["Flush 1200", "Committing", undefined]);
 });
 
 test("\"flush N: cancelled\" ends that flush; a part given after it opens it again", () => {
@@ -406,4 +438,29 @@ test("the Integrator row tells the truth: not running, idle 5+ min, or working (
   assert.deepEqual(at({ running: false, working: false, since: min(19) }), ["flush", "Integrator not running", "needs"]);
   const v = flushAt(20, { head: [READ], entries: ["A"], integrator: { running: true, working: false, since: min(8) }, needs: { Integrator: true } });
   assert.deepEqual(stage(v, "Integrator"), ["flush", "Needs you", "needs"], "Needs you still wins");
+});
+
+test("the strip's two times: how long on this step and in all, from the signals; none once Done (SPEC Run strips, the caption)", () => {
+  const t = (v) => [v.step, v.stepFor, v.total];
+  const one = [CLOSE, READ], all = [DCLOSE, DREAD, CLOSE, READ];
+  assert.deepEqual(t(flushAt(1)), [0, "1m", "1m"], "getting ready: since the first get-ready message");
+  assert.deepEqual(t(flushAt(7, { head: [READ] })), [1, "2m", "7m"], "committing: since the queue read");
+  assert.deepEqual(t(flushAt(12, { head: one })), [2, "2m", "12m"], "pushing: since the close");
+  assert.deepEqual(t(flushAt(13, { head: one, origin: one })), [3, "3m", "13m"], "checks: since push one");
+  const told = { A: [peer("Docs round: write your notes.", min(14)), peer("One more thing.", min(16))] };
+  assert.deepEqual(t(flushAt(17, { head: one, origin: one, lanes: told })), [4, "3m", "17m"], "notes round: since the Integrator's FIRST message after push one");
+  assert.deepEqual(t(flushAt(18, { head: [DREAD, ...one], origin: one })), [5, "2m", "18m"], "pushing notes: since the docs read");
+  assert.deepEqual(t(flushAt(22, { head: all, origin: all })), [6, "2m", "22m"], "clearing lanes: since push two");
+  const done = { A: [boundary(min(23))], B: [boundary(min(22.5))] };
+  assert.deepEqual(t(flushAt(24, { head: all, origin: all, lanes: done })), [7, "1m", "24m"], "clearing Integrator: since the last lane's compact");
+  const v = flushAt(30, { head: all, origin: all, lanes: { ...done, Integrator: [boundary(min(27))] } });
+  assert.equal(v.phase, "done");
+  assert.equal("stepFor" in v || "total" in v, false, "a done view carries no clock: its moment is never rebuilt by a minute passing");
+  assert.deepEqual(t(flushAt(-0.5)), [0, "", ""], "a time ahead of now gives no words");
+  assert.deepEqual(t(flushAt(125, { head: [READ] })).slice(1), ["2h", "2h 5m"]);
+  // Push three counts from the fix's own start, not the flush's.
+  const fix = { A: [peer("flush 1200: full", min(0)), boundary(min(22)), peer("flush 1200: fix\nA live bug.", min(35))], B: [peer("flush 1200: full", min(0)), boundary(min(22.5))], Integrator: [boundary(min(27))] };
+  const f = deriveFlush({ tracks: Object.fromEntries(Object.entries(fix).map(([k, l]) => [k, track(l)])), head: parseGitLog(log(FREAD, ...all)), origin: parseGitLog(log(...all)), now: min(41), doneN: 1200 });
+  assert.deepEqual([f.label, f.total], ["Fix · Committing", "6m"]);
+  assert.equal(f.stepFor, require("../src/lib/ui").runAgo(min(41) - FREAD[0]));
 });

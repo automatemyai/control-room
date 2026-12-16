@@ -9,10 +9,21 @@ const startDrawn = {};
 
 function startCardHtml(k) {
   const r = rec(k), s = r && r.start;
-  if (!s || r.running) return "";
   const name = esc(shortName(k)), run = startRun[k] || {};
   const card = (title, desc, acts) => `<div class="ask start-card"><div class="ask-head"><span class="ask-dot" aria-hidden="true"></span><span class="ask-title">${title}</span></div>
     ${desc ? `<div class="ask-desc">${desc}</div>` : ""}${acts ? `<div class="ask-acts">${acts}</div>` : ""}</div>`;
+  // Coming up (SPEC § Background restarter › Coming up): the restarter is starting it, or it is picking up after a
+  // restart: its words and a spinner, no Start (both doors). One that took too long: its words, and Retry (the Mac's
+  // Start) where it has a folder. Shown while running too, until it is up.
+  const c = r && r.coming;
+  if (c && c.kind === "failed") {
+    const busy = (s && s.phase === "starting") || run.busy;
+    const err = (s && s.error) || run.error || "";
+    return card(esc(c.words), err ? `<div class="start-err">${esc(err)}</div>` : "",
+      s && !window.CR_PHONE ? `<button class="btn primary" data-start-go="${esc(k)}"${busy ? " disabled" : ""}>${busy ? "Starting…" : "Retry"}</button>` : "");
+  }
+  if (c) return `<div class="ask start-card start-coming" role="status"><div class="ask-head"><span class="spin" aria-hidden="true"></span><span class="ask-title"><b>${name}</b> · ${esc(c.words)}</span></div></div>`;
+  if (!s || r.running) return "";
   if (window.CR_PHONE) return card(`<b>${name}</b> isn't running`, "Start it from the Mac.", "");
   const err = s.error || run.error || "";
   const errLine = err ? `<div class="start-err">${esc(err)}</div>` : "";

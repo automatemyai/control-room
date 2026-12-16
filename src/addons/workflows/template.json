@@ -14,11 +14,12 @@
     "current_step": "2",
     "steps": [
       { "id": "1", "title": "Gather the work", "status": "done" },
-      { "id": "2", "title": "Check it", "status": "current", "applies_to": 2, "done": 1, "retry": 0 },
+      { "id": "2", "title": "Check it", "status": "current", "applies_to": 2, "done": 1, "retry": 0, "started_at": "2026-01-01T14:40:00Z" },
       { "id": "3", "title": "Ship it", "status": "todo" },
       { "id": "4", "title": "Wrap up", "status": "todo" }
     ],
     "waiting_on": [],
+    "started_at": "2026-01-01T14:00:00Z",
     "updated_at": "2026-01-01T15:00:00Z"
   }
 }

@@ -20,6 +20,7 @@ const PLAIN = {
   hooks: { name: "{S} report what they're doing", bad: "{S} aren't reporting; status may be wrong.",
     setup: "Hooks not added yet. Ask your keeper to add them." },
   "hooks-listen": { name: "Quick status updates", bad: "Some quick updates are off; status is slower." },
+  "hooks-agents": { name: "{S} can find each other", bad: "{S} may message a name that reaches no one." },
   "hooks-clear": { name: "{S} told when to clear", bad: "{S} aren't told when they grow too big to work well." },
   "hook-activity": { name: "Every busy {one} is reporting", bad: "{A} that's working isn't reporting." },
   events: { name: "Status messages read correctly", bad: "Status messages changed; some states may show wrong." },
@@ -36,11 +37,12 @@ const PLAIN = {
   "setup-steps": { name: "Setup steps from updates", bad: "An update added a setup step." },
   "start-caps": { name: "Start files within their caps", bad: "A file agents read at every start grew past its cap." },
   tailnet: { name: "Tailscale is on for your phone", bad: "Your phone can't reach this Mac.", fixRobot: null }, // the user's own switch
+  tools: { name: "Tools up to date", bad: "A tool your {s} use is behind its newest version." },
   "start-read": { name: "Fresh starts stay light", bad: "Starts are bigger than earlier this week." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";
 // A card's own button (scvModel rows' `act`); the first-open page's switch says the same words.
-const ACT_SWITCH = "Switch to the self-updating version", ACT_RESTART = "Restart idle {s}";
+const ACT_SWITCH = "Switch to the self-updating version", ACT_RESTART = "Restart {s}";
 const ACT_LABEL = { folders: "Allow folders", fsettings: "Open System Settings", update: "Update Claude Code" };
 const ACT_PHONE = new Set(["update", "switch", "restart"]); // the phone's too (field report 2026-12-15); the folder asks need the Mac's screen
 const ACT_BUSY = { update: "Updating…", switch: "Installing…", restart: "Restarting…", folders: "Click Allow on each ask…", fsettings: "Opening…" };
@@ -58,7 +60,7 @@ function worded(text, w) {
 }
 const plainOf = (c, w) => {
   const p = PLAIN[c && c.id] || {};
-  return { name: p.name ? worded(p.name, w) : (c && c.name) || "Check", bad: c && c.setup && p.setup ? worded(p.setup, w) : p.bad ? worded(p.bad, w) : "This no longer looks the way the app expects.", fixRobot: "fixRobot" in p ? p.fixRobot : "control-room.selfcheck" };
+  return { name: p.name ? worded(p.name, w) : (c && c.name) || "Check", bad: c && c.setup && p.setup ? worded(p.setup, w) : c && c.say ? String(c.say) : p.bad ? worded(p.bad, w) : "This no longer looks the way the app expects.", fixRobot: "fixRobot" in p ? p.fixRobot : "control-room.selfcheck" };
 };
 
 // "Send to <keeper>" (his 2026-12-08 4:09 PM CST): what the keeper reads about one failing check. Plain name and meaning,
@@ -163,16 +165,15 @@ function scvBodyHtml(m, ui = {}) {
     else if (fix) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-fix="${esc(c.fixRobot)}">${esc(fix.text)}</button>`);
     // No robot covers it here (the Robots add-on off): the core's own "Send to <keeper>". Not where only the user can act.
     else if (ui.keeper && c.fixRobot && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Checking…" : `Send to ${ui.keeper}`)}</button>`);
-    acts.push(`<button type="button" class="rb-act" data-sc-run${m.running ? " disabled" : ""}>${m.running ? "Checking…" : "Check again"}</button>`);
     // The phone: "Send to <keeper>" (his 2026-12-09 7:40 PM CST) and "Check again" (his 2026-12-12 7:16 AM: a stale
     // card needs a way to recheck there) and the Claude Code card's own button (field report 2026-12-15: "need to be able
     // to do something about it"); robot fixes, Mark reviewed and the folder asks stay the Mac's.
-    if (ui.readOnly) acts.splice(0, acts.length, ...acts.filter((a) => a.includes("data-sk-keeper=") || a.includes("data-sc-run") || (ACT_PHONE.has(c.act) && a.includes("data-sk-act="))));
+    if (ui.readOnly) acts.splice(0, acts.length, ...acts.filter((a) => a.includes("data-sk-keeper=") || (ACT_PHONE.has(c.act) && a.includes("data-sk-act="))));
     // While a run goes, last run's problem reads "Checking…", not a fail the user must act on (it may already be fixed).
     const chip = m.running ? `<span class="sk-chip sk-running">${WORD.running}</span>` : `<span class="sk-chip sk-fail">${c.setup ? WORD.setup : WORD.fail}</span>`;
     html += `<div class="sk-card${m.running ? " sk-card-running" : ""}"><div class="sk-card-h">${chip}<b class="sk-name">${esc(c.name)}</b></div>` +
       `<p class="sk-means">${esc(c.bad)}</p>${acts.length ? `<div class="sk-acts">${acts.join("")}</div>` : ""}` +
-      (notes[c.id] || notes[c.fixRobot] ? `<p class="sk-note">${esc(notes[c.id] || notes[c.fixRobot])}</p>` : "") + detailHtml(c, open.has(c.id)) + `</div>`;
+      (notes[c.id] || notes[c.fixRobot] ? `<p class="sk-note${ui.noteOk && (ui.noteOk.has(c.id) || ui.noteOk.has(c.fixRobot)) ? " sk-note-ok" : ""}">${esc(notes[c.id] || notes[c.fixRobot])}</p>` : "") + detailHtml(c, open.has(c.id)) + `</div>`;
   }
   if (m.rest.length) {
     const count = m.passing ? `${plural(m.passing, "check", "checks")} passing` : "No checks passing yet";

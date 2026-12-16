@@ -4,6 +4,7 @@
 // lead writes one small JSON file per RUN there, and every run whose status is "open" gets its own strip. Control
 // Room only reads: nothing here, or in main.js, writes a file, drives a step or reaches an agent.
 
+const { runAgo } = require("../../lib/ui");
 const DAY = 86400000;
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
 const MAX_WORKFLOWS = 12, MAX_STEPS = 100, MAX_HELPERS = 40, MAX_WAITING = 20, MAX_STRIPS = 8;
@@ -53,14 +54,14 @@ function parseRun(text, entry, file) {
   if (j.workflow != null && j.workflow !== entry.id) return null;
   const steps = (Array.isArray(j.steps) ? j.steps : []).filter((s) => s && typeof s === "object" && !Array.isArray(s)).slice(0, MAX_STEPS).map((s) => ({
     id: line(s.id, 40), title: line(s.title, 60), status: STEP_STATUSES.includes(s.status) ? s.status : "todo",
-    appliesTo: count(s.applies_to), done: count(s.done), retry: count(s.retry) || 0 }));
+    appliesTo: count(s.applies_to), done: count(s.done), retry: count(s.retry) || 0, startedAt: when(s.started_at) }));
   const helpers = (Array.isArray(j.helpers) ? j.helpers : []).map((h) => (typeof h === "string" ? { name: h } : h))
     .filter((h) => h && typeof h === "object" && line(h.name, 40)).slice(0, MAX_HELPERS)
     .map((h) => ({ name: line(h.name, 40), state: line(h.state, 40), for: line(h.for, 80) }));
   const waiting = (Array.isArray(j.waiting_on) ? j.waiting_on : []).filter((w) => w && typeof w === "object" && line(w.who, 40)).slice(0, MAX_WAITING)
     .map((w) => ({ who: line(w.who, 40), step: line(w.step, 40), what: line(w.what, 200), since: when(w.since) }));
   return { workflow: entry.id, runId: line(j.run_id, 60) || line(file, 60), title: line(j.title, 60), status: j.status,
-    lead: line(j.lead, 40), helpers, currentStep: line(j.current_step, 40), steps, waiting, updatedAt: when(j.updated_at) };
+    lead: line(j.lead, 40), helpers, currentStep: line(j.current_step, 40), steps, waiting, updatedAt: when(j.updated_at), startedAt: when(j.started_at) };
 }
 
 // The step the run is on: the one `current_step` names, else the first marked current; -1 when neither.
@@ -80,6 +81,9 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 //   needs  true while waiting_on names the user; `what` is the first thing it waits for
 //   stale  the file is older than its lead's last turn by a day: drawn as stale, not as truth
 //   segs   one letter per step for the bar: d done, s skipped, c current, b blocked, t to do
+//   stepFor "12m"   since the current step's `started_at`; total "1h 48m" since the run's `started_at`; wait "47m" since
+//           the earliest `since` among the rows waiting on the user. Each "" when the lead wrote no such time, when
+//           the time is ahead of now, or on a stale strip (its clock would count a run nobody is moving).
 function stripOf(run, entry, o = {}) {
   const i = currentIndex(run), step = i >= 0 ? run.steps[i] : null;
   const updated = run.updatedAt || o.mtime || 0, ref = o.leadTurnAt || o.now || 0;
@@ -94,11 +98,14 @@ function stripOf(run, entry, o = {}) {
   }
   const mine = run.waiting.filter((w) => w.who.toLowerCase() === "user");
   const days = stale ? Math.max(1, Math.floor(((o.now || ref) - updated) / DAY)) : 0;
+  const since = (t) => (!stale && t && o.now ? runAgo(o.now - t) : "");
+  const waits = mine.map((w) => w.since).filter(Boolean);
   return {
     key: `${entry.id}/${run.runId}`, name: [entry.name, run.title || run.runId].filter(Boolean).join(" · "),
     pos: !stale && step ? `Step ${i + 1} of ${run.steps.length}` : "",
     line: stale ? `No update in ${plural(days, "day")}` : parts.join(" · "), count,
     needs: mine.length > 0, what: (mine[0] && mine[0].what) || "", stale,
+    stepFor: since(step && step.startedAt), total: since(run.startedAt), wait: waits.length ? since(Math.min(...waits)) : "",
     lead: run.lead, helpers: run.helpers.map((h) => (h.state ? `${h.name} (${h.state})` : h.name)),
     segs: run.steps.map((s, n) => (n === i ? (s.status === "blocked" ? "b" : "c") : s.status === "done" ? "d" : s.status === "skipped" ? "s" : s.status === "blocked" ? "b" : "t")).join(""),
   };

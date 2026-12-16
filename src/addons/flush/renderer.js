@@ -38,12 +38,12 @@ function lockOf(k) {
   return l && l.tone === "lock" ? l.stage : "";
 }
 // { line, full, wait }: the composer's one compact line (ruled 2026-11-06 6:43 AM CST: two lines looked clunky; the push
-// line cut to "Waiting on the push" 2026-12-07 1:34 PM CST, wait: its pulsing dot in place of the lock) and the
+// line cut to "Waiting on the commit" 2026-12-07 1:34 PM CST, wait: its pulsing dot in place of the lock) and the
 // whole sentence (its tooltip on the Mac, a tap on the line on either door). Nothing when the lane is not held.
 function lockWhy(k) {
   const L = shortName(k), stage = lockOf(k);
   if (stage === "Signed off") return { line: "Signed off", full: `${L} is signed off. Messaging it restarts its sign-off.` };
-  return stage ? { line: "Waiting on the push", full: "Waiting on the push.", wait: true } : null;
+  return stage ? { line: "Waiting on the commit", full: "Waiting on the commit.", wait: true } : null;
 }
 
 // The flush's three sidebar groups while grouped (empty ones left out), else null (core's Lanes and Desk).
@@ -73,7 +73,7 @@ const flName = () => flush.title || "Flush " + flush.n;
 const flSegs = (step, done) => Array.from({ length: SEGS }, (_, i) => (done || i < step ? "d" : i === step ? "c" : "t")).join("");
 function flStrip(o) {
   return CRUi.runStrip({ name: flName(), pos: `Step ${Math.min(flush.step, SEGS - 1) + 1} of ${SEGS}`, line: [flush.label, flush.count].filter(Boolean).join(" · "),
-    segs: flSegs(flush.step), nowAttr: phase(1800), ...o }, esc);
+    segs: flSegs(flush.step), nowAttr: phase(1800), stepFor: flush.stepFor || "", total: flush.total || "", ...o }, esc);
 }
 function trackerHtml(mode) {
   if (mode === "done") {
@@ -110,7 +110,7 @@ document.addEventListener("pointerdown", () => {
 // ---------- the phone: the Flush strip atop the Agents list and the Flush screen (phone.js PV, P_ICON, discHtml) ----------
 
 // The Integrator's steps, as lib.js STEPS (test/phone-shim.test.js keeps the two equal).
-const FLUSH_STEPS = ["Getting ready", "Testing", "Pushing", "Live check", "Notes round", "Pushing notes", "Clearing lanes", "Clearing Integrator", "Done"];
+const FLUSH_STEPS = ["Getting ready", "Committing", "Pushing", "Checks", "Notes round", "Pushing notes", "Clearing lanes", "Clearing Integrator", "Done"];
 
 function segsHtml(step, done) {
   return Array.from({ length: SEGS }, (_, i) => `<span class="seg${done || i < step ? " on" : i === step ? " now" : ""}"></span>`).join("");

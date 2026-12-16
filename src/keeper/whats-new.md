@@ -8,6 +8,14 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.61
+- [everyone] With the background restarter on, an agent it is starting says so: "Starting…", "Restarting (why)…", "Starting your agents after the restart…" or "Picking up where it left off…", in its chat and on its row, instead of "isn't running" with a Start button. A start that takes over 3 minutes says it couldn't start and offers Retry. A message sent meanwhile waits and goes once the agent is back.
+- [everyone] Self-check: each card says its own specifics, one Check now runs them all, and success notes are muted. Restart now answers at once; Restart at next idle restarts each older agent as it goes idle. "Update Claude Code" now runs instead of answering "Unknown action.", and a new "Tools up to date" row checks git, gh, node and tmux.
+- [everyone] Agents are told who the other agents are and how to reach them.
+- [phone] A question card no longer folds shut while you type in it, and the mode mark on an agent's row only shows, so a tap there opens the agent.
+- [addon:workflows] Run strips carry a caption with the step's and the run's time; Needs you says how long it has waited.
+- [addon:flush] The flush strip shows how long on this step and in all; a lane is free once its entry is committed, and steps read Committing and Checks.
+
 ## 0.1.60
 - [addon:link] Looking at another Mac now shows the Broadcast mark on its agents' rows: the check for a clear reply, the "reply" chip for one that needs you. Shown only, on the Mac window and the phone; the Broadcast button and its replies pill stay on the Mac that sent it. Both Macs need this version: an older Mac's rows show no mark.
 

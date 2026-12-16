@@ -95,6 +95,7 @@ const { createChatTools } = require("./chattools");
 const CONFIG = require("./config"); // The user's private settings (main/config.js)
 const LanePower = require("./lanepower");
 const LANE_POWER_FILE = path.join(path.dirname(CONFIG.FILE), "lane-power.json"); // the lanes watchdog reads it (SPEC "Quit and restart")
+let comingWatch = null;   // "coming up" words per row while the background restarter is on (comingwatch.js)
 let restarterJob = null;   // the background restarter's launchd job (restarterjob.js); null where a lanes watchdog restarts
 let macNotify = null, notifyError = ""; // Settings › Alerts › This Mac (macnotify.js): the notifier, and why the last Turn on didn't take
 let openLoginJob = null, loginError = ""; // Settings › Quit and restart › Open at login (loginjob.js, name "login"): the job, and why the last Turn on didn't take
@@ -264,6 +265,7 @@ let sideChat = null;                // the Inbox pane's read-only Sidebar chat s
 let started = false;                // the window may be made (whenReady's setup is done)
 let selfCheck = null;               // the self-check of Claude Code's signals (selfcheck.js)
 let freshRestart = null;            // Start yourself over (lib/freshrestart.js): { tick() } (whenReady)
+let updateQueue = null;             // Restart at next idle (lib/updatequeue.js): { add(lanes, version), tick() } (whenReady)
 let selfSwitch = null;              // no lanes watchdog: the model switch's own restarter { tick(), result(key) } (whenReady)
 let claudeAct = null;               // the self-check card's Switch / Restart idle buttons (claudeact.js), set at whenReady
 let workflows = null;               // the workflows add-on (src/addons/workflows/main.js): open runs read from their folders; null when off
@@ -916,6 +918,7 @@ function pollModelPicks() {
   if (changed) { store.set("modelPicks", picks); dirty = true; }
   if (selfSwitch) selfSwitch.tick();
   if (freshRestart) freshRestart.tick();
+  if (updateQueue) updateQueue.tick();
   // Each lane's newest ok switch, whoever asked for it, becomes a note line in its chat (modelpick.js logSwitch).
   if (!MODEL_RES_DIR) return;
   const logs = store.get("modelSwitches") || {};
@@ -1036,7 +1039,7 @@ function snapshot() {
       running: laneRunning(raw, isRunning(a.key)), // the pane, or offline at once on a SessionEnd (state.js laneRunning)
       // Automatic subtitle: the in-progress todo when there is one, else the user's latest prompt. A remote agent whose
       // link is not up says so instead (SPEC § Remote agents).
-      subtitle: remoteLine(a.key) || (t && t.todo) || firstLine(rec.lastPrompt) || "",
+      subtitle: remoteLine(a.key) || (comingWatch && (comingWatch.of(a.key) || {}).words) || (t && t.todo) || firstLine(rec.lastPrompt) || "",
       mode: liveModes[a.key] || screenModes[a.key] || (t && t.mode) || null,
       model: laneModel(a.key),
       modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
@@ -1059,6 +1062,7 @@ function snapshot() {
       tripSunk: !!(sideTank && sideTank.sunk(a.key)), // the doorway is gone: its fish is shrinking into the background
       tripReturn: (sideTank && sideTank.back(a.key)) || null, // ms: when it was sent home, to grow back out of the background
       start: (agentStart && agentStart.view(a.key)) || null, // { phase, error, folder }: the Start card's, only for a row with a folder
+      coming: (comingWatch && comingWatch.of(a.key)) || null, // { kind, words }: the background restarter is starting it (SPEC § Coming up)
     };
   }
   return { roster: AGENTS, lead: LEAD, holdSends: CONFIG.holdSends(), prompts: CONFIG.prompts(), groups: CONFIG.groupNames(), compactPrep: CONFIG.compactPrep(), phoneSet: !!CONFIG.phoneHost(), modelSwitch: !!(MODEL_REQ_DIR || selfSwitch), restarts: !!MODEL_REQ_DIR || restarterOn(), restarterOffer: !MODEL_REQ_DIR, restarterError, loginError, notifyError, fish: CONFIG.fish(), mailApp: MAIL_APP, agents, usage, limit: planLimit, muted: store.get("muted"), tmuxOk, settings: store.get("settings"),
@@ -1532,6 +1536,7 @@ app.whenReady().then(async () => {
     tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null,
     setupConfig: () => CONFIG.config(),
     tailnet: () => tailnetNow(),
+    tools: () => require("./selfcheck").toolsNow(),
     startReads: () => { const all = store.get("startReads") || {}; return AGENTS.map((a) => ({ name: a.letter || a.name || a.key, list: all[a.key] || [] })); },
     keeper: () => { const k = CONFIG.keeper(); return k && AGENTS.some((a) => a.key === k) ? k : null; } });
   // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).
@@ -1620,10 +1625,10 @@ app.whenReady().then(async () => {
   // The "Claude Code up to date" card's buttons (claudeact.js), the user's click only; the self-check runs again after.
   let acting = false;
   claudeAct = async (act) => {
-    if (!["switch", "restart", "folders", "fsettings"].includes(act)) return { ok: false, error: "Unknown action." };
+    const CA = require("./claudeact"), CB = require("./claudebin");
+    if (!CA.ACTS.includes(act)) return { ok: false, error: "Unknown action." };
     if (acting) return { ok: false, error: "Wait for the step that's running." };
     acting = true;
-    const CA = require("./claudeact"), CB = require("./claudebin");
     try {
       // The folder card (SPEC "Folder access"): the macOS asks, one folder at a time, now that the user is here.
       if (act === "fsettings") { shell.openExternal(FA.FOLDER_SETTINGS).catch(() => {}); return { ok: true, note: "Turn on each folder for Control Room under Files and Folders, then Run again." }; }
@@ -1636,27 +1641,27 @@ app.whenReady().then(async () => {
         const r = await CA.updateNpm({ install: () => CB.install(), newest: () => require("./selfcheck").newestVersion(), realpath: (p) => fs.realpathSync(p), isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
           run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20, env: opts.env },
             (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))) }, process.env);
-        return { ok: r.ok, note: r.ok ? `Updated to ${r.version}. Restart idle ${CONFIG.groupNames().many || "agents"} to use it.` : r.error };
+        return { ok: r.ok, note: r.ok ? `Updated to ${r.version}.` : r.error };
       }
       if (act === "switch") {
         const r = await CA.switchInstall({ install: () => CB.install(),
           run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20 },
             (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))) }, require("./onboard").INSTALL_CMD);
-        return { ok: r.ok, note: r.ok ? "Switched: Claude Code now keeps itself up to date. Restart idle lanes to use it." : r.error };
+        return { ok: r.ok, note: r.ok ? "Switched: Claude Code now keeps itself up to date." : r.error };
       }
       // A lane restarts onto what is installed, which can run ahead of stable (npm: 2.1.337 vs 2.1.332, 12-08): the newer.
+      // The click only queues (lib/updatequeue.js): updateQueue's tick restarts each as it goes idle, so this returns at once.
+      if (!updateQueue) return { ok: false, error: "Restart is not available here." };
       const MS = require("./selfcheck"), stable = await MS.newestVersion(), installed = await Promise.resolve(MS.claudeVersion()).catch(() => null);
-      const newest = stable && installed && require("../lib/selfcheck").compareVersions(installed, stable) > 0 ? installed : stable;
+      if (!stable || !CB.findClaude()) return { ok: false, note: !CB.findClaude() ? "Claude Code isn't found." : "The newest version couldn't be fetched." };
+      const newest = installed && require("../lib/selfcheck").compareVersions(installed, stable) > 0 ? installed : stable;
       const lanes = await Promise.all([...sessionInfo].filter(([key]) => isRunning(key)).map(async ([key, s]) => {
         let version = null;
         try { version = JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).version || null; } catch { version = null; }
-        const t = tmuxAgents.get(key);
-        return { key, pane: t && t.paneId, sessionId: s.sessionId, cwd: s.cwd, version, idle: laneIdleNow(key), name: rosterSessionName(key), ...(await launchProfileOf(key)) };
+        return { key, pane: (tmuxAgents.get(key) || {}).paneId, sessionId: s.sessionId, pid: s.pid, version };
       }));
-      const r = await CA.restartIdle(lanes, newest, CB.findClaude(), { tmux: (args) => runTmux(args, { path: require("../lib/onboard").agentPath({ claude: CB.findClaude(), home: os.homedir(), envPath: process.env.PATH }) }), now: Date.now,
-        sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
-        lock: (key, fn) => paneLocks.with(key, "restart", fn, (what) => new Error(`busy (${what})`)) });
-      return { ok: !r.error && !r.failed.length, note: CA.restartWords(r, CONFIG.groupNames()) };
+      const r = await updateQueue.add(lanes, newest);
+      return { ok: !r.failed.length, note: require("../lib/updatequeue").queuedWords(r, CONFIG.groupNames()) };
     } finally {
       acting = false;
       selfCheck.run("manual").catch(() => {});
@@ -1793,6 +1798,89 @@ app.whenReady().then(async () => {
         });
       }
     } };
+  }
+  // Restart at next idle (SPEC "Self-check" › Restart; lib/updatequeue.js): the self-check's Restart writes one marker per
+  // older agent; each tick restarts a marked agent once it is idle with an empty box (restartOne, its current session,
+  // under the pane's lock), never waking it unless it touched its .wake file. Background work → left as is, logged.
+  if (!devSnapshot.snapshotMode()) {
+    const UQ = require("../lib/updatequeue"), CA = require("./claudeact"), RA = require("../lib/restartagent");
+    const DIR = path.join(os.homedir(), ".control-room", UQ.DIR);
+    const LOG = path.join(os.homedir(), ".control-room", "update-restart.log");
+    const log = (key, line) => fs.promises.appendFile(LOG, `${new Date().toISOString()} ${key} ${line}\n`, { mode: 0o600 }).catch(() => {});
+    const rm = (name) => fs.promises.unlink(path.join(DIR, name)).catch(() => {});
+    const phase = new Map(); // pane → { going } | { waking, key, oldPid, wakeBy }
+    const paneOfKey = (key) => (tmuxAgents.get(key) || {}).paneId || null;
+    const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
+      return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
+    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); log(key, line);
+      Promise.all([rm(f.marker), rm(f.told), rm(f.wake)]).then(() => { if (!fs.readdirSync(DIR).some((n) => n.endsWith(".json"))) selfCheck.run("manual").catch(() => {}); }).catch(() => {}); };
+    let ticking = false;
+    updateQueue = {
+      async add(lanes, version) {
+        const p = UQ.plan(lanes, version, require("../lib/selfcheck").compareVersions, Date.now());
+        await fs.promises.mkdir(DIR, { recursive: true, mode: 0o700 });
+        for (const { pane, marker } of p.queue) { await fs.promises.writeFile(path.join(DIR, UQ.files(pane).marker), JSON.stringify(marker), { mode: 0o600 }); log(marker.key, `queued for ${version}`); }
+        setImmediate(() => updateQueue.tick());
+        return { queued: p.queue.length, failed: p.failed };
+      },
+      tick() {
+        if (ticking) return;
+        ticking = true;
+        try {
+          let names = [];
+          try { names = fs.readdirSync(DIR); } catch { names = []; }
+          // The wakes in flight: the resumed chat idle with an empty box (a new pid), then one line under the lock.
+          for (const [pane, w] of phase) {
+            if (!w.waking || w.busy) continue;
+            const s = sessionInfo.get(w.key) || {};
+            if (Date.now() > w.wakeBy) { finish(pane, w.key, "restarted; not woken (the resumed chat never showed idle with an empty box)"); continue; }
+            if (!s.pid || s.pid === w.oldPid || !laneIdleNow(w.key) || paneOfKey(w.key) !== pane) continue;
+            w.busy = true;
+            const d = depsFor(require("./claudebin").findClaude());
+            paneLocks.with(w.key, "wake", async () => {
+              if (!(await CA.boxClear(d, pane))) throw new Error("box");
+              await d.tmux(["send-keys", "-t", pane, "-l", UQ.WAKE_LINE]);
+              await d.tmux(["send-keys", "-t", pane, "Enter"]);
+            }, (what) => new Error(`busy (${what})`)).then(() => finish(pane, w.key, "woken"), () => { w.busy = false; });
+          }
+          for (const name of names) {
+            const m = /^(\d+)\.(json|wake|told)$/.exec(name);
+            if (!m) continue;
+            const pane = `%${m[1]}`;
+            if (m[2] !== "json") { if (!names.includes(`${m[1]}.json`) && !phase.has(pane)) rm(name); continue; } // a leftover
+            if (phase.has(pane)) continue;
+            let mk = null;
+            try { mk = UQ.readMarker(JSON.parse(fs.readFileSync(path.join(DIR, name), "utf8"))); } catch { mk = null; }
+            if (!mk) { rm(name); continue; }
+            const key = mk.key, s = sessionInfo.get(key) || {};
+            const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known: isRunning(key) && paneOfKey(key) === pane && !!s.pid, pid: s.pid, idle: laneIdleNow(key) });
+            if (v === "done") { finish(pane, key, "its process already changed; nothing done"); continue; }
+            if (v.startsWith("drop:")) { finish(pane, key, `dropped: ${v.slice(5)}`); continue; }
+            if (v !== "go") continue;
+            const claude = require("./claudebin").findClaude();
+            if (!claude) { finish(pane, key, "dropped: Claude Code isn't found"); continue; }
+            const d = depsFor(claude), BOX = "box not clear";
+            phase.set(pane, { going: true });
+            paneLocks.with(key, "restart", async () => {
+              if (!(await CA.boxClear(d, pane))) throw new Error(BOX);
+              let rc = false;
+              try { rc = !!JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).bridgeSessionId; } catch { rc = false; }
+              const rname = rosterSessionName(key);
+              await CA.restartOne({ key, pane, sessionId: s.sessionId, cwd: s.cwd, name: rname, ...(await launchProfileOf(key)) }, claude, d, RA.extra({ rc: require("../lib/settingsmenu").rcFlag(rcWantOf(key), rc), name: rname }));
+            }, (what) => new Error(`busy (${what})`)).then(() => {
+              const wake = fs.existsSync(path.join(DIR, UQ.files(pane).wake));
+              if (!wake) { finish(pane, key, `restarted (was ${mk.pid})`); return; }
+              log(key, `restarted (was ${mk.pid}); waking`);
+              phase.set(pane, { waking: true, key, oldPid: mk.pid, wakeBy: Date.now() + UQ.WAKE_WAIT_MS });
+            }, (e) => {
+              const why = String((e && e.message) || e);
+              if (why === BOX || /^busy \(/.test(why)) { phase.delete(pane); return; } // text in its box or the pane in use: next tick
+              finish(pane, key, why === "background work running" ? "left as is: background work running" : `failed: ${RA.failWords(e)}`);
+            });
+          }
+        } finally { ticking = false; }
+      },
+    };
   }
   const mcpDrive = new McpDrive({ run: runTmux, session: SESSION, locks: paneLocks, status: (key) => laneStatus(key), watch: connectorsWatch });
   actionsApi = registerActions({
@@ -1949,6 +2037,11 @@ app.whenReady().then(async () => {
   };
   readSignedOut();
   setInterval(readSignedOut, 5000);
+  // Coming up (SPEC § Background restarter › Coming up): only where the restarter is on, never in the dev snapshot.
+  comingWatch = require("./comingwatch").createComingWatch({ home: os.homedir(), on: () => restarterOn() && !devSnapshot.snapshotMode(),
+    rows: () => AGENTS.map((a) => ({ key: a.key, running: laneRunning(records[a.key] || initialRecord(), isRunning(a.key)), pid: (sessionInfo.get(a.key) || {}).pid || 0, name: agentName(a.key) })),
+    changed: schedulePush });
+  comingWatch.tick(); comingWatch.start();
   // Alerts never go from the dev snapshot (no phone door there).
   // This Mac's own notifications: never from the dev snapshot or a Mac with no window.
   if (!devSnapshot.snapshotMode() && !DEVICE_ONLY) macNotify = require("./macnotify").createMacNotify({ Notification: require("electron").Notification, open: openAlert });

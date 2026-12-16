@@ -165,6 +165,7 @@ function askHtml(k) {
   const d = askFrozen[k] ? askFrozen[k].dialog : rec(k).dialog;
   if (!d) return placeholderHtml(k);
   const who = `<span class="ask-dot" aria-hidden="true"></span><span class="ask-title"><b>${esc(askWho(k))}</b>`;
+  if (d.kind === "unknown" && rec(k).coming) return ""; // its start screen while coming up: the Start slot's card says so (agentstart.js)
   if (d.kind === "unknown") return `<div class="ask"><div class="ask-head">${who} is waiting on a prompt this app can't read</span></div><div class="ask-desc ask-desc-term">Answer it in the terminal.${termButton(k)}</div></div>`;
   const s = askState(k, d);
   if (d.kind === "menu") return `<div class="ask ask-perm">${menuHtml(k, d, s)}</div>`;
