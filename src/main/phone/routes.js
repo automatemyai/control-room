@@ -49,6 +49,7 @@ const ROUTES = {
   linkCommands: { channel: "cr:link-commands", args: (l) => (l.length === 1 && str(l[0], 200) && l[0] ? [l[0]] : null) },
   linkAttach: { channel: "cr:link-attach", maxBody: 16 << 10, args: (l) => (l.length === 2 && str(l[0], 200) && l[0] && str(l[1], 4096) && l[1] ? [l[0], l[1]] : null) },
   linkSetMode: { channel: "cr:link-set-mode", args: (l) => (l.length === 2 && str(l[0], 200) && l[0] && ["auto", "acceptEdits"].includes(l[1]) ? [l[0], l[1]] : null) },
+  linkRing: { channel: "cr:link-ring", args: (l) => (l.length === 2 && str(l[0], 200) && l[0] && ["compact", "clear"].includes(l[1]) ? [l[0], l[1]] : null) },
   linkSetModel: { channel: "cr:link-set-model", args: (l) => (l.length === 2 && str(l[0], 200) && l[0] && str(l[1], 20) && l[1] ? [l[0], l[1]] : null) },
   // Run in a linked agent's chat (addons/link/runs.js): the phone's own pair, as Run (prepare brings a Face ID
   // challenge bound to its token, the start carries the assertion); the window's pair (Touch ID on the Mac) is not here.

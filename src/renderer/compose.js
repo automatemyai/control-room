@@ -92,7 +92,7 @@ function composerHtml(k) {
     <textarea data-ta="${esc(k)}" placeholder="Message ${esc(a.name)}" rows="2">${esc(d.text)}</textarea>
     <div class="comp-row">
       ${compTools(k)}
-      <span class="ctx-slot" data-ctx="${esc(k)}">${ctxButton(k)}</span>
+      <span class="ctx-slot" data-ctx="${esc(k)}">${ctxSlotHtml(k)}</span>
       ${sendButtonHtml(k)}
     </div>
   </div>`;
@@ -195,13 +195,16 @@ function refreshComposerLabels(k) {
   if (model && model.hasAttribute("data-model-fixed") === canSwitchModel(k)) model.outerHTML = modelBtnHtml(k); // it can switch now (or no longer can)
   else if (model) model.textContent = modelText(k);
   sayPickError(k);
-  if (isLinked(k)) return; // a linked Mac's chat: no held sends, lock note, suggestion or compact ring
+  const ctx = document.querySelector(`[data-ctx="${CSS.escape(k)}"]`), html = ctxSlotHtml(k);
+  if (ctx && ctx.innerHTML !== html) ctx.innerHTML = html;
+  if (isLinked(k)) return; // a linked Mac's chat: no held sends, lock note or suggestion; its ring is to look at only
   flushHeld(k);
   drawSuggest(k);
   drawLock(k);
-  const ctx = document.querySelector(`[data-ctx="${CSS.escape(k)}"]`), html = ctxButton(k);
-  if (ctx && ctx.innerHTML !== html) ctx.innerHTML = html;
 }
+// The composer's ring: this Mac's agents get the compact button; a linked Mac's, the ring and % to look at only (his
+// 12-16: "add context wheels to remote control"). Compact and clear never cross the link.
+const ctxSlotHtml = (k) => ctxButton(k); // a linked agent's too (ruled 2026-12-16): its own Mac runs the compact or clear
 
 function say(k, msg, clear = false) { const d = draft(k); d.msg = msg; d.clear = !!(msg && clear); syncComposer(k); }
 

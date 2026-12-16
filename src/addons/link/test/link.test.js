@@ -328,7 +328,7 @@ test("the door's calls: the three reads answer with the protocol number; with no
   assert.deepEqual((await b.link.call("Desk", "transcriptPage", ["A", 5, 20])).result, { items: [], more: false, k: "A", before: 5, n: 20 });
   for (const name of ["send", "answer", "setSetting", "phoneRunStart", "clearLane", "noSuchCall"]) {
     const r = await b.link.call("Desk", name, ["A", "hello"]);
-    assert.deepEqual(r, { ok: false, error: "Desk takes only messages, attachments, card answers, runs and mode or model picks over the link." }, name);
+    assert.deepEqual(r, { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
   }
   assert.deepEqual(calls, ["A"]);
   assert.deepEqual(await b.link.call("Church", "snapshot"), { ok: false, error: "That Mac isn't linked." });
@@ -691,7 +691,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
     transcriptPage: (k, before, n) => { asked.push(["page", k, before, n]); return { items: [{ seq: 4 }], more: true, before: 4 }; } });
   const R = b.link.reads;
   assert.deepEqual(Object.keys(R).sort(), ["linkItems", "linkPage", "linkSnapshot"]);
-  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkMark", "linkCommands", "linkAttach", "linkSetMode", "linkSetModel", "linkUpdate", "linkUpdateAll", "linkRunPrepare", "linkRunStart", "phoneLinkRunPrepare", "phoneLinkRunStart", "linkRunCancel", "linkRuns", "linkRunOutput", "linkRunStop", "linkRunReply"]);
+  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkMark", "linkCommands", "linkAttach", "linkSetMode", "linkSetModel", "linkRing", "linkUpdate", "linkUpdateAll", "linkRunPrepare", "linkRunStart", "phoneLinkRunPrepare", "phoneLinkRunStart", "linkRunCancel", "linkRuns", "linkRunOutput", "linkRunStop", "linkRunReply"]);
   assert.ok(await until(() => R.linkSnapshot("Desk").ok));
   const s = R.linkSnapshot("desk");
   assert.deepEqual(s, { ok: true, view: { mac: "Desk", roster: [{ key: "K0@Desk", name: "Agent 0" }, { key: "K1@Desk", name: "Agent 1" }],
@@ -715,8 +715,8 @@ test("the app window's door: the reads join the phone's table and run from there
   const { a, b } = await pair(t);
   const handlers = {}, into = {};
   a.link.registerIpc({ handle: (ch, fn) => { handlers[ch] = fn; } }, (e) => !!(e && e.fromApp), into);
-  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-attach", "cr:link-close-pairing", "cr:link-commands", "cr:link-items", "cr:link-mark", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-set-mode", "cr:link-set-model", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
-  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkItems", "linkMark", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
+  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-attach", "cr:link-close-pairing", "cr:link-commands", "cr:link-items", "cr:link-mark", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-ring", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-set-mode", "cr:link-set-model", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
+  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkItems", "linkMark", "linkPage", "linkRing", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
   const ran = [];
   for (const n of Object.keys(into)) into[n] = (...args) => { ran.push([n, ...args]); return n; };
   assert.equal(await handlers["cr:link-snapshot"]({}, "Laptop"), "linkSnapshot");
@@ -742,7 +742,7 @@ test("the app window's door: the reads join the phone's table and run from there
 });
 
 test("the phone's routes: three reads, the one send and the one card answer with checked args, the rows passive; no pairing or unlink route", () => {
-  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkItems", "linkMark", "linkPage", "linkRunCancel", "linkRunOutput", "linkRunReply", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
+  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkItems", "linkMark", "linkPage", "linkRing", "linkRunCancel", "linkRunOutput", "linkRunReply", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
   assert.ok(!ROUTES.linkAnswer.passive && !ROUTES.linkAnswer.oneWay && ROUTES.linkAnswer.channel === "cr:link-answer");
   assert.deepEqual(ROUTES.linkAnswer.args(["A@Desk", "fp1", { option: 1 }]), ["A@Desk", "fp1", { option: 1 }]);
   for (const bad of [[], ["A@Desk", "fp1"], ["A@Desk", "fp1", 1], ["A@Desk", "fp1", [1]], ["A@Desk", "fp1", null], [5, "fp1", {}], ["A@Desk", 5, {}], ["A@Desk", "fp1", {}, "x"], ["x".repeat(201), "fp1", {}]]) assert.equal(ROUTES.linkAnswer.args(bad), null, JSON.stringify(bad).slice(0, 60));
@@ -827,7 +827,7 @@ test("the door's send: only [key, text]; a third value, an option, a blank or an
   assert.deepEqual(got, [["A", "hello"]]);
   // Still everything else is refused by name: no Stop, no mute, no Run (and no card answer on a Mac handed no answer of its own).
   for (const name of ["answer", "interrupt", "setMuted", "clearBox", "clearLane", "broadcast", "phoneRunStart"]) {
-    assert.deepEqual(await b.link.call("Desk", name, ["A", "hello"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs and mode or model picks over the link." }, name);
+    assert.deepEqual(await b.link.call("Desk", name, ["A", "hello"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
   }
 });
 
@@ -1612,7 +1612,12 @@ test("a message to a linked agent: the composer's own box, words and files throu
   assert.match(comp, /if \(linked\) \{ if \(typeof lkSend === "function"\) lkSend\(k\); return; \}/, "after the wait for a file: the link's send, never held");
   assert.match(comp, /if \(!linked && !d\.files\.length && \/\^\\s\*\\\/mcp\\s\*\$\/i\.test\(d\.text\)\)/, "/mcp is this Mac's sheet: a linked chat sends the words");
   assert.match(comp, /if \(isLinked\(k\)\) \{ if \(typeof lkDrawBox === "function"\) lkDrawBox\(k\); return; \}/, "drawSend never draws Stop in a linked chat");
-  assert.match(comp, /sayPickError\(k\);\n  if \(isLinked\(k\)\) return;/, "no held send, lock note, suggestion or compact ring for a linked key");
+  assert.match(comp, /sayPickError\(k\);\n  const ctx = [^\n]*ctxSlotHtml\(k\);\n  if \(ctx && ctx\.innerHTML !== html\) ctx\.innerHTML = html;\n  if \(isLinked\(k\)\) return;/, "no held send, lock note or suggestion for a linked key; its ring is drawn");
+  assert.match(comp, /const ctxSlotHtml = \(k\) => ctxButton\(k\);/, "a linked chat's ring is the compact button too (2026-12-16)");
+  const cmp = read("renderer", "compact.js");
+  assert.match(cmp, /if \(linked\) linkRing\(k, b\.hasAttribute\("data-cc-clear"\) \? "clear" : "compact"\);/, "a linked confirm goes to the owning Mac");
+  assert.match(cmp, /ready = why \|\| linked \? null : readyNow\(k\)/, "no shortcut for a linked agent: its own Mac checks again");
+  assert.match(cmp, /const r = await linkAsk\(k, \(\) => window\.cr\.linkRing\(k, word\),/);
   assert.match(comp, /const takesFiles = \(k\) => !isLinked\(k\) \|\| \(typeof lkTakes === "function" && lkTakes\(\)\);/);
   assert.match(comp, /e\.dataTransfer\?\.files\?\.length && takesFiles\(pane\.dataset\.pane\)/, "a dropped file attaches unless the chat is view only");
   assert.match(comp, /e\.dataTransfer\?\.types\?\.includes\("Files"\) && takesFiles\(pane\.dataset\.pane\)/);
@@ -1770,7 +1775,8 @@ test("a linked chat on the phone: the link's foot holds the box; a linked row an
   assert.match(phone, /patchList\(document\.getElementById\("rows"\), list\);\n  if \(typeof lkRailDraw === "function"\) lkRailDraw\(\);/);
   assert.match(phone, /if \(linkView && !roster\.length && typeof lkEmpty === "function"\) list\.push\(\{ id: "lk:none"/);
   // The chat: the header ends after the status line; one foot line where the slots and the composer would be.
-  assert.match(phone, /\$\{linked \? "" : ringBtn\(k\)\}\n\s*<button type="button" class="pmute"[^\n]*<\/button>\n\s*<\/header>/, "a linked chat's header: no compact ring, the bell stays");
+  assert.match(phone, /\$\{ringBtn\(k\)\}\n\s*<button type="button" class="pmute"[^\n]*<\/button>\n\s*<\/header>/, "a linked chat's header: the compact ring (2026-12-16), the bell stays");
+  assert.doesNotMatch(phone, /ringLook/);
   assert.match(phone, /\$\{linked \? `<div class="runp-slot" data-runp="\$\{esc\(k\)\}">\$\{runPanelHtml\(k\)\}<\/div>\$\{typeof lkFoot === "function" \? lkFoot\(k\) : ""\}` : `<div class="runp-slot"[^]*?\$\{composerHtml\(k\)\}`\}\n  <\/section>`;/);
   // Opening: This Mac's chat while away returns to This Mac; a linked one tells main no chat is in view and is marked read on the Mac that owns it.
   assert.match(phone, /openHere = function \(k, fromHistory = false\) \{\n  if \(notInView\(k\)\) \{ lkPick\(null, k\); return; \}/);
@@ -2306,10 +2312,10 @@ test("the door's run: exact arguments only; a start needs a token this Mac's pre
   assert.equal((await req(a.url + "/link/call/runStart", { key, body: { args: [p.token] } })).json.result.ok, false, "once");
   assert.equal(own.started.length, 1);
   // Never Open in Terminal, the clipboard, or the Mac's own doors by name.
-  for (const name of ["runOpen", "laneOpen", "copy", "runSentFull", "peerRunStart", "phoneRunStart", "linkRunStart"]) assert.deepEqual(await b.link.call("Desk", name, ["r1"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs and mode or model picks over the link." }, name);
+  for (const name of ["runOpen", "laneOpen", "copy", "runSentFull", "peerRunStart", "phoneRunStart", "linkRunStart"]) assert.deepEqual(await b.link.call("Desk", name, ["r1"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
   // A Mac handed no run calls of its own refuses each by name.
   const { a: a2, b: b2 } = await pair(t, {}, {}, { touchId: touchOk() });
-  assert.deepEqual(await b2.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, error: "Desk takes only messages, attachments, card answers, runs and mode or model picks over the link." });
+  assert.deepEqual(await b2.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." });
   assert.ok(a2);
 });
 
@@ -2383,7 +2389,7 @@ test("a read mark over the link: the owning Mac's own markRead, markUnread or sn
   for (const [k, w] of [["A", "read"], ["A@Desk", "muted"], ["A@Desk", "restart"], ["A@Desk", undefined], [null, "read"]]) assert.deepEqual(await b.link.sends.linkMark(k, w), { ok: false, error: "That can't be marked over the link." });
   assert.deepEqual(await b.link.sends.linkMark("A@Church", "read"), { ok: false, error: "That Mac isn't linked." });
   // The door itself: exactly [key, what]; the row menu's other calls stay refused by name.
-  for (const name of ["markRead", "markUnread", "snooze", "setMuted", "restart", "interrupt"]) assert.deepEqual(await b.link.call("Desk", name, ["A"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs and mode or model picks over the link." }, name);
+  for (const name of ["markRead", "markUnread", "snooze", "setMuted", "restart", "interrupt"]) assert.deepEqual(await b.link.call("Desk", name, ["A"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
   for (const args of [["A"], ["A", "muted"], ["A", "read", true], []]) assert.deepEqual(await b.link.call("Desk", "mark", args), { ok: false, error: "Not allowed over the link." }, JSON.stringify(args));
   assert.equal(got.length, 3);
 });
@@ -2578,4 +2584,20 @@ test("alert key over the link: answered only by the alertKey dep, to a linked Ma
   // A Mac with no alertKey dep refuses the call as any other unknown one.
   const { b: b2 } = await pair(t, {}, {}, {}, {});
   assert.equal(await b2.link.alertKeyFrom("desk.example.ts.net"), null);
+});
+
+test("the ring over the link (ruled 2026-12-16): Compact and Clear run on the owning Mac by its own call, with only the agent's key; each is logged on both Macs", async (t) => {
+  const got = [];
+  const { a, b } = await boxPair(t, got, { compact: (key) => { got.push(["compact", key]); return { ok: true, held: true, secret: "never crosses" }; },
+    clear: (key) => { got.push(["clear", key]); return { ok: false, error: "A flush is running. Clear after it ends." }; } });
+  assert.deepEqual(await b.link.sends.linkRing("A@Desk", "compact"), { ok: true }, "nothing else of that Mac's answer crosses");
+  assert.deepEqual(await b.link.sends.linkRing("A@Desk", "clear"), { ok: false, error: "A flush is running. Clear after it ends." }, "its refusal in its own words");
+  assert.deepEqual(got, [["compact", "A"], ["clear", "A"]]);
+  assert.ok(a.logs.includes("compact from Laptop: started, to A") && a.logs.includes("clear from Laptop: refused, to A"), a.logs.join("\n"));
+  assert.ok(b.logs.includes("compact to Desk: taken, to A") && b.logs.includes("clear to Desk: refused, to A"), b.logs.join("\n"));
+  for (const [k, w] of [["A", "compact"], ["A@Desk", "restart"], ["A@Desk", undefined], [null, "clear"]]) assert.deepEqual(await b.link.sends.linkRing(k, w), { ok: false, error: "That can't be done over the link." });
+  for (const args of [[], ["A", "now"], [5]]) assert.deepEqual(await b.link.call("Desk", "compact", args), { ok: false, error: "Not allowed over the link." }, JSON.stringify(args));
+  assert.equal(got.length, 2);
+  const old = await pair(t); // a Mac from before: its usual 403 reads as "update it first"
+  assert.deepEqual(await old.b.link.sends.linkRing("A@Desk", "clear"), { ok: false, update: true, error: "Update Control Room on Desk first." });
 });

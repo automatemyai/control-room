@@ -322,6 +322,12 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
       log(`file from ${peer.name}: ${ok ? "saved" : "refused"}, ${mark}`);
       json(res, 200, { ok: true, result: ok ? { ok: true, path: r.path } : said(r) }); return;
     }
+    if (L.isRing(name)) {
+      try { r = await box[name](args[0]); } catch { r = null; }
+      const ok = !!(r && r.ok === true);
+      log(`${name} from ${peer.name}: ${ok ? "started" : "refused"}, to ${args[0]}`);
+      json(res, 200, { ok: true, result: ok ? { ok: true } : said(r) }); return;
+    }
     const [key, want] = args;
     try { r = await box[name](key, want); } catch { r = null; }
     const ok = !!(r && r.ok === true);

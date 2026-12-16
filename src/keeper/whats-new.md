@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.78
+- [addon:link] In a chat with an agent on your other Mac, the context ring now compacts or clears it, as for your own agents: that Mac sends the notes message, waits for the agent's sign-off and runs it. Both Macs need this update.
+- [phone] Switching Macs keeps the page in place and shows that Mac's last list at once while it catches up.
+
 ## 0.1.77
 - [addon:messages] New add-on: messages a partner's agents post on a message service they already use show on the agent you choose, counted per person ("Sam 3"); one click has that agent read and answer them. Your keeper sets it up.
 

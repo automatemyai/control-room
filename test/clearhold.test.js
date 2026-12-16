@@ -53,7 +53,7 @@ function rig(over = {}) {
   const api = registerActions({ ipc: { handle() {}, on() {} }, composer: { sendText: async (k, t) => { sent.push([k, t]); } }, answerer: {}, fromApp: () => true,
     validKey: (k) => k === "A" || k === "B", records, isRunning: over.isRunning || (() => true), transcripts: {}, store, nameOf: (k) => "Lane " + k,
     chatItems: (k) => items[k], setLiveMode() {}, dialogChanged() {}, clearNeeds() {}, changed() { pushes++; },
-    clearLane: over.clearLane || (async (k) => { cleared.push(k); return { code: 0, line: "CLEARED x", note: "" }; }) });
+    clearLane: over.clearLane || (async (k) => { cleared.push(k); return { code: 0, line: "CLEARED x", note: "" }; }), ring: over.ring || null });
   return { api, data, sent, cleared, items, records, pushes: () => pushes };
 }
 const settle = () => new Promise((r) => setTimeout(r, 10));
@@ -145,4 +145,50 @@ test("both doors: the page hands the wait to the Mac and draws it from the agent
   assert.match(read("phone/shim.js"), /unholdClear: \(key\) => call\("unholdClear", \[key\]\)/);
   assert.match(read("main/phone/routes.js"), /unholdClear: \{ channel: "cr:unhold-clear"/);
   assert.match(read("main/main.js"), /actionsApi\.clearHoldTick\(\)/);
+});
+
+// A Compact or Clear tapped on a LINKED Mac (ruled 2026-12-16): the owning Mac runs its own and keeps the wait.
+const CNOTE = "Before you compact: save it. Then reply only 'Ready to compact.'";
+const cturn = (reply, at) => [{ kind: "user", text: CNOTE, ts: at }, { kind: "assistant", text: reply, ts: at + 500 }, { kind: "stophook", blocked: false, ts: at + 600 }];
+
+test("step and store: a compact hold waits for 'Ready to compact.', and its word survives a restart", () => {
+  const h = { note: CNOTE, after: 1000, at: 1000, word: "compact" };
+  assert.deepEqual(ClearHold.step(h, { items: cturn("Ready to compact.", 2000), rec: { status: "read", since: 3000 }, now: 4000, name: "A" }), { act: "compact" });
+  assert.equal(ClearHold.step(h, { items: cturn("Not ready: mid-deploy", 2000), rec: { status: "read", since: 3000 }, now: 4000, name: "A" }).note, "Didn't compact: A isn't ready. mid-deploy");
+  assert.equal(ClearHold.step({ ...h, idleSeen: 1 }, { items: [], rec: { status: "read", since: 500 }, now: 1 + ClearHold.IDLE_GIVE_UP_MS, name: "A" }).note, "Didn't compact: A never answered the notes message. Click Compact again.");
+  assert.deepEqual(ClearHold.toStore({ A: h }), { A: { note: CNOTE, after: 1000, at: 1000, word: "compact" } });
+  assert.deepEqual(ClearHold.fromStore({ A: { ...h, word: "nope" } }), { A: { note: CNOTE, after: 1000, at: 1000 } }, "any other word is a clear");
+});
+
+test("actions ringFromLink: the owning Mac's notes message, its wait, then /compact through its own send", async () => {
+  const w = rig({ ring: (k, word) => ({ note: word === "compact" ? CNOTE : NOTE, canClear: true, dialog: false, flushing: false }) });
+  const r = await w.api.ringFromLink("A", "compact");
+  assert.equal(r.ok, true); assert.equal(r.held, true);
+  assert.deepEqual(w.api.clearHoldOf("A"), { state: "waiting", at: w.data.clearHolds.A.at, word: "compact" }, "every door draws the waiting /compact");
+  assert.equal(w.sent[0][1].startsWith(CNOTE), true);
+  const at = Date.now() + 5;
+  w.items.A.push(...cturn("Ready to compact.", at)); w.records.A = { status: "read", since: at + 700 };
+  w.api.clearHoldTick(at + 800); await settle();
+  assert.deepEqual(w.sent.map((x) => x[1]).slice(1), ["/compact"]);
+  assert.deepEqual(w.cleared, [], "a compact never runs the clear script");
+  assert.equal(w.api.clearHoldOf("A"), null);
+  const c = await w.api.ringFromLink("B", "clear");
+  assert.equal(c.ok, true); assert.equal(w.api.clearHoldOf("B").state, "waiting"); assert.equal(w.api.clearHoldOf("B").word, undefined);
+});
+
+test("actions ringFromLink: the same refusals as the ring, before anything is typed", async () => {
+  let info = { note: NOTE, canClear: false, dialog: false, flushing: false };
+  const w = rig({ ring: () => info });
+  assert.deepEqual(await w.api.ringFromLink("A", "clear"), { ok: false, error: "Clear is not set up for this agent's project." });
+  info = { ...info, canClear: true, flushing: true };
+  assert.deepEqual(await w.api.ringFromLink("A", "clear"), { ok: false, error: "A flush is running. Clear after it ends." });
+  info = { ...info, flushing: false, dialog: true };
+  assert.deepEqual(await w.api.ringFromLink("A", "compact"), { ok: false, error: "A permission prompt or question is open. Answer it first." });
+  assert.deepEqual(await w.api.ringFromLink("A", "restart"), { ok: false, error: "Not allowed over the link." });
+  assert.deepEqual(await w.api.ringFromLink("Z", "compact"), { ok: false, error: "Unknown agent." });
+  assert.deepEqual(w.sent, []);
+  info = { ...info, dialog: false };
+  await w.api.ringFromLink("A", "compact");
+  assert.match((await w.api.ringFromLink("A", "clear")).error, /already waiting/);
+  assert.equal(w.sent.length, 1);
 });

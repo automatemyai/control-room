@@ -210,6 +210,16 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     // own Mac once it is idle. → that Mac's answer ({ ok: true, mode? }) · { ok: false, error, … }
     linkSetMode: async (linked, mode) => boxSet("setMode", linked, mode),
     linkSetModel: async (linked, alias) => boxSet("setModel", linked, alias),
+    // The context ring's Compact or Clear on a linked agent (ruled 2026-12-16): that Mac runs its own and keeps the
+    // wait for the sign-off itself. → { ok: true } · { ok: false, error, … }
+    linkRing: async (linked, word) => {
+      const k = L.splitKey(linked);
+      if (!k || !L.isRing(word)) return { ok: false, error: "That can't be done over the link." };
+      const r = await client.box(k.mac, word, [k.key], { wait: "answer", unsure: L.boxUnsure });
+      if (!r.ok) return r;
+      const out = r.result;
+      return out && out.ok === true ? { ok: true } : { ok: false, error: (out && typeof out.error === "string" && out.error) || `${k.mac} could not answer.` };
+    },
     // The user's tap on Update for a linked Mac, by its name. → { ok: true, state, version } · { ok: false, error, … }
     // Refused while Update all runs: one Mac at a time is its whole point.
     linkUpdate: async (mac) => {
@@ -251,6 +261,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-attach", (e, key, file) => (fromApp(e) ? into.linkAttach(key, file) : NOT_APP));
     ipc.handle("cr:link-set-mode", (e, key, mode) => (fromApp(e) ? into.linkSetMode(key, mode) : NOT_APP));
     ipc.handle("cr:link-set-model", (e, key, alias) => (fromApp(e) ? into.linkSetModel(key, alias) : NOT_APP));
+    ipc.handle("cr:link-ring", (e, key, word) => (fromApp(e) ? into.linkRing(key, word) : NOT_APP));
     ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
     ipc.handle("cr:link-update", (e, mac) => (fromApp(e) ? into.linkUpdate(mac) : NOT_APP)); // the window's top frame only
     ipc.handle("cr:link-update-all", (e) => (fromApp(e) ? into.linkUpdateAll() : NOT_APP));

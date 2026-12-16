@@ -91,8 +91,8 @@ test("groupNamesFrom: two short plain names, each falling back alone (Agents, De
 
 test("the Compact message: config compactPrep fills the step before the sign-off; unset = a plain default", () => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "renderer", "compact.js"), "utf8");
-  const line = src.split("\n").find((l) => l.startsWith("const compactNoteFor = "));
-  const f = require("vm").runInNewContext(line + "; compactNoteFor", {});
+  const f = require("../src/lib/ringnotes").compactNote; // the words, shared with a Compact asked over the link
+  assert.match(src, /\nconst compactNoteFor = \(prep\) => CRRing\.compactNote\(prep\);/);
   const his = "re-read your context doc in full and update it for everything you changed this session, so nothing is lost";
   assert.equal(C.plainLine({ compactPrep: his }, "compactPrep"), his, "the plain-line check keeps a sentence this long");
   assert.equal(f(his), "Before you compact: " + his + ". Then reply only 'Ready to compact.' If you truly can't stop yet (risky half-done work, or a decision only I can make), reply 'Not ready:' and the reason in one line instead.");

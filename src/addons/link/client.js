@@ -213,8 +213,8 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (!list) return { ok: false, error: "That can't be sent over the link." };
     const w = watchers.get(peer.key);
     const old = (p) => Number.isFinite(p) && p < L.PROTO;
-    const noted = method === "setMode" || method === "setModel";
-    const done = (how, out) => { if (noted) log(`${method === "setMode" ? "mode" : "model"} to ${peer.name}: ${how}, ${list[1]}, to ${list[0]}`); return out; };
+    const noted = method === "setMode" || method === "setModel", ring = L.isRing(method);
+    const done = (how, out) => { if (noted) log(`${method === "setMode" ? "mode" : "model"} to ${peer.name}: ${how}, ${list[1]}, to ${list[0]}`); else if (ring) log(`${method} to ${peer.name}: ${how}, to ${list[0]}`); return out; };
     if (w && old(w.proto)) return done("not tried (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
     const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
     // Heard from before and quiet now: no try. A pick left waiting on a sleeping Mac could land when it wakes.

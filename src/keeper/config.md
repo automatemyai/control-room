@@ -10,7 +10,9 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
   rows. Adding or removing a row, or changing a row's `dir`, `settings` or `env`, needs a restart, as does any other key:
   Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
   When the user asked you for the change, you may restart Control Room yourself (quit it and open it again); otherwise
-  leave the Restart button to them.
+  leave the Restart button to them. Open it with `env -u ELECTRON_RUN_AS_NODE open -a "Control Room"`: your shell may
+  carry `ELECTRON_RUN_AS_NODE=1`, `open -a` passes it on, and the app then exits at once with no window, while the
+  background restarter, seeing Control Room gone, stops every agent until it is back.
 - **A missing or wrong value turns its part off, silently.** It is never guessed and nothing warns. So after every
   change: read the file back, restart, and look for the part.
 - **A file that is not valid JSON counts as empty**: every part goes off at once. Back it up before each edit and

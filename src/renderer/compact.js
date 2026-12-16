@@ -4,13 +4,9 @@
 // message starts has ended, and goes out only if the agent's last reply is "Ready to compact." (lib/turns.js).
 // When it already signed off and nothing happened since, the confirm offers "/compact" now, or Ask again.
 
-// The Integrator's text (2026-11-10 9:00 AM CST: a peer's reply reaches a cleared session, its idle subscription does not); <lane> is the lane's letter, lowercase, or "integrator".
-// Control Room's own runner (rec.clearNotePath set): its note path and its sign-off, nothing of a project's own rules.
-const crClearNote = (p) => `Before you clear: if you're mid-task, finish the step in flight. Rewrite ${p} now, even if nothing changed, with line 1 'CURRENT TASK: …' ('CURRENT TASK: none' when no task is in progress: then you are not woken after the clear), then NEXT STEP, IN FLIGHT (each background job and sub-agent with its output file), OPEN QUESTIONS and UNSAVED WORK. Then reply only 'Ready to clear.' If you truly can't stop yet, reply 'Not ready:' and the reason in one line.`;
-const clearNote = (k) => { if (rec(k).clearNotePath) return crClearNote(rec(k).clearNotePath); const a = byKey[k] || {}; return `Before you clear: if you're mid-task, finish the step in flight. Update your context doc for anything you changed this session. Rewrite tmp/handoff/${String(a.letter || a.name || k).toLowerCase()}.md now, even if nothing changed (the clear refuses a note older than 10 minutes), with line 1 'CURRENT TASK: …' ('CURRENT TASK: none' when no task is in progress, backlog items aside: then it is not woken after the clear), then NEXT STEP, IN FLIGHT (each background job, sub-agent and browser with its output file, and each lane you're waiting on with the reply you expect; if you subscribed to a lane's idle notice, say to re-subscribe, because the clear drops it), CRONS (your scheduled jobs: they survive the clear and wake you themselves, so never list them under IN FLIGHT), OPEN ASKS, and UNCOMMITTED FILES. Then reply only 'Ready to clear.' If you truly can't stop yet, reply 'Not ready:' and the reason in one line.`; };
-
-// prep: config compactPrep, what the agent does before signing off (unset = save what must not be lost).
-const compactNoteFor = (prep) => `Before you compact: ${prep || "save anything from this session that must not be lost, wherever this project keeps its notes"}. Then reply only 'Ready to compact.' If you truly can't stop yet (risky half-done work, or a decision only I can make), reply 'Not ready:' and the reason in one line instead.`;
+// The notes messages' words: lib/ringnotes.js (CRRing), shared with the Mac's own Compact or Clear asked over the link.
+const clearNote = (k) => { const a = byKey[k] || {}; return CRRing.clearNote({ path: rec(k).clearNotePath, letter: a.letter, name: a.name, key: k }); };
+const compactNoteFor = (prep) => CRRing.compactNote(prep);
 let COMPACT_NOTE = compactNoteFor("");
 
 // The composer's ring as a button; "" until there is a context reading.
@@ -82,8 +78,10 @@ const flushRunning = () => typeof flush === "object" && !!flush && flush.phase =
 function showCompactConfirm(btn, k, loaded = false) {
   closeMenu();
   // From a phone row the chat may not be open: read its transcript first, so the shortcut can be seen.
-  if (!items[k] && !loaded && typeof loadItems === "function") { loadItems(k).then(() => showCompactConfirm(btn, k, true)); return; }
-  const why = compactBlocked(k), name = byKey[k]?.name || k, ready = why ? null : readyNow(k), canClear = !!rec(k).canClear, flushing = !why && canClear && flushRunning();
+  // A linked agent (ruled 2026-12-16): no shortcut and no flush check here; its own Mac runs every check again (linkRing).
+  const linked = isLinked(k);
+  if (!linked && !items[k] && !loaded && typeof loadItems === "function") { loadItems(k).then(() => showCompactConfirm(btn, k, true)); return; }
+  const why = compactBlocked(k), name = byKey[k]?.name || k, ready = why || linked ? null : readyNow(k), canClear = !!rec(k).canClear, flushing = !why && !linked && canClear && flushRunning();
   menuEl = document.createElement("div");
   menuEl.className = "menu confirm"; menuEl.setAttribute("role", "dialog"); menuEl.dataset.returnTa = k; menuEl.setAttribute("aria-label", (canClear ? "Clear or compact " : "Compact ") + name);
   const bar = ctxBarHtml(k);
@@ -100,7 +98,8 @@ function showCompactConfirm(btn, k, loaded = false) {
     const b = e.target.closest("button"); if (!b || b.disabled) return;
     e.stopPropagation();
     closeMenu(); // returns the caret to the box (app.js)
-    if (b.hasAttribute("data-cc-go")) runCompact(k);
+    if (linked) linkRing(k, b.hasAttribute("data-cc-clear") ? "clear" : "compact");
+    else if (b.hasAttribute("data-cc-go")) runCompact(k);
     else if (b.hasAttribute("data-cc-now")) compactNow(k);
     else if (b.hasAttribute("data-cc-clear")) runClear(k);
   };
@@ -133,6 +132,16 @@ async function runCompact(k) {
   (held[k] ||= []).push({ text: "/compact", after, note: COMPACT_NOTE, sinceAt: rec(k).since || 0 });
   ringSay(k, "");
   renderLog(k, { forceBottom: true });
+}
+
+// The ring's Compact or Clear on a linked agent (ruled 2026-12-16 3:21 PM CST, "why not full interaction remote?"):
+// the Mac that owns it runs its own (its notes message, its wait for the sign-off); its row's clearHold draws the
+// waiting bubble and the spinner here, as for this Mac's own Clear.
+async function linkRing(k, word) {
+  const why = compactBlocked(k);
+  if (why) { ringSay(k, why); return; }
+  const r = await linkAsk(k, () => window.cr.linkRing(k, word), `the ${word} may not have started. Check its chat`);
+  ringSay(k, r.ok ? "" : (word === "clear" ? "Not cleared: " : "Not compacted: ") + r.error);
 }
 
 const CLEAR_NOTE_FRESH_MS = 8 * 60 * 1000;

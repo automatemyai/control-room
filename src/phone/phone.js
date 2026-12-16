@@ -39,6 +39,7 @@ function pringHtml(ctx) {
 }
 const ringLabel = (ctx) => (ctx && typeof ctx.pct === "number" ? `Context ${Math.round(ctx.pct)}% used. Compact` : "Context not known yet. Compact");
 // A tap opens the compact confirm (compact.js, via compose.js's [data-compact] click), never the chat behind it.
+// A linked Mac's chat: the same button (ruled 2026-12-16); the Mac that owns the agent runs the compact or clear.
 const ringBtn = (k, tag = "button") => `<${tag} ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} class="pring-btn" data-compact="${esc(k)}" data-pctx aria-haspopup="dialog" aria-label="${esc(ringLabel(rec(k).ctx))}">${pringHtml(rec(k).ctx)}</${tag}>`;
 // A row's ring: the context ring on every row, the compact button (ruled 2026-11-05 5:47 PM CST: "the context
 // rings were not a problem for me. Those can come back").
@@ -159,13 +160,13 @@ function showNotes(fromHistory) {
 
 paneHtml = function (k) {
   if (isInbox(k)) return inboxPhonePane();
-  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat: no compact ring; its box is the link add-on's (lkFoot)
+  const a = byKey[k], linked = isLinked(k); // a linked Mac's chat: its box is the link add-on's (lkFoot)
   return `<section class="pane ${lookOf(k)} focused" data-pane="${esc(k)}">
     <header class="phead">
       <button type="button" class="pback" data-pv-back aria-label="Back to agents">${P_ICON.back}</button>
       ${discHtml(a, "sm")}
       <span class="phead-t"><b>${esc(a.name)}</b><span class="phead-l"><span class="phead-s" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></span></span>
-      ${linked ? "" : ringBtn(k)}
+      ${ringBtn(k)}
       <button type="button" class="pmute" data-mute="${esc(k)}" aria-pressed="${!!muted[k]}" aria-label="Mute" title="Muted: shows only working and needs you">${muteHtml(k)}</button>
     </header>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>
@@ -188,7 +189,7 @@ refreshPanes = function () {
     const p = document.querySelector(`[data-pane="${CSS.escape(k)}"]`); if (!p) continue;
     const set = (sel, html) => { const el = p.querySelector(sel); if (el && noPhase(el.innerHTML) !== noPhase(html)) el.innerHTML = html; };
     set("[data-pctx]", pringHtml(rec(k).ctx));
-    p.querySelector("[data-pctx]")?.setAttribute("aria-label", ringLabel(rec(k).ctx));
+    p.querySelector("[data-pctx]")?.setAttribute("aria-label", (isLinked(k) ? roLabel : ringLabel)(rec(k).ctx));
     const m = p.querySelector(".pmute");
     if (m) { if (m.innerHTML !== muteHtml(k)) m.innerHTML = muteHtml(k); m.setAttribute("aria-pressed", String(!!muted[k])); }
   }

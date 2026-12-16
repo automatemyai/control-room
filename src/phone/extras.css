@@ -32,8 +32,16 @@ html.cr-signedout .poffline, html.cr-restarting .poffline { display: none !impor
 /* Add a Mac's code: the phone pairing code (8 letters and digits, as the sign-in page takes it); 16px so iOS does not zoom on focus. */
 .phone .lk-in { font-size: 16px; }
 
-/* A switch to another Mac (phone/flip.js): the page opens over the tank alone, its surfaces fading in once the new Mac's
-   list is drawn. */
-html.mac-flip .app > :not(.theme-scene) { opacity: 0; pointer-events: none; }
-html.mac-flip-in .app > :not(.theme-scene) { transition: opacity .4s ease; }
-@media (prefers-reduced-motion: reduce) { html.mac-flip-in .app > :not(.theme-scene) { transition: opacity .15s linear; } }
+/* A switch to another Mac (phone/flip.js): the frame (header, bottom tabs, Broadcast) stays on screen; the list area
+   shows that Mac's last picture (.pf-ghost) or the tank, and the live list fades in over it once drawn. */
+html.mac-flip .app > :not(.theme-scene):not(.rail):not(.ptabs),
+html.mac-flip .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { opacity: 0; pointer-events: none; }
+html.mac-flip-in .app > :not(.theme-scene):not(.rail):not(.ptabs),
+html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { transition: opacity .4s ease; }
+html.mac-flip .rail > .pscroll:not(.pf-ghost), html.mac-flip-in .rail > .pscroll:not(.pf-ghost) { position: relative; z-index: 1; }
+.rail > .pf-ghost { position: absolute; left: 0; right: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.rail > .pf-ghost.pf-out { opacity: 0; transition: opacity .2s ease .2s; }
+@media (prefers-reduced-motion: reduce) {
+  html.mac-flip-in .app > :not(.theme-scene):not(.rail):not(.ptabs),
+  html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at), .rail > .pf-ghost.pf-out { transition: opacity .15s linear; }
+}

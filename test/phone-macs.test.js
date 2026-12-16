@@ -166,12 +166,12 @@ test("the signed-in page asks the worker to keep it once per build, only in dire
 
 // ---------- the phone's screens (phone/macs.js), run with a stand-in page ----------
 const vm = require("node:vm");
-function loadScreens({ view = "", list = macs, answer = "ok", direct = true, link = null, offline = false } = {}) {
+function loadScreens({ view = "", list = macs, answer = "ok", direct = true, link = null, offline = false, old = {}, askAnswer = "ok" } = {}) {
   const calls = [], sections = {}, listeners = {}, els = {};
   const el = (id) => ({ id, dataset: {}, classList: { add() {}, remove() {} }, setAttribute() {}, remove() { delete els[this.id]; }, innerHTML: "", textContent: "",
     parentNode: { insertBefore(n) { els[n.id] = n; } } });
   els.rows = el("rows");
-  const crMac = { direct, view, home: HOME, macs: () => list, old: () => ({}), homeName: () => "Desk", everState: () => false,
+  const crMac = { direct, view, home: HOME, macs: () => list, old: () => old, ask: async (h) => { calls.push("ask " + h); await null; if (askAnswer === "ok") delete old[h]; return askAnswer; }, homeName: () => "Desk", everState: () => false,
     show: async (h) => { calls.push("show " + h); return answer; }, showHome: () => calls.push("home"), add: (m) => calls.push("add " + m.host), remove: (h) => calls.push("remove " + h) };
   const win = { CR_PHONE: true, crMac, crConn: { offline: () => offline }, addEventListener: (n, f) => { listeners[n] = f; } };
   const ctx = vm.createContext({ window: win, CRPhoneMacs: M, CRLinkDevices: require("../src/addons/link/lib-devices"), crAddonSnap: link ? { link } : null, linkView: null,
@@ -217,6 +217,19 @@ test("a Mac that does not answer says so and the page stays; one on another vers
   await s.pm.pmShow(LAP);
   assert.equal(s.els["poff-toast"].textContent, "Update Control Room on Laptop");
   assert.deepEqual(s.calls, ["show " + LAP, "link Laptop"]);
+});
+
+test("a Mac marked for update is asked again when the picker draws, at most once a minute, and loses the mark once it answers", async () => {
+  const old = { [LAP]: "ab" };
+  const s = loadScreens({ link: LINK, old });
+  assert.equal(s.pm.pmPickRows()[1].line, "Update Control Room on Laptop", "this draw still shows the mark");
+  s.pm.pmPickRows();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(s.calls, ["ask " + LAP], "asked once, not on every draw");
+  assert.equal(s.pm.pmPickRows()[1].line, "", "updated: the mark is gone");
+  const none = loadScreens({ link: LINK });
+  none.pm.pmPickRows();
+  assert.deepEqual(none.calls, [], "no marked Mac: nothing is asked");
 });
 
 test("the Mac in view never answered: the block is drawn where the rows would be, and goes when it answers", () => {
@@ -272,7 +285,7 @@ test("the hand-over counts only fresh, once, and keeps only a scene object", () 
   for (const bad of [null, "", "{", "[]", JSON.stringify({ scene: {} })]) assert.equal(M.flipTaken(bad, now), null, String(bad));
 });
 
-function loadFlip({ stash = true, roster = [] } = {}) {
+function loadFlip({ stash = true, roster = [], ls = null, dom = null } = {}) {
   const store = {}, cls = new Set(), listeners = {}, timers = [];
   let obsFn = null;
   if (stash) store["cr.macFlip"] = JSON.stringify({ t: Date.now(), scene: { theme: "aquarium", state: { n: 1 } } });
@@ -283,9 +296,10 @@ function loadFlip({ stash = true, roster = [] } = {}) {
     sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     setTimeout: (f, ms) => { timers.push({ f, ms, on: true }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].on = false; },
     MutationObserver: function (f) { obsFn = f; this.observe = () => {}; this.disconnect = () => { obsFn = null; }; },
-    document: { readyState: "complete", documentElement: { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, querySelector: () => ({}) },
+    document: { readyState: "complete", documentElement: { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, querySelector: () => ({}), ...(dom || {}) },
     Date, JSON, Array,
   });
+  if (ls) { ctx.localStorage = { getItem: (k) => ls[k] ?? null, setItem: (k, v) => { ls[k] = v; } }; ctx.window.crMac = { view: "mini.tail1234.ts.net", home: "desk.tail1234.ts.net" }; }
   ctx.globalThis = ctx;
   vm.runInContext(src("phone/flip.js"), ctx);
   const fire = (ms) => timers.filter((t) => t.on && t.ms === ms).forEach((t) => { t.on = false; t.f(); });
@@ -319,12 +333,49 @@ test("a dropped connection or a sign-in shows the page at once; the cap shows it
   assert.deepEqual(JSON.parse(f.store["cr.macFlip"]).scene, { theme: "aquarium", state: { n: 2 } });
 });
 
+test("leaving keeps a picture of this Mac's list; landing on it lays the picture (ids stripped, untappable) over the list area until the live list fades in", () => {
+  const ls = {};
+  const mkEl = (tag) => {
+    const el = { tag, cls: new Set(), attrs: {}, style: {}, kids: [], parentNode: null, innerHTML: "", offsetTop: 0, offsetHeight: 0,
+      classList: { add: (c) => el.cls.add(c) }, set className(v) { v.split(" ").forEach((c) => el.cls.add(c)); },
+      setAttribute: (k, v) => { el.attrs[k] = v; }, removeAttribute: (k) => { delete el.attrs[k]; },
+      querySelectorAll: () => (el.innerHTML.includes("id=") ? [{ removeAttribute: () => { el.stripped = true; } }] : []),
+      insertBefore: (n) => { n.parentNode = el; el.kids.push(n); }, removeChild: (n) => { el.kids = el.kids.filter((k) => k !== n); n.parentNode = null; } };
+    return el;
+  };
+  const rail = mkEl("aside"), list = mkEl("div");
+  list.parentNode = rail; list.innerHTML = '<div id="rows">Lee</div>'; list.offsetTop = 60; list.offsetHeight = 700;
+  rail.querySelector = () => list;
+  const dom = { querySelector: (q) => (q === ".rail" ? rail : q.includes("pscroll") ? list : null), createElement: mkEl };
+  let f = loadFlip({ stash: false, ls, dom });
+  f.ctx.window.crFlipStash();
+  const kept = JSON.parse(ls["cr.phone.ghost@mini.tail1234.ts.net.list"]);
+  assert.equal(kept.html, '<div id="rows">Lee</div>', "keyed @host. so removing that Mac clears it");
+  const roster = [];
+  f = loadFlip({ roster, ls, dom });
+  const g = rail.kids[0];
+  assert.ok(g && g.cls.has("pf-ghost") && g.cls.has("pscroll"));
+  assert.equal(g.innerHTML, kept.html);
+  assert.ok(g.stripped, "no script finds the copy by id");
+  assert.equal(g.attrs["aria-hidden"], "true");
+  assert.deepEqual([g.style.top, g.style.height], ["60px", "700px"]);
+  roster.push({ key: "a" }); f.mutate(); f.fire(300);
+  assert.ok(g.cls.has("pf-out") && f.cls.has("mac-flip-in"));
+  f.fire(450);
+  assert.equal(rail.kids.length, 0, "the picture is gone once the live list is in");
+  ls["cr.phone.ghost@mini.tail1234.ts.net.list"] = JSON.stringify({ t: Date.now() - 15 * 864e5, html: "<b>old</b>" });
+  loadFlip({ ls, dom });
+  assert.equal(rail.kids.length, 0, "a picture over 14 days old is not shown");
+});
+
 test("every way onto another Mac hands the tank over; the page loads flip.js; the phone paints its own theme first", () => {
   const sh = src("phone/shim.js");
   assert.match(sh, /keep\(M\.K\.mac, host\); flipStash\(\); location\.replace\("\/"\);/);
   assert.match(sh, /const showHome = \(\) => \{ if \(DIRECT\) keep\(M\.K\.mac, null\); if \(VIEW\) flipStash\(\); location\.replace\("\/"\); \};/);
   assert.match(sh, /keep\(M\.K\.mac, null\); conn\.stop\(\); flipStash\(\);\n    location\.replace/);
   assert.match(src("phone/index.html"), /<script src="\/phone\/macs\.js"><\/script>\n<script src="\/phone\/flip\.js"><\/script>\n<script src="\/phone\/phone\.js">/);
-  assert.match(src("phone/extras.css"), /html\.mac-flip \.app > :not\(\.theme-scene\) \{ opacity: 0; pointer-events: none; \}/);
+  const css = src("phone/extras.css");
+  assert.match(css, /html\.mac-flip \.rail > :not\(\.ptop\):not\(\.pf-ghost\):not\(\.pfab-at\) \{ opacity: 0; pointer-events: none; \}/, "the frame stays; the list waits");
+  assert.match(css, /\.rail > \.pf-ghost \{ position: absolute;[^}]*pointer-events: none; \}/, "the picture is never tapped");
   assert.match(src("renderer/themer.js"), /apply\(new URLSearchParams\(location\.search\)\.get\("skin"\) \|\| phoneSkin\(\) \|\| T\.DEFAULT\);/);
 });

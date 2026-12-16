@@ -1909,6 +1909,16 @@ app.whenReady().then(async () => {
     validKey, records, isRunning, transcripts, store, chatItems, nameOf: (key) => agentName(key),
     setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
     requestModel, modelStop: modelStopOf,
+    // A Compact or Clear asked over the link (actions.js ringFromLink): the same facts this Mac's own ring reads from its row.
+    ring: (key, word) => {
+      const a = AGENTS.find((x) => x.key === key);
+      if (!a) return null;
+      const ta = tmuxAgents.get(key) || {}, ck = clearKind((sessionInfo.get(key) || {}).cwd, { selfClearOn: CONFIG.selfClear().on && !!ta.paneId, listed: !!scProjectOf(key) });
+      const RN = require("../lib/ringnotes");
+      const note = word === "clear" ? RN.clearNote({ path: ck === "cr" ? crNoteOf(key) : null, letter: a.letter, name: a.name, key }) : RN.compactNote(CONFIG.compactPrep());
+      const fl = flushWatch ? flushWatch.view() : null;
+      return { note, canClear: !!devSnapshot.snapshotMode() || !!ck, dialog: !!dialogs[key], flushing: !!fl && fl.phase === "running" };
+    },
     clearLane: async (key) => {
       const r = await clearLane({ pane: (tmuxAgents.get(key) || {}).paneId, cwd: (sessionInfo.get(key) || {}).cwd }, { selfClearOn: CONFIG.selfClear().on, listed: !!scProjectOf(key) });
       return { ...r, note: clearNote(agentName(key), r) };
@@ -2024,7 +2034,9 @@ app.whenReady().then(async () => {
       list: (key) => runApi.runs(key), output: (id) => runApi.runOutput(id), stop: (id) => runApi.runStop(id), reply: (id, text, secret) => runApi.runReply(id, text, secret === true) },
     // The message box over the link (SPEC "Sends over the link"): this Mac's own attach, mode and model calls, for a
     // linked Mac's box in one of this Mac's chats. A model pick is this Mac's own request: it restarts the agent once idle.
-    box: { attach: (name, bytes) => actionsApi.attachBlob(name, bytes), setMode: (key, mode) => actionsApi.setMode(key, mode), setModel: (key, alias) => actionsApi.setModel(key, alias) },
+    box: { attach: (name, bytes) => actionsApi.attachBlob(name, bytes), setMode: (key, mode) => actionsApi.setMode(key, mode), setModel: (key, alias) => actionsApi.setModel(key, alias),
+      // The ring's Compact and Clear (ruled 2026-12-16): this Mac's own, with its checks, its notes message and its wait.
+      compact: (key) => actionsApi.ringFromLink(key, "compact"), clear: (key) => actionsApi.ringFromLink(key, "clear") },
     // This Mac's rows' Broadcast marks go with the snapshot a linked Mac reads (the link's lib.js bcastMarks): display only there.
     broadcasts: () => actionsApi.broadcasts(),
     // The phone's alerts from every Mac (SPEC "Each Mac sends its own alerts"): this Mac's alert pair, to a linked Mac

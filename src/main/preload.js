@@ -205,6 +205,8 @@ contextBridge.exposeInMainWorld("cr", {
   linkAttach: (key, path) => ipcRenderer.invoke("cr:link-attach", key, path),
   linkSetMode: (key, mode) => ipcRenderer.invoke("cr:link-set-mode", key, mode),
   linkSetModel: (key, alias) => ipcRenderer.invoke("cr:link-set-model", key, alias),
+  // linkRing(key, "compact" | "clear"): the context ring's button on a linked agent; that Mac runs its own → { ok } | { ok: false, error, … }.
+  linkRing: (key, word) => ipcRenderer.invoke("cr:link-ring", key, word),
   // linkAnswer(key, fp, answer): the user's click on a linked agent's card → { ok, moved } | { ok: false, error, … }.
   linkAnswer: (key, fp, answer) => ipcRenderer.invoke("cr:link-answer", key, fp, answer),
   // Run in a linked agent's chat (SPEC "Run over the link"): Run's own calls, by the linked key. The command runs on

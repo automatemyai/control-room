@@ -107,6 +107,15 @@ function registerActions(deps) {
       delete holds[key]; saveHolds();
       if (s.act === "drop") { sayClear(key, s.note); continue; }
       clearing.add(key); holdRunning.add(key);
+      // A Compact asked over the link (ringFromLink): "/compact" through this Mac's own send, as the ring's shortcut sends it.
+      if (s.act === "compact") {
+        if (deps.changed) deps.changed();
+        (async () => api.send(key, "/compact"))()
+          .then((r) => sayClear(key, r && r.ok === false ? "Not compacted: " + (r.error || "no answer.") : ""))
+          .catch((e) => sayClear(key, "Not compacted: " + String(e && e.message || e)))
+          .finally(() => { clearing.delete(key); holdRunning.delete(key); if (deps.changed) deps.changed(); });
+        continue;
+      }
       if (deps.changed) deps.changed();
       (async () => deps.clearLane(key))()
         .then((r) => sayClear(key, (r && r.note) || ""))
@@ -134,8 +143,9 @@ function registerActions(deps) {
       check(key);
       const t = String(text ?? "");
       // The Clear button's notes message (compact.js runClear): the Mac keeps the wait from here on (clearHoldTick).
-      const holdClear = !!(opts && opts.holdClear === true && deps.clearLane);
-      if (holdClear && (holds[key] || holdRunning.has(key))) throw new Error("A clear is already waiting for this turn to end.");
+      // holdCompact: the same wait for a Compact (ringFromLink only); it needs no clear runner.
+      const holdClear = !!(opts && opts.holdClear === true && deps.clearLane), holdCompact = !holdClear && !!(opts && opts.holdCompact === true);
+      if ((holdClear || holdCompact) && (holds[key] || holdRunning.has(key))) throw new Error("A compact or clear is already waiting for this turn to end.");
       const after = Date.now();
       // At one model's own limit the lane can't answer: a send (his, a robot fix, a note) would only stop again. Only /model passes.
       const stop = deps.modelStop ? deps.modelStop(key) : null;
@@ -149,8 +159,8 @@ function registerActions(deps) {
       // His answer to a question asked before the lane's latest clear carries Control Room's first line naming it (lib/clearask.js).
       const out = button || !deps.chatItems ? t : ClearAsk.withAsk(t, deps.chatItems(key), Central.time, Central.label);
       await composer.sendText(key, out, button ? { button } : {}); sentByHim(key);
-      if (!holdClear) return {};
-      holds[key] = { note: t, after, at: Date.now() }; saveHolds(); sayClear(key, "");
+      if (!holdClear && !holdCompact) return {};
+      holds[key] = { note: t, after, at: Date.now(), ...(holdCompact ? { word: "compact" } : {}) }; saveHolds(); sayClear(key, "");
       return { held: true };
     }),
     // The × on the waiting "/clear" bubble (either door): the wait ends; its notes message already went.
@@ -161,7 +171,21 @@ function registerActions(deps) {
       return {};
     }),
     // For the agent's row on every door: { state: "waiting" | "running", at } | null, and the last failure's line.
-    clearHoldOf: (key) => (holdRunning.has(key) ? { state: "running" } : holds[key] ? { state: "waiting", at: holds[key].at } : null),
+    clearHoldOf: (key) => { const w = holds[key] && holds[key].word === "compact" ? { word: "compact" } : {}; return holdRunning.has(key) ? { state: "running" } : holds[key] ? { state: "waiting", at: holds[key].at, ...w } : null; },
+    // The ring's Compact or Clear, tapped on a LINKED Mac (ruled 2026-12-16 3:21 PM CST, "why not full interaction
+    // remote?"): this Mac runs its own, exactly as its ring would: the same checks, the same notes message, and the
+    // wait kept here (clearHoldTick), never by the Mac that asked. deps.ring(key, word) → { note, canClear, flushing }.
+    ringFromLink: wrap(async (key, word) => {
+      check(key);
+      if (word !== "compact" && word !== "clear") throw new Error("Not allowed over the link.");
+      const info = deps.ring ? deps.ring(key, word) : null;
+      if (!info || typeof info.note !== "string" || !info.note) throw new Error("Not allowed over the link.");
+      if (info.dialog) throw new Error("A permission prompt or question is open. Answer it first.");
+      if (holds[key] || holdRunning.has(key) || clearing.has(key)) throw new Error("A compact or clear is already waiting for this turn to end.");
+      if (word === "clear" && (!info.canClear || !deps.clearLane)) throw new Error("Clear is not set up for this agent's project.");
+      if (word === "clear" && info.flushing) throw new Error("A flush is running. Clear after it ends.");
+      return api.send(key, info.note, { button: Button.of(word), ...(word === "clear" ? { holdClear: true } : { holdCompact: true }) });
+    }),
     clearSaidOf: (key) => said[key] || null,
     clearHoldTick,
     // "Clear the box" (the user's click on a refusal that offered it): Backspaces only what Control Room typed and left there.

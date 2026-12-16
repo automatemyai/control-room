@@ -13,8 +13,27 @@ const pmNameOf = (host) => { const m = pmMac(), hit = m ? m.macs().find((x) => x
 // The home Mac's `link`, only while the home Mac is the one in view (the snapshot is then its own).
 const pmHomeLink = () => { const m = pmMac(); return m && !m.view && typeof crAddonSnap !== "undefined" && crAddonSnap ? crAddonSnap.link || null : null; };
 
+// A Mac marked "Update Control Room" stays marked until it is asked again, and a linked one's tap goes through the
+// home Mac (no ask). So each picker draw re-asks every marked Mac (at most once a minute each); one that now answers
+// with this page's API loses the mark (shim.js askMac), and an open picker is drawn again.
+const pmAsked = {};
+function pmRecheck(m) {
+  if (typeof m.ask !== "function") return;
+  const now = Date.now();
+  for (const host of Object.keys(m.old())) {
+    if (pmAsked[host] && now - pmAsked[host] < 60000) continue;
+    pmAsked[host] = now;
+    m.ask(host).then((a) => {
+      if (a !== "ok") return;
+      const btn = document.querySelector && document.querySelector(".lk-menu") ? document.querySelector("[data-lk-pick]") : null;
+      if (btn && typeof lkShowMenu === "function") lkShowMenu(btn);
+    }, () => {});
+  }
+}
+
 function pmPickRows() {
   const m = pmMac(), link = pmHomeLink(), quiet = link ? lkHereQuiet() : 0;
+  pmRecheck(m);
   return CRPhoneMacs.pickerRows({ homeName: m.homeName() || (link && link.me) || "", macs: m.macs(), view: m.view, linkView: link ? linkView : null, link,
     linkRows: link ? CRLinkDevices.pickerRows(link, linkView, Date.now(), quiet) : [], old: m.old(),
     online: !(window.crConn && window.crConn.offline()), hereQuiet: quiet });

@@ -334,12 +334,16 @@ let heldSeq = 0;
 // The Mac's own waiting clear (compact.js macClear) is drawn the same way, last, under its own id.
 function heldFor(k) {
   const mine = (held[k] || []).map((h) => ({ text: h.text, at: Infinity, held: h.failed ? "" : heldCaption(k, h), fail: h.failed || h.err || "", hid: (h.id ||= "h" + (++heldSeq)) }));
-  return macClear(k) === "waiting" ? [...mine, { text: "/clear", at: Infinity, held: "Waiting · clears after 'Ready to clear.'", fail: "", hid: MAC_CLEAR_HID + k }] : mine;
+  // A Compact asked from a linked Mac waits on the owning Mac the same way (its clearHold.word, 2026-12-16).
+  const cmp = (rec(k).clearHold || {}).word === "compact";
+  return macClear(k) === "waiting" ? [...mine, { text: cmp ? "/compact" : "/clear", at: Infinity, held: cmp ? "Waiting · compacts after 'Ready to compact.'" : "Waiting · clears after 'Ready to clear.'", fail: "", hid: MAC_CLEAR_HID + k }] : mine;
 }
 // Pull back a waiting message (ruled 2026-11-05): a small × always shown on the bubble's top-right corner.
 function heldX(hid) {
+  // A linked agent's wait is the owning Mac's: no × here (cancelling across the link is not built).
+  if (String(hid).startsWith(MAC_CLEAR_HID) && isLinked(String(hid).slice(MAC_CLEAR_HID.length))) return "";
   const ring = Object.values(held).flatMap((list) => list || []).find((h) => h.id === hid && h.note);
-  const tip = String(hid).startsWith(MAC_CLEAR_HID) ? "Cancel the clear" : ring ? (ring.clear ? "Cancel the clear" : "Cancel the compact") : "Cancel and put back in the draft";
+  const tip = String(hid).startsWith(MAC_CLEAR_HID) ? ((rec(String(hid).slice(MAC_CLEAR_HID.length)).clearHold || {}).word === "compact" ? "Cancel the compact" : "Cancel the clear") : ring ? (ring.clear ? "Cancel the clear" : "Cancel the compact") : "Cancel and put back in the draft";
   return `<button class="held-x" data-unhold="${esc(hid)}" title="${tip}" aria-label="${tip}">${ICON.close}</button>`;
 }
 // Send now (ruled 2026-11-20): a waiting message goes at once from its own bubble, no trip through the draft.

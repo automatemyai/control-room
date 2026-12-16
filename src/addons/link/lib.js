@@ -164,6 +164,8 @@ function markArgs(list) {
 //   setMode [key, mode]      one of the two modes the composer's button flips between.
 //   setModel [key, alias]    one of the composer's model picks. 🚨 The owning Mac restarts that agent once it is idle:
 //                            the one restart a linked Mac can cause.
+//   compact [key], clear [key]  the context ring's two buttons (ruled 2026-12-16 3:21 PM CST): the owning Mac runs its
+//                            own (its checks, its notes message, its wait for the sign-off). Nothing else goes with them.
 // 🚨 No protocol bump for them (as MARK): a Mac from before these answers its usual 403, and the box says to update it.
 const BOX_MODES = ["auto", "acceptEdits"];
 const ATTACH_MAX = 50 << 20;         // one file's bytes (main/uploads.js MAX_BLOB)
@@ -176,7 +178,10 @@ const BOX = {
   attach: (l) => (l.length === 2 && short(l[0], 200) && !/[\x00-\x1f\x7f]/.test(l[0]) && b64Ok(l[1]) ? [l[0], l[1]] : null),
   setMode: (l) => (l.length === 2 && short(l[0], 80) && BOX_MODES.includes(l[1]) ? [l[0], l[1]] : null),
   setModel: (l) => (l.length === 2 && short(l[0], 80) && MODEL_PICKS.some((m) => m.alias === l[1]) ? [l[0], l[1]] : null),
+  compact: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
+  clear: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
 };
+const isRing = (name) => name === "compact" || name === "clear";
 const isBox = (name) => Object.prototype.hasOwnProperty.call(BOX, name);
 const boxArgs = (name, list) => (isBox(name) && Array.isArray(list) ? BOX[name](list) : null);
 // A Mac's command list, made new: at most 500 rows of { name, description, kind }, each a cut string.
@@ -260,7 +265,7 @@ function callerOf(headers) {
   return typeof v === "string" && net.isIP(v) !== 0 ? v : "";
 }
 
-const notOverLink = (mac) => `${mac} takes only messages, attachments, card answers, runs and mode or model picks over the link.`;
+const notOverLink = (mac) => `${mac} takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link.`;
 const answerOffline = (mac) => `Not answered: ${mac} is offline.`;
 const answerUpdate = (mac) => `Not answered: update Control Room on ${mac} first.`;
 const answerUnsure = (mac) => `${mac} stopped answering, so this may not have gone through. Check its chat before answering again.`;
@@ -444,4 +449,4 @@ module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
   MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   ALERT_KEY, alertPairOf, alertKeyOff, UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
-  validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };
+  isRing, validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };
