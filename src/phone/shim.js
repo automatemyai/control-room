@@ -586,6 +586,7 @@
     linkUpdateAll: () => call("linkUpdateAll", []),
     linkOpenPairing: notHere, linkClosePairing: notHere, linkPair: notHere, linkUnlink: notHere, linkAgentSends: notHere,
     robotFix: (id) => call("robotFix", [id]),
+    outsideAsk: (key) => call("outsideAsk", [key]),
     // The feeding leaderboard: the page's own reads and counts (a fish eating is never the user's activity).
     aquariumFed: () => call("aquariumFed", [], "result", true),
     aquariumEat: (counts) => call("aquariumEat", [counts], "result", true),

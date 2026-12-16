@@ -309,6 +309,7 @@ function createStateApi(d) {
       const did = { post: "Posted", reword: "Reworded", delete: "Deleted", done: "Marked done:" }[r.verb];
       return { ok: true, out: `${did} ${a.item.id} (${open()}${r.verb === "delete" || r.verb === "done" ? "" : day(a.item)}).` };
     },
+    outsideAsk: async (key) => (d.outside && typeof key === "string" ? d.outside.ask(key.slice(0, 40)) : { ok: false, error: "Outside messages are off." }),
     robotFix: async (id) => (d.robots && typeof id === "string" ? d.robots.fix(id.slice(0, 200)) : { ok: false, error: "Robots are off." }),
     robotLogs: async (id) => (d.robots && typeof id === "string" ? d.robots.reveal(id.slice(0, 200)) : { ok: false, error: "Robots are off." }),
     // Email draft cards (SPEC "Email draft cards"): one draft as the card shows it, read through the project's read-only script
@@ -524,6 +525,7 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:daily-recap", () => api.dailyRecap());
   ipc.handle("cr:robots", () => api.robots());
   ipc.handle("cr:robot-fix", (_e, id) => api.robotFix(id));
+  ipc.handle("cr:outside-ask", (_e, key) => api.outsideAsk(key));
   const app = (e) => !!(fromApp && fromApp(e));
   ipc.handle("cr:aquarium-fed", () => api.aquariumFed());
   ipc.handle("cr:aquarium-eat", (_e, counts) => api.aquariumEat(counts));

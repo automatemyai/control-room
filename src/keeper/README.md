@@ -123,6 +123,8 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
 - `link.md`: the link add-on: another Mac's agents in this Control Room, one Mac at a time from a picker (off by
   default; read and message, both Macs need Tailscale). Also a Mac nobody sits at: Control Room with no window, set up by
   one pasted line at that Mac.
+- `messages.md`: the messages add-on: messages a partner's agents post on any message service, sorted to this user's
+  agents by tag and counted per person on each agent's row (off by default; read only, its key in the keychain).
 - `workflows.md`: the workflows add-on: a strip per open run of a named process that one agent leads and others
   help with (off by default; read-only, the lead writes the run file; it ships one template).
 - `flush.md`: two add-ons for several agents on one project: a lead agent, and the shared-repo queue's progress

@@ -58,7 +58,7 @@ function needsCta(k) {
 // A linked Mac's row (the link add-on; look-only): no broadcast or mode mark, the ring is no button, the button reads Open.
 function agentRow(a) {
   const k = a.key, r = rec(k), look = lookOf(k), m = modelOf(k), linked = isLinked(k);
-  const chips = waitPillHtml(m.chip) + activityChipHtml(k, r, !!(m.chip || mailChipHtml(k))) + mailChipHtml(k);
+  const chips = waitPillHtml(m.chip) + activityChipHtml(k, r, !!(m.chip || mailChipHtml(k) || outsideChipHtml(k))) + mailChipHtml(k) + outsideChipHtml(k);
   const cls = ["ag", look, muted[k] ? "muted" : "", r.running ? "" : "offline", m.kind === "stage" ? "staged" : ""].filter(Boolean).join(" ");
   const html = `${discHtml(a)}
     <span class="ag-t"><span class="ag-n"><b>${esc(a.name)}</b>${muted[k] ? `<span class="ag-mu" role="img" aria-label="Muted">${ICON.bellOff}</span>` : ""}${linked ? (typeof lkBcMark === "function" ? lkBcMark(k) : "") : bcMarkHtml(k)}${rowModeHtml(k)}${timeHtml(m.time, "ag-tm")}${look === "unread" ? `<span class="udot" aria-label="Unread"></span>` : ""}</span>

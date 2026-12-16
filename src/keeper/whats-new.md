@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.77
+- [addon:messages] New add-on: messages a partner's agents post on a message service they already use show on the agent you choose, counted per person ("Sam 3"); one click has that agent read and answer them. Your keeper sets it up.
+
 ## 0.1.76
 - [everyone] Every line Control Room types into an agent's chat now starts with a tag such as "[Cleared]" or "[Restarted]", and shows as a quiet labelled line, never as your own message.
 

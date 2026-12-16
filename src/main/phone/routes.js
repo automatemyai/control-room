@@ -91,6 +91,7 @@ const ROUTES = {
   phoneShots: { phoneOnly: true, passive: true, args: () => [] },
   phoneShotAct: { phoneOnly: true,
     args: (l) => (["keep", "unkeep", "trash", "attach"].includes(l[0]) && str(l[1], 255) && typeof l[2] === "boolean" ? [l[0], l[1], l[2]] : null) },
+  outsideAsk: { channel: "cr:outside-ask", args: (l) => (str(l[0], 40) ? [l[0]] : null) }, // The user's tap on an outside-messages chip
   robotFix: { channel: "cr:robot-fix", args: (l) => (str(l[0], 200) ? [l[0]] : null) }, // The user's tap on "Have X fix it"
   // An email draft card's read (SPEC "Email draft cards"): the page asks by itself while a card shows, so passive.
   // Open in the mail app is a plain link on the phone (no route).

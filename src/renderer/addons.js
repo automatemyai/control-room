@@ -20,3 +20,6 @@ function addonsTake(s) {
     document.head.appendChild(el);
   }
 }
+
+// A lane row's outside-messages chip (the messages add-on's renderer.js defines crOutsideChip); "" while that add-on is off.
+function outsideChipHtml(k) { return typeof crOutsideChip === "function" ? crOutsideChip(k) : ""; }

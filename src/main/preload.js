@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld("cr", {
   noteSend: (id, key) => ipcRenderer.invoke("cr:note-send", id, key),
   // The user's Done on a lane's item (word: optional): it reaches that lane as the user's message; the item moves to History when it went.
   noteDone: (id, word) => ipcRenderer.invoke("cr:note-done", id, word),
+  outsideAsk: (key) => ipcRenderer.invoke("cr:outside-ask", key), // outside messages' button: the ask sent, the agent's mark moved
   robotFix: (id) => ipcRenderer.invoke("cr:robot-fix", id), // "Have X fix it": sent without opening the chat
   robotLogs: (id) => ipcRenderer.invoke("cr:robot-logs", id), // Show log: Finder, the Mac only
   // Email draft cards (SPEC "Email draft cards"), read only: emailDraft(id, force) → { ok, id, state: draft|sent|replaced|

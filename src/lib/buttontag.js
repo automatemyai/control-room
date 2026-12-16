@@ -32,6 +32,8 @@ const BUTTONS = {
   emailSent: { name: "Email sent", line: "Email sent" },
   boards: { name: "Work board posts", line: "Read and answer unread board posts",
     lineFrom: (body) => { const m = /^Work your (\d+) unread/.exec(body); return m ? `Read and answer ${m[1]} unread board post${m[1] === "1" ? "" : "s"}` : null; } },
+  outside: { name: "Work messages", line: "Read and answer outside messages",
+    lineFrom: (body) => { const m = /^Work your (\d+) unread messages? from (.{1,80}?) on /.exec(body); return m ? `Read and answer ${m[1]} message${m[1] === "1" ? "" : "s"} from ${m[2]}` : null; } },
 };
 const BY_NAME = Object.fromEntries(Object.values(BUTTONS).map((b) => [b.name, b]));
 const TAG = /^\[button: ([^\[\],\n]{1,40}?)(, his words)?\]\r?\n([\s\S]*)$/;

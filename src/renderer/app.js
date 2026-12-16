@@ -80,7 +80,7 @@ function renderRail() {
         <span class="lead">${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<span class="dot"${phase(2600)}></span></span>
         <span class="l1"><span class="name">${esc(a.name)}</span>${timeHtml(model.time)}</span>
         <span class="side">${isLinked(a.key) ? (typeof lkBcMark === "function" ? lkBcMark(a.key) : "") : bcMarkHtml(a.key)}${rowModeHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" aria-label="${m ? "Muted" : "Mute"}" title="${m ? "Muted: shows only working and needs you. Click to unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span></span>
-        <span class="l2${fitCls(lineFit(a.key, r, model))}">${line2Html(a.key, model)}${waitPillHtml(model.chip)}${activityChipHtml(a.key, r, !!(model.chip || mailChipHtml(a.key) || connChipHtml(a.key)))}${mailChipHtml(a.key)}${connChipHtml(a.key)}</span>
+        <span class="l2${fitCls(lineFit(a.key, r, model))}">${line2Html(a.key, model)}${waitPillHtml(model.chip)}${activityChipHtml(a.key, r, !!(model.chip || mailChipHtml(a.key) || outsideChipHtml(a.key) || connChipHtml(a.key)))}${mailChipHtml(a.key)}${outsideChipHtml(a.key)}${connChipHtml(a.key)}</span>
       </button>`;
     }).join("")).join("") + (linkView ? (typeof lkRobotsHtml === "function" ? lkRobotsHtml() : "") : typeof robotsRailHtml === "function" ? robotsRailHtml() : ""); }); // robots running or needing a look (robots.js); focus kept (CRHold)
   flipPlay(places);
@@ -148,7 +148,7 @@ const WAIT_CLOCK = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" st
 // and count. Their words stay in each title.
 // wshort: the wait pill alone in its short form (CRActivity.waitShort: a long label beside it).
 function lineFit(k, r, m) {
-  const others = (CRActivity.activityOf(r, bvForChat(k)) ? 1 : 0) + (mailChipHtml(k) ? 1 : 0) + (connChipHtml(k) ? 1 : 0), n = (m.chip ? 1 : 0) + others;
+  const others = (CRActivity.activityOf(r, bvForChat(k)) ? 1 : 0) + (mailChipHtml(k) ? 1 : 0) + (outsideChipHtml(k) ? 1 : 0) + (connChipHtml(k) ? 1 : 0), n = (m.chip ? 1 : 0) + others;
   return { crowd: !!(m.chip || CRActivity.activityOf(r, bvForChat(k))), pack: n >= 2,
     wshort: !!m.chip && CRActivity.waitShort({ label: m.label || "", wait: m.chip.text, others }) };
 }

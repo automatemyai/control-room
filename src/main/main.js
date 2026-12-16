@@ -274,6 +274,7 @@ let selfSwitch = null;              // no lanes watchdog: the model switch's own
 let claudeAct = null;               // the self-check card's Switch / Restart idle buttons (claudeact.js), set at whenReady
 let workflows = null;               // the workflows add-on (src/addons/workflows/main.js): open runs read from their folders; null when off
 let robots = null;                  // The user's Mac automations, read only (robots.js)
+let outside = null;                 // outside messages: partners' message services sorted to agents, read only (addons/messages)
 let signalCheck = null;             // Claude Code's hook signals re-measured on a mock API (signalcheck.js)
 let laptop = null;                  // Open on laptop: the user's laptop opens a link over SSH (laptop.js)
 let linkRouter = null;              // every link → the laptop when it is here (linkrouter.js; Link Router.app hands links in)
@@ -1084,6 +1085,7 @@ function snapshot() {
     link: link ? link.snapshotView() : null, // the link add-on: { me, peers: [{ name, host, online, lastSeen, quiet, update, gone }] }, never a key
     workflows: workflows ? workflows.view() : null, // one strip's words per open run (addons/workflows/lib.js stripOf)
     robots: robots ? robots.view() : null, // counts only: the menu row's badge and the gear's dot
+    outside: outside ? outside.view() : null, // outside messages: { agent: { n, parts: [{ name, n }], who } }, never a message or a key
     browsers: browsers ? browsers.view() : [], // who holds a browser and its tab's host: never a URL or a frame
     browsersUnlisted: browsers ? browsers.unlisted() : [], // Chromes no registry entry covers: profile name, memory, age only
     emailDrafts: emailDrafts ? emailDrafts.view() : [], // Drafts waiting: ids, lanes and times only, never content
@@ -1214,6 +1216,7 @@ const stateApi = createStateApi({
   },
   claudeAct: (act) => (claudeAct ? claudeAct(act) : { ok: false, error: "Control Room is still starting." }),
   get robots() { return robots; },
+  get outside() { return outside; },
   fed, notes,
   sendToLane: (key, text, button) => (actionsApi ? actionsApi.send(key, text, { button }) : { ok: false, error: "Control Room is still starting." }),
   laneLabel: (key) => { const a = AGENTS.find((x) => x.key === key); return a ? a.letter || a.name : key; },
@@ -1350,7 +1353,7 @@ function createWindow() {
     const zk = require("../lib/sizes").zoomKey(input);
     if (zk) { e.preventDefault(); send("cr:shortcut", "zoom-" + zk); }
   });
-  win.on("focus", () => { if (mailWatch) mailWatch.poll(true); if (mailOnScreen) mailOnScreen.tick(); });
+  win.on("focus", () => { if (mailWatch) mailWatch.poll(true); if (outside) outside.poll(true); if (mailOnScreen) mailOnScreen.tick(); });
   win.on("closed", () => { win = null; deepLinks.notReady(); });
   if (updates) updates.windowLoaded();
   // The saved theme rides in the URL so themer.js paints it before the first state arrives.
@@ -1553,6 +1556,12 @@ app.whenReady().then(async () => {
     lanes: { send: (key, text, button) => actionsApi.send(key, text, { button }), items: (key) => (transcripts[key] ? transcripts[key].items : []),
       lane: (key) => (validKey(key) && isRunning(key) && records[key] ? { status: records[key].status, since: records[key].since } : null) },
     reveal: (p) => shell.showItemInFolder(p), owners: { keys: AGENTS.map((a) => a.key), keeper: CONFIG.keeper() } });
+  // Outside messages: config messageServices read every minute, keys from the keychain, sorted to agents by messageRoutes.
+  // Its button sends through the composer's own send (actionsApi, made below) and never opens the chat.
+  if (ADDON_ON.has("messages")) { const OM = require("../addons/messages/main"); outside = OM.createOutside({ config: () => CONFIG.config(),
+    keys: () => AGENTS.map((a) => a.key), keychain: require("./keychain").createKeychain(), store, onChange: schedulePush,
+    lanes: { send: (key, text, button) => actionsApi.send(key, text, { button }) }, fetch: (...a) => fetch(...a), exec: OM.execJson,
+    log: (line) => console.error(line), fake: !!devSnapshot.snapshotMode() }); }
 
   // A restart re-applies the roster's session name (agents.js sessionName) as --name.
   const rosterSessionName = (key) => require("../lib/agents").sessionName(AGENTS.find((x) => x.key === key)) || null;
@@ -2094,6 +2103,7 @@ app.whenReady().then(async () => {
   if (!devSnapshot.snapshotMode()) setInterval(() => { try { actionsApi && actionsApi.clearHoldTick(); } catch (e) { console.error("clear-hold:", e && e.message); } }, 1000);
   // Checked every 5 s; it reads at most once a minute, or at once when the window gains focus.
   if (mailWatch) { mailWatch.poll(); setInterval(() => mailWatch.poll(), 5000); }
+  if (outside) { outside.poll(); setInterval(() => outside.poll(), 5000); }
   weatherWatch.poll();
   setInterval(() => weatherWatch.poll(), 60000);   // reads every 15 min; each minute only checks a reading has not gone stale
   // Read at most every 30 s (connectors.js).
