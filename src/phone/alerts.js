@@ -3,7 +3,9 @@
 // home-screen app, and asks permission only from a tap: Settings → Alerts → "Lock-screen alerts" is that tap (the
 // master switch for this phone; the kinds under it are one setting on the Mac, settings-menu.js).
 // Turning on: permission → the service worker's push subscription (the Mac's VAPID key) → sent to the Mac.
-// Turning off drops it on both ends. A tapped alert opens that lane's chat or the Flush screen (the user's tap); nothing
+// Turning off drops it on both ends. With direct Macs (SPEC "Each Mac sends its own alerts") the same subscription,
+// made with the home Mac's key, goes to each of them too (with `home`), so each Mac alerts the phone itself; the Mac
+// in view gets it at page start when it lacks it. A tap opens the Mac that sent the alert. A tapped alert opens that lane's chat or the Flush screen (the user's tap); nothing
 // else here changes the screen.
 
 (() => {
@@ -17,6 +19,22 @@
   function keyBytes(b64u) {
     const s = atob(b64u.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64u.length + 3) % 4));
     return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  }
+
+  // This phone's direct Macs (not home), and the subscription handed to each it reaches (best effort: one that is off
+  // or signed out gets it at its next page start).
+  const direct = () => (window.crMac && window.crMac.direct ? window.crMac.macs().map((m) => m.host).filter((h) => h && h !== window.crMac.home) : []);
+  const toDirect = (sub) => Promise.all(direct().map((h) => window.crPush.at(h, "pushSubscribe", [sub.toJSON(), window.crMac.home]))).catch(() => {});
+  // A direct Mac in view lacks this phone's subscription while alerts are on at home: hand it over (never a prompt).
+  async function catchUp() {
+    const view = window.crMac && window.crMac.direct ? window.crMac.view : "";
+    if (!view || !supported() || Notification.permission !== "granted") return;
+    const sub = await subOf();
+    if (!sub) return;
+    const home = await window.crPush.key(sub.endpoint);
+    if (!home || !home.ok || !home.on) return;
+    const here = await window.crPush.at(view, "pushKey", [sub.endpoint]);
+    if (here && here.ok && !here.on) await window.crPush.at(view, "pushSubscribe", [sub.toJSON(), window.crMac.home]);
   }
 
   // "On" only when this phone has a subscription AND the Mac still holds it (a sign-out or Forget phones drops it).
@@ -35,7 +53,7 @@
     if (!supported()) { showToast("Alerts need the Home Screen app (iOS 16.4 or later).", null, 5000); return; }
     if (on) {
       const sub = await subOf();
-      if (sub) { await window.crPush.unsubscribe(sub.endpoint); await sub.unsubscribe().catch(() => {}); }
+      if (sub) { await window.crPush.unsubscribe(sub.endpoint); await Promise.all(direct().map((h) => window.crPush.at(h, "pushUnsubscribe", [sub.endpoint]))); await sub.unsubscribe().catch(() => {}); }
       showToast("Lock-screen alerts off", null, 3000);
       return;
     }
@@ -49,6 +67,7 @@
         (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) }));
       const s = await window.crPush.subscribe(sub.toJSON());
       if (!s || !s.ok) throw new Error((s && s.error) || "The Mac did not keep it.");
+      await toDirect(sub);
       showToast("Alerts on · when away from the Mac", null, 4000);
     } catch (e) { showToast("Alerts not turned on: " + (e && e.message || e), null, 6000); }
   }
@@ -85,10 +104,11 @@
     };
     go();
   }
-  if (supported()) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "cr-open" && !(OPEN.test(String(e.data.open || "")) && window.crAwayHome && window.crAwayHome("?open=" + encodeURIComponent(e.data.open)))) openTarget(e.data.open); });
+  if (supported()) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "cr-open" && !(OPEN.test(String(e.data.open || "")) && window.crAwayHome && window.crAwayHome("?open=" + encodeURIComponent(e.data.open), String(e.data.mac || "")))) openTarget(e.data.open); });
 
   document.addEventListener("DOMContentLoaded", () => {
     const q = new URLSearchParams(location.search).get("open");
     if (q) { history.replaceState(history.state, "", "/"); openTarget(q); }
+    setTimeout(() => { catchUp().catch(() => {}); }, 3000); // after the first state, never in its way
   });
 })();

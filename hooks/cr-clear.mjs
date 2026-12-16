@@ -123,7 +123,7 @@ async function tellPane(pane, sid, text, pid = 0) {
 }
 
 async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false } = {}) {
-  let r0 = record(pane);
+  let r0 = await S.steadyRecord(() => record(pane));
   if (!r0) return console.log("SKIP no live session"), 65;
   let sid = r0.sessionId, transcript = transcriptOf(r0);
   const agent = agentOf(pane), startMs = Date.now(), startIso = new Date(startMs).toISOString();
@@ -141,7 +141,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
   for (let attempt = 1; attempt <= 2 && !fresh; attempt++) {
   let idleSince = 0, saidAt = Date.now();
   for (;; await sleep(1500)) {
-    let r = record(pane, r0.pid);
+    let r = await S.steadyRecord(() => record(pane, r0.pid));
     if (!r) return console.log(`SKIP the agent's session ended`), 65;
     const sw = S.sessionSwitch(r0, r);
     if (sw === "stop") return console.log(`SKIP this pane's session changed (${sid} -> ${r.sessionId}) without this run's clear`), 65;
@@ -221,8 +221,8 @@ function takeLock(pane) {
 }
 const ALREADY = "a clear is already waiting on this pane";
 
-function preflight(pane) {
-  const r0 = record(pane);
+async function preflight(pane) {
+  const r0 = await S.steadyRecord(() => record(pane));
   if (!r0) return "no live session";
   const agent = agentOf(pane), { note, noteMs } = noteCheck(agent, r0);
   return S.clearRefusal({ agent, note, lastClearMs: agent && (readJson(stateFile(agent)) || {}).at, noteMs });
@@ -230,7 +230,7 @@ function preflight(pane) {
 
 // The run outlives the clear it types; started as a background shell its exit notice would wake the fresh session, so
 // the parent re-runs itself detached and returns at once.
-function detach(pane, args) {
+async function detach(pane, args) {
   if (process.env.CR_CLEAR_CHILD) {
     const pid = takeLock(pane);
     if (pid) { console.log(`SKIP ${ALREADY} (pid ${pid})`); process.exit(0); }
@@ -238,7 +238,7 @@ function detach(pane, args) {
   }
   const holder = heldBy(pane);
   if (holder) { console.log(`SKIP ${ALREADY} (pid ${holder}); nothing started`); process.exit(0); }
-  const why = preflight(pane);
+  const why = await preflight(pane);
   if (why) { console.log(`REFUSED ${why}: fix it now and run the clear again`); process.exit(65); }
   mkdirSync(STATE, { recursive: true });
   const log = join(STATE, `run-${pane.slice(1)}.log`), fd = openSync(log, "a");
@@ -262,5 +262,5 @@ if (process.env.TMUX_PANE && process.env.TMUX_PANE !== args[1]) {
   console.error(`refused: --self ${args[1]} is not this session's pane (${process.env.TMUX_PANE})`);
   process.exit(64);
 }
-detach(args[1], args);
+await detach(args[1], args);
 process.exit(await clearSelf(args[1], { yes: args.includes("--yes"), flushEnd: args.includes("--flush-end"), flushMid: args.includes("--flush-mid") }));

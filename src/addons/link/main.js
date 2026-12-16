@@ -17,6 +17,7 @@
 //         runs? (this Mac's own run calls, for a linked Mac's Run: door.js `runs`), touchId? { can(), prompt(reason) }
 //         (this Mac's Touch ID, asked before its window runs anything on a linked Mac), phoneAuth?() (phone/auth.js,
 //         for the phone's Face ID over such a run),
+//         alertKey?(peerHost) (this Mac's alert pair for a linked Mac, or null: door.js `alertKey`),
 //         broadcasts?() (this Mac's own broadcasts, main/actions.js broadcasts(): its rows' Broadcast marks go with
 //         the snapshot a linked Mac reads, lib.js bcastMarks; none: no marks cross),
 //         onChange?(), fetch?, now?, base?, addressesOf? (tests), logFile? (link.log: linklog.js), log? (tests) }
@@ -36,7 +37,7 @@ const D = require("./lib-devices");
 const ALL_WAIT_MS = 15 * 60 * 1000; // Update all: how long one Mac may take to come back on its new version
 const ALL_TICK_MS = 5000;
 
-function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, version = "", runs = null, box = null, broadcasts = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, alertKey = null, version = "", runs = null, box = null, broadcasts = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
@@ -49,7 +50,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   const clock = typeof now === "function" ? now : Date.now;
   // This Mac's Broadcast row marks now, or null (none showing, or no broadcasts on this Mac).
   const bcastMarks = () => { try { return typeof broadcasts === "function" ? L.bcastMarks(broadcasts(), clock()) : null; } catch { return null; } };
-  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, runs, box, bcastMarks, addressesOf, now, log, beatMs: timing.beatMs });
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, alertKey, runs, box, bcastMarks, addressesOf, now, log, beatMs: timing.beatMs });
   client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
   const linkRuns = createLinkRuns({ client, log, now: clock, touchId, phoneAuth, ...(timing.runStartMs ? { startMs: timing.runStartMs } : {}) });
 
@@ -297,6 +298,13 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     box: client.box,
     answer: client.answer,
     update: client.update,
+    // The phone's home Mac's alert pair, asked over the link (door.js takeAlertKey). → pair or null; never logged.
+    alertKeyFrom: async (homeHost) => {
+      const peer = store.peers().find((p) => p.host === homeHost);
+      if (!peer) return null;
+      const r = await client.call(peer.name, L.ALERT_KEY, []);
+      return r.ok && r.result && r.result.ok === true ? L.alertPairOf(r.result) : null;
+    },
     updateAll, allStep,
     view: client.view,
     snapshotOf: client.snapshotOf,

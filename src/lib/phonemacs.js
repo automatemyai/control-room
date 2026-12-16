@@ -46,8 +46,10 @@ const withoutMac = (macs, host) => macs.filter((m) => m.host !== host);
 
 // The Mac in view: the stored host when direct mode is on and the phone paired with it, else "" (the home Mac).
 // open: the page was opened by an alert or a deep link, which is always about the home Mac.
-function viewOf({ direct, stored, macs, open }) {
-  if (!direct || open || typeof stored !== "string" || !stored) return "";
+// open: a tapped alert or deep link; mac: the Mac it names (`&mac=`): that Mac when it is one of this phone's, else home.
+function viewOf({ direct, stored, macs, open, mac }) {
+  if (direct && open) return typeof mac === "string" && mac && macs.some((m) => m.host === mac) ? mac : "";
+  if (!direct || typeof stored !== "string" || !stored) return "";
   return macs.some((m) => m.host === stored) ? stored : "";
 }
 const baseOf = (view) => (view ? "https://" + view : "");

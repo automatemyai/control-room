@@ -2018,6 +2018,14 @@ app.whenReady().then(async () => {
     box: { attach: (name, bytes) => actionsApi.attachBlob(name, bytes), setMode: (key, mode) => actionsApi.setMode(key, mode), setModel: (key, alias) => actionsApi.setModel(key, alias) },
     // This Mac's rows' Broadcast marks go with the snapshot a linked Mac reads (the link's lib.js bcastMarks): display only there.
     broadcasts: () => actionsApi.broadcasts(),
+    // The phone's alerts from every Mac (SPEC "Each Mac sends its own alerts"): this Mac's alert pair, to a linked Mac
+    // of this tailnet, only with direct mode on and a phone's alerts on here. Read at the call (phone is made below).
+    alertKey: (peerHost) => {
+      try {
+        if (!phone || !phone.alerts || !phone.alerts.count() || !directMode || !directMode.on) return null;
+        return require("./phone/direct").others(CONFIG.phoneHost(), [peerHost], directMode.tailnet).length ? phone.alerts.pair() : null;
+      } catch { return null; } // asked before directMode is set: not yet
+    },
     touchId: { can: () => process.platform === "darwin" && systemPreferences.canPromptTouchID(), prompt: (reason) => systemPreferences.promptTouchID(reason) },
     phoneAuth: () => (phone && phone.auth) || null,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
@@ -2030,7 +2038,8 @@ app.whenReady().then(async () => {
   const phoneDirect = directMode.on ? { tailnet: directMode.tailnet, addonPages: () => ADDON_PAGES,
     others: () => require("./phone/direct").others(CONFIG.phoneHost(), link.peerHosts(), directMode.tailnet) } : null;
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
-    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName(), direct: phoneDirect });
+    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName(), direct: phoneDirect,
+    homeKey: phoneDirect ? (h) => link.alertKeyFrom(h) : null });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
   // The lanes watchdog's signed-out file, or the background restarter's while it is on, read every 5 s (account-io.js

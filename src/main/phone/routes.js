@@ -197,7 +197,7 @@ const ROUTES = {
   selfCheckKeeper: { channel: "cr:selfcheck-keeper", args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   selfCheckDismiss: { channel: "cr:selfcheck-dismiss", oneWay: true, args: (l) => (Number.isFinite(l[0]) ? [l[0]] : null) },
   pushKey: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : typeof l[0] === "string" ? [l[0]] : null) },
-  pushSubscribe: { phoneOnly: true, maxBody: 8 << 10, args: (l) => (l[0] && typeof l[0] === "object" ? [l[0]] : null) },
+  pushSubscribe: { phoneOnly: true, maxBody: 8 << 10, args: (l) => (l[0] && typeof l[0] === "object" ? (typeof l[1] === "string" ? [l[0], l[1]] : [l[0]]) : null) },
   pushUnsubscribe: { phoneOnly: true, args: (l) => (typeof l[0] === "string" ? [l[0]] : null) },
   commands: { channel: "cr:commands", args: any },
   // Run (SPEC "Run and Copy"): the confirm's prepare and its Face ID'd start are the phone's own; listing, output

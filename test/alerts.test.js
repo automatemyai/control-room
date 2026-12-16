@@ -269,7 +269,8 @@ test("subscribe, send, unsubscribe; the same phone twice is one subscription", a
   assert.equal(p.push.count(), 1);
   const r = await p.push.send({ tag: "needs-A", title: "A Data Ingest", body: "needs you", open: "chat:A" });
   assert.deepEqual(r, { sent: 1, dropped: 0 });
-  assert.deepEqual(p.calls[0].body, { tag: "needs-A", title: "A Data Ingest", body: "needs you", open: "chat:A" });
+  assert.deepEqual(p.calls[0].body, { tag: "cr-needs-A", title: "A Data Ingest", body: "needs you", open: "chat:A", mac: "cr.example.ts.net" }, "the sender's host, and its first label on the tag");
+  assert.equal(p.calls[0].opts.topic, "crneedsA");
   assert.equal(p.calls[0].opts.vapidDetails.privateKey, "PRIV1");
   assert.equal(p.calls[0].opts.vapidDetails.subject, "https://cr.example.ts.net");
   p.push.unsubscribe(SUB.endpoint);
@@ -289,6 +290,53 @@ test("a 404 or 410 from the push service drops that subscription; other errors k
   await q.push.send({ tag: "t" });
   assert.equal(q.push.count(), 1);
   for (const l of [...p.logs, ...q.logs]) assert.ok(!l.includes("push.apple.com") && !l.includes(SUB.keys.auth), l);
+});
+
+// ---------- each Mac sends its own alerts (a direct Mac signs with the phone's home Mac's pair) ----------
+
+const HOME_PAIR = { publicKey: "B" + "h".repeat(86), privateKey: "k".repeat(43) };
+function homeSetup(t, { trusted = ["home.example.ts.net"], key = HOME_PAIR } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-push-home-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const calls = [], asked = [], logs = [];
+  const wp = { generateVAPIDKeys: () => ({ publicKey: "PUBOWN", privateKey: "PRIVOWN" }), sendNotification: async (sub, body, opts) => { calls.push({ sub, body: JSON.parse(body), opts }); return {}; } };
+  const homes = { trusted: (h) => trusted.includes(h), fetchKey: async (h) => { asked.push(h); return key; } };
+  const mk = () => createPush({ dir, subject: "https://laptop.example.ts.net", webpush: wp, homes, log: (m) => logs.push(m) });
+  return { dir, calls, asked, logs, push: mk(), mk };
+}
+
+test("a phone whose home is another Mac: its subscription is kept with home, signed with that Mac's pair, fetched once and kept 0600", async (t) => {
+  const p = homeSetup(t);
+  assert.deepEqual(await p.push.subscribe(SUB, null, "Home.example.ts.net"), { ok: true, count: 1 });
+  assert.deepEqual(p.asked, ["home.example.ts.net"]);
+  const file = path.join(p.dir, "push-vapid-homes.json");
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  await p.push.send({ tag: "needs-A", title: "A", body: "needs you", open: "chat:A" });
+  assert.equal(p.calls[0].opts.vapidDetails.publicKey, HOME_PAIR.publicKey);
+  assert.equal(p.calls[0].opts.vapidDetails.privateKey, HOME_PAIR.privateKey);
+  assert.equal(p.calls[0].opts.vapidDetails.subject, "https://laptop.example.ts.net");
+  assert.equal(p.calls[0].body.mac, "laptop.example.ts.net");
+  assert.equal(p.calls[0].body.tag, "laptop-needs-A");
+  await p.mk().send({ tag: "x" });
+  assert.deepEqual(p.asked, ["home.example.ts.net"], "a restart reads the kept pair; not asked again");
+  for (const l of p.logs) assert.ok(!l.includes(HOME_PAIR.privateKey) && !l.includes("push.apple.com"), l);
+});
+
+test("a home that is not a trusted linked Mac, or that gives no key, is refused; this Mac's own host means its own key", async (t) => {
+  const p = homeSetup(t);
+  assert.equal((await p.push.subscribe(SUB, null, "evil.example.ts.net")).ok, false);
+  assert.equal((await p.push.subscribe(SUB, null, "not a host")).ok, false);
+  assert.deepEqual(p.asked, []);
+  const q = homeSetup(t, { key: null });
+  const r = await q.push.subscribe(SUB, null, "home.example.ts.net");
+  assert.equal(r.ok, false); assert.match(r.error, /alert key/);
+  assert.equal(q.push.count(), 0);
+  const own = homeSetup(t);
+  assert.deepEqual(own.push.subscribe(SUB, null, "laptop.example.ts.net"), { ok: true, count: 1 });
+  await own.push.send({ tag: "t" });
+  assert.equal(own.calls[0].opts.vapidDetails.privateKey, "PRIVOWN");
+  const none = createPush({ dir: own.dir, subject: "https://laptop.example.ts.net", webpush: { generateVAPIDKeys: () => ({}) }, log: () => {} });
+  assert.equal((await none.subscribe(SUB, null, "home.example.ts.net")).ok, false, "no homes dep: no home is taken");
 });
 
 test("sign-out and Forget phones drop every alert subscription (the phone door wires it)", (t) => {

@@ -96,6 +96,14 @@ function statusOf(s) {
 }
 // What that Mac answers the tap with: { ok: true, state: "current" | "getting" | "restarting", version } or its refusal.
 const UPDATE_ANSWERS = ["current", "getting", "restarting"];
+
+// A read for the phone's alerts (SPEC "One phone, every Mac directly" › "Each Mac sends its own alerts"): a linked Mac
+// of the same tailnet asks this Mac, the phone's home, for its alert (VAPID) pair, so its own alerts reach the phone's
+// one subscription. No arguments. Answered only with direct mode and alerts on here. 🚨 The answer is a secret.
+const ALERT_KEY = "alertKey";
+const alertPairOf = (v) => (v && typeof v === "object" && typeof v.publicKey === "string" && /^[A-Za-z0-9_-]{40,200}$/.test(v.publicKey)
+  && typeof v.privateKey === "string" && /^[A-Za-z0-9_-]{20,200}$/.test(v.privateKey) ? { publicKey: v.publicKey, privateKey: v.privateKey } : null);
+const alertKeyOff = (mac) => `Alerts aren't on for the phone at ${mac}.`;
 const notRelease = (mac) => `${mac} isn't updated from a release. Update it there.`;
 const updateOffline = (mac) => `Not updated: ${mac} is offline.`;
 const updateUnsure = (mac) => `${mac} stopped answering, so the update may not have started.`;
@@ -435,5 +443,5 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
   MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
-  UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
+  ALERT_KEY, alertPairOf, alertKeyOff, UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };

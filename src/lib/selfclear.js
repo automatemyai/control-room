@@ -377,7 +377,21 @@ function userWaiting(lines, sid, lastHumanMs, startIso) {
   return true;
 }
 
+// Claude Code rewrites a session's record (~/.claude/sessions/<pid>.json) on each status change, so a read in that
+// instant finds no live session for a pane whose agent is right there (the Clear button, his 2026-12-16 1:36 PM CST
+// report: "no live session" as the agent signed off). Asks read() up to `tries` times, waitMs apart; the first
+// answer wins, null only when every try missed.
+async function steadyRecord(read, { tries = 4, waitMs = 750, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  for (let i = 0; i < tries; i++) {
+    if (i) await sleep(waitMs);
+    const r = read();
+    if (r) return r;
+  }
+  return null;
+}
+
 module.exports = {
+  steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
   DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
   NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,

@@ -286,3 +286,17 @@ test("advice: the note is not a reply; an open question goes in the reply too", 
   assert.match(a, /The note is not a reply/);
   assert.match(a, /put any open question to them in this reply and in the note/);
 });
+
+test("steadyRecord: a record read mid-rewrite is asked again; null only when every try missed", async () => {
+  const S = require("../src/lib/selfclear");
+  const waits = [], sleep = async (ms) => { waits.push(ms); };
+  let n = 0;
+  assert.deepEqual(await S.steadyRecord(() => (++n >= 3 ? { pid: 1 } : null), { sleep }), { pid: 1 });
+  assert.deepEqual(waits, [750, 750]);
+  n = 0;
+  assert.equal(await S.steadyRecord(() => { n++; return null; }, { sleep, tries: 4 }), null);
+  assert.equal(n, 4);
+  n = 0;
+  assert.deepEqual(await S.steadyRecord(() => { n++; return { pid: 2 }; }, { sleep }), { pid: 2 });
+  assert.equal(n, 1, "a first answer never waits");
+});

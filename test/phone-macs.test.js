@@ -45,7 +45,10 @@ test("the Mac in view is the stored one only in direct mode, only when paired, a
   assert.equal(M.viewOf({ direct: true, stored: LAP, macs, open: false }), LAP);
   assert.equal(M.viewOf({ direct: false, stored: LAP, macs, open: false }), "");
   assert.equal(M.viewOf({ direct: true, stored: MINI, macs, open: false }), "", "not paired");
-  assert.equal(M.viewOf({ direct: true, stored: LAP, macs, open: true }), "", "an alert or a deep link is the home Mac's");
+  assert.equal(M.viewOf({ direct: true, stored: LAP, macs, open: true }), "", "a deep link, or an alert naming no Mac, is the home Mac's");
+  assert.equal(M.viewOf({ direct: true, stored: "", macs, open: true, mac: LAP }), LAP, "an alert opens the Mac that sent it");
+  assert.equal(M.viewOf({ direct: true, stored: LAP, macs, open: true, mac: MINI }), "", "a Mac not on this phone: home");
+  assert.equal(M.viewOf({ direct: false, stored: "", macs, open: true, mac: LAP }), "");
   for (const stored of ["", null, undefined, 3]) assert.equal(M.viewOf({ direct: true, stored, macs, open: false }), "");
   assert.equal(M.baseOf(LAP), "https://" + LAP);
   assert.equal(M.baseOf(""), "");

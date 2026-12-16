@@ -5,6 +5,11 @@
 // - VAPID keys: made once, kept in the app's data dir (push-vapid.json, 0600), never in the repo or a log.
 // - Subscriptions: the signed-in phone's (push-subs.json, 0600), at most MAX_SUBS; an endpoint must be https on a
 //   known push service host. Dropped when Apple answers 404 or 410, on sign-out (every session), on Forget phones.
+// - A direct Mac (SPEC "One phone, every Mac directly" › "Each Mac sends its own alerts"): the phone's one subscription
+//   was made with its HOME Mac's key, so a subscription saved here with `home` is signed with that Mac's pair, fetched
+//   once over the link (homes.fetchKey) and kept in push-vapid-homes.json (0600) by host. Never sent to a page.
+// - Every payload carries `mac` (this Mac's host), and its tag (so the push topic) starts with the host's first label:
+//   one agent key on two Macs never replaces the other's alert.
 // Nothing here logs an endpoint, a key or a payload.
 
 const fs = require("fs");
@@ -13,6 +18,10 @@ const path = require("path");
 const MAX_SUBS = 5;
 const PUSH_HOSTS = [/(^|\.)push\.apple\.com$/, /^fcm\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/];
 const TTL_S = 60 * 60;
+
+const pairOf = (v) => (v && typeof v === "object" && typeof v.publicKey === "string" && /^[A-Za-z0-9_-]{40,200}$/.test(v.publicKey)
+  && typeof v.privateKey === "string" && /^[A-Za-z0-9_-]{20,200}$/.test(v.privateKey) ? { publicKey: v.publicKey, privateKey: v.privateKey } : null);
+const HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 function readJson(file) { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } }
 function writeSecret(file, value) {
@@ -35,12 +44,31 @@ function cleanSub(s) {
   return { endpoint: s.endpoint, keys: { p256dh: k.p256dh, auth: k.auth } };
 }
 
-// deps: { dir (the app's data dir), webpush? (the module; tests pass a stub), log?, now? }
+// deps: { dir (the app's data dir), webpush? (the module; tests pass a stub), log?, now?,
+//         homes? { trusted(host) → may that Mac be a phone's home (a linked Mac of this tailnet, read live),
+//           fetchKey(host) → Promise<{ publicKey, privateKey } | null> (the link's alertKey) }; none: no home is taken }
 // subject: the VAPID contact, the phone page's own origin (https://<config phoneHost>); required.
-function createPush({ dir, subject, webpush, log = (m) => console.log("alerts: " + m), now = Date.now }) {
+function createPush({ dir, subject, webpush, homes = null, log = (m) => console.log("alerts: " + m), now = Date.now }) {
   const wp = webpush || require("web-push");
-  const keyFile = path.join(dir, "push-vapid.json"), subFile = path.join(dir, "push-subs.json");
+  const keyFile = path.join(dir, "push-vapid.json"), subFile = path.join(dir, "push-subs.json"), homeFile = path.join(dir, "push-vapid-homes.json");
   let vapid = null;
+  let me = "";
+  try { me = new URL(subject).hostname.toLowerCase(); } catch { me = ""; }
+  const label = me.split(".")[0] || "";
+
+  // A home Mac's pair: kept, else fetched once over the link and kept. → pair or null.
+  const savedHomes = () => { const o = readJson(homeFile); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; };
+  async function homeKey(home) {
+    const kept = pairOf(savedHomes()[home]);
+    if (kept) return kept;
+    if (!homes || typeof homes.fetchKey !== "function") return null;
+    let got = null;
+    try { got = pairOf(await homes.fetchKey(home)); } catch { got = null; }
+    if (!got) return null;
+    writeSecret(homeFile, { ...savedHomes(), [home]: got });
+    log("kept a home Mac's alert key");
+    return got;
+  }
 
   function keys() {
     if (vapid) return vapid;
@@ -50,16 +78,23 @@ function createPush({ dir, subject, webpush, log = (m) => console.log("alerts: "
     return vapid;
   }
 
-  const subs = () => { const l = readJson(subFile); return Array.isArray(l) ? l.filter(cleanSub) : []; };
+  const subs = () => { const l = readJson(subFile); return Array.isArray(l) ? l.filter(cleanSub).map((x) => (typeof x.home === "string" && HOST_RE.test(x.home) ? x : (({ home, ...rest }) => rest)(x))) : []; };
   const saveSubs = (list) => writeSecret(subFile, list);
 
   // cred: the passkey of the phone that asked (door.js), so removing that one phone drops its alerts.
-  function subscribe(raw, cred = null) {
-    const s = cleanSub(raw);
-    if (!s) return { ok: false, error: "That alert subscription was not accepted." };
-    const list = [{ ...s, addedAt: now(), ...(typeof cred === "string" && cred ? { cred } : {}) }, ...subs().filter((x) => x.endpoint !== s.endpoint)].slice(0, MAX_SUBS);
+  // home: the host of the Mac whose key made this subscription (a direct Mac's phone), or none (this Mac's own).
+  function save(s, cred, home) {
+    const list = [{ ...s, addedAt: now(), ...(typeof cred === "string" && cred ? { cred } : {}), ...(home ? { home } : {}) }, ...subs().filter((x) => x.endpoint !== s.endpoint)].slice(0, MAX_SUBS);
     saveSubs(list);
     return { ok: true, count: list.length };
+  }
+  function subscribe(raw, cred = null, home = null) {
+    const s = cleanSub(raw);
+    if (!s) return { ok: false, error: "That alert subscription was not accepted." };
+    const h = typeof home === "string" ? home.toLowerCase() : "";
+    if (!h || h === me) return save(s, cred, "");
+    if (!HOST_RE.test(h) || !homes || typeof homes.trusted !== "function" || !homes.trusted(h)) return { ok: false, error: "This Mac isn't linked to the phone's home Mac." };
+    return homeKey(h).then((k) => (k ? save(s, cred, h) : { ok: false, error: "This Mac couldn't get the alert key from the phone's home Mac. Update Control Room on both." }));
   }
   function unsubscribe(endpoint) {
     const list = subs(), next = list.filter((x) => x.endpoint !== endpoint);
@@ -78,13 +113,16 @@ function createPush({ dir, subject, webpush, log = (m) => console.log("alerts: "
   async function send(payload) {
     const list = subs();
     if (!list.length) return { sent: 0, dropped: 0 };
-    const k = keys(), body = JSON.stringify(payload);
+    const tag = (label ? label + "-" : "") + String((payload && payload.tag) || "cr");
+    const body = JSON.stringify({ ...payload, tag, ...(me ? { mac: me } : {}) });
     let sent = 0;
     const gone = new Set();
     await Promise.all(list.map(async (s) => {
       try {
+        const k = s.home ? await homeKey(s.home) : keys();
+        if (!k) { log("an alert was not sent (no key from the phone's home Mac)"); return; }
         await wp.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body,
-          { vapidDetails: { subject, publicKey: k.publicKey, privateKey: k.privateKey }, TTL: TTL_S, urgency: "high", topic: topicOf(payload.tag) });
+          { vapidDetails: { subject, publicKey: k.publicKey, privateKey: k.privateKey }, TTL: TTL_S, urgency: "high", topic: topicOf(tag) });
         sent++;
       } catch (e) {
         const code = e && e.statusCode;
@@ -96,7 +134,8 @@ function createPush({ dir, subject, webpush, log = (m) => console.log("alerts: "
     return { sent, dropped: gone.size };
   }
 
-  return { publicKey: () => keys().publicKey, subscribe, unsubscribe, clear, dropFor, send, count: () => subs().length,
+  // pair(): this Mac's own VAPID pair, for main only (the link's alertKey to a linked Mac); never to a page.
+  return { publicKey: () => keys().publicKey, pair: () => ({ ...keys() }), subscribe, unsubscribe, clear, dropFor, send, count: () => subs().length,
     has: (endpoint) => subs().some((x) => x.endpoint === endpoint) };
 }
 

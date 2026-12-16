@@ -124,7 +124,7 @@ test("lock-screen alerts: a removed phone's subscriptions go with it, and any wi
 
 test("the phone door keeps each subscription's phone, and tells one removal (or one session's sign-out) from a sign-out of all", () => {
   const src = fs.readFileSync(path.join(__dirname, "../src/main/phone/door.js"), "utf8");
-  assert.match(src, /alerts\.subscribe = \(raw\) => subscribe\(raw, auth\.currentCred\(\)\)/);
+  assert.match(src, /alerts\.subscribe = \(raw, home\) => subscribe\(raw, auth\.currentCred\(\), home\)/);
   assert.match(src, /auth\.onSignOut\(\(one\) => \{ if \(typeof one === "string"\) alerts\.dropFor\(one\); else if \(one === undefined\) alerts\.clear\(\); \}\)/);
   const srv = fs.readFileSync(path.join(__dirname, "../src/main/phone/server.js"), "utf8");
   assert.match(srv, /auth\.onSignOut\(\(\) => \{ for \(const c of \[\.\.\.clients\]\) if \(!auth\.session\(c\.sid\)\) drop\(/);

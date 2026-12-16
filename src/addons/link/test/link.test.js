@@ -2557,3 +2557,25 @@ test("the box's doors: the command list answers any page of the window; a file, 
   const preload = fs.readFileSync(path.join(__dirname, "..", "..", "..", "main", "preload.js"), "utf8"), shim = fs.readFileSync(path.join(__dirname, "..", "..", "..", "phone", "shim.js"), "utf8");
   for (const n of NAMES) { assert.ok(preload.includes(`  ${n}: (`), n); assert.ok(shim.includes(`    ${n}: (`), n); }
 });
+
+test("alert key over the link: answered only by the alertKey dep, to a linked Mac at its own address; refused words otherwise; never logged", async (t) => {
+  const PAIR = { publicKey: "B" + "p".repeat(86), privateKey: "s".repeat(43) };
+  let on = true, askedFor = [];
+  const keep = {};
+  const { a, b } = await pair(t, {}, {}, { fetch: viaLaptopKey(keep) }, { alertKey: (host) => { askedFor.push(host); return on ? PAIR : null; } });
+  assert.deepEqual(await b.link.alertKeyFrom("desk.example.ts.net"), PAIR);
+  assert.deepEqual(askedFor, ["laptop.example.ts.net"], "the dep hears which Mac asked");
+  assert.ok(a.logs.includes("alert key asked by Laptop: given"));
+  on = false;
+  assert.equal(await b.link.alertKeyFrom("desk.example.ts.net"), null);
+  assert.ok(a.logs.includes("alert key asked by Laptop: refused (alerts off here)"));
+  assert.equal(await b.link.alertKeyFrom("church.example.ts.net"), null, "not linked: not asked");
+  on = true;
+  assert.equal((await req(a.url + "/link/call/alertKey", { key: keep.key, body: { args: ["x"] } })).status, 400);
+  assert.equal((await req(a.url + "/link/call/alertKey", { key: L.newKey(), body: { args: [] } })).status, 401);
+  assert.equal((await req(a.url + "/link/call/alertKey", { key: keep.key, body: { args: [] }, from: IPS["church.example.ts.net"] })).status, 403);
+  assert.ok(!JSON.stringify([a.logs, b.logs]).includes(PAIR.privateKey), "no log carries the key");
+  // A Mac with no alertKey dep refuses the call as any other unknown one.
+  const { b: b2 } = await pair(t, {}, {}, {}, {});
+  assert.equal(await b2.link.alertKeyFrom("desk.example.ts.net"), null);
+});

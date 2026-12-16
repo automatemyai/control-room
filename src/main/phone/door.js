@@ -17,17 +17,22 @@
 //         host (config phoneHost: the door's https name; "" → no door, no alerts), user (config userName: the passkey's name),
 //         macName (config macName: the sign-in page's line under the title; "" → none),
 //         direct (direct mode, SPEC "One phone, every Mac directly": { tailnet, others() → the linked Macs' origins read
-//           live, addonPages() }, or null when it is off: main.js decides with phone/direct.js mode) }
-function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, linkDoor = null, files = null, shots = null, host = "", user = "", macName = "", direct = null }) {
+//           live, addonPages() }, or null when it is off: main.js decides with phone/direct.js mode),
+//         homeKey?(host) → Promise<VAPID pair | null> (the link's alertKey from that Mac; with direct mode only: a phone
+//           whose home is that Mac subscribes here with its key, push.js homes) }
+function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, linkDoor = null, files = null, shots = null, host = "", user = "", macName = "", direct = null, homeKey = null }) {
   let server = null, auth = null, alerts = null;
   try {
     if (!host) throw new Error("no phone host (config phoneHost)");
     auth = require("./auth").createAuth({ store, rpID: host, userName: user, direct, sessionsFile: dir && !off ? require("path").join(dir, "phone-sessions.json") : null });
   } catch (e) { console.error("phone: off:", e.message); }
-  try { if (auth && dir && !off) alerts = require("./push").createPush({ dir, subject: auth.origin }); } catch (e) { console.error("alerts: off:", e.message); }
+  // A phone's home may be another Mac only in direct mode, and only a linked Mac of this tailnet (direct.others, read live).
+  const homes = direct && typeof homeKey === "function"
+    ? { trusted: (h) => { try { return direct.others().includes("https://" + h); } catch { return false; } }, fetchKey: homeKey } : null;
+  try { if (auth && dir && !off) alerts = require("./push").createPush({ dir, subject: auth.origin, homes }); } catch (e) { console.error("alerts: off:", e.message); }
   if (auth && alerts) {
     const subscribe = alerts.subscribe;
-    alerts.subscribe = (raw) => subscribe(raw, auth.currentCred()); // each subscription keeps the phone that made it
+    alerts.subscribe = (raw, home) => subscribe(raw, auth.currentCred(), home); // each subscription keeps the phone that made it
     auth.onSignOut((one) => { if (typeof one === "string") alerts.dropFor(one); else if (one === undefined) alerts.clear(); }); // false: a session with no passkey kept
   }
 

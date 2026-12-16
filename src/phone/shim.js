@@ -49,8 +49,10 @@
   const macsNow = () => (DIRECT ? M.parseMacs(raw(M.K.macs), HOME_HOST) : []);
   const oldNow = () => (DIRECT ? M.parseOld(raw(M.K.old)) : {});
   const OPENED = /^#open=/.test(String(location.hash || "")) || /[?&]open=/.test(String(location.search || ""));
-  if (DIRECT && OPENED) keep(M.K.mac, null);
-  const VIEW = DIRECT ? M.viewOf({ direct: true, stored: raw(M.K.mac), macs: macsNow(), open: OPENED }) : "";
+  let OPEN_MAC = "";
+  try { OPEN_MAC = String(new URLSearchParams(location.search).get("mac") || "").toLowerCase(); } catch { OPEN_MAC = ""; }
+  const VIEW = DIRECT ? M.viewOf({ direct: true, stored: raw(M.K.mac), macs: macsNow(), open: OPENED, mac: OPEN_MAC }) : "";
+  if (DIRECT && OPENED) keep(M.K.mac, VIEW || null); // the Mac a tapped alert named stays in view
   const BASE = DIRECT ? M.baseOf(VIEW) : "";
   const CRED = BASE ? "include" : "same-origin";
   let ever = false;              // a state was read from the Mac in view since this page loaded
@@ -439,9 +441,17 @@
   }
 
   window.CR_PHONE = true;
-  // A tapped alert or a deep link is about the home Mac (SPEC "One phone, every Mac directly"): with another Mac in view the
-  // page goes home first (OPENED clears the stored view on that load), never acting on the Mac in view.
-  window.crAwayHome = (suffix) => { if (!BASE) return false; keep(M.K.mac, null); conn.stop(); location.replace("/" + suffix); return true; };
+  // A tapped alert is about the Mac that sent it, a deep link about the home Mac (SPEC "Each Mac sends its own alerts"):
+  // another Mac than that one in view, the page goes to it first (OPENED sets the view on that load), never acting on
+  // the Mac in view. mac: the sender's host; one not on this phone's list means home.
+  window.crAwayHome = (suffix, mac) => {
+    if (!DIRECT) return false;
+    const want = typeof mac === "string" && mac !== HOME_HOST && macsNow().some((m) => m.host === mac) ? mac : "";
+    if (want === VIEW) return false;
+    keep(M.K.mac, null); conn.stop();
+    location.replace("/" + suffix + (want ? (suffix.includes("?") ? "&" : "?") + "mac=" + encodeURIComponent(want) : ""));
+    return true;
+  };
   // Pull to refresh (phone.js): the same fresh reads as coming back to the page, the stream reopened; no page
   // reload, so the session stays. Resolves once the fresh state has been handed to the page.
   window.crResync = () => resync();
@@ -484,6 +494,18 @@
     key: (endpoint) => call("pushKey", endpoint ? [endpoint] : [], "result", false, true),
     subscribe: (sub) => call("pushSubscribe", [sub], "result", false, true),
     unsubscribe: (endpoint) => call("pushUnsubscribe", [endpoint], "result", false, true),
+    // The same at a direct Mac (SPEC "Each Mac sends its own alerts"): its alerts go to this phone's one subscription,
+    // made with the home Mac's key, so the subscription carries `home`. → its answer, or null (not reached).
+    at: async (host, name, args) => {
+      if (!DIRECT || host === HOME_HOST || !M.allowed(host, HOME_HOST) || !["pushKey", "pushSubscribe", "pushUnsubscribe"].includes(name)) return null;
+      try {
+        const r = await fetch("https://" + host + "/api/" + name, { method: "POST", credentials: "include", cache: "no-store",
+          headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: JSON.stringify({ args }) });
+        if (!r.ok) return null;
+        const b = await r.json();
+        return b && typeof b === "object" ? b : null;
+      } catch { return null; }
+    },
   };
   // The phone's own Macs (phone/macs.js draws them). ask: one credentialed read of a Mac's snapshot, never the user's
   // activity → "ok" | "old" (another phone API: update it) | "signedout" (it answers; Face ID is next) | "off".

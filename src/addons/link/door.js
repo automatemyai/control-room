@@ -93,10 +93,12 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 //         box? { attach(name, bytes) → { ok, path } | { ok: false, error }, setMode(key, mode) → { ok, mode } | { ok: false, error },
 //         setModel(key, alias) → { ok } | { ok: false, error } } (this Mac's own attach, mode and model calls; none, or
 //         one missing: that call is not taken. The command list is api.commands),
+//         alertKey?(peerHost) → this Mac's alert pair or null (main: direct mode on, alerts on, that Mac a linked Mac of
+//         this tailnet; none: never answered),
 //         bcastMarks?() → this Mac's Broadcast row marks now (lib.js bcastMarks) or null: added to the snapshot a
 //         linked Mac reads, as `bcMarks` (none: no marks cross),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, box = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, bcastMarks = null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, box = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, alertKey = null, bcastMarks = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -239,6 +241,16 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     json(res, 200, { ok: true, result: s || L.statusOf({}) });
   }
 
+  // A linked Mac asks for this Mac's alert pair (lib.js ALERT_KEY). Logged: who, and whether it was given; never the key.
+  async function takeAlertKey(req, res, peer) {
+    const body = await readJson(req, L.UPDATE_BODY_MAX);
+    if (!L.updateArgs(body && body.args)) { fail(res, 400, "Not allowed over the link."); return; }
+    let k = null;
+    try { k = L.alertPairOf(alertKey(peer.host)); } catch { k = null; }
+    log(`alert key asked by ${peer.name}: ${k ? "given" : "refused (alerts off here)"}`);
+    json(res, 200, { ok: true, result: k ? { ok: true, ...k } : { ok: false, error: L.alertKeyOff(me().name) } });
+  }
+
   // The user's read mark from a linked Mac (lib.js MARK): this Mac's own markRead, markUnread or snooze, each with
   // its own checks (an unknown key, or a row that mark is not offered on, changes nothing). Logged: who, which, where.
   async function takeMark(req, res, peer) {
@@ -323,6 +335,7 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     if (name === AS.CALL) { await takeAgentSend(req, res, peer); return; }
     if (L.UPDATE.includes(name) && typeof update === "function") { await takeUpdate(req, res, peer); return; }
     if (name === L.UPDATE_STATUS && typeof updateStatus === "function") { await takeUpdateStatus(req, res); return; }
+    if (name === L.ALERT_KEY && typeof alertKey === "function") { await takeAlertKey(req, res, peer); return; }
     if (L.SEND.includes(name) && typeof send === "function") { await takeSend(req, res, peer); return; }
     if (L.ANSWER.includes(name) && typeof answer === "function") { await takeAnswer(req, res, peer); return; }
     if (L.MARK.includes(name)) { await takeMark(req, res, peer); return; }

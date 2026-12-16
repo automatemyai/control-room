@@ -140,8 +140,10 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
     try { p = e.data ? e.data.json() : {}; } catch { p = {}; }
     const title = String(p.title || "Control Room").slice(0, 80);
     const open = OPEN.test(String(p.open || "")) ? p.open : "";
+    // The Mac that sent it (push.js `mac`): a tap opens that Mac (SPEC "Each Mac sends its own alerts").
+    const mac = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(String(p.mac || "")) ? p.mac : "";
     e.waitUntil(self.registration.showNotification(title, {
-      body: String(p.body || "").slice(0, 120), tag: String(p.tag || "cr").slice(0, 64), data: { open },
+      body: String(p.body || "").slice(0, 120), tag: String(p.tag || "cr").slice(0, 64), data: { open, mac },
       icon: "/phone/icon-180.png", badge: "/phone/icon-180.png",
     }));
   });
@@ -149,15 +151,16 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   self.addEventListener("notificationclick", (e) => {
     e.notification.close();
     const open = (e.notification.data && e.notification.data.open) || "";
+    const mac = (e.notification.data && e.notification.data.mac) || "";
     e.waitUntil((async () => {
       const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const c = list[0];
       if (c) {
         try { await c.focus(); } catch { /* iOS may refuse; the message still lands */ }
-        c.postMessage({ type: "cr-open", open });
+        c.postMessage({ type: "cr-open", open, mac });
         return;
       }
-      await self.clients.openWindow(open ? "/?open=" + encodeURIComponent(open) : "/");
+      await self.clients.openWindow(open ? "/?open=" + encodeURIComponent(open) + (mac ? "&mac=" + encodeURIComponent(mac) : "") : "/");
     })());
   });
 }
