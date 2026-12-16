@@ -45,7 +45,7 @@ test("noteDelete takes an open note out without History and pushes; put back und
   assert.equal(api.noteDelete("n1").ok, true);
   assert.deepEqual([api.notes().mine.map((i) => i.id), api.notes().history.length, api.notes().counts.mine], [["n2"], 0, 1]);
   assert.equal(api.notePutBack("n1").ok, true);
-  assert.deepEqual(api.notes().mine.map((i) => i.id), ["n1", "n2"]);
+  assert.deepEqual(api.notes().mine.map((i) => i.id), ["n2", "n1"], "newest on top");
   assert.equal(pushes(), 4);
   api.noteTick("n2");
   for (const bad of [api.noteDelete("n2"), api.noteDelete("n9"), api.noteDelete(7), api.noteDelete(null)]) assert.equal(bad.ok, false);
@@ -148,7 +148,7 @@ test("noteEdit changes an open note's words in place and pushes; empty, finished
   const r = api.noteEdit("n1", "Call the roofer\nabout the flashing");
   assert.deepEqual([r.ok, r.item.id, r.item.text], [true, "n1", "Call the roofer\nabout the flashing"]);
   assert.equal(pushes(), before + 1);
-  assert.deepEqual(api.notes().mine.map((i) => i.id), ["n1", "n2"], "it keeps its place");
+  assert.deepEqual(api.notes().mine.map((i) => i.id), ["n2", "n1"], "it keeps its place");
   for (const bad of [api.noteEdit("n1", "  "), api.noteEdit("n1", null), api.noteEdit("n3", "x"), api.noteEdit("n9", "x"), api.noteEdit(null, "x"), api.noteEdit("n1", "x".repeat(10001))]) assert.equal(bad.ok, false);
   assert.match(api.noteEdit("n1", "").error, /needs words/);
   api.noteTick("n2");

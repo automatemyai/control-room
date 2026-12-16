@@ -33,7 +33,7 @@ test("tick, put back, sent and remove move a note between the list and History",
   assert.equal(notes.putBack("n1").ok, true);
   assert.equal(notes.remove("n2").ok, true);
   v = notes.view();
-  assert.deepEqual([v.mine.map((i) => i.id), v.history.length, notes.item("n2")], [["n1", "n3"], 0, null]);
+  assert.deepEqual([v.mine.map((i) => i.id), v.history.length, notes.item("n2")], [["n3", "n1"], 0, null]);
   assert.equal(notes.add("four").item.id, "n4");   // a removed note's number is never used again
 });
 
@@ -54,7 +54,7 @@ test("a torn store reads back from .bak, and never replaces it", () => {
   assert.deepEqual(back.view().mine.map((i) => i.text), ["one"]);
   back.add("three");
   assert.equal(JSON.parse(fs.readFileSync(file + ".bak", "utf8")).items.length, 1);
-  assert.deepEqual(createNotes({ file, now: () => AT }).view().mine.map((i) => i.text), ["one", "three"]);
+  assert.deepEqual(createNotes({ file, now: () => AT }).view().mine.map((i) => i.text), ["three", "one"]);
   fs.writeFileSync(file, "[]"); fs.writeFileSync(file + ".bak", "nope");   // neither reads: an empty list, no throw
   assert.deepEqual(createNotes({ file, now: () => AT }).counts(), { mine: 0, lanes: 0, due: 0 });
 });

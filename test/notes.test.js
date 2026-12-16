@@ -58,7 +58,7 @@ test("tick and sent move a note to History; put back and remove work only there"
   assert.ok(N.putBack(s, "n3").error);
   const back = N.putBack(s, "n1");
   assert.equal(back.item.closed, undefined);
-  assert.deepEqual(N.view(back.store).mine.map((i) => i.id), ["n1", "n3"], "put back keeps its old place");
+  assert.deepEqual(N.view(back.store).mine.map((i) => i.id), ["n3", "n1"], "put back keeps its old place");
   assert.deepEqual(N.remove(s, "n2").store.items.map((i) => i.id), ["n1", "n3"]);
 });
 
@@ -72,7 +72,7 @@ test("Delete: gone, never in History; put back restores it for ten minutes, then
   assert.ok(N.discard(s, "n1", AT).error, "already gone");
   assert.ok(N.discard(s, "n9", AT).error, "unknown id");
   assert.deepEqual(N.clean(JSON.parse(JSON.stringify(s))).items[0].closed, { how: "deleted", at: AT + 10 }, "the file keeps how it left");
-  assert.deepEqual(N.view(N.putBack(s, "n1").store).mine.map((i) => i.id), ["n1", "n2"], "Undo keeps its old place");
+  assert.deepEqual(N.view(N.putBack(s, "n1").store).mine.map((i) => i.id), ["n2", "n1"], "Undo keeps its old place");
   assert.equal(N.prune(s, AT + 10 + N.GONE_MS - 1), s);
   assert.deepEqual(N.prune(s, AT + 10 + N.GONE_MS).items.map((i) => i.id), ["n2"]);
   const lane = N.post(N.empty(), "G", "Pick up the lockbox", "the box is at the office", AT, "", ["G"]);
@@ -118,7 +118,7 @@ test("three open items per lane, no duplicate; reword keeps the place", () => {
   assert.match(N.reword(s, "D", "n1", "pick up the LOCKBOX.").error, /already open/);
   const r = N.reword(s, "D", "n2", "Pick up the Juniper lockbox", "G needs it back");
   assert.deepEqual([r.item.id, r.item.at, r.item.why], ["n2", AT + 1, "G needs it back"]);
-  assert.deepEqual(N.view(r.store).lanes[0].items.map((i) => i.id), ["n1", "n2", "n3"]);
+  assert.deepEqual(N.view(r.store).lanes[0].items.map((i) => i.id), ["n3", "n2", "n1"], "newest on top");
   assert.ok(N.reword(s, "F", "n2", "Not mine").error, "a lane touches only its own items");
   assert.ok(N.laneDelete(s, "F", "n2").error);
   const d = N.laneDone(s, "D", "n1", AT + 50);
@@ -226,11 +226,11 @@ test("a note whose day has come goes on top and is counted due; a later day keep
   s = N.setWhen(s, "n3", "2026-11-23", FRI).store;
   s = N.setWhen(s, "n4", "2026-11-21", FRI).store;
   s = N.post(s, "G", "Send the mockups", "", AT, "2026-11-23").store;
-  assert.deepEqual(N.view(s, FRI).mine.map((i) => i.id), ["n1", "n2", "n3", "n4"]);
+  assert.deepEqual(N.view(s, FRI).mine.map((i) => i.id), ["n4", "n3", "n2", "n1"], "newest on top");
   assert.deepEqual(N.counts(s, FRI), { mine: 4, lanes: 1, due: 0 });
-  assert.deepEqual(N.view(s, "2026-11-23").mine.map((i) => i.id), ["n4", "n3", "n1", "n2"], "earliest day first, then the rest as they were");
+  assert.deepEqual(N.view(s, "2026-11-23").mine.map((i) => i.id), ["n4", "n3", "n2", "n1"], "earliest day first, then the rest newest first");
   assert.deepEqual(N.view(s, "2026-11-23").counts, { mine: 4, lanes: 1, due: 3 });
-  assert.deepEqual(N.view(s).mine.map((i) => i.id), ["n1", "n2", "n3", "n4"], "no today: nothing is due");
+  assert.deepEqual(N.view(s).mine.map((i) => i.id), ["n4", "n3", "n2", "n1"], "no today: nothing is due");
   const t = N.tick(s, "n4", AT).store;
   assert.equal(N.counts(t, "2026-11-23").due, 2, "a finished note is never due");
   assert.equal(N.isDue(s.items[3], "2026-11-21"), true);
@@ -260,13 +260,13 @@ test("the + menu's Notes level: his open notes, this lane's own jots first, filt
   s = N.tick(N.add(s, "Finished already", AT + 5).store, "n6", AT + 6).store;
   const today = "2026-11-20", mine = N.view(s, today).mine;
   const forD = N.forComposer(mine, "D", "", today);
-  assert.deepEqual(forD.map((i) => i.id), ["n2", "n1", "n3", "n4"]);
+  assert.deepEqual(forD.map((i) => i.id), ["n2", "n4", "n3", "n1"]);
   assert.deepEqual(forD[0], { id: "n2", name: "Call Hartwell Realty", desc: "For D · Tomorrow" });
-  assert.deepEqual(forD[1], { id: "n1", name: "Order lockboxes", desc: "" });
-  assert.equal(forD[3].name.length, 90);
-  assert.ok(forD[3].name.endsWith("…"));
-  assert.deepEqual(N.forComposer(mine, "E", "", today).map((i) => i.id), ["n3", "n1", "n2", "n4"]);
-  assert.deepEqual(N.forComposer(mine, "", "", today).map((i) => i.id), ["n1", "n2", "n3", "n4"]);
+  assert.deepEqual(forD[3], { id: "n1", name: "Order lockboxes", desc: "" });
+  assert.equal(forD[1].name.length, 90);
+  assert.ok(forD[1].name.endsWith("…"));
+  assert.deepEqual(N.forComposer(mine, "E", "", today).map((i) => i.id), ["n3", "n4", "n2", "n1"]);
+  assert.deepEqual(N.forComposer(mine, "", "", today).map((i) => i.id), ["n4", "n3", "n2", "n1"]);
   assert.deepEqual(N.forComposer(mine, "D", "  dana ", today).map((i) => i.id), ["n2"], "the facts are searched too");
   assert.deepEqual(N.forComposer(mine, "D", "small ones", today).map((i) => i.id), ["n1"], "and the lines under the first");
   assert.deepEqual(N.forComposer(mine, "D", "zebra", today), []);
@@ -274,8 +274,8 @@ test("the + menu's Notes level: his open notes, this lane's own jots first, filt
   assert.deepEqual(N.forComposer(null, "D", "", today), []);
   // His retag wins over who jotted it; a tag he took off a jot stays off.
   const re = N.setFor(N.setFor(s, "n2", "E").store, "n3", "").store, later = N.view(re, today).mine;
-  assert.deepEqual(N.forComposer(later, "D", "", today).map((i) => i.id), ["n1", "n2", "n3", "n4"]);
-  assert.deepEqual(N.forComposer(later, "E", "", today).map((i) => [i.id, i.desc]), [["n2", "For E · Added by D · Tomorrow"], ["n1", ""], ["n3", "Added by E"], ["n4", ""]]);
+  assert.deepEqual(N.forComposer(later, "D", "", today).map((i) => i.id), ["n4", "n3", "n2", "n1"]);
+  assert.deepEqual(N.forComposer(later, "E", "", today).map((i) => [i.id, i.desc]), [["n2", "For E · Added by D · Tomorrow"], ["n4", ""], ["n3", "Added by E"], ["n1", ""]]);
 });
 
 test("For: a lane's jot is for that lane; only setFor retags or clears it, on his open notes alone, and it survives the file", () => {

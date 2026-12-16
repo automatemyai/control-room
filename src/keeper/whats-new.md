@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.73
+- [everyone] Notes list the newest note at the top, on the Mac and the phone; a note whose day has come still sits above them.
+
 ## 0.1.72
 - [phone] Add a Mac takes the 8-character code that Pair a Phone shows (letters and digits), and the phone no longer zooms in when you tap the box.
 

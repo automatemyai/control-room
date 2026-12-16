@@ -281,9 +281,9 @@ function laneDelete(store, lane, id) {
 
 // ---------- what the pages show ----------
 
-// mine: open, oldest first (the mockup's order), with the notes whose day has come on top (earliest day first); a
-// note dated later keeps its place and stays quiet. lanes: open, grouped by lane in first-post order, oldest first.
-// history: newest finished first. today: dayOf(now); without it nothing is due.
+// mine: open, newest first (his 12-16), with the notes whose day has come on top (earliest day first); a note dated
+// later keeps its place and stays quiet. lanes: open, grouped by lane, newest first. history: newest finished first.
+// today: dayOf(now); without it nothing is due. Newest = latest `at`; a tie keeps the later-added one first.
 function view(store, today) {
   const mine = [], history = [], groups = new Map();
   for (const i of store.items) {
@@ -292,6 +292,8 @@ function view(store, today) {
     else { if (!groups.has(i.lane)) groups.set(i.lane, []); groups.get(i.lane).push(i); }
   }
   history.sort((a, b) => b.closed.at - a.closed.at);
+  const newest = (list) => list.reverse().sort((a, b) => b.at - a.at);   // reverse first: a tie keeps the later-added one on top
+  newest(mine); for (const g of groups.values()) newest(g);
   const due = mine.filter((i) => isDue(i, today)).sort((a, b) => (a.when < b.when ? -1 : a.when > b.when ? 1 : 0));
   if (due.length) { const rest = mine.filter((i) => !isDue(i, today)); mine.length = 0; mine.push(...due, ...rest); }
   const lanes = [...groups].map(([lane, items]) => ({ lane, items })).sort((a, b) => a.lane.localeCompare(b.lane));
