@@ -37,6 +37,7 @@ const PLAIN = {
   "setup-steps": { name: "Setup steps from updates", bad: "An update added a setup step." },
   "start-caps": { name: "Start files within their caps", bad: "A file agents read at every start grew past its cap." },
   tailnet: { name: "Tailscale is on for your phone", bad: "Your phone can't reach this Mac.", fixRobot: null }, // the user's own switch
+  "phone-direct": { name: "Phone opens each Mac directly", bad: "The phone's direct switch is set but ignored." },
   tools: { name: "Tools up to date", bad: "A tool your {s} use is behind its newest version." },
   "start-read": { name: "Fresh starts stay light", bad: "Starts are bigger than earlier this week." },
 };

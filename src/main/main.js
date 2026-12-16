@@ -246,6 +246,7 @@ let connectorsWatch = null;         // each lane's MCP servers from Claude Code'
 let weatherWatch = null;            // the user's weather for the aquarium (weatherwatch.js)
 let mailWatch = null;               // unread bot-board counts for the mail chips (mailwatch.js)
 let phone = null;                   // the phone door (phone/door.js): its server, passkeys and pairing
+let phoneDirectWhy = "";            // the self-check's words when config phoneDirect is set and ignored (phone/direct.js mode), set at start
 let link = null;                    // the link add-on (src/addons/link/main.js): the user's other Macs (reads and the user's message); null when off
 let alertWatch = null;              // lock-screen alerts while the user is away (alertwatch.js)
 let mailSidebar = null;             // the mail add-on's sidebar door (MailMain.createSidebar): looking() after a tap there
@@ -1539,6 +1540,7 @@ app.whenReady().then(async () => {
     tracked: () => Object.values(transcripts).map((t) => t.path), folderAccess: () => store.get("folderAccess") || null,
     setupConfig: () => CONFIG.config(),
     tailnet: () => tailnetNow(),
+    phoneDirect: () => phoneDirectWhy,
     tools: () => require("./selfcheck").toolsNow(),
     startReads: () => { const all = store.get("startReads") || {}; return AGENTS.map((a) => ({ name: a.letter || a.name || a.key, list: all[a.key] || [] })); },
     keeper: () => { const k = CONFIG.keeper(); return k && AGENTS.some((a) => a.key === k) ? k : null; } });
@@ -2023,6 +2025,7 @@ app.whenReady().then(async () => {
   // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): only with config phoneDirect, the link
   // add-on on and a Tailscale phone address (phone/direct.js mode); else null and the door is as it always was.
   const directMode = require("./phone/direct").mode({ flag: CONFIG.phoneDirect(), linkOn: !!link, host: CONFIG.phoneHost() });
+  phoneDirectWhy = directMode.why;
   if (directMode.why) console.error("phone: " + directMode.why);
   const phoneDirect = directMode.on ? { tailnet: directMode.tailnet, addonPages: () => ADDON_PAGES,
     others: () => require("./phone/direct").others(CONFIG.phoneHost(), link.peerHosts(), directMode.tailnet) } : null;

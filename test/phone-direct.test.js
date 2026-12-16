@@ -41,8 +41,8 @@ test("trusted: each linked Mac of the same tailnet, never this Mac, never anothe
   assert.deepEqual(D.others(RP_ID, ["laptop.example.ts.net"], ""), []);
 });
 
-test("another origin may call the API and the two ceremonies, never a page, a script or a style", () => {
-  for (const p of ["/api/snapshot", "/api/events", "/api/file/" + "a".repeat(32), "/auth/login", "/auth/register"]) assert.equal(D.callable(p), true, p);
+test("another origin may call the API, the two ceremonies and the sign-out, never a page, a script or a style", () => {
+  for (const p of ["/api/snapshot", "/api/events", "/api/file/" + "a".repeat(32), "/auth/login", "/auth/register", "/auth/logout"]) assert.equal(D.callable(p), true, p);
   for (const p of ["/", "/phone/", "/sw.js", "/phone/shim.js", "/styles.css", "/api/", "/link/pair", "/auth/other"]) assert.equal(D.callable(p), false, p);
 });
 
@@ -279,6 +279,39 @@ test("direct on: a linked Mac's page is answered with CORS for its origin alone,
     const r = await request(port, "GET", p, { headers: { Origin: PEER, Cookie: cookie } });
     assert.equal(r.status, 404, p); noCors(r);
   }
+});
+
+test("sign-out on Remove: a linked Mac's page ends its session here, the cookie clears, a stranger cannot", async (t) => {
+  const { port, cookie, auth } = await serve(t);
+  const id = cookie.split("=")[1];
+  assert.equal((await request(port, "OPTIONS", "/auth/logout", { headers: { Origin: PEER, "Access-Control-Request-Method": "POST" } })).status, 204);
+  assert.equal((await request(port, "POST", "/auth/logout", { headers: { Origin: STRANGER, "X-CR": "1", Cookie: cookie } })).status, 403);
+  assert.equal((await request(port, "POST", "/auth/logout", { headers: { Origin: PEER, Cookie: cookie } })).status, 403, "without X-CR it is not the page");
+  assert.ok(auth.session(id), "a refused sign-out ends nothing");
+  const r = await request(port, "POST", "/auth/logout", { headers: { Origin: PEER, "X-CR": "1", Cookie: cookie } });
+  assert.equal(r.status, 204);
+  assert.equal(r.headers["access-control-allow-origin"], PEER);
+  assert.match(String(r.headers["set-cookie"]), new RegExp("^" + COOKIE + "=; Path=/; Max-Age=0;"));
+  assert.equal(auth.session(id), null);
+  assert.equal((await request(port, "POST", "/api/snapshot", { headers: { Origin: PEER, "X-CR": "1", Cookie: cookie }, body: { args: [] } })).status, 401);
+  // no session (already out, or never in): the same answer
+  assert.equal((await request(port, "POST", "/auth/logout", { headers: { Origin: PEER, "X-CR": "1", Cookie: cookie } })).status, 204);
+  assert.equal((await request(port, "POST", "/auth/logout", { headers: { Origin: PEER, "X-CR": "1" } })).status, 204);
+});
+
+test("endSession: ends one session, hands its passkey to the listeners (never undefined), the passkey stays paired", async () => {
+  const made = makeAuth({ direct: true, peers: [PEER] });
+  const { session } = await pair(made.auth, "t1", {});
+  const heard = [];
+  made.auth.onSignOut((one) => heard.push(one));
+  const n = made.auth.count();
+  assert.equal(made.auth.endSession(session.id), true);
+  assert.equal(made.auth.session(session.id), null);
+  assert.equal(heard.length, 1); assert.notEqual(heard[0], undefined);
+  assert.equal(made.auth.count(), n);
+  assert.equal(made.auth.endSession(session.id), false);
+  assert.equal(made.auth.endSession(null), false);
+  assert.equal(heard.length, 1);
 });
 
 test("direct on: a Mac that is not linked, or no longer linked, gets nothing", async (t) => {

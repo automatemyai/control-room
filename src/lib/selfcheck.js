@@ -500,6 +500,14 @@ function tailnetCheck(t) {
   return check("tailnet", name, "fail", "Tailscale is off on this Mac, so your phone and other views can't reach it: turn it on from its menu" + (rec && rec.why === "failed" ? " (it would not turn on by itself after the last restart)" : ""));
 }
 
+// The phone's direct switch (SPEC "One phone, every Mac directly: the design" › The switch): config phoneDirect is
+// read at start and ignored, with one log line, when the link add-on is off or the phone address is not a Tailscale
+// name. why: phone/direct.js mode's words for that, or "" → no row (the switch unset, or set and working).
+function phoneDirectCheck(why) {
+  if (typeof why !== "string" || !why) return null;
+  return check("phone-direct", "Phone opens each Mac directly", "fail", why.replace(/\.$/, "") + ": fix that and restart Control Room, or take phoneDirect out of config");
+}
+
 // Tools up to date (ruled 2026-12-15 4:19 PM CST): the few command-line tools the app and its agents lean on, where
 // Homebrew installed them. t: { installed: `brew list --versions <TOOLS>` output (null: no answer), outdated: `brew
 // outdated --json=v2` output (null: no answer), listAt: when Homebrew's own list was last fetched (ms, null: unknown),
@@ -577,5 +585,5 @@ function noticeText(view) {
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
   nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, agentsWiringCheck, listenWiringCheck, clearWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, TOOLS, toolsCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, phoneDirectCheck, TOOLS, toolsCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
 };

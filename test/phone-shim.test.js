@@ -35,8 +35,9 @@ function loadShim({ respond = () => ({ status: 200, body: {} }), prefs = {}, ext
     location: { replace: (u) => replaced.push(u) },
     navigator: { clipboard: { writeText: async () => {} } },
     fetch: async (url, opts) => {
-      fetches.push({ url, opts, body: JSON.parse(opts.body) });
-      const r = respond(url, JSON.parse(opts.body));
+      const body = opts.body === undefined ? null : JSON.parse(opts.body); // the sign-out on Remove sends none
+      fetches.push({ url, opts, body });
+      const r = respond(url, body);
       return { status: r.status, ok: r.status >= 200 && r.status < 300, json: async () => r.body };
     },
     EventSource: class {
@@ -433,8 +434,16 @@ test("direct: ask, show, add and remove", async () => {
   assert.equal(m.add({ name: "Evil", host: "x.other-example.ts.net" }), false);
   assert.equal(m.add({ name: "<b>", host: "mini2.example.ts.net" }), false);
   assert.deepEqual(plain(m.macs()).map((x) => x.name), ["Laptop", "Mini"]);
+  const before = fetches.length;
   m.remove(LAP);
   assert.deepEqual(plain(m.macs()).map((x) => x.name), ["Mini"]);
+  const out = fetches.slice(before);
+  assert.equal(out.length, 1, "Remove signs out on that Mac, once");
+  assert.equal(out[0].url, "https://" + LAP + "/auth/logout");
+  assert.deepEqual([out[0].opts.method, out[0].opts.credentials, out[0].opts.headers["X-CR"]], ["POST", "include", "1"]);
+  const n = fetches.length;
+  m.remove("x.other-example.ts.net"); m.remove(HOME);
+  assert.equal(fetches.length, n, "never a sign-out call to the home Mac or a host outside its tailnet");
   assert.equal(prefs["cr.phone.draft@" + LAP + ".A"], undefined);
   assert.equal(prefs["cr.phone.scope." + LAP], undefined);
   assert.equal(prefs["cr.phone.draft.A"], "home", "the home Mac's drafts stay");

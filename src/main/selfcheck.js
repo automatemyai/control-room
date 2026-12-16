@@ -109,6 +109,7 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 //         folderAccess?() → the stored folder answer (lib/folders.js), keeper?() → the keeper's roster key or null,
 //         startReads?() → [{ name, list }] (lib/startread.js, per agent),
 //         tailnet?() → Promise of lib/selfcheck.js tailnetCheck's input, or null (no phone door),
+//         phoneDirect?() → the words when config phoneDirect is set and ignored, else "" (phone/direct.js mode, read at start),
 //         tools?() → Promise of lib/selfcheck.js toolsCheck's input, or null (no Homebrew; toolsNow) }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
@@ -212,6 +213,9 @@ function createSelfCheck(d) {
     if (d.setupConfig) { const c = SC.startCapsCheck(d.setupConfig(), d.fileChars || fileChars); if (c) checks.push(c); }
     // 10. Tailscale, where the phone door is set up (one read of its status; never changed here)
     if (d.tailnet) { const c = SC.tailnetCheck(await d.tailnet().catch(() => null)); if (c) checks.push(c); }
+
+    // 10b. the phone's direct switch, set and ignored (the reason main.js read at start; no row otherwise)
+    if (d.phoneDirect) { const c = SC.phoneDirectCheck(d.phoneDirect()); if (c) checks.push(c); }
 
     // 11. the command-line tools Homebrew installed (two reads of Homebrew, nothing fetched, nothing installed)
     if (d.tools) { const c = SC.toolsCheck(await d.tools().catch(() => null)); if (c) checks.push(c); }

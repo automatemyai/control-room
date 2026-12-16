@@ -348,6 +348,14 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     if (FRAMED.has(String(req.headers["sec-fetch-dest"] || "")) && !(/^\/api\/file\/[0-9a-f]{32}$/.test(p) && String(req.url).split("?")[1] === "page=1")) { fail(res, 404, "Not found."); return; }
     if (post && p === "/auth/register") return ceremony(req, res, "register");
     if (post && p === "/auth/login") return ceremony(req, res, "login");
+    // The phone removed this Mac from its list (direct mode): end the session it holds here. Answered the same with
+    // or without one, and the cookie is cleared either way.
+    if (post && p === "/auth/logout") {
+      if (!fromPage(req)) { fail(res, 403, "Not from the phone page."); return; }
+      const out = sid(req);
+      if (out && typeof auth.endSession === "function") auth.endSession(out);
+      base(res, 204, "text/plain", { "Set-Cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` }); res.end(); return;
+    }
     const id = sid(req), signedIn = !!auth.session(id);
     // "/phone/" is the deep links' address (SPEC "Deep links": /phone/#open=<target>); the page is the same one.
     if (get && (p === "/" || p === "/phone" || p === "/phone/")) {

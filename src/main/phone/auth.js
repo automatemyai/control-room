@@ -366,12 +366,26 @@ function createAuth(deps) {
     phonesMoved();
     return true;
   }
+  // One session ended from the phone itself (POST /auth/logout: the phone removed this Mac from its list). Its streams
+  // close and the lock-screen alerts its passkey asked for stop; the phone's passkey stays paired. The listeners get
+  // the passkey id, or false for a session from before passkeys were kept (never undefined: that means everyone).
+  // → was there a session
+  function endSession(id) {
+    const h = hashOf(id), s = id ? sessions.get(h) : null;
+    if (!s) return false;
+    sessions.delete(h);
+    save();
+    const one = typeof s.cred === "string" ? s.cred : false;
+    for (const fn of signOutListeners) { try { fn(one); } catch { /* a listener never breaks a sign-out */ } }
+    log("signed out 1 phone session");
+    return true;
+  }
   // The passkey the phone call being answered signed in with (during), or null.
   const currentCred = () => (asking.getStore() || {}).cred || null;
 
   return {
     rpID, origin, trusted, during, direct: !!direct, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
-    pairingHolds, closePairing, phones, forget, currentCred, onPhones: (fn) => { phoneListeners.add(fn); return () => phoneListeners.delete(fn); },
+    pairingHolds, closePairing, phones, forget, endSession, currentCred, onPhones: (fn) => { phoneListeners.add(fn); return () => phoneListeners.delete(fn); },
     signOutAll, forgetAll, onSignOut: (fn) => { signOutListeners.add(fn); return () => signOutListeners.delete(fn); }, count: () => creds().length,
   };
 }

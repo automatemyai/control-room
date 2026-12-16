@@ -517,10 +517,13 @@
       keep(M.K.macs, JSON.stringify(M.withMac(macsNow(), mac)));
       return true;
     },
-    // Remove from this phone: its row, its marks and what was kept for it (drafts, held messages). Its session on
-    // that Mac ends by itself (2 hours idle, 3 AM): the server has no sign-out route.
+    // Remove from this phone: its row, its marks and what was kept for it (drafts, held messages), and a sign-out on
+    // that Mac (best effort, never waited on: an unreachable Mac's session still ends by itself, 2 hours idle, 3 AM).
     remove: (host) => {
       if (!DIRECT) return;
+      if (host !== HOME_HOST && M.allowed(host, HOME_HOST)) {
+        try { fetch(`https://${host}/auth/logout`, { method: "POST", credentials: "include", headers: { "X-CR": "1" }, keepalive: true }).catch(() => {}); } catch { /* no sign-out: it ends by itself */ }
+      }
       keep(M.K.macs, JSON.stringify(M.withoutMac(macsNow(), host)));
       keep(M.scopeKey(host), null);
       if (oldNow()[host]) markOld(host, null);

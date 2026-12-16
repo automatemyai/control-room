@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.70
+- [phone] Removing a Mac from the phone's list (Settings › Macs, with phoneDirect on) now also signs the phone out on that Mac; one that can't be reached still signs out by itself after 2 hours idle or at 3 AM.
+- [everyone] Self-check gains a row "Phone opens each Mac directly" that says why, when config phoneDirect is set but ignored (the link add-on is off, or the phone address is not a Tailscale name).
+
 ## 0.1.69
 - [phone] Clear's second tap clears right away, and a held message on a phone whose clock runs ahead of the Mac now goes when the turn ends.
 - [everyone] lockedAgent refuses the locked agent's call when one of its rules can't be read (a pattern that won't compile, is too long, or a list that isn't words), instead of letting the call through.

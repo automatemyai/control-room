@@ -40,8 +40,8 @@ test("order: problems first, each group keeping its own order", () => {
 test("every check the app produces has a plain name and a meaning in the one table", () => {
   const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.agentsWiringCheck(null), SC.clearWiringCheck(null, true), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
     ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false),
-    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0), SC.setupStepsCheck({ keeper: "K" }), SC.tailnetCheck({ backend: "Running" }), SC.toolsCheck({ installed: "git 1.0\n", outdated: '{"formulae":[]}', listAt: 0, now: 0 }), SC.startCapsCheck({ startCaps: { files: [{ path: "a", cap: 1 }] } }, () => 0)].map((c) => c.id);
-  assert.equal(ids.length, 25);
+    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0), SC.setupStepsCheck({ keeper: "K" }), SC.tailnetCheck({ backend: "Running" }), SC.phoneDirectCheck("phoneDirect is set, but the link add-on is off, so it is ignored."), SC.toolsCheck({ installed: "git 1.0\n", outdated: '{"formulae":[]}', listAt: 0, now: 0 }), SC.startCapsCheck({ startCaps: { files: [{ path: "a", cap: 1 }] } }, () => 0)].map((c) => c.id);
+  assert.equal(ids.length, 26);
   for (const id of ids) {
     const p = V.PLAIN[id];
     assert.ok(p && p.name && p.bad, `plain words for ${id}`);

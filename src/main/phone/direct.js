@@ -42,9 +42,9 @@ function others(host, peerHosts, tailnet) {
   return out;
 }
 
-// The paths another origin may call at all: the API, the event stream, the files in chat and the two ceremonies.
-// Never a page, a script or a style: page code comes from the home Mac alone.
-const callable = (p) => /^\/api\/[^?]+$/.test(p) || p === "/auth/login" || p === "/auth/register";
+// The paths another origin may call at all: the API, the event stream, the files in chat, the two ceremonies and the
+// sign-out on Remove. Never a page, a script or a style: page code comes from the home Mac alone.
+const callable = (p) => /^\/api\/[^?]+$/.test(p) || p === "/auth/login" || p === "/auth/register" || p === "/auth/logout";
 
 // The headers an answer to a trusted other origin carries (the browser hands the page nothing without them).
 const cors = (origin) => ({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true", Vary: "Origin" });

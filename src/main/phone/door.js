@@ -28,7 +28,7 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
   if (auth && alerts) {
     const subscribe = alerts.subscribe;
     alerts.subscribe = (raw) => subscribe(raw, auth.currentCred()); // each subscription keeps the phone that made it
-    auth.onSignOut((one) => (typeof one === "string" ? alerts.dropFor(one) : alerts.clear()));
+    auth.onSignOut((one) => { if (typeof one === "string") alerts.dropFor(one); else if (one === undefined) alerts.clear(); }); // false: a session with no passkey kept
   }
 
   function start() {
