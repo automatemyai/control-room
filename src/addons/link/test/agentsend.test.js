@@ -37,7 +37,9 @@ test("lib: an address is <agent>@<Mac>, split at the last @", () => {
 
 test("lib: the typed line opens with the tag, and only a line that opens with it is read as one", () => {
   const line = A.tagLine("W", "Laptop", "Please rebase.");
-  assert.equal(line, "[From W on Laptop] Please rebase.");
+  assert.equal(line, "[Control Room · from W on Laptop: Message]\nPlease rebase.");
+  assert.equal(A.tagLine("W", "Mac:2", "x"), "[From W on Mac:2] x", "a name the label cannot carry keeps the old line");
+  assert.deepEqual(A.tagOf("[From W on Laptop] old"), { from: "W", mac: "Laptop" });
   assert.deepEqual(A.tagOf(line), { from: "W", mac: "Laptop" });
   for (const no of ["Please [From W on Laptop] rebase", " [From W on Laptop] x", "[From W on Laptop]x", "[From W] x", "[From W on\nLaptop] x", ""]) assert.equal(A.tagOf(no), null, no);
   assert.equal(A.lineMark(line), `${Buffer.byteLength(line)} bytes, sha256 ${sha(line)}`);
@@ -106,7 +108,7 @@ function inbox(over = {}) {
 test("inbox: an idle running agent gets the tagged line; the log names pane, session, size and hash, never the words", async () => {
   const b = inbox();
   assert.deepEqual(await b.take("Laptop", ["H", "W", "Please rebase."]), { ok: true });
-  const line = "[From W on Laptop] Please rebase.";
+  const line = "[Control Room · from W on Laptop: Message]\nPlease rebase.";
   assert.deepEqual(b.typed, [["hymnal", line]]);
   assert.deepEqual(b.logs, [`agent message from W on Laptop: delivered, ${Buffer.byteLength(line)} bytes, sha256 ${sha(line)}, session S1, pane %3, to hymnal`]);
 });
@@ -237,7 +239,7 @@ test("on both Macs: the command's message is typed on the other Mac, tagged with
 
   const ok = await run(sock, "h@desk", "Please rebase.");
   assert.deepEqual(ok, { code: 0, out: "Delivered to h on Desk.", err: "" });
-  const line = "[From W on Laptop] Please rebase.";
+  const line = "[Control Room · from W on Laptop: Message]\nPlease rebase.";
   assert.deepEqual(typed, [["hymnal", line]]);
   assert.ok(desk.logs.includes(`agent message from W on Laptop: delivered, ${Buffer.byteLength(line)} bytes, sha256 ${sha(line)}, session S1, pane %3, to hymnal`));
   assert.ok(laptop.logs.some((l) => l.startsWith("agent message from W to Desk: delivered, ")));
@@ -247,7 +249,7 @@ test("on both Macs: the command's message is typed on the other Mac, tagged with
   const file = path.join(tmp(t), "m.txt");
   fs.writeFileSync(file, "First line.\r\n\r\n[From Z on Elsewhere] second.\n\n");
   assert.equal((await run(sock, "Church Website@Desk", "--file", file)).code, 0);
-  assert.deepEqual(typed[1], ["web", "[From W on Laptop] First line.\n\n[From Z on Elsewhere] second."]);
+  assert.deepEqual(typed[1], ["web", "[Control Room · from W on Laptop: Message]\nFirst line.\n\n[From Z on Elsewhere] second."]);
 
   state.status = "busy";
   const busy = await run(sock, "h@Desk", "again");

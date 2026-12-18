@@ -37,12 +37,18 @@ function profileName(dir) {
 // [{ pid, profile, headless, mb, ageSecs }]. Automation = a --user-data-dir, a remote-debugging flag or --headless;
 // The user's own Chrome (none of those) is never listed. Covered = an entry's pid is the Chrome or its parent (a hold
 // process), or an entry names its --user-data-dir. mb sums the Chrome and every process under it.
-function unlistedChromes(psText, listed) {
+function rowsOf(psText) {
   const rows = [];
   for (const line of String(psText || "").split("\n").slice(0, MAX_LINES)) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/.exec(line);
     if (m) rows.push({ pid: +m[1], ppid: +m[2], rss: +m[3], etime: m[4], cmd: m[5] });
   }
+  return rows;
+}
+const isHeadless = (cmd) => / --headless(=|\s|$)/.test(cmd) || /headless_shell|chrome-headless-shell/.test(cmd);
+const trimDir = (d) => String(d).replace(/\/+$/, "");
+function unlistedChromes(psText, listed) {
+  const rows = rowsOf(psText);
   const kids = new Map();
   for (const r of rows) { if (!kids.has(r.ppid)) kids.set(r.ppid, []); kids.get(r.ppid).push(r); }
   const kb = (r, seen = new Set()) => {
@@ -56,7 +62,7 @@ function unlistedChromes(psText, listed) {
   for (const r of rows) {
     if (!BIN_RE.test(r.cmd) || / --type=/.test(r.cmd)) continue;
     const dir = flagOf(r.cmd, "user-data-dir");
-    const headless = / --headless(=|\s|$)/.test(r.cmd) || /headless_shell|chrome-headless-shell/.test(r.cmd);
+    const headless = isHeadless(r.cmd);
     if (!dir && !headless && !/ --remote-debugging-(port|pipe)/.test(r.cmd)) continue; // The user's own Chrome
     if (pids.has(r.pid) || pids.has(r.ppid) || (dir && dirs.has(dir.replace(/\/+$/, "")))) continue;
     out.push({ pid: r.pid, profile: profileName(dir), headless, mb: Math.round(kb(r) / 1024), ageSecs: etimeSecs(r.etime) });
@@ -65,6 +71,22 @@ function unlistedChromes(psText, listed) {
 }
 
 // "3 h", "12 min", "40 s" for a row.
+// ps text + live entries ([{ id, pid, profileDir }]) → the ids whose Chrome runs with a visible window (SPEC "Visible
+// window note"). An entry's Chrome is a Chrome-family main process whose pid or parent is the entry's pid, or whose
+// --user-data-dir is the entry's profileDir (the same match unlistedChromes covers by). Headed = any of its Chromes runs
+// without --headless. No Chrome found → not listed (a closed browser is never noted).
+function headedIds(psText, entries) {
+  const chromes = rowsOf(psText).filter((r) => BIN_RE.test(r.cmd) && !/ --type=/.test(r.cmd));
+  const out = new Set();
+  for (const e of entries || []) {
+    if (!e || typeof e.id !== "string") continue;
+    const dir = typeof e.profileDir === "string" ? trimDir(e.profileDir) : null;
+    const mine = chromes.filter((r) => (Number.isInteger(e.pid) && (r.pid === e.pid || r.ppid === e.pid)) || (dir && trimDir(flagOf(r.cmd, "user-data-dir") || "") === dir));
+    if (mine.some((r) => !isHeadless(r.cmd))) out.add(e.id);
+  }
+  return out;
+}
+
 function ageWords(secs) {
   if (!Number.isFinite(secs)) return "";
   if (secs >= 86400) return `${Math.floor(secs / 86400)} d`;
@@ -73,4 +95,4 @@ function ageWords(secs) {
   return `${secs} s`;
 }
 
-module.exports = { unlistedChromes, etimeSecs, flagOf, ageWords };
+module.exports = { unlistedChromes, headedIds, etimeSecs, flagOf, ageWords };

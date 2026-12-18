@@ -700,7 +700,7 @@ test("isOwnLine: the whole of one of its lines or its start, never text that goe
   const own = (x, min) => R.isOwnLine(x, T, min);
   assert.ok(own(R.WAKE.reboot));
   assert.ok(own(R.WAKE.reboot.replace(/ /g, "\n")), "rows joined any way: whitespace is not compared");
-  assert.ok(own("[Mac restarted] Your Mac restarted and you were"));
+  assert.ok(own("[Control Room · automatic: Mac restarted]\nYour Mac restarted and you were"));
   assert.ok(own("continue Lead — restarted by the restarter (the Mac restarted). Read your notes and go on with the next step."));
   assert.ok(own("continue Lead — restarted by the restarter (the account changed; only background tasks kept it busy for 5 minutes (they were stopped)). Read your"));
   assert.ok(own("continue Lead — restarted by the restarter (the M"));
@@ -713,7 +713,7 @@ test("isOwnLine: the whole of one of its lines or its start, never text that goe
   assert.ok(!own(""));
   assert.ok(R.isOwnLine("go", ["go"], 1) && !R.isOwnLine("gone", ["go"], 1));
   assert.deepEqual(R.ownLines({ lines: { lead: "L {reason}", boot: "B" } }).slice(-2), ["L {reason}", "B"]);
-  assert.equal(R.ownLines(null).length, Object.keys(R.WAKE).length);
+  assert.equal(R.ownLines(null).length, 2 * Object.keys(R.WAKE).length, "each labelled line and as typed on 12-16");
 });
 
 test("plan: a box holding the restarter's own unsent line is cleared when idle; the wake waits for the next tick", () => {
@@ -802,11 +802,14 @@ test("a launch or restart is recorded as starting until its new process is seen"
   assert.equal(tick({ prev: old, account: "n@y.z", live: [] }).state.starting.a, undefined);
 });
 
-test("every line the restarter types leads with its [Tag] (his 12-16); a team's untagged line gets [Restarted]", () => {
-  for (const l of Object.values(R.WAKE)) assert.match(l, /^\[[A-Z][^\]]*\] \S/);
+test("every line the restarter types leads with Control Room's label (his 12-17); a team's untagged line goes under Restarted", () => {
+  for (const l of Object.values(R.WAKE)) assert.match(l, /^\[Control Room · automatic: [A-Z][^\]\n]*\]\n\S/);
   const team = { lines: { boot: "continue — the Mac rebooted. Go on.", lead: "[Lead] continue Lead — ({reason}). Go on." } };
   const own = R.ownLines(team);
-  assert.ok(own.includes("[Restarted] continue — the Mac rebooted. Go on."));
+  assert.ok(own.includes("[Control Room · automatic: Restarted]\ncontinue — the Mac rebooted. Go on."));
+  assert.ok(own.includes("[Control Room · automatic: Lead]\ncontinue Lead — ({reason}). Go on."), "a team line's own tag names the label");
+  assert.ok(own.includes("[Restarted] continue — the Mac rebooted. Go on."), "a box left with the 12-16 line is still its own");
+  assert.ok(own.includes(R.WAKE.reboot) && own.includes("[Mac restarted] Your Mac restarted and you were started again. Pick up where you left off."));
   assert.ok(own.includes("continue — the Mac rebooted. Go on."), "a box left with the old untagged line is still its own");
   assert.ok(own.includes("[Lead] continue Lead — ({reason}). Go on."), "a team line's own tag is kept");
   assert.ok(!own.includes("[Restarted] [Lead] continue Lead — ({reason}). Go on."));

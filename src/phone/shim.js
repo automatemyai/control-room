@@ -509,21 +509,26 @@
   };
   // The phone's own Macs (phone/macs.js draws them). ask: one credentialed read of a Mac's snapshot, never the user's
   // activity → "ok" | "old" (another phone API: update it) | "signedout" (it answers; Face ID is next) | "off".
-  async function askMac(host) {
-    if (!DIRECT || !M.allowed(host, HOME_HOST)) return "off";
+  // read: the same, keeping the snapshot for the one list's sections (phone/macs.js) → { a, snap }; host "" reads
+  // the home Mac (this page's own origin) from a direct Mac's page.
+  async function readMac(host) {
+    const home = host === "";
+    if (!DIRECT || (!home && !M.allowed(host, HOME_HOST))) return { a: "off", snap: null };
     const ac = typeof AbortController === "function" ? new AbortController() : null;
     const t = ac ? setTimeout(() => ac.abort(), 6000) : null;
     try {
-      const r = await fetch("https://" + host + "/api/snapshot", { method: "POST", credentials: "include", cache: "no-store", signal: ac ? ac.signal : undefined,
+      const r = await fetch((home ? "" : "https://" + host) + "/api/snapshot", { method: "POST", credentials: home ? "same-origin" : "include", cache: "no-store", signal: ac ? ac.signal : undefined,
         headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: "{\"args\":[]}" });
-      if (r.status === 401) return "signedout";
-      if (!r.ok) return "off";
+      if (r.status === 401) return { a: "signedout", snap: null };
+      if (!r.ok) return { a: "off", snap: null };
       const s = await r.json();
-      if (M.sameApi(API_ID, s && s.phoneApi)) { if (oldNow()[host]) markOld(host, null); return "ok"; }
+      if (home) return { a: "ok", snap: s }; // the home Mac served this page: its API is this page's
+      if (M.sameApi(API_ID, s && s.phoneApi)) { if (oldNow()[host]) markOld(host, null); return { a: "ok", snap: s }; }
       markOld(host, s && s.phoneApi);
-      return "old";
-    } catch { return "off"; } finally { if (t) clearTimeout(t); }
+      return { a: "old", snap: null };
+    } catch { return { a: "off", snap: null }; } finally { if (t) clearTimeout(t); }
   }
+  const askMac = async (host) => (DIRECT && M.allowed(host, HOME_HOST) ? (await readMac(host)).a : "off");
   // phone/flip.js: the tank crosses the reload onto another Mac.
   const flipStash = () => { try { if (typeof window.crFlipStash === "function") window.crFlipStash(); } catch { /* the page starts plain */ } };
   const showHome = () => { if (DIRECT) keep(M.K.mac, null); if (VIEW) flipStash(); location.replace("/"); };
@@ -533,6 +538,7 @@
     homeName: () => (DIRECT ? raw(M.K.home) || "" : ""),
     everState: () => ever,
     ask: askMac,
+    read: readMac,
     // Show a direct Mac: only one that answers (signed out counts: its Face ID sheet opens over its page).
     show: async (host) => { const a = await askMac(host); if (a === "ok" || a === "signedout") { keep(M.K.mac, host); flipStash(); location.replace("/"); } return a; },
     showHome,

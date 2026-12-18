@@ -38,12 +38,17 @@ function splitAddress(v) {
   return validTo(agent) && L.validName(mac) ? { agent, mac } : null;
 }
 
-// The line as typed. The tag is the only thing a hook or a project's own check may trust about where it came from.
-const tagLine = (from, mac, text) => `[From ${from} on ${mac}] ${text}`;
-// A typed user message → { from, mac } when it opens with the tag, else null.
+// The line as typed: Control Room's label line naming the sender (his 12-17), then the text. A sender or Mac name the
+// label cannot carry (a colon) keeps the old "[From <sender> on <Mac>] " line. The tag is the only thing a hook or a
+// project's own check may trust about where it came from.
+const Button = require("../../lib/buttontag");
+const tagLine = (from, mac, text) => Button.crLine(`from ${from} on ${mac}`, "Message", text) || `[From ${from} on ${mac}] ${text}`;
+// A typed user message → { from, mac } when it opens with either tag, else null.
 function tagOf(text) {
   const m = TAG_RE.exec(String(text ?? ""));
-  return m ? { from: m[1], mac: m[2] } : null;
+  if (m) return { from: m[1], mac: m[2] };
+  const c = /^\[Control Room · from ([^\[\]\n:]{1,40}?) on ([^\[\]\n:]{1,40}): Message\]\n\S/.exec(String(text ?? ""));
+  return c ? { from: c[1], mac: c[2] } : null;
 }
 // What a log may say of a delivered line: its size and the hash of the WHOLE line as typed (tag included), so a
 // project's "the user wrote it" check can match the transcript's message and leave it out.

@@ -22,10 +22,12 @@
 .rs-sheet .rs-go { min-height: 48px; font-size: 16px; border-radius: 12px; }
 .rs-msg:empty { display: none; }
 .rs-sheet [hidden] { display: none; }
-/* The Mac in view never answered (macs.js): one line and a way to each other Mac, where the rows would be. */
-.pmoff { display: flex; flex-direction: column; gap: 10px; padding: 28px 20px 8px; text-align: center; }
-.pmoff p { margin: 0 0 4px; font-size: 15px; line-height: 21px; color: var(--muted); }
-.pmoff .btn { min-height: 48px; font-size: 16px; border-radius: 12px; }
+/* One list of every Mac (macs.js): each Mac's name heads its rows; a Mac that does not answer: its last rows, greyed. */
+.pmx-mac { display: flex; align-items: baseline; gap: 6px; }
+.pmx-note { font-weight: 500; letter-spacing: 0; color: var(--faint-text); }
+.pmx-note::before { content: "· "; }
+.row.pmx-off { opacity: .45; }
+.row.pmx-off .dot { background: var(--faint-text); }
 /* Signed out is not offline: the sheet says what happened, the reconnect banner stays hidden. */
 html.cr-signedout .poffline, html.cr-restarting .poffline { display: none !important; }
 

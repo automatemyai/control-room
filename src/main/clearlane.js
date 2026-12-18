@@ -81,6 +81,9 @@ function clearLane({ pane, cwd }, deps = {}) {
 // Cleared bar is the proof, and nothing under it means it stays idle).
 function clearNote(name, { code, line }) {
   if (code === 0 && /^CLEARED /.test(line)) return "";
+  // It got a fresh session some other way while this run waited (its own self-clear; the Integrator, the user's
+  // phone 2026-12-17 4:16 PM CST: a red "Didn't clear" with two raw session ids). The Cleared bar is the proof: no note.
+  if (/^SKIP (this pane's session changed|this pane was already cleared)/.test(line)) return "";
   if (/^SKIP /.test(line)) return `Didn't clear ${name}: ${line.slice(5)}.`;
   if (/^CLEARED /.test(line)) return `${name} cleared, but the wake line didn't go in. Send it a message to start it.`;
   return `Clear of ${name} didn't finish${line ? ": " + line : "."}`;

@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.79
+
+- [everyone] An agent that opens Chrome with a visible window now gets one line in its chat, labelled "Visible window", asking it to reopen headless or say why it needs the window. A launcher that means it writes `"window": "asked"` or `"site"` in the browser's entry (keeper/browsers.md).
+- [everyone] Every line Control Room types into an agent's chat now opens with one label line saying what started it: "[Control Room · button click: Clear]", "[Control Room · automatic: Restarted]" or "[Control Room · from W on Laptop: Message]", then the text. Each shows as a quiet labelled line that opens to what the agent got, never as your own message. Run notes and the Chrome refusal carry it too. Older labels still read.
+
 ## 0.1.78
 - [addon:link] In a chat with an agent on your other Mac, the context ring now compacts or clears it, as for your own agents: that Mac sends the notes message, waits for the agent's sign-off and runs it. Both Macs need this update.
 - [phone] Switching Macs keeps the page in place and shows that Mac's last list at once while it catches up.

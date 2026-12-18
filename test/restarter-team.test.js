@@ -58,7 +58,7 @@ test("the lead's acts come last; its limit wake uses its own line naming why", (
   const cut = (k) => ({ event: "StopFailure", ts: "t", planLimit: true, resetsAt: T0 - 10 * MIN });
   const r = tick({ live: [agent("L"), agent("a")], turns: { [SIDS.L]: cut(), [SIDS.a]: cut() } });
   assert.deepEqual(does(r), ["wake:a", "wake:L"]);
-  assert.equal(r.acts[1].line, "[Restarted] continue lead (the usage limit reset)");
+  assert.equal(r.acts[1].line, "[Control Room · automatic: Restarted]\ncontinue lead (the usage limit reset)");
   assert.equal(r.acts[0].line, R.WAKE.limit);
   // No team: the core line and the plain order.
   const core = tick({ team: null, live: [agent("L"), agent("a")], turns: { [SIDS.L]: cut(), [SIDS.a]: cut() } });
@@ -80,7 +80,7 @@ test("an account switch: the lead's restart carries its wake line; a lane's carr
   const r = tick({ prev: s1, account: "n@y.z", live: [agent("L"), agent("a")] });
   assert.deepEqual(does(r), ["restart:a", "restart:L"]);
   assert.equal(r.acts[0].then, undefined);
-  assert.equal(r.acts[1].then, "[Restarted] continue lead (the account changed)");
+  assert.equal(r.acts[1].then, "[Control Room · automatic: Restarted]\ncontinue lead (the account changed)");
   assert.equal(r.acts[1].owe, "restarted");
 });
 
@@ -91,7 +91,7 @@ test("a lost Remote Control link: the lead is woken after its restart", () => {
   assert.deepEqual(does(c), ["rc:L"]);
   const r = tick({ prev: c.state, live: [agent("L", { rc: false, age: 10 * MIN })] });
   assert.deepEqual(does(r), ["restart:L"]);
-  assert.equal(r.acts[0].then, "[Restarted] continue lead (its Remote Control link dropped)");
+  assert.equal(r.acts[0].then, "[Control Room · automatic: Restarted]\ncontinue lead (its Remote Control link dropped)");
 });
 
 test("the lead started again after its session died (not a reboot) is woken with its line", () => {
@@ -102,7 +102,7 @@ test("the lead started again after its session died (not a reboot) is woken with
   assert.equal(r.state.wakeDue.a, undefined);
   const r2 = tick({ prev: r.state, live: [agent("L", { pid: 200 }), agent("a", { pid: 201 })] });
   assert.deepEqual(does(r2), ["wake:L"]);
-  assert.equal(r2.acts[0].line, "[Restarted] continue lead (it was started again)");
+  assert.equal(r2.acts[0].line, "[Control Room · automatic: Restarted]\ncontinue lead (it was started again)");
 });
 
 test("boot round: connected agents only, the lead after the rest or 20 min; closed at 90 min naming who and why", () => {
@@ -114,12 +114,12 @@ test("boot round: connected agents only, the lead after the rest or 20 min; clos
   const t1 = T0 + MIN, lv = (o = {}) => [agent("L", { pid: 300, rc: true }), agent("a", { pid: 301, rc: false, ...o }), agent("b", { pid: 302 })];
   const r2 = landed(tick({ prev: r.state, boot: 2, now: t1, live: lv() }), t1);
   assert.deepEqual(does(r2), ["wake:b"]);
-  assert.equal(r2.acts[0].line, "[Restarted] boot line");
+  assert.equal(r2.acts[0].line, "[Control Room · automatic: Restarted]\nboot line");
   // 20 minutes: the lead goes anyway.
   const t2 = T0 + 21 * MIN;
   const r3 = landed(tick({ prev: r2.state, boot: 2, now: t2, live: lv() }), t2);
   assert.deepEqual(does(r3), ["wake:L"]);
-  assert.equal(r3.acts[0].line, "[Restarted] continue lead (the Mac restarted)");
+  assert.equal(r3.acts[0].line, "[Control Room · automatic: Restarted]\ncontinue lead (the Mac restarted)");
   // 90 minutes: a, never linked, is dropped with one line.
   const r4 = tick({ prev: r3.state, boot: 2, now: T0 + 91 * MIN, live: lv() });
   assert.deepEqual(r4.acts, []);
@@ -157,7 +157,7 @@ test("profile drift: restarted once per pane and profile per 30 min; woken only 
   // Its own ask pending: the restart carries the profile line, once per ask.
   const asks = { A: { profile: "mockups", wakePending: true, at: "2026-12-09T02:59:00Z" } };
   const w = tick({ prev: s1, live: [d()], team: { ...TEAM, profileWakes: asks } });
-  assert.equal(w.acts[0].then, "[Restarted] profile mockups");
+  assert.equal(w.acts[0].then, "[Control Room · automatic: Restarted]\nprofile mockups");
   assert.deepEqual(w.acts[0].done, { profWoke: ["a", "2026-12-09T02:59:00Z"] });
   assert.equal(w.acts[0].owe, undefined);
   landed(w);
@@ -260,7 +260,7 @@ test("shadow tick: logs what it would do, drives nothing, writes no registry or 
   const log = fs.readFileSync(m.d.logPath, "utf8");
   assert.match(log, /would: registry A: 1111.* -> 4444.* \(cleared by hand\)/);
   assert.match(log, /would: restart b with Remote Control \(the account changed\)/);
-  assert.match(log, /would: wake L with "\[Restarted\] continue lead \(the Mac restarted\)"/);
+  assert.match(log, /would: wake L with "\[Control Room · automatic: Restarted\]\ncontinue lead \(the Mac restarted\)"/);
   // The wake is applied as landed: not owed again next minute.
   assert.equal((JSON.parse(fs.readFileSync(m.d.statePath, "utf8")).wakeDue || {}).L, undefined);
 });

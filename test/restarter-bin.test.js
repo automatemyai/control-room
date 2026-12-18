@@ -90,7 +90,7 @@ test("the session gone after a reboot: a new session resuming its id with its pr
   const m2 = fakeMac({ prev: st, boot: 2, up: true, live: [live({ pid: 200 })] });
   await B.tick(m2.d);
   const typed = m2.calls.filter((c) => c.args && c.args[0] === "send-keys" && c.args.includes("-l")).map((c) => c.args[c.args.length - 1]);
-  assert.deepEqual(typed, [R.WAKE.reboot]);
+  assert.deepEqual(typed, R.WAKE.reboot.split("\n"), "the label line and the words, a C-j between (lib/prompt.js typeKeys)");
   assert.equal(r.mode, "run");
 });
 
@@ -183,7 +183,7 @@ test("a cut-off agent moved to the new account is woken once its box is back", a
     turns: { [SID]: { event: "StopFailure", ts: "t", planLimit: true, resetsAt: T0 + 3600000 } } });
   await B.tick(m.d);
   const typed = m.calls.filter((c) => c.args && c.args[0] === "send-keys").map((c) => c.args[c.args.length - 1]);
-  assert.deepEqual(typed, [R.WAKE.limitSwitched, "Enter"]);
+  assert.deepEqual(typed, [...R.WAKE.limitSwitched.split("\n").flatMap((l, i) => (i ? ["C-j", l] : [l])), "Enter"]);
 });
 
 test("the login-done screen: Enter is pressed in its pane", async () => {
@@ -454,7 +454,8 @@ test("typeLine: a wrapped line whose Enter never takes is cleared row by row, no
   const m = wrapMac({ stuck: true });
   assert.equal(await B.typeLine(m.d, "%3", R.WAKE.limit), "missed");
   assert.deepEqual(m.rows(), []);
-  assert.deepEqual(m.keys.slice(0, 3), [R.WAKE.limit, "<Enter>", "<Enter>"]);
+  const [head, words] = R.WAKE.limit.split("\n");
+  assert.deepEqual(m.keys.slice(0, 5), [head, "<C-j>", words, "<Enter>", "<Enter>"]);
   assert.equal(m.keys.filter((k) => k === "<C-u>").length, wrap(R.WAKE.limit).length);
 });
 

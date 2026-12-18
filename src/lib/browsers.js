@@ -57,6 +57,9 @@ function parseEntry(text, fileName, robotPrefix = "") {
     port: Number.isInteger(e.port) && e.port >= 1024 && e.port <= 65535 ? e.port : null,
     // Waiting on the user to type (live-view.ts waitingOnHim): the time it started, else null. Never while the view is off.
     waiting: e.viewOff === false ? timeOf(e.waitingSince) : null,
+    // A visible window on purpose (keeper/browsers.md): "asked" (the user asked for one) or "site" (a site refuses headless).
+    // Either one: no visible-window note. Anything else reads as not said.
+    window: e.window === "asked" || e.window === "site" ? e.window : null,
   };
 }
 

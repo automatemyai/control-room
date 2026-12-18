@@ -113,6 +113,13 @@ test("clearRefusal: no agent, a note problem, the loop guard", () => {
   assert.equal(S.promptKind("[Updated] Restarted on the newer Claude Code. Continue where you left off."), "lifecycle");
   assert.equal(S.promptKind("[Robot check] nightly-bills failed."), "human", "only Control Room's own lifecycle tags");
   assert.equal(S.promptKind(S.refusedLine("why")), "lifecycle");
+  // What hooks/cr-clear.mjs types (his 12-17): the label line, then the words; lifecycle, and read back as Control Room's.
+  const B = require("../src/lib/buttontag");
+  for (const [l, name] of [[S.CR_WAKE_LINE, "Cleared"], [S.CR_REPLY_WAKE_LINE, "Cleared"], [S.crRefusedLine("why"), "Clear refused"]]) {
+    assert.equal(S.promptKind(l), "lifecycle");
+    assert.deepEqual([B.crParse(l).source, B.crParse(l).name, B.crParse(l).his], ["automatic", name, false]);
+  }
+  assert.ok(S.CR_REPLY_WAKE_LINE.endsWith(S.REPLY_WAKE_LINE.replace(/^\[Cleared\] /, "")));
 });
 
 test("heldForNote: the user wrote after the start and the note is older than that", () => {
@@ -297,11 +304,18 @@ test("steadyRecord: a record read mid-rewrite is asked again; null only when eve
   const waits = [], sleep = async (ms) => { waits.push(ms); };
   let n = 0;
   assert.deepEqual(await S.steadyRecord(() => (++n >= 3 ? { pid: 1 } : null), { sleep }), { pid: 1 });
-  assert.deepEqual(waits, [750, 750]);
+  assert.deepEqual(waits, [1000, 1000]);
   n = 0;
   assert.equal(await S.steadyRecord(() => { n++; return null; }, { sleep, tries: 4 }), null);
   assert.equal(n, 4);
   n = 0;
   assert.deepEqual(await S.steadyRecord(() => { n++; return { pid: 2 }; }, { sleep }), { pid: 2 });
   assert.equal(n, 1, "a first answer never waits");
+});
+
+test("cr-clear asks tmux for UTF-8 (-u): with no locale a tab in its pane format came back as _ and no lane matched", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "hooks", "cr-clear.mjs"), "utf8");
+  assert.match(src, /execFileSync\(TMUX, \["-u", \.\.\.a\]/);
+  const main = fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8");
+  assert.match(main, /process\.env\.LC_CTYPE = "en_US\.UTF-8"/);
 });

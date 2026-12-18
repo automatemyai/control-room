@@ -312,6 +312,11 @@ async function sendDraft(k, afterTurn = false, anyway = false) {
     holdDraft(k, text, { failed: CRUi.sendRefusal(r.error, shortName(k)), ...(r.clearable ? { clearable: true } : {}), ...tagged }, saved);
     return;
   }
+  // Sent anyway as an unknown /word: Claude Code refuses it on screen and no transcript row ever comes (actions.js).
+  if (r.unknown) removePending(k, entry);
+  // Gone out: a red "Not sent" card of the same text is now stale (lib/held.js sentDrop).
+  const before = (held[k] || []).length; held[k] = CRHeld.sentDrop(held[k], text);
+  if (r.unknown || held[k].length !== before) renderLog(k);
   syncComposer(k);
 }
 
@@ -398,7 +403,8 @@ async function flushHeld(k) {
     const macSince = rec(k).since || 0; // the Mac's clock too: a phone ahead of its Mac never saw the next turn begin
     held[k] = (held[k] || []).filter((h) => !going.has(h.id)).map((h) => ({ ...h, after: Math.max(h.after || 0, at),
       ...(macSince > 0 ? { sinceAt: Math.max(h.sinceAt || 0, macSince) } : {}) }));
-    addPending(k, text, sentAt, button); renderLog(k, { forceBottom: true });
+    if (!r.unknown) addPending(k, text, sentAt, button); // an unknown /word never lands (actions.js)
+    renderLog(k, { forceBottom: true });
   } else if (r.offline) { // gone again before it went: back to "when back", in the same place
     held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, whenBack: true } : h));
     renderLog(k);

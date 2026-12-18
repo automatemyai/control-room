@@ -8,6 +8,7 @@
 // own files, never from the page.
 
 const N = require("../lib/runnote");
+const Button = require("../lib/buttontag");
 
 const LOOK_MS = 3000;
 const DONE = Object.freeze({ status: "done" });
@@ -35,7 +36,7 @@ function createRunNotes(d) {
     notes[id] = { ...n0, phase: "sending", triedAt: now() };
     save();
     let r;
-    try { r = await d.send(n0.key, text, n0.button || null); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+    try { r = await d.send(n0.key, text, n0.button || Button.of("run")); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
     if (notes[id] && notes[id].phase === "sending") notes[id] = N.sent(notes[id], r, now());
     save();
   }

@@ -4,7 +4,7 @@
 // sidebar pill. The send itself waits 3 s for Undo (bcast-replies.js), except Hold. Sent only on the user's click.
 
 const B = globalThis.CRBroadcast;
-const bc = { open: false, kind: "free", text: "", picked: null, sent: false, list: [], pending: null, inflight: null };
+const bc = { open: false, kind: "free", clear: false, text: "", picked: null, sent: false, list: [], pending: null, inflight: null };
 const BC_EASE = "cubic-bezier(.2,.8,.2,1)";
 
 const BC_SVG = (body, w = 14, sw = 1.7) => `<svg width="${w}" height="${w}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -55,10 +55,11 @@ function tokenHtml(a) {
 
 function footHtml() {
   const locked = bcLocked(), n = bc.picked.size, off = !bc.text.trim() || !n ? " disabled" : "";
-  const note = "";
+  const note = !B.canClear(bc.kind) ? "" : `<button type="button" class="bc-clearsw" role="switch" aria-checked="${bc.clear}" data-bc-clearsw` +
+    ` title="Each agent that signs off 'Ready to clear.' is cleared"><span class="sm-sw" aria-hidden="true"></span><span>Clear when done</span></button>`;
   if (bc.sent) return `${note}<button class="bc-send done" disabled>${BC_ICON.check}<span>Sent</span></button>`;
   if (locked.length) {
-    return `<span class="bc-foot-note">${n - locked.length} now, ${locked.length} when free</span><kbd>⌘↵</kbd>` +
+    return `${note}<span class="bc-foot-note">${n - locked.length} now, ${locked.length} when free</span><kbd>⌘↵</kbd>` +
       `<button class="bc-btn2" data-bc-send-anyway${off}>Send anyway</button><button class="bc-send" data-bc-send-free${off}>Send when free</button>`;
   }
   const hold = bc.kind === "hold";
@@ -72,7 +73,8 @@ function bcHtml() {
       <span class="bc-titles"><b>Broadcast</b><span data-bc-sub></span></span>
       <kbd>esc</kbd><button class="ghost" data-bc-close title="Close (esc)" aria-label="Close">${ICON.close}</button></div>
     <div class="bc-cards">${B.cardsFor(leadKey, promptOver).map(cardHtml).join("")}</div>
-    <div class="bc-box"><textarea data-bc-text rows="4" placeholder="Write to several agents at once, or pick a saved message above">${esc(bc.text)}</textarea></div>
+    <div class="bc-box"><textarea data-bc-text rows="4" placeholder="Write to several agents at once, or pick a saved message above">${esc(bc.text)}</textarea>
+      <button class="bc-clear" data-bc-clear title="Clear the message" aria-label="Clear the message" hidden>${ICON.close}</button></div>
     <div class="bc-to"><span class="bc-to-l">TO</span><span class="bc-note" data-bc-note></span>
       <span class="bc-quick"><button data-bc-skip-fresh hidden>Skip cleared</button><button data-bc-all>Everyone</button><button data-bc-lanes>${esc(groupNames.agents)}</button><button data-bc-none>None</button></span></div>
     <div class="bc-toks" style="--n:${Math.max(1, Math.min(roster.length, 12))}">${roster.map(tokenHtml).join("")}</div>
@@ -94,6 +96,7 @@ function syncBc() {
   const locked = bcLocked(), n = bc.picked.size, hold = bc.kind === "hold", fresh = bcFresh();
   el.querySelector(".bc-sheet").classList.toggle("hold", hold);
   el.querySelector("[data-bc-skip-fresh]").hidden = ![...bc.picked].some((k) => fresh[k] && fresh[k].fresh);
+  el.querySelector("[data-bc-clear]").hidden = !bc.text;
   el.querySelectorAll("[data-bc-pick]").forEach((c) => { const on = c.dataset.bcPick === bc.kind; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on); });
   el.querySelectorAll("[data-recip]").forEach((t) => {
     const k = t.dataset.recip, a = byKey[k]; if (!a) return;
@@ -162,9 +165,18 @@ function closeBc(toPill = false) {
   if (focusedId) document.querySelector(`[data-ta="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
 }
 
+// Empty the box and drop the picked card (the × in the box, or a second click on the picked card).
+function clearBc() {
+  if (bc.sent) return;
+  bc.kind = "free"; bc.clear = false; bc.text = ""; bc.picked = bcRecipientsDefault("free");
+  const ta = document.querySelector("#bc [data-bc-text]"); if (ta) { ta.value = ""; ta.focus({ preventScroll: true }); }
+  syncBc();
+}
+
 function pickCard(id) {
   const m = B.savedFor(leadKey, holdSends, promptOver).find((x) => x.id === id); if (!m || bc.sent) return;
-  bc.kind = id; bc.text = m.text; bc.picked = bcRecipientsDefault(id);
+  if (bc.kind === id) { clearBc(); return; } // a second click on the picked card deselects it
+  bc.kind = id; bc.clear = B.clearsByDefault(id); bc.text = m.text; bc.picked = bcRecipientsDefault(id);
   const ta = document.querySelector("#bc [data-bc-text]"); if (ta) ta.value = m.text;
   syncBc();
 }
@@ -174,10 +186,10 @@ function pickCard(id) {
 function sendBc(whenFree = false) {
   const text = bc.text.trim();
   if (!bc.open || bc.sent || !text || !bc.picked.size) return;
-  const p = { kind: bc.kind, text, picked: new Set(bc.picked), whenFree, at: Date.now() };
+  const p = { kind: bc.kind, clear: bc.clear && B.canClear(bc.kind), text, picked: new Set(bc.picked), whenFree, at: Date.now() };
   bc.sent = true; syncBc();
   setTimeout(() => {
-    bc.sent = false; bc.text = ""; bc.kind = "free"; bc.picked = bcRecipientsDefault("free");
+    bc.sent = false; bc.text = ""; bc.kind = "free"; bc.clear = false; bc.picked = bcRecipientsDefault("free");
     bcQueue(p);
     closeBc(true);
   }, Motion.reduced() ? 200 : 450);
@@ -194,6 +206,8 @@ document.addEventListener("click", (e) => {
   const pick = e.target.closest("[data-bc-pick]")?.dataset.bcPick;
   if (pick) { pickCard(pick); return; }
   if (bc.sent) return;
+  if (e.target.closest("[data-bc-clear]")) { clearBc(); return; }
+  if (e.target.closest("[data-bc-clearsw]")) { bc.clear = !bc.clear; syncBc(); return; }
   const tok = e.target.closest("[data-recip]")?.dataset.recip;
   if (tok) { if (bc.picked.has(tok)) bc.picked.delete(tok); else bc.picked.add(tok); syncBc(); return; }
   if (e.target.closest("[data-bc-skip-fresh]")) { const f = bcFresh(); bc.picked = new Set([...bc.picked].filter((k) => !f[k].fresh)); syncBc(); return; }
@@ -206,7 +220,7 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("input", (e) => {
   if (!e.target.matches?.("[data-bc-text]")) return;
-  bc.text = e.target.value; if (!bc.text.trim()) bc.kind = "free"; syncBc();
+  bc.text = e.target.value; if (!bc.text.trim()) { bc.kind = "free"; bc.clear = false; } syncBc();
 });
 
 // Registered before keys.js's listener (same phase): while the sheet is open ⌘1–⌘5 pick a card and ⌘↵ sends.

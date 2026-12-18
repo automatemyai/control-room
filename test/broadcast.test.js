@@ -239,15 +239,19 @@ test("a broadcast some agents never got: the toast names them and says why in pl
   assert.match(page, /r\.ok && !none && window\.CRDraftsBroadcastSent/, "a broadcast nobody got keeps the draft");
 });
 
-test("Wrap up ends in a clear: due once, only when signed off, under 2 hours", () => {
+test("Clear when done: due once the answer ends unless Not ready, under 2 hours; the switch alone decides", () => {
   const { wrapClearsDue, signsOffClear } = require("../src/lib/broadcast");
-  const b = { kind: "wrap", at: 1000, keys: ["A", "B", "C", "D"], results: { A: "sent", B: "sent", C: "sent", D: "x" } };
+  const b = { kind: "wrap", clear: true, at: 1000, keys: ["A", "B", "C", "D"], results: { A: "sent", B: "sent", C: "sent", D: "x" } };
   const replies = { A: { done: true, text: "Notes done.\nReady to clear." }, B: { done: false, text: "Ready to clear." },
     C: { done: true, text: "Not ready: mid-migration" }, D: { done: true, text: "Ready to clear." } };
   assert.deepEqual(wrapClearsDue(b, (k) => replies[k], 2000), ["A"]);
+  const plain = { A: { done: true, text: "Lane A is stopped. Notes saved." }, B: { done: true, text: "**Not ready:** a migration runs" } };
+  assert.deepEqual(wrapClearsDue({ ...b, keys: ["A", "B"] }, (k) => plain[k], 2000), ["A"], "no sign-off needed");
+  assert.deepEqual(wrapClearsDue({ ...b, clear: false }, (k) => replies[k], 2000), [], "switch off: never");
+  assert.deepEqual(wrapClearsDue({ ...b, clear: undefined }, (k) => replies[k], 2000), ["A"], "stored before the switch");
   assert.deepEqual(wrapClearsDue({ ...b, clears: { A: { state: "running" } } }, (k) => replies[k], 2000), []);
   assert.deepEqual(wrapClearsDue(b, (k) => replies[k], 1000 + 2 * 60 * 60 * 1000), []);
-  assert.deepEqual(wrapClearsDue({ ...b, kind: "tidy" }, (k) => replies[k], 2000), []);
+  assert.deepEqual(wrapClearsDue({ ...b, kind: "tidy", clear: undefined }, (k) => replies[k], 2000), []);
   assert.ok(!signsOffClear("Ready to clear.\nmore"));
   assert.ok(!signsOffClear("Not ready: x\nReady to clear."));
 });
@@ -257,4 +261,19 @@ test("a refused Wrap up clear reads Not ready in the roll-up", () => {
     { key: "B", done: true, text: "Ready to clear.", clear: { state: "cleared" } }]);
   assert.deepEqual(r.clear, ["B"]);
   assert.equal(r.items[0].first, "Not ready: Didn't clear A: note too old.");
+});
+
+test("Clear when done: any non-Hold broadcast with clear clears its signed-off lanes; Hold never", () => {
+  const { wrapClearsDue, withClearLine, clearsByDefault, CLEAR_LINE } = require("../src/lib/broadcast");
+  const replies = { A: { done: true, text: "Notes saved.\n\nReady to clear." }, B: { done: false, text: "Lane B is stopped." } };
+  const base = { at: 1000, keys: ["A", "B"], results: { A: "sent", B: "sent" } };
+  assert.deepEqual(wrapClearsDue({ ...base, kind: "free" }, (k) => replies[k], 2000), []);
+  assert.deepEqual(wrapClearsDue({ ...base, kind: "free", clear: true }, (k) => replies[k], 2000), ["A"]);
+  assert.deepEqual(wrapClearsDue({ ...base, kind: "tidy", clear: true }, (k) => replies[k], 2000), ["A"]);
+  assert.deepEqual(wrapClearsDue({ ...base, kind: "hold", clear: true }, (k) => replies[k], 2000), []);
+  assert.equal(clearsByDefault("wrap"), true); assert.equal(clearsByDefault("free"), false);
+  assert.equal(withClearLine("Go idle", "free", true), "Go idle\n\n" + CLEAR_LINE);
+  assert.equal(withClearLine("Go idle", "free", false), "Go idle");
+  assert.equal(withClearLine("Wrap", "wrap", true), "Wrap"); // Wrap up's own text already asks for the sign-off
+  assert.equal(withClearLine("HOLD", "hold", true), "HOLD");
 });

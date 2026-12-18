@@ -92,8 +92,12 @@ test("the send action refuses an unknown slash word once, then sends the same te
   assert.equal(r1.ok, false);
   assert.match(r1.error, /Did you mean \/clear\?/);
   assert.deepEqual(sent, []);
-  assert.equal((await api.send("G", "/clewar")).ok, true);
-  assert.equal((await api.send("G", "/clear")).ok, true);
+  const r2 = await api.send("G", "/clewar");
+  assert.equal(r2.ok, true);
+  assert.equal(r2.unknown, true, "sent anyway: no transcript row will come, so the doors drop its pending echo");
+  const r3 = await api.send("G", "/clear");
+  assert.equal(r3.ok, true);
+  assert.equal(r3.unknown, undefined);
   assert.deepEqual(sent, ["/clewar", "/clear"]);
 });
 

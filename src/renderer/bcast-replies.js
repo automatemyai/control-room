@@ -50,7 +50,7 @@ function bcQueue(p) {
 function undoBc(p) {
   if (bc.pending !== p) return;
   clearTimeout(p.timer); bc.pending = null; bcr.wave = null; hideToast();
-  bc.kind = p.kind; bc.text = p.text; bc.picked = new Set(p.picked);
+  bc.kind = p.kind; bc.clear = !!p.clear; bc.text = p.text; bc.picked = new Set(p.picked);
   renderPill(); renderRail();
   if (bc.open) closeBc();
   openBc();
@@ -62,7 +62,7 @@ function commitBc(p) {
 
 async function realSend(p) {
   const all = bcKeys(p);
-  const text = B.withRecipients(p.text, all.map(shortName)); // every copy, held or sent now, names all of them
+  const text = B.withRecipients(B.withClearLine(p.text, p.kind, p.clear), all.map(shortName)); // every copy, held or sent now, names all of them
   // A saved card sent as written is the button's text; edited, or typed from nothing, the words are the user's (lib/buttontag.js).
   const saved = B.savedFor(leadKey, holdSends, promptOver).find((m) => m.id === p.kind);
   const button = CRButton.of(saved ? p.kind : "broadcast", !saved || p.text.trim() !== saved.text.trim());
@@ -72,7 +72,7 @@ async function realSend(p) {
   if (hold.length) showToast(`Held for ${hold.map(shortName).join(", ")} until free.`, null, 4000);
   if (!keys.length) return;
   bc.inflight = p; renderPill();
-  const r = await window.cr.broadcast(p.kind, text, keys, { button });
+  const r = await window.cr.broadcast(p.kind, text, keys, { button, clear: !!p.clear });
   // Sent to no one (every recipient refused, say none is running): the words are not gone, so the draft is kept.
   const miss = r && r.ok ? r.broadcast.rollup.failed : [], none = miss.length > 0 && miss.length >= r.broadcast.keys.length;
   if (r && r.ok && !none && window.CRDraftsBroadcastSent) window.CRDraftsBroadcastSent();

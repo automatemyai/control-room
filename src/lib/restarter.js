@@ -52,14 +52,23 @@ const ROUND_END_MS = 90 * 60 * 1000;   // the round closes: whoever wasn't woken
 const PROFILE_RETRY_MS = 30 * 60 * 1000;
 const STARTING_KEEP_MS = 60 * 60 * 1000; // a start's record (st.starting) at most this long
 
-// Every line typed into a pane starts "[Tag] " (his 2:38 PM CST 12-16): the chat draws it as a quiet line, never his.
-const WAKE = Object.freeze({
+// Every line typed into a pane opens with Control Room's label line (his 12-17; "[Tag] " before, 12-16): the chat draws it
+// as a quiet line, never his. Typed with its line break as C-j (lib/prompt.js typeKeys).
+const Button = require("./buttontag");
+const OLD_WAKE = Object.freeze({
   reboot: "[Mac restarted] Your Mac restarted and you were started again. Pick up where you left off.",
   limit: "[Limit reset] Your usage limit has reset. Your last turn was cut off — continue where you stopped.",
   limitSwitched: "[Account switched] Your last turn was cut off by the usage limit; you were moved to another account, so you can go on now — continue where you stopped.",
   restarted: "[Restarted] You were started again. Pick up where you left off.",
   profile: "[Restarted] You were started again on your new launch profile, as you asked. Pick up where you left off.",
 });
+// "[Tag] text" → the label line naming Tag, then text; a line with no tag goes under "Restarted"; a tag the label cannot
+// carry (a comma, over 40 characters) stays as it was.
+function tagged(line) {
+  const m = /^\[([^\]\n]+)\]\s+([\s\S]*)$/.exec(line);
+  return (m ? Button.crLine("automatic", m[1], m[2]) || line : Button.crLine("automatic", "Restarted", line) || line);
+}
+const WAKE = Object.freeze(Object.fromEntries(Object.entries(OLD_WAKE).map(([k, v]) => [k, tagged(v)])));
 // A team lead's line names why it was woken ({reason}).
 const REASON = Object.freeze({ reboot: "the Mac restarted", limit: "the usage limit reset", limitSwitched: "the account changed", restarted: "it was started again" });
 
@@ -103,10 +112,10 @@ function isOwnLine(typed, templates, min = OWN_MIN) {
     return (parts.length === 1 || parts[0].length >= min) && walk(t, parts, 0);
   });
 }
-// A team's line (config restarterTeam.lines) as typed: its own "[Tag] " if it has one, else "[Restarted] ".
-const tagged = (line) => (/^\[[^\]\n]+\]\s/.test(line) ? line : `[Restarted] ${line}`);
-// Every line this restarter types: the core ones and a team's (tagged, and as typed before the tags, 12-16).
-const ownLines = (team) => { const t = Object.values((team && team.lines) || {}).filter((x) => typeof x === "string" && x); return [...Object.values(WAKE), ...t.map(tagged), ...t]; };
+// A team's line (config restarterTeam.lines) as typed: tagged() above. Every line this restarter types: the core ones and
+// a team's, labelled, and as typed before (the "[Tag] " lines of 12-16, the untagged ones before them).
+const oldTag = (line) => (/^\[[^\]\n]+\]\s/.test(line) ? line : `[Restarted] ${line}`);
+const ownLines = (team) => { const t = Object.values((team && team.lines) || {}).filter((x) => typeof x === "string" && x); return [...Object.values(WAKE), ...Object.values(OLD_WAKE), ...t.map(tagged), ...t.map(oldTag), ...t]; };
 
 // A wake act's `done`, applied to the state once its line landed.
 function applyDone(st, done, now) {

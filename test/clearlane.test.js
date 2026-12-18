@@ -70,6 +70,8 @@ test("clearNote: one plain sentence per outcome", () => {
   assert.equal(clearNote("H Control Room", { code: 0, line: "CLEARED H a -> b, woken" }), "", "a clean clear shows no note");
   assert.equal(clearNote("C Mail", { code: 0, line: "CLEARED C a -> b (idle note, not woken)" }), "", "left idle: no note either");
   assert.equal(clearNote("H", { code: 0, line: "STARTED pid 9: runs once this turn ends; result in x.log" }), "Clear of H didn't finish: STARTED pid 9: runs once this turn ends; result in x.log", "a detached start is never 'cleared'");
+  assert.equal(clearNote("I", { code: 65, line: "SKIP this pane's session changed (1bc79ded -> 51bb0a7e) without this run's clear" }), "", "cleared another way meanwhile: no note");
+  assert.equal(clearNote("I", { code: 65, line: "SKIP this pane was already cleared" }), "");
   assert.equal(clearNote("H", { code: 65, line: "SKIP handoff note is older than 10 min" }), "Didn't clear H: handoff note is older than 10 min.");
   assert.equal(clearNote("H", { code: 1, line: "CLEARED H a -> b; NOT woken (pane never idle)" }), "H cleared, but the wake line didn't go in. Send it a message to start it.");
   assert.equal(clearNote("H", { code: 1, line: "TIMEOUT /clear sent, no new session id seen; not woken" }), "Clear of H didn't finish: TIMEOUT /clear sent, no new session id seen; not woken");

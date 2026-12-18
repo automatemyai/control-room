@@ -152,14 +152,18 @@ function registerActions(deps) {
       if (stop && !/^\/model\b/.test(t.trim())) throw new Error(`It is stopped at its ${stop} limit, so nothing was sent. Move it to Opus first: + then Model then Opus (or the banner above the list).`);
       if (MCP_RE.test(t)) throw new Error("/mcp opens Connectors in Control Room; it is never sent to the agent.");
       // An unknown /word is refused once; the same text sent again right after goes (lib/commands.js unknownCommand).
-      const list = deps.commandsOf && refusedTypo.get(key) !== t ? deps.commandsOf(key) : null;
+      const again = refusedTypo.get(key) === t;
+      const list = deps.commandsOf && !again ? deps.commandsOf(key) : null;
       const typo = Array.isArray(list) ? unknownCommand(t, list) : null;
       if (typo) { refusedTypo.set(key, t); throw new Error(typo); }
       refusedTypo.delete(key);
+      // Sent anyway: Claude Code refuses an unknown /word on screen and writes no transcript row, so the doors' pending
+      // echo of it would sit at the chat's bottom for 10 minutes ("/claer", the user 2026-12-17 4:12 PM CST). unknown: drop it.
+      const unknown = again && !button;
       // His answer to a question asked before the lane's latest clear carries Control Room's first line naming it (lib/clearask.js).
       const out = button || !deps.chatItems ? t : ClearAsk.withAsk(t, deps.chatItems(key), Central.time, Central.label);
       await composer.sendText(key, out, button ? { button } : {}); sentByHim(key);
-      if (!holdClear && !holdCompact) return {};
+      if (!holdClear && !holdCompact) return unknown ? { unknown: true } : {};
       holds[key] = { note: t, after, at: Date.now(), ...(holdCompact ? { word: "compact" } : {}) }; saveHolds(); sayClear(key, "");
       return { held: true };
     }),
@@ -303,6 +307,7 @@ function registerActions(deps) {
       const list = [...new Set(Array.isArray(keys) ? keys : [])].filter(validKey);
       if (!list.length) throw new Error("Tick at least one agent.");
       const b = { id: Date.now().toString(36), kind: BROADCAST_KINDS.has(kind) ? kind : "free", text: body, at: Date.now(), keys: list, results: {} };
+      b.clear = !!(opts && opts.clear === true) && b.kind !== "hold"; // "Clear when done": the switch alone decides (lib/broadcast.js clearsOn)
       // One at a time: each send reads that pane's screen first, then types. An Update relaunch waits while any runs.
       broadcasting++;
       try { for (const key of list) {

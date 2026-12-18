@@ -24,8 +24,12 @@ const AUTO_TAG = /^\[([A-Z][A-Za-z0-9 '·-]{0,38}[A-Za-z0-9])\]\s+\S/;
 const AUTO_LINES = [[/^Clear refused:\s*\S/, "Clear refused"], [/^Compacted\. Resume from your notes\.$/, "Compacted"],
   // The line typed into an agent restarted for an account switch (a report, 2026-12-11: drawn as the user's own bubble).
   [/^Restarted after the account switch\.\s/, "Restarted"]];
+// The one form every Control Room line moves to (his 12-17): "[Control Room: <kind>] text" → the kind, first letter capital.
+const CR_TAG = /^\[Control Room: ([a-z0-9][^\[\]\n]{0,60}?)\]\s+\S/i;
 function autoLabel(text) {
-  const t = String(text || "").trim(), m = t.match(AUTO_TAG);
+  const t = String(text || "").trim(), c = t.match(CR_TAG);
+  if (c) return c[1].charAt(0).toUpperCase() + c[1].slice(1);
+  const m = t.match(AUTO_TAG);
   if (m) return m[1];
   const hit = AUTO_LINES.find(([re]) => re.test(t));
   return hit ? hit[1] : null;
@@ -235,7 +239,7 @@ function clearAfterCommand(blocks) {
   // divider and the wake line, drawing the one clear twice (the user's 11:19 AM CST screenshot, 2026-11-10).
   for (let i = 0; i < out.length; i++) {
     const w = out[i];
-    if (!w || w.type !== "note" || w.divider || !isWake(w.text)) continue;
+    if (!w || w.type !== "note" || w.divider || !(w.wake || isWake(w.text))) continue;
     let near = false;
     for (let j = i - 1; j >= 0 && out[j]?.type !== "user" && !near; j--) near = Boolean(out[j]?.divider);
     if (!near) out[i] = { type: "note", text: "Cleared", divider: true, id: w.id, ts: w.ts || 0 };
@@ -326,9 +330,11 @@ function fold(items, opts = {}) {
     if (it.kind === "user") endTurn();
     const ran = it.kind === "user" ? ranOf(it.text) : null;
     if (ran) blocks.push({ type: "ran", id: it.id, ts: it.ts || 0, text: it.text, ...ran });
+    // A wake under the new label ("[Control Room · automatic: Cleared]", his 12-17): the same quiet line under the divider.
+    else if (it.kind === "user" && it.button && !it.button.his && it.button.name === "Cleared") blocks.push({ type: "note", text: it.text, wake: true, id: it.id, ts: it.ts || 0 });
     // A button's pre-written text is not the user's message: one quiet line on the user's side that opens to the text. Where the
     // words are the user's own (", his words") it stays the user's bubble.
-    else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name, it.text) });
+    else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name, it.text, it.button.source) });
     // A Sent note typed before it carried its tag (the email-draft cards' sentNoteText): the same quiet line.
     else if (it.kind === "user" && SENT_NOTE.test(String(it.text || "").trim())) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf("Email sent") });
     // The self-clear script's wake line is not the user's message: a quiet line under the "Cleared" divider (lib/pastchats.js).
@@ -416,7 +422,7 @@ function fold(items, opts = {}) {
     const slash = !p.held && /^\/[a-z][\w:-]*(\s|$)/i.test(String(p.text).trim()) && String(p.text).length < 200;
     // hid: a message still held in this app (never one already typed into the pane) can be pulled back (its ×).
     // A button's send shows as the quiet line it will become, never first as the user's bubble.
-    const line = !p.held && p.button && !p.button.his ? { type: "sent", id: "sent:" + p.at, ts: 0, text: p.text, label: Btn.lineOf(p.button.name, p.text), queued: true } : null;
+    const line = !p.held && p.button && !p.button.his ? { type: "sent", id: "sent:" + p.at, ts: 0, text: p.text, label: Btn.lineOf(p.button.name, p.text, p.button.source), queued: true } : null;
     if (!arrived && line) early.push(line);
     else if (!arrived && slash) early.push({ type: "note", text: String(p.text).trim().replace(/\s+/g, " ") });
     else if (!arrived && p.at !== Infinity && duringCompact) early.push({ type: "user", text: p.text, images: 0, queued: true, after: "Sends after compact" });

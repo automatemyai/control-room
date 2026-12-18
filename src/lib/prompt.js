@@ -310,4 +310,8 @@ function literalKeys(target, s) {
   return [...(body ? [["send-keys", "-t", target, "-l", "--", body]] : []), ...(semis ? [["send-keys", "-t", target, "-H", ...Array(semis).fill("3b")]] : [])];
 }
 
-module.exports = { inputBox, tailOurs, digitCard, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn };
+// Every tmux call that types `text` into `target`, line breaks as C-j (a new line in the box, never Enter): a labelled
+// two-line message typed outside the composer (a wake, the restarter's line). No Enter at the end.
+const typeKeys = (target, text) => keystrokesFor(text).flatMap((s) => (s.key ? [["send-keys", "-t", target, s.key]] : literalKeys(target, s.literal)));
+
+module.exports = { inputBox, tailOurs, digitCard, modeFromScreen, keystrokesFor, typeKeys, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn };

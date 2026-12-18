@@ -136,7 +136,7 @@ test("a broadcast types into each ticked lane in turn; a lane that refuses keeps
   const b = w.store.get("broadcasts")[0];
   assert.deepEqual(b.keys, ["A", "B", "E"], "an unknown lane is dropped");
   assert.deepEqual(b.results, { A: "sent", B: "sent", E: "sent" }, "B's leftover text is cleared by one Ctrl+C first");
-  assert.deepEqual([pane(w, "A").submitted, pane(w, "B").submitted, pane(w, "E").submitted], Array(3).fill(["[button: Broadcast]\nWrap up and report."]), "typed under the button's tag line (lib/buttontag.js)");
+  assert.deepEqual([pane(w, "A").submitted, pane(w, "B").submitted, pane(w, "E").submitted], Array(3).fill(["[Control Room · button click: Broadcast]\nWrap up and report."]), "typed under the button's tag line (lib/buttontag.js)");
   // One lane at a time: E's first key comes after A's Enter.
   const flat = w.tmux.calls.filter((c) => c[0] === "send-keys").map((c) => c[c.indexOf("-t") + 1] + " " + c[c.length - 1]);
   assert.ok(flat.indexOf("=cc:=A Enter") < flat.findIndex((x) => x.startsWith("=cc:=E")));

@@ -28,6 +28,9 @@
 // - switches the user's Claude account on the user's click: asks the lanes, swaps the sign-in, guards it, watches the lane watchdog
 //   bring every lane back (account.js; the sign-ins stay in main's memory, keychain to keychain).
 
+// A Mac app starts with no LANG, so every child inherited none and tmux printed a tab in a "#{…}\t#{…}" format as
+// "_" (measured 12-17: every Wrap up clear said "no live session"). Its children get a UTF-8 locale unless one is set.
+if (!process.env.LC_ALL && !process.env.LC_CTYPE && !process.env.LANG) process.env.LC_CTYPE = "en_US.UTF-8";
 const { app, BrowserWindow, ipcMain, screen, shell, clipboard, powerMonitor, safeStorage, session, dialog, protocol, nativeImage, systemPreferences } = require("electron");
 // First, before any module of ours: a dev snapshot never shows an error dialog (snapshot-guard.js).
 require("./snapshot-guard").install({ dialog, exit: (code) => app.exit(code) });
@@ -70,8 +73,9 @@ const { PaneLocks } = require("./panelock");
 const { fromAppWindow } = require("./guard");
 const { clampBounds } = require("../lib/bounds");
 const { badgeCount, badgeText } = require("../lib/ui");
+const VisibleNote = require("../lib/visiblenote");
 const { parseDialog, cardFor, cardNote, promptWatch, phantomHold, phantomHead, cantReadEntry, CANT_READ_SCREENS_MAX, stampBlock, chromeRefusal, CHROME_REFUSED, fingerprint } = require("../lib/dialog");
-const { inputBox, modeFromScreen } = require("../lib/prompt");
+const { inputBox, modeFromScreen, typeKeys } = require("../lib/prompt");
 const { registerActions } = require("./actions");
 const { startPermit } = require("./permit");
 const { startNotesDoor } = require("./notesdoor");
@@ -1717,7 +1721,7 @@ app.whenReady().then(async () => {
     if (!r.moved) return r;
     try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "chrome-refusals.log"), `${new Date().toISOString()} ${key} refused\n`); } catch { /* log only */ }
     let tries = 0;
-    const go = () => composer.sendText(key, CHROME_REFUSED, { note: true }).catch(() => { if (++tries < 20) setTimeout(go, 1000); });
+    const go = () => composer.sendText(key, CHROME_REFUSED, { note: true, button: Button.of("chromeRefused") }).catch(() => { if (++tries < 20) setTimeout(go, 1000); });
     setTimeout(go, 1000);
     return r;
   };
@@ -1770,7 +1774,7 @@ app.whenReady().then(async () => {
           const d = depsFor(claudePath());
           paneLocks.with(key, "wake", async () => {
             if (!(await CA.boxClear(d, pane))) throw new Error("box");
-            await d.tmux(["send-keys", "-t", pane, "-l", SC.WAKE_LINE]);
+            for (const args of typeKeys(pane, SC.CR_WAKE_LINE)) await d.tmux(args);
             await d.tmux(["send-keys", "-t", pane, "Enter"]);
           }, (what) => new Error(`busy (${what})`))
             .then(() => { queue.delete(key); log(key, `woken in ${s.sessionId}`); })
@@ -1853,7 +1857,7 @@ app.whenReady().then(async () => {
             const d = depsFor(require("./claudebin").findClaude());
             paneLocks.with(w.key, "wake", async () => {
               if (!(await CA.boxClear(d, pane))) throw new Error("box");
-              await d.tmux(["send-keys", "-t", pane, "-l", UQ.WAKE_LINE]);
+              for (const args of typeKeys(pane, UQ.WAKE_LINE)) await d.tmux(args);
               await d.tmux(["send-keys", "-t", pane, "Enter"]);
             }, (what) => new Error(`busy (${what})`)).then(() => finish(pane, w.key, "woken"), () => { w.busy = false; });
           }
@@ -2259,7 +2263,18 @@ app.whenReady().then(async () => {
   };
   // Off without config browsersDir: no live view, no Unlisted Chrome (snapshot and state-api treat null as none).
   if (CONFIG.browsersDir()) {
-    browsers = createBrowsers({ dir: CONFIG.browsersDir(), keys: AGENTS.map((a) => a.key), nameOf: loginName, robotPrefix: CONFIG.robots().prefix, onChange: schedulePush, onHand: onHand || undefined });
+    // The visible-window note (lib/visiblenote.js): one labelled line per browser entry, at its agent's turn end. Never in
+    // the dev snapshot. State in the store, so a relaunch never repeats a note.
+    const onVisible = devSnapshot.snapshotMode() ? undefined : ({ live, headed }) => {
+      const r = VisibleNote.step(store.get("visibleNotes") || {}, { live, headed, now: Date.now(), user: CONFIG.userName(),
+        statusOf: (key) => (validKey(key) && isRunning(key) ? laneStatus(key) : null) });
+      store.set("visibleNotes", r.state);
+      for (const n of r.send) {
+        composer.sendText(n.chat, n.text, { idleOnly: true, button: Button.of("visibleWindow") })
+          .catch(() => { store.set("visibleNotes", VisibleNote.unsent(store.get("visibleNotes") || {}, n.id)); });
+      }
+    };
+    browsers = createBrowsers({ dir: CONFIG.browsersDir(), keys: AGENTS.map((a) => a.key), nameOf: loginName, robotPrefix: CONFIG.robots().prefix, onChange: schedulePush, onHand: onHand || undefined, onVisible });
     if (!devSnapshot.snapshotMode()) browsers.start();
   }
 

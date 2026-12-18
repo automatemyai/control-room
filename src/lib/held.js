@@ -115,11 +115,20 @@ function toStore(list) {
   return keep.map(({ id, draft, ...h }) => ({ ...h,
     ...(draft ? { draft: { text: String(draft.text || ""), files: (draft.files || []).filter(Boolean).map(({ name, path }) => ({ name, path })) } } : {}) }));
 }
+// A saved "isn't a command" card for a bare /word is not put back: main forgets the refusal when it restarts, so its
+// "Send it again" would only refuse again ("/claer" under the Integrator's chat after every Update, 2026-12-18 8:35 AM CST).
+const TYPO_CARD = (h) => !!h.failed && / isn't a command\./.test(h.failed) && /^\/\S+$/.test(h.text.trim());
 function fromStore(raw) {
-  try { return toStore(JSON.parse(raw)); } catch { return []; }
+  try { return toStore(JSON.parse(raw)).filter((h) => !TYPO_CARD(h)); } catch { return []; }
+}
+// A send that went out drops the red "Not sent" card of the same text: it has been sent (the second, "anyway" send of an
+// unknown /word left its first card behind for good).
+function sentDrop(list, text) {
+  const all = Array.isArray(list) ? list : [], t = String(text || "").trim();
+  return all.filter((h) => !(h && h.failed && String(h.text || "").trim() === t));
 }
 
-const api = { cancel, turnBegan, mayPush, sendNow, putBack, restore, compactCancelNote, holdKind, mayFlush, backOnline, toStore, fromStore, ALREADY };
+const api = { cancel, turnBegan, mayPush, sendNow, putBack, restore, compactCancelNote, holdKind, mayFlush, backOnline, toStore, fromStore, sentDrop, ALREADY };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRHeld = api;
 }

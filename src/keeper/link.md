@@ -52,7 +52,7 @@ user turns this off on that Mac.
 
   `<agent>` is the other agent's key, letter or whole name; `<Mac>` is the linked Mac's name in Settings › Devices.
   A short one-line message may stand in place of `--file <text file>`. Plain text, at most 8,000 characters.
-- **What the other agent gets**: `[From <sender> on <sender's Mac>] <text>`. Control Room names the sender from the
+- **What the other agent gets**: `[Control Room · from <sender> on <sender's Mac>: Message]`, then `<text>` on the next line. Control Room names the sender from the
   process that ran the command, never from the message. Its chat draws it as a quiet "Message from <sender> on
   <Mac>" line, not the user's bubble.
 - **Only an idle agent takes one.** Busy, not running, offline, stopped at a limit: refused at once with the reason

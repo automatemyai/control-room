@@ -241,15 +241,16 @@ function userText(text, images) {
   // An agent's message from a linked Mac (addons/link/lib-agentsend.js tagLine; SPEC "Agents' messages across Macs"):
   // Control Room typed it into the box, so the row is a user row. It is drawn as a quiet "Message from W on Laptop"
   // line that opens to its words, and counts as a peer's message everywhere: never the user's bubble or the user's word.
-  const far = FAR_TAG.exec(t);
-  if (far) {
-    const body = t.slice(far[0].length).trim(), who = `${far[1]} on ${far[2]}`;
+  // The new label carries the same thing as "[Control Room · from W on Laptop: Message]\n<words>" (lib/buttontag.js crParse).
+  const far = FAR_TAG.exec(t), cr = far ? null : Button.crParse(t);
+  if (far || (cr && cr.source === "agent")) {
+    const body = far ? t.slice(far[0].length).trim() : cr.body, who = far ? `${far[1]} on ${far[2]}` : cr.from;
     return [{ kind: "note", peer: true, text: "Message from " + who, from: who, head: oneLine(body.split("\n").find((l) => l.trim()) || "", 120), body: body.slice(0, PEER_BODY_MAX) }];
   }
   // A button's send (lib/buttontag.js): the tag is taken off here, once, so everything that finds a message by its
   // opening words (the compact gate, broadcast replies, the robots' fix, the pending echo) reads the text alone.
   const bt = Button.parse(t);
-  if (bt) return [{ kind: "user", text: clip(bt.body, MAX_TEXT), images: imgCount, button: { name: bt.name, his: bt.his } }];
+  if (bt) return [{ kind: "user", text: clip(bt.body, MAX_TEXT), images: imgCount, button: { name: bt.name, his: bt.his, ...(bt.source ? { source: bt.source } : {}) } }];
   return [{ kind: "user", text: clip(t, MAX_TEXT), images: imgCount }];
 }
 

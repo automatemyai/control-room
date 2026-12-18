@@ -19,7 +19,7 @@ const { execFile } = require("child_process");
 const R = require("../lib/restarter");
 const { TMUX_SESSION, PANE_FORMAT, createRoster, sessionName, looksLikeClaude, buildSockMap } = require("../lib/agents");
 const { pidsFromSessionFiles, sessionsByKey, mergeSockMaps, needsPs } = require("../lib/sessions");
-const { inputBox } = require("../lib/prompt");
+const { inputBox, typeKeys } = require("../lib/prompt");
 const { parseDialog } = require("../lib/dialog");
 const OB = require("../lib/onboard");
 const { limitOfRow } = require("../lib/limits");
@@ -420,7 +420,7 @@ async function clearOwn(d, pane, templates, min) {
 async function typeLine(d, pane, line) {
   const b = await boxNow(d, pane);
   if (!(b.found && b.empty && !b.card)) return "busy";
-  await d.tmux(["send-keys", "-t", pane, "-l", line]);
+  for (const args of typeKeys(pane, line)) await d.tmux(args);
   if (!(await waitBox(d, pane, (x) => x.found && !x.empty))) return "missed";
   for (let i = 0; i < 2; i++) {
     await d.tmux(["send-keys", "-t", pane, "Enter"]);

@@ -38,6 +38,7 @@ Config `browsersDir`: an absolute folder (`config.md`). Unset = no live view and
 | `login` | no | Left out = the name in the file name. 60 characters are kept. |
 | `startedAt` | no | When it started: milliseconds, or an ISO time. |
 | `port` | no | A fixed debugging port, 1024–65535, for a launch that pins one. |
+| `window` | no | `"asked"` (the user asked for a window) or `"site"` (a site refuses a headless sign-in). Either one stops the visible-window note below. Anything else reads as not said. |
 | `waitingSince` | no | A time (as `startedAt`): the browser waits on the user. Counts only while `viewOff` is `false`. |
 
 - **The owner decides where it shows.**
@@ -126,10 +127,21 @@ note to go by.
    false`, the roster key as `agent`, and a `pid` that lives as long as the browser. Start Chrome with its own
    profile folder and a debugging port. The launcher should remove its entry when it closes the browser; Control
    Room removes it anyway once the `pid` is gone.
+   🚨 **Headless by default: `--headless=new`.** The live view and the hand-over (Needs you, Take control, Done) are
+   how the user sees the page and signs in, so a window on their screen is never needed for that. A real window
+   only when the user asks for one, or a site refuses a headless sign-in; say which in the launcher's own words.
+   Write this rule into the project's own notes in those words ("headless by default"), not only "can run
+   headless", or its agents will pick a window. A launcher that opens a window on purpose writes `"window": "asked"`
+   or `"site"` in the entry; otherwise Control Room types one line labelled "[Control Room · automatic: Visible window]" into the
+   agent's chat at its turn end, asking it to reopen headless or say why not. It never closes the browser.
 5. Only if they want the hand-over loop: build the agent's half of the four marks above into that same code.
 
 Not measured from this guide: the exact Chrome flags for their launcher. Read what their browser library does
-(some drive Chrome through a pipe and open no port; then there is a line, never a picture).
+(some drive Chrome through a pipe and open no port; then there is a line, never a picture). A launcher that pins its
+port (`--remote-debugging-port=<n>`) should put that port in the entry's `port`; one launcher saw no
+`DevToolsActivePort` file in that case. Whether a
+headless Chrome started with `--remote-debugging-port=0` writes `DevToolsActivePort` and streams in the tile is
+unmeasured: check it on the first launcher that does it.
 
 ## Check
 

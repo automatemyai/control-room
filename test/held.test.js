@@ -166,3 +166,13 @@ test("coming up: held until its agent is up, then out like a send-now", () => {
   const back = H.backOnline([{ id: "2", text: "x", whenBack: true }], () => H.holdKind({ coming: true }));
   assert.deepEqual(back[0], { id: "2", text: "x", whenUp: true });
 });
+
+test("a typo'd /word's red card: dropped once the same text goes out, and never put back from storage", () => {
+  const failed = "Not sent: /claer isn't a command. Did you mean /clear? Send it again to send it anyway.";
+  const list = [{ id: "1", text: "/claer", failed }, { id: "2", text: "hi", afterPrompt: true }];
+  assert.deepEqual(H.sentDrop(list, "/claer").map((h) => h.id), ["2"]);
+  assert.deepEqual(H.sentDrop(list, "/clear").map((h) => h.id), ["1", "2"], "another text keeps it");
+  assert.deepEqual(H.sentDrop([{ id: "3", text: "hi", afterPrompt: true }], "hi").map((h) => h.id), ["3"], "only a failed card");
+  const stored = JSON.stringify([{ text: "/claer", failed }, { text: "/foo bar baz", failed: "Not sent: /foo isn't a command. Send it again to send it anyway." }, { text: "/x", failed: "Not sent: the Mac is not reachable." }]);
+  assert.deepEqual(H.fromStore(stored).map((h) => h.text), ["/foo bar baz", "/x"], "a bare /word's typo card is dropped; words or another refusal stay");
+});

@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseLines } = require("../src/lib/transcript");
-const { parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf, entryKeys, deriveFlush, durationText,
+const { parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, parseRefLog, pushTimes, cycleOf, fixCycleOf, entryKeys, deriveFlush, durationText,
   STALE_MS, holdOf } = require("../src/addons/flush/lib");
 
 const T0 = Date.parse("2026-11-04T23:10:00Z");
@@ -417,6 +417,30 @@ test("push three: a fix after the flush is Done reopens it for the named lanes o
 test("a fix before push one is part of the flush, not push three", () => {
   const v = flushAt(6, { head: [READ], lanes: { A: [peer("flush 1200: fix\nAlso this.", min(4))] } });
   assert.deepEqual([v.title, v.label, v.fix], ["Flush 1200", "Committing", undefined]);
+});
+
+// Flush 1413 (2026-12-17): closed, Web checks red on the branch, "flush N: fix" to the gate-fix lanes, gate fixes on top,
+// then main moved. The fix is inside "Pushing", never a restart at "Fix · Getting ready".
+test("a gate fix between the close and push one stays in Pushing; main's reflog times push one", () => {
+  const fix = { A: [peer("flush 1200: fix\nWeb checks red on your test.", min(11))] };
+  let v = flushAt(12, { head: [CLOSE, READ], lanes: fix });
+  assert.deepEqual([v.title, v.label, v.fix], ["Flush 1200", "Pushing · Fixing gate", undefined]);
+  assert.deepEqual(stage(v, "A"), ["flush", "Fixing gate", "go"]);
+  assert.deepEqual(stage(v, "B"), ["flush", "Committed", "go"]);
+  // Main moves at min 14 with the gate fix (committed min 12) on top of the close (committed min 10).
+  const sha = (ch) => ch.repeat(40);
+  const text = [`${sec(min(12))}\t${sha("c")}\ttest(a): the gate fix`, `${sec(CLOSE[0])}\t${sha("b")}\t${CLOSE[1]}`, `${sec(READ[0])}\t${sha("a")}\t${READ[1]}`].join("\n");
+  const ref = parseRefLog(`origin/main@{${sec(min(14))}}\t${sha("c")}\norigin/main@{${sec(min(-60))}}\t${"0".repeat(40)}`);
+  const origin = pushTimes(parseGitLog(text), ref);
+  assert.deepEqual(origin.map((c) => c.at), [min(14), min(14), min(14)]);
+  const tracks = (m) => ({ A: track([peer("flush 1200: full", min(0)), ...fix.A]), B: track([peer("flush 1200: full", min(0))]), Integrator: track([]) });
+  v = deriveFlush({ tracks: tracks(), head: parseGitLog(text), origin, now: min(15) });
+  assert.deepEqual([v.label, v.fix], ["Checks", undefined], "push one is when main took the close, so the fix came before it");
+  // Commit times alone (no reflog): the old reading, push three at "Fix · Getting ready".
+  v = deriveFlush({ tracks: tracks(), head: parseGitLog(text), origin: pushTimes(parseGitLog(text), []), now: min(15) });
+  assert.equal(v.label, "Fix · Getting ready");
+  // A reflog entry older than a commit never moves it earlier.
+  assert.equal(pushTimes(parseGitLog(text), [{ at: min(1), sha: sha("c") }])[0].at, min(12));
 });
 
 test("\"flush N: cancelled\" ends that flush; a part given after it opens it again", () => {

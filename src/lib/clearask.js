@@ -15,8 +15,9 @@ const MAX_Q = 300;
 const clean = (l) => String(l).replace(/^(?:[\s>*_`#•-]+|\d+[.)]\s+)+|[\s*_`]+$/g, "").replace(/\*\*/g, "").trim();
 const linesOf = (t) => String(t ?? "").split("\n").map(clean).filter(Boolean);
 const isDivider = (it) => !!it && it.kind === "note" && it.divider && String(it.text || "").trim() === "Cleared";
-// A user row that is his words: not the wake line, not a typed command (the clear's own "/clear").
-const isHis = (it) => { const t = String((it && it.text) || "").trim(); return !!it && it.kind === "user" && t !== WAKE && t !== REPLY_WAKE && !OLD_WAKES.includes(t) && !t.startsWith("/"); };
+// A user row that is his words: not the wake line, not a typed command (the clear's own "/clear"), not a Control Room
+// label's text (the transcript takes the label off and keeps it as button; ", his words" stays his).
+const isHis = (it) => { const t = String((it && it.text) || "").trim(); return !!it && it.kind === "user" && t !== WAKE && t !== REPLY_WAKE && !OLD_WAKES.includes(t) && !t.startsWith("/") && !/^\[Control Room(?::| ·) /.test(t) && !(it.button && !it.button.his); };
 
 // The question in one reply: the lines under "For you" (the heading's own text too), else every line ending in "?".
 function questionOf(text) {

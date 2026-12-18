@@ -68,7 +68,7 @@ function contextTokens(lines) {
 
 // Control Room's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
 // WAKE_LINE —, a refusal) and the button tag before them; tagged ("[Cleared] …", 12-16) or the untagged lines before.
-const LIFECYCLE = /^\s*(?:\[button:[^\]\n]*\]\s*\n\s*)?(Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
+const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[Control Room · [^\]\n]*\])\s*\n\s*)?(\[Control Room · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 
@@ -232,6 +232,8 @@ function clearRefusal({ agent, note, lastClearMs, noteMs = 0 }) {
   return null;
 }
 const refusedLine = (why) => `[Clear refused] ${why}. Fix it and run the clear again.`;
+// The same refusal as hooks/cr-clear.mjs types it: the label line, then the words (his 12-17).
+const crRefusedLine = (why) => `[Control Room · automatic: Clear refused]\n${why}. Fix it and run the clear again.`;
 // A typed /clear that never ran twice (a new turn began as it landed: a peer message, the user's own input).
 const TIMEOUT_WHY = "the typed /clear never ran twice (a new turn began as it landed); re-save your note";
 // Said at launch when a plain clear starts while a flush runs (hooks/cr-clear.mjs).
@@ -359,8 +361,12 @@ function paneOwner(records, { ttys = new Map(), paneTty = "", keepPid = 0 } = {}
 
 // Every line Control Room types into a pane starts "[Tag] " (his 2:38 PM CST 12-16); the chat draws it as a quiet line.
 const WAKE_LINE = "[Cleared] Read your handoff note and continue.";
+// The same wake as Control Room types it itself (a fresh restart, main.js): the label line, then the words (his 12-17).
+const CR_WAKE_LINE = "[Control Room · automatic: Cleared]\nRead your handoff note and continue.";
 // Typed instead when the user is waiting (userWaiting), whatever the note's line 1 says.
 const REPLY_WAKE_LINE = "[Cleared] The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+// The same, as hooks/cr-clear.mjs types it: the label line first (his 12-17).
+const CR_REPLY_WAKE_LINE = "[Control Room · automatic: Cleared]\nThe user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 
 // The user is waiting on the turn that started the clear: their last typed message came before the clear started and
 // no turn of this session ended (Stop in events.jsonl) between the two (a keeper report 2026-12-16: an agent answered
@@ -380,9 +386,9 @@ function userWaiting(lines, sid, lastHumanMs, startIso) {
 
 // Claude Code rewrites a session's record (~/.claude/sessions/<pid>.json) on each status change, so a read in that
 // instant finds no live session for a pane whose agent is right there (the Clear button, his 2026-12-16 1:36 PM CST
-// report: "no live session" as the agent signed off). Asks read() up to `tries` times, waitMs apart; the first
-// answer wins, null only when every try missed.
-async function steadyRecord(read, { tries = 4, waitMs = 750, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+// report: "no live session" as the agent signed off; again 12-17 6:41 AM CST past a ~2 s window, so ~11 s now). Asks
+// read() up to `tries` times, waitMs apart; the first answer wins, null only when every try missed.
+async function steadyRecord(read, { tries = 12, waitMs = 1000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   for (let i = 0; i < tries; i++) {
     if (i) await sleep(waitMs);
     const r = read();
@@ -394,7 +400,7 @@ async function steadyRecord(read, { tries = 4, waitMs = 750, sleep = (ms) => new
 module.exports = {
   steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
-  DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
+  DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
+  NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, crRefusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

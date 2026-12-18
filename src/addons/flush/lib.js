@@ -115,6 +115,31 @@ function parseGitLog(text) {
   return out;
 }
 
+// `git log -g --date=unix --format=%gd%x09%H <remote ref>` → [{ at (ms), sha }]: when this Mac saw the ref move.
+function parseRefLog(text) {
+  const out = [];
+  for (const line of String(text ?? "").split("\n")) {
+    const m = line.match(/@\{(\d{9,11})\}\t([0-9a-f]{40})\s*$/);
+    if (m) out.push({ at: Number(m[1]) * 1000, sha: m[2] });
+  }
+  return out;
+}
+
+// origin/main's commits, each timed when main TOOK it (the remote ref's reflog), not when it was committed. Flush 1413
+// (2026-12-17): closed 3:04 PM, gate-fixed on its branch, main moved 3:14 PM; the gate fix's "flush 1413: fix" at
+// 3:05 read as after push one and the view restarted at "Fix · Getting ready". A commit is in the first entry at or
+// after it in the (linear) log; one no entry covers keeps its commit time, and a time only ever moves later.
+function pushTimes(log, reflog) {
+  const idx = new Map((log || []).map((c, i) => [c.sha, i]));
+  const ents = (reflog || []).filter((e) => e.sha && idx.has(e.sha)).map((e) => ({ i: idx.get(e.sha), at: e.at }));
+  if (!ents.length) return log || [];
+  return log.map((c, i) => {
+    let at = Infinity;
+    for (const e of ents) if (e.i <= i && e.at < at) at = e.at;
+    return Number.isFinite(at) && at > c.at ? { ...c, at } : c;
+  });
+}
+
 // The queue-read commits in a parsed log that carry a hash, newest first (main reads each one's manifest once).
 const readCommits = (log) => (log || []).filter((c) => c.sha && READ.test(c.subject));
 
@@ -295,6 +320,9 @@ function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new S
   const fixA = { read: (fl && fl.read) || 0, close: (fl && fl.close) || 0, pushOne: (fo && fo.close) || 0,
     docsRead: (fl && fl.docsRead) || 0, pushTwo: (fo && fo.docsClose) || 0 };
   const cyc = third ? fixA : base;
+  // A gate fix (PUSH-QUEUE step 6: a red Web check on the branch, before main moves): "flush N: fix" after N's close and
+  // before push one. It is inside "Pushing", never a restart (flush 1413, 2026-12-17); its lanes read "Fixing gate".
+  const gateLanes = new Set(third || base.pushOne || !base.close ? [] : held.filter((k) => roles[k].role === "fix" && roles[k].at > base.close));
   const finalOf = (k) => (fixLanes.has(k) ? fixA.pushTwo : base.pushTwo || fixA.pushTwo);
   const pushOneOf = (k) => (fixLanes.has(k) ? fixA.pushOne : base.pushOne);
 
@@ -354,6 +382,7 @@ function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new S
       if (compactedAfter(t, r.at)) lanes[k] = lane("free", null, null);
       else lanes[k] = compacting(t, r.at, now, hookCompacting[k] || 0) ? lane("notes", "Compacting", "spin") : lane("notes", "Writing notes", "go");
     } else if (isFree(k)) lanes[k] = lane("free", null, null);
+    else if (gateLanes.has(k)) lanes[k] = lane("flush", "Fixing gate", "go");
     else if (!p1 && read) lanes[k] = unheld(k, read, fixLanes.has(k) ? fixA.close : base.close) ? lane("flush", "Committed", "go") : lane("flush", "Waiting on commit", "lock");
     else if (!p1) lanes[k] = entries.has(k) ? lane("flush", "Waiting on commit", "lock") : lane("flush", "Getting ready", "go");
     else if (compactedAfter(t, p2)) lanes[k] = lane("flush", ended(t), "done");
@@ -381,7 +410,7 @@ function deriveFlush({ tracks: raw = {}, head = [], origin = [], entries = new S
   // titled "Fix flush N". A fix after its push one is its push three: same title, the step reads "Fix · …".
   const first = own.filter((m) => m.kind !== "released" && m.kind !== "docs" && m.kind !== "cancelled").sort((a, b) => a.at - b.at)[0];
   const emergency = !!first && first.kind === "fix";
-  const label = third && step !== DONE ? `Fix · ${STEPS[step]}` : STEPS[step];
+  const label = third && step !== DONE ? `Fix · ${STEPS[step]}` : gateLanes.size && step === 2 ? `${STEPS[step]} · Fixing gate` : STEPS[step];
   const view = { n, title: (emergency ? "Fix flush " : "Flush ") + n, phase: step === DONE ? "done" : "running", step, label, count: cnt, startedAt, lanes };
   if (third) view.fix = fl || fo ? (fl || fo).k : true;
   // The strip's two times (SPEC "Run strips" › The caption), from the signals above; a running view only, so the done
@@ -445,5 +474,5 @@ function durationText(ms) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}`;
 }
 
-module.exports = { STEPS, DONE, STALE_MS, SETTLE_MS, HOLD_MS, readCommits, parseManifest, parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, cycleOf, fixCycleOf,
+module.exports = { STEPS, DONE, STALE_MS, SETTLE_MS, HOLD_MS, readCommits, parseManifest, parseFlushLine, createTrack, applyTrackItem, signedOffAt, parseGitLog, parseRefLog, pushTimes, cycleOf, fixCycleOf,
   entryKeys, deriveFlush, partDone, holdOf, durationText, inFlush, FLUSH_STALE_MS, landedIn, openRead, heldKeys };

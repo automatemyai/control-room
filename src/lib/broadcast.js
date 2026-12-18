@@ -136,10 +136,21 @@ function signsOffClear(text) {
   const ls = String(text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
   return ls.length > 0 && /^Ready to clear\.*$/.test(ls[ls.length - 1]) && !ls.some((l) => /^not ready:/i.test(l));
 }
+// "Clear when done" (his yes 2026-12-17 7:08 AM CST): on by default for Wrap up, off for the rest, never for Hold.
+const clearsByDefault = (kind) => kind === "wrap";
+const canClear = (kind) => kind !== "hold";
+// The switch decides (his 2026-12-17 8:31 AM CST): on, a lane is cleared as soon as its answer ends, unless it says
+// "Not ready:"; off, never. No sign-off line is needed. The line a non-Wrap-up message gets when the switch is on:
+const CLEAR_LINE = "You'll be cleared as soon as you finish this reply. Only if a clear would break work in flight: say 'Not ready:' and why.";
+const saysNotReady = (text) => String(text ?? "").split("\n").some((l) => /^\W*not ready:/i.test(l.trim()));
+const withClearLine = (text, kind, clear) => clear && kind !== "wrap" && canClear(kind) ? `${text}\n\n${CLEAR_LINE}` : text;
+// A broadcast stored before the switch (no clear field) keeps the old rule: Wrap up clears.
+const clearsOn = (b) => !!b && canClear(b.kind) && (b.clear === true || (b.clear === undefined && b.kind === "wrap"));
+
 function wrapClearsDue(b, replyOf, now) {
-  if (!b || b.kind !== "wrap" || !(now - (Number(b.at) || 0) < WRAP_CLEAR_MS)) return [];
+  if (!clearsOn(b) || !(now - (Number(b.at) || 0) < WRAP_CLEAR_MS)) return [];
   return (b.keys || []).filter((k) => b.results && b.results[k] === "sent" && !(b.clears && b.clears[k]))
-    .filter((k) => { const r = replyOf(k); return !!r && r.done && signsOffClear(r.text); });
+    .filter((k) => { const r = replyOf(k); return !!r && r.done && !saysNotReady(r.text); });
 }
 
 // entries: [{ key, done, text, error, clear? }] (clear: a Wrap up clear's state; refused reads "Not ready") → { waiting[], failed[], clear[], items[] }.
@@ -275,7 +286,7 @@ function notSentText(failed, nameOf) {
   return `Not sent to ${names}. Click the Broadcast pill to see why.`;
 }
 
-const api = { NOT_RUNNING, failWhy, notSentText, SAVED, HOLD_SENDS, savedFor, promptsFrom, CARD_ORDER, cardsFor, promptsFor, defaultRecipients, isClear, parseBack, replyFor, rollUp, wrapClearsDue, signsOffClear, WRAP_CLEAR_MS, firstLine, labelOf, recipNote,
+const api = { NOT_RUNNING, failWhy, notSentText, SAVED, HOLD_SENDS, savedFor, promptsFrom, CARD_ORDER, cardsFor, promptsFor, defaultRecipients, isClear, parseBack, replyFor, rollUp, wrapClearsDue, signsOffClear, saysNotReady, clearsByDefault, canClear, CLEAR_LINE, withClearLine, clearsOn, WRAP_CLEAR_MS, firstLine, labelOf, recipNote,
   UNDO_MS, undoLeft, waitsForUndo, lockLine, pillSummary, rowMarks, PILL_MS, PILL_CLEAR_MS, pillLive, freshness, withRecipients };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRBroadcast = api;

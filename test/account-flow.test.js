@@ -84,8 +84,8 @@ test("prepare → the note is typed into each running lane → ready read from t
   const w = world();
   const r = await w.sw.prepare(JG, "mac");
   assert.equal(r.ok, true, r.error);
-  assert.deepEqual(w.tmux.panes.A.submitted, ["[button: Account switch]\n" + L.SWITCH_NOTE]);
-  assert.deepEqual(w.tmux.panes.Integrator.submitted, ["[button: Account switch]\n" + L.SWITCH_NOTE]);
+  assert.deepEqual(w.tmux.panes.A.submitted, ["[Control Room · button click: Account switch]\n" + L.SWITCH_NOTE]);
+  assert.deepEqual(w.tmux.panes.Integrator.submitted, ["[Control Room · button click: Account switch]\n" + L.SWITCH_NOTE]);
   assert.deepEqual(w.tmux.keysTo("B"), [], "a lane not running is never typed into");
   assert.deepEqual(w.actions.broadcasts(), [], "the note stays out of the replies pill");
   await w.tick(2000);
@@ -274,8 +274,8 @@ test("the note and Ask again name the background tasks that lane runs; a lane wi
   assert.equal(r.ok, true, r.error);
   const named = L.switchNote(["Dev server on 3000", "Watch the deploy"]);
   assert.match(named, /running now: "Dev server on 3000", "Watch the deploy"; /);
-  assert.deepEqual(w.tmux.panes.A.submitted, ["[button: Account switch]\n" + named]);
-  assert.deepEqual(w.tmux.panes.Integrator.submitted, ["[button: Account switch]\n" + L.SWITCH_NOTE]);
+  assert.deepEqual(w.tmux.panes.A.submitted, ["[Control Room · button click: Account switch]\n" + named]);
+  assert.deepEqual(w.tmux.panes.Integrator.submitted, ["[Control Room · button click: Account switch]\n" + L.SWITCH_NOTE]);
   assert.equal(w.store.get("broadcasts")[0].text, L.SWITCH_NOTE, "the stored text stays the shared one");
   assert.deepEqual(w.actions.broadcasts(), [], "still out of the replies pill");
   // One task ended since: Ask again names only what still runs.
@@ -284,7 +284,7 @@ test("the note and Ask again name the background tasks that lane runs; a lane wi
   w.now += 1000;
   const again = await w.sw.askAgain("A");
   assert.equal(again.ok, true, again.error);
-  assert.equal(w.tmux.panes.A.submitted[1], "[button: Account switch]\n" + L.switchNote(["Watch the deploy"]));
+  assert.equal(w.tmux.panes.A.submitted[1], "[Control Room · button click: Account switch]\n" + L.switchNote(["Watch the deploy"]));
   // Its answer to the named note is read like any other.
   w.transcripts.A.items.push({ kind: "user", text: L.switchNote(["Watch the deploy"]), ts: w.now }, { kind: "assistant", text: "Ready to switch.", ts: w.now + 1 }, { kind: "stophook", blocked: false, ts: w.now + 2 });
   w.records.A = { ...w.records.A, lastStop: { at: w.now + 2, sessionId: "s-A", signoff: "switch", bgTasks: 0 } };

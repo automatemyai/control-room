@@ -65,7 +65,7 @@ function pidAlive(pid) {
 // deps: { dir (the config's browsersDir: absolute), keys (the app's agent keys), alive?(pid), onHand?({ chat, login }, "took" | "done"), getJson?, openPage?, socket?(url) (tests), onChange?, now?,
 //         scanMs?, tickMs?, leaseMs?, ackMs?, nameOf?(login) (a login's display name, stamped on each view entry as `name`:
 //         main's comes from the config's loginWords / loginTrim), robotPrefix? (config robots.prefix: a `robot` entry must
-//         start with it; unset = any launchd label) }
+//         start with it; unset = any launchd label), onVisible?({ live, headed }) (every ps read: lib/visiblenote.js) }
 function createBrowsers(d = {}) {
   if (!d.dir) throw new Error("createBrowsers: no dir");
   const dir = d.dir, keys = d.keys || [], robotPrefix = d.robotPrefix || "";
@@ -201,6 +201,12 @@ function createBrowsers(d = {}) {
       const text = await ps();
       // Covered: every live entry (a hidden twin shares its owner's profile, so the owner covers it).
       if (text !== null) unlisted = U.unlistedChromes(text, [...entries.values()]);
+      // The visible-window note (lib/visiblenote.js): every live entry and which of them run a visible window.
+      if (text !== null && d.onVisible) {
+        const live = [...entries.values()];
+        try { d.onVisible({ live: live.map((b) => ({ id: b.id, chat: b.chatKey || null, name: nameOf(b.login), window: b.window || null })), headed: U.headedIds(text, live) }); }
+        catch (e) { console.error("browsers: visible note:", e && e.message); }
+      }
     }
     for (const s of [...sessions.values()]) {
       const b = entries.get(s.id);

@@ -7,13 +7,14 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 const { WaitClock } = require("./waitclock");
-const { createTrack, applyTrackItem, parseGitLog, readCommits, parseManifest, entryKeys, deriveFlush, partDone, holdOf } = require("./lib");
+const { createTrack, applyTrackItem, parseGitLog, parseRefLog, pushTimes, readCommits, parseManifest, entryKeys, deriveFlush, partDone, holdOf } = require("./lib");
 const { markFlushBack, compactingNow } = require("../../lib/state");
 const { projectPath } = require("../../main/config");
 
 const PROJECT = projectPath(); // "" → no project: the flush view stays empty
 const GIT_EVERY_MS = 5000;
 const GIT_ARGS = (ref) => ["-C", PROJECT, "log", "--format=%ct%x09%H%x09%s", "-n", "120", ref, "--"];
+const REFLOG_ARGS = ["-C", PROJECT, "log", "-g", "--date=unix", "--format=%gd%x09%H", "-n", "60", "refs/remotes/origin/main", "--"];
 // The flush manifest as committed at a queue read: what that read froze (lib.js parseManifest). Read once per commit.
 const MANIFEST = "web/src/lib/flush-manifest.json";
 const SHOW_ARGS = (sha) => ["-C", PROJECT, "show", `${sha}:${MANIFEST}`];
@@ -46,7 +47,13 @@ class FlushWatch {
     // GIT_OPTIONAL_LOCKS=0: never take the index lock in a tree the lanes share.
     const opts = { env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } };
     try { this.head = parseGitLog(await this.d.exec("/usr/bin/git", GIT_ARGS("HEAD"), opts)); } catch { /* keep the last read */ }
-    try { this.origin = parseGitLog(await this.d.exec("/usr/bin/git", GIT_ARGS("origin/main"), opts)); } catch { /* keep */ }
+    try {
+      const log = parseGitLog(await this.d.exec("/usr/bin/git", GIT_ARGS("origin/main"), opts));
+      // Each commit timed when main took it (lib.js pushTimes): a gate fix sent between the close and the push is not push three.
+      let ref = [];
+      try { ref = parseRefLog(await this.d.exec("/usr/bin/git", REFLOG_ARGS, opts)); } catch { /* commit times, as before */ }
+      this.origin = pushTimes(log, ref);
+    } catch { /* keep */ }
     try { this.entries = entryKeys(fs.readdirSync(path.join(PROJECT, "docs", "push-queue"))); } catch { this.entries = new Set(); }
     // The newest few queue reads' manifests. A read with no manifest (or a failed show) is kept as null and not asked
     // again: its lanes stay held until the close, as before.

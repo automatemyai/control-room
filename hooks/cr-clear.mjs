@@ -33,7 +33,9 @@ const CONFIG = process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config
 const F = createRequire(import.meta.url)("../src/addons/flush/lib.js");
 const TMUX = process.env.CR_TMUX || (existsSync("/opt/homebrew/bin/tmux") ? "/opt/homebrew/bin/tmux" : existsSync("/usr/local/bin/tmux") ? "/usr/local/bin/tmux" : "tmux");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const tmux = (...a) => execFileSync(TMUX, a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
+// -u: started by the app (no LANG), tmux printed the tab in "#{…}\t#{pane_tty}" as "_", so no session file ever
+// matched the pane and every clear said "no live session" (12-17 6:41 and 7:47 AM CST, all 11 lanes; measured).
+const tmux = (...a) => execFileSync(TMUX, ["-u", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
 
 function tail(file, bytes) {
   try {
@@ -49,9 +51,14 @@ const readJson = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } ca
 
 // The live Claude Code session in this pane: its record's "tmux" field is "<session>:<window>.<pane>".
 // keepPid: the process this run started on; while it lives and names the pane it stays the answer.
+// A miss leaves its reasons in lastMiss for the run log (his 2026-12-17 6:41 AM CST report: the Clear button said "no
+// live session" for a lane that was right there, and nothing recorded why).
+let lastMiss = "";
+const firstLine = (e) => String((e && (e.code || e.message)) || e).split("\n")[0];
 function record(pane, keepPid = 0) {
   let want = null, paneTty = "";
-  try { [want, paneTty = ""] = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id}.#{pane_id}\t#{pane_tty}").trim().split("\t"); } catch {}
+  const miss = [];
+  try { [want, paneTty = ""] = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id}.#{pane_id}\t#{pane_tty}").trim().split("\t"); } catch (e) { miss.push(`tmux: ${firstLine(e)}`); }
   // A command in the pane can start another Claude Code that names the same pane (it inherits TMUX_PANE), headless
   // `claude -p` included: S.paneOwner picks the agent's own, never a headless one off the pane's terminal.
   const named = [];
@@ -62,7 +69,7 @@ function record(pane, keepPid = 0) {
       if (want ? r.tmux !== want : !String(r.tmux || "").endsWith(`.${pane}`)) continue;
       process.kill(r.pid, 0);
       named.push(r);
-    } catch {}
+    } catch (e) { if (!e || e.code !== "ESRCH") miss.push(`${f}: ${firstLine(e)}`); }
   }
   if (named.length) {
     let ttys = new Map();
@@ -79,8 +86,13 @@ function record(pane, keepPid = 0) {
       if (r.tmux && want && r.tmux !== want) continue; // named another pane
       try { process.kill(pid, 0); return r; } catch {}
     }
-  } catch {}
+  } catch (e) { miss.push(`ps: ${firstLine(e)}`); }
+  lastMiss = miss.join("; ") || "no session file names the pane";
   return null;
+}
+// One line in the pane's run log (the Clear button's foreground run writes nothing else there).
+function logRun(pane, text) {
+  try { mkdirSync(STATE, { recursive: true }); writeFileSync(join(STATE, `run-${pane.slice(1)}.log`), `${new Date().toISOString()} ${text}\n`, { flag: "a" }); } catch {}
 }
 const agentOf = (pane) => { try { return S.noteName(tmux("display-message", "-p", "-t", pane, "#{window_name}").trim()); } catch { return null; } };
 const projectOf = (r) => { try { return S.projectFor(S.projectsOf(JSON.parse(readFileSync(CONFIG, "utf8"))), r && r.cwd); } catch { return null; } };
@@ -98,7 +110,8 @@ function noteCheck(agent, r) {
   return { note, noteMs };
 }
 
-function type(pane, text) { tmux("send-keys", "-t", pane, "-l", text); tmux("send-keys", "-t", pane, "Enter"); }
+// A labelled line: its line breaks typed as C-j (a new line in the box, never Enter), then one Enter.
+function type(pane, text) { String(text).split("\n").forEach((l, i) => { if (i) tmux("send-keys", "-t", pane, "C-j"); if (l) tmux("send-keys", "-t", pane, "-l", "--", l); }); tmux("send-keys", "-t", pane, "Enter"); }
 
 // "/clear" opens the slash menu; an Enter sent in the same instant can be lost.
 async function typeSlash(pane, text) {
@@ -124,7 +137,7 @@ async function tellPane(pane, sid, text, pid = 0) {
 
 async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false } = {}) {
   let r0 = await S.steadyRecord(() => record(pane));
-  if (!r0) return console.log("SKIP no live session"), 65;
+  if (!r0) return logRun(pane, `SKIP no live session (${lastMiss})`), console.log("SKIP no live session"), 65;
   let sid = r0.sessionId, transcript = transcriptOf(r0);
   const agent = agentOf(pane), startMs = Date.now(), startIso = new Date(startMs).toISOString();
   const stamp = () => new Date().toISOString();
@@ -132,7 +145,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
   const tell = async (why) => {
     // `at` is the last clear that WENT THROUGH (the loop guard reads it): a refusal keeps it, never sets it.
     if (agent) { mkdirSync(STATE, { recursive: true }); const prev = readJson(stateFile(agent)) || {}; writeFileSync(stateFile(agent), JSON.stringify({ ...(prev.at ? { at: prev.at } : {}), refusedAt: Date.now(), refused: why }) + "\n"); }
-    await tellPane(pane, sid, S.refusedLine(why), r0.pid);
+    await tellPane(pane, sid, S.crRefusedLine(why), r0.pid);
     return console.log(`SKIP ${why}`), 65;
   };
   // Every minute it waits, the run logs why; once the agent has sat idle giveUpMs without the clear going through, it
@@ -197,7 +210,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
     try { screen = screenOf(pane); } catch {}
     const atPrompt = r && (r.status === "idle" || r.status === "shell" || (r.status === "busy" && S.noPromptSince(events(), fresh, sentIso)));
     if (S.heSpokeSince(events(), fresh, sentIso)) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (user already spoke, not woken)`), 0;
-    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, waiting ? S.REPLY_WAKE_LINE : S.WAKE_LINE); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken${waiting ? " (the user was waiting)" : ""}`), 0; }
+    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, waiting ? S.CR_REPLY_WAKE_LINE : S.CR_WAKE_LINE); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken${waiting ? " (the user was waiting)" : ""}`), 0; }
   }
   return console.log(`CLEARED ${agent} ${sid} -> ${fresh}; NOT woken (pane never idle with an empty input box)`), 1;
 }
@@ -223,7 +236,7 @@ const ALREADY = "a clear is already waiting on this pane";
 
 async function preflight(pane) {
   const r0 = await S.steadyRecord(() => record(pane));
-  if (!r0) return "no live session";
+  if (!r0) return logRun(pane, `REFUSED no live session (${lastMiss})`), "no live session";
   const agent = agentOf(pane), { note, noteMs } = noteCheck(agent, r0);
   return S.clearRefusal({ agent, note, lastClearMs: agent && (readJson(stateFile(agent)) || {}).at, noteMs });
 }

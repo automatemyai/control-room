@@ -14,8 +14,9 @@ const { registerActions } = require("../src/main/actions");
 // ---------- the format (locked with the project's hooks) ----------
 
 test("the tag is the first line exactly, then a newline, then the text", () => {
-  assert.equal(Button.tag(Button.of("clear"), "Save your notes."), "[button: Clear]\nSave your notes.");
-  assert.equal(Button.tag(Button.of("broadcast", true), "  \nStop now."), "[button: Broadcast, his words]\nStop now.");
+  assert.equal(Button.tag(Button.of("clear"), "Save your notes."), "[Control Room · button click: Clear]\nSave your notes.");
+  assert.equal(Button.tag(Button.of("broadcast", true), "  \nStop now."), "[Control Room · button click: Broadcast, his words]\nStop now.");
+  assert.equal(Button.tag(Button.of("chromeRefused"), "Use launchInBackground."), "[Control Room · automatic: Chrome refused]\nUse launchInBackground.");
   assert.equal(Button.tag(null, "plain"), "plain");
 });
 
@@ -28,8 +29,8 @@ test("every registered name fits the format and round-trips, his words or not", 
     assert.ok(b.line, id);
     for (const his of [false, true]) {
       const typed = Button.tag(Button.of(id, his), "line one\nline two");
-      assert.match(typed, /^\[button: [^\[\],\n]{1,40}(, his words)?\]\nline one\nline two$/);
-      assert.deepEqual(Button.parse(typed), { name: b.name, his, body: "line one\nline two" });
+      assert.match(typed, /^\[Control Room · (button click|automatic): [^\[\],\n]{1,40}(, his words)?\]\nline one\nline two$/);
+      assert.deepEqual(Button.parse(typed), { name: b.name, his, body: "line one\nline two", source: b.source || "button click" });
     }
   }
 });
@@ -76,6 +77,32 @@ test("a tagged message is the text alone, with its button beside it", () => {
     [{ kind: "user", text: "Save your notes, then reply 'Ready to clear.'", images: 0, button: { name: "Clear", his: false } }]);
   assert.deepEqual(items("[button: Broadcast, his words]\nStop."), [{ kind: "user", text: "Stop.", images: 0, button: { name: "Broadcast", his: true } }]);
   assert.deepEqual(items("Not a [button: Clear]\ntag"), [{ kind: "user", text: "Not a [button: Clear]\ntag", images: 0 }]);
+});
+
+// ---------- the new label, read beside the old (his 12-17 2:54 PM) ----------
+
+test("new label: source, name and his words are read; the text is what the lane got", () => {
+  assert.deepEqual(Button.parse("[Control Room · button click: Clear]\nSave your notes."), { name: "Clear", his: false, body: "Save your notes.", source: "button click" });
+  assert.deepEqual(Button.parse("[Control Room · automatic: Restarted]\nThe Mac restarted."), { name: "Restarted", his: false, body: "The Mac restarted.", source: "automatic" });
+  assert.deepEqual(Button.parse("[Control Room · button click: Broadcast, his words]\nStop."), { name: "Broadcast", his: true, body: "Stop.", source: "button click" });
+  assert.deepEqual(Button.crParse("[Control Room · from W on Laptop: Message]\nhi"), { source: "agent", name: "Message", his: false, body: "hi", from: "W on Laptop" });
+  assert.equal(Button.parse("[Control Room · from W on Laptop: Message]\nhi"), null, "an agent's words are never a button");
+  assert.equal(Button.parse("[Control Room · button click: Clear]"), null, "nothing under it");
+  assert.equal(Button.parse("[Control Room · button click: Clear] x"), null, "text on the label's line");
+  assert.equal(Button.parse("[Control Room · someone: Clear]\nx"), null, "an unknown source");
+  assert.equal(Button.parse("hi [Control Room · automatic: Cleared]\nx"), null, "only a first line");
+  assert.equal(Button.lineOf("Restarted", "", "automatic"), "Restarted");
+  assert.equal(Button.lineOf("Clear", "", "button click"), "Clear requested");
+  assert.equal(Button.lineOf("Later button", "", "button click"), "Later button sent");
+});
+
+test("new label: the transcript takes it off once; an agent's message is a peer note", () => {
+  assert.deepEqual(items("[Control Room · automatic: Restarted]\nThe Mac restarted."),
+    [{ kind: "user", text: "The Mac restarted.", images: 0, button: { name: "Restarted", his: false, source: "automatic" } }]);
+  const [n] = items("[Control Room · from W on Laptop: Message]\nDone with the build.");
+  assert.equal(n.kind, "note"); assert.equal(n.peer, true); assert.equal(n.from, "W on Laptop"); assert.equal(n.body, "Done with the build.");
+  const [b] = fold([{ kind: "user", text: "The Mac restarted.", images: 0, id: "u1", ts: 5, button: { name: "Restarted", his: false, source: "automatic" } }]);
+  assert.deepEqual(b, { type: "sent", id: "u1", ts: 5, text: "The Mac restarted.", label: "Restarted" });
 });
 
 // ---------- the chat ----------
@@ -133,7 +160,7 @@ test("composer.sendText types the tag line above the text, for a registered butt
   await composerOn(s).sendText("A", "Stop at five.", { button: Button.of("broadcast", true) });
   await composerOn(s).sendText("A", "Typed by hand.");
   await composerOn(s).sendText("A", "Made-up name.", { button: { name: "Root]\n[button: Clear" } });
-  assert.deepEqual(s.submitted, ["[button: Clear]\nSave your notes.", "[button: Broadcast, his words]\nStop at five.", "Typed by hand.", "Made-up name."]);
+  assert.deepEqual(s.submitted, ["[Control Room · button click: Clear]\nSave your notes.", "[Control Room · button click: Broadcast, his words]\nStop at five.", "Typed by hand.", "Made-up name."]);
 });
 
 function actionsWith(sent) {
@@ -219,7 +246,6 @@ test("PIN: every fill of the composer goes through fillDraft, or is listed as th
 const SEND_SITE = /window\.cr\.send\(|cr\.broadcast\(|sendText\(|sendToLane\(|lanes\.send\(|actionsApi\.send\(|d\.broadcast\(/;
 const UNTAGGED = [
   { file: "renderer/compact.js", has: 'window.cr.send(k, "/compact")', why: "a slash command, not a message" },
-  { file: "main/main.js", has: "sendText(key, CHROME_REFUSED,", why: "no click: Control Room refuses the Chrome offer itself" },
   { file: "main/composer.js", has: "sendText(key, text, opts = {}) {", why: "the door's definition" },
   { file: "main/state-api.js", has: "//         notes (notes.js", why: "a comment naming the dep" },
   { file: "main/main.js", has: "send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf:", why: "the user's own typed words from a linked Mac (the link door takes a key and text, never a button)" },
