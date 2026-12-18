@@ -41,11 +41,13 @@ if (typeof settingsSection === "function") settingsSection({ id: "devices", labe
       smRow('data-lk="show"', "Link a Mac…") + smRow('data-lk="enter"', "Enter a code…") +
       // The user's switch for agents' messages across Macs (SPEC "Agents' messages across Macs" › The switch): shown
       // once a Mac is linked, on a Mac that can have them. Saved by main; the next push draws what was saved.
-      (D.sendsRow(lkLink()) ? smToggle("data-lk-sends", "Agents can message agents on your other Macs", lkLink().agentSends === true, "Has to be on at both Macs") : "");
+      (D.sendsRow(lkLink()) ? smToggle("data-lk-sends", "Agents can message agents on your other Macs", lkLink().agentSends === true, "Has to be on at both Macs") : "") +
+      (D.directRow(lkLink()) ? smToggle("data-lk-direct", "Phone can open this Mac directly", lkLink().phoneDirect.on === true, "Takes effect after a restart") : "");
   },
   click(e) { // each opens a screen inside Settings
-    const un = e.target.closest("[data-lk-unlink]"), b = e.target.closest("[data-lk]"), sw = e.target.closest("[data-lk-sends]");
+    const un = e.target.closest("[data-lk-unlink]"), b = e.target.closest("[data-lk]"), sw = e.target.closest("[data-lk-sends]"), dw = e.target.closest("[data-lk-direct]");
     if (sw) lkFlipSends(sw);
+    else if (dw) lkFlipSends(dw, "linkPhoneDirect");
     else if (un) lkShowUnlink(un.dataset.lkUnlink);
     else if (b && b.dataset.lk === "show") lkShowCode();
     else if (b && b.dataset.lk === "enter") lkShowEnter();
@@ -67,11 +69,11 @@ function linkTake() {
 
 // The switch's click: drawn flipped at once, saved by main (config linkAgentSends, read live). Not saved: drawn back,
 // with main's reason in the row's state column.
-async function lkFlipSends(sw) {
+async function lkFlipSends(sw, call = "linkAgentSends") {
   if (sw.dataset.busy) return;
   const on = sw.getAttribute("aria-checked") !== "true", say = sw.querySelector(".sm-s");
   sw.dataset.busy = "1"; smSetToggle(sw, on); if (say) say.textContent = "";
-  const r = await window.cr.linkAgentSends(on).catch(() => null);
+  const r = window.cr && typeof window.cr[call] === "function" ? await window.cr[call](on).catch(() => null) : { ok: false, error: "That can't be changed here." };
   delete sw.dataset.busy;
   if (r && r.ok) return;
   smSetToggle(sw, !on);
@@ -439,6 +441,7 @@ function lkFootInner(k) {
     <textarea data-ta="${esc(k)}" data-lkta="${esc(k)}" placeholder="Message ${esc((a && a.name) || "")}" rows="${window.CR_PHONE ? 1 : 2}">${esc(d.text)}</textarea>
     <div class="comp-row">
       ${compTools(k)}
+      <span class="ctx-slot" data-ctx="${esc(k)}">${typeof ctxSlotHtml === "function" ? ctxSlotHtml(k) : ""}</span>
       <span class="lk-on">On ${esc(linkView)}</span>${lkSendBtn(k)}</div>
   </div>`;
 }

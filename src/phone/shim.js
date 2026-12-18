@@ -591,7 +591,7 @@
     linkRunReply: (key, id, text, secret) => call("linkRunReply", secret ? [key, id, text, true] : [key, id, text]),
     linkUpdate: (mac) => call("linkUpdate", [mac]),
     linkUpdateAll: () => call("linkUpdateAll", []),
-    linkOpenPairing: notHere, linkClosePairing: notHere, linkPair: notHere, linkUnlink: notHere, linkAgentSends: notHere,
+    linkOpenPairing: notHere, linkClosePairing: notHere, linkPair: notHere, linkUnlink: notHere, linkAgentSends: notHere, linkPhoneDirect: notHere,
     robotFix: (id) => call("robotFix", [id]),
     outsideAsk: (key) => call("outsideAsk", [key]),
     // The feeding leaderboard: the page's own reads and counts (a fish eating is never the user's activity).
@@ -611,6 +611,7 @@
     noteSend: (id, key) => call("noteSend", [id, key]),
     noteDone: (id, word) => call("noteDone", [id, word || ""]),
     robotLogs: notHere, // Show log is the Mac's Finder
+    pageNoteShot: notHere, // page comments carry words only on the phone (no capture here)
     // Email draft cards: read while a card shows (automatic); Open in the mail app is a plain link here.
     emailDraft: (id, force) => call("emailDraft", [id, force === true], "result", true),
     emailDraftStatus: (id, focus) => call("emailDraftStatus", [id, focus === true], "result", true),

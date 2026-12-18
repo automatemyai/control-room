@@ -434,6 +434,14 @@ function unhold(k, hid) {
   if (r.entry.fill) d.fill = r.entry.fill; // pulled back unchanged, it is still its button's text
 }
 
+// Dismiss on a failed bubble (his click or tap, either door): it goes; unlike the ×, nothing returns to the draft.
+function dismissHeld(k, hid) {
+  const r = CRHeld.cancel(held[k], hid, flushHeld.sending?.[k]);
+  if (r.error) { say(k, r.error); renderLog(k); return; }
+  held[k] = r.list;
+  renderLog(k);
+}
+
 // Send now on a waiting bubble (ruled 2026-11-20 3:53 PM CST; the user's click or tap, either door): the message stops
 // waiting and goes ahead of the other held ones, past a flush lock, to a working lane at its next step. A prompt
 // open at that moment: it waits for the user's answer instead. The text never visits the draft.

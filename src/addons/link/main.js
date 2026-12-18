@@ -37,13 +37,14 @@ const D = require("./lib-devices");
 const ALL_WAIT_MS = 15 * 60 * 1000; // Update all: how long one Mac may take to come back on its new version
 const ALL_TICK_MS = 5000;
 
-function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, update = null, updateStatus = null, alertKey = null, version = "", runs = null, box = null, broadcasts = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, phoneDirect = null, update = null, updateStatus = null, alertKey = null, version = "", runs = null, box = null, broadcasts = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
   const pairing = createPairing({ now, log });
   // The user's switch for agents' messages, read each time it matters: off → the door refuses by name and this
   // Mac's own agents are told it is off here. null: this Mac cannot have them at all (no deps).
+  const phoneDirectView = () => { try { return phoneDirect ? { on: phoneDirect.on() === true, ready: phoneDirect.ready() === true } : null; } catch { return null; } };
   const agentsOn = () => !!agents && (typeof agents.on !== "function" || agents.on() === true);
   const { on: _on, setOn: _setOn, ...inboxDeps } = agents || {};
   const agentInbox = agents ? createAgentInbox({ me, sessionOf, log, ...inboxDeps }) : null;
@@ -245,6 +246,17 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     onChange();
     return { ok: true };
   }
+  // The user's flip of "Phone can open this Mac directly" (Settings › Macs). Saved to config phoneDirect, read at start:
+  // the save raises "Settings changed" → Restart (main.js watchConfig). → { ok: true } | { ok: false, error }
+  function setPhoneDirect(on) {
+    if (!phoneDirect || typeof phoneDirect.setOn !== "function" || typeof on !== "boolean") return { ok: false, error: "That can't be changed here." };
+    let r = null;
+    try { r = phoneDirect.setOn(on); } catch { r = null; }
+    if (!r || r.ok !== true) return { ok: false, error: (r && typeof r.error === "string" && r.error) || "Couldn't save the setting." };
+    log(`phone opens this Mac directly: turned ${on ? "on" : "off"} in Settings (takes effect at restart)`);
+    onChange();
+    return { ok: true };
+  }
   // The app window's door. `into`: the table main hands the phone (the reads join it, so both doors run one function).
   // Pairing and Unlink answer the window's top frame only (fromApp), each the user's click.
   function registerIpc(ipc, fromApp, into = {}) {
@@ -274,6 +286,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-run-stop", (e, key, id) => (fromApp(e) ? into.linkRunStop(key, id) : NOT_APP));
     ipc.handle("cr:link-run-reply", (e, key, id, text, secret) => (fromApp(e) ? into.linkRunReply(key, id, text, secret === true) : NOT_APP));
     ipc.handle("cr:link-agent-sends", (e, on) => (fromApp(e) ? setAgentSends(on) : NOT_APP)); // never the phone: the window's top frame only
+    ipc.handle("cr:link-phone-direct", (e, on) => (fromApp(e) ? setPhoneDirect(on) : NOT_APP)); // the window's top frame only
     ipc.handle("cr:link-open-pairing", (e) => (fromApp(e) ? { ok: true, ...pairing.open(), host } : NOT_APP));
     ipc.handle("cr:link-close-pairing", (e) => { if (fromApp(e)) pairing.close(); return { ok: true }; });
     ipc.handle("cr:link-pair", (e, to, code) => (fromApp(e) ? client.pairWith(String(to ?? "").trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, ""), String(code ?? "")) : NOT_APP));
@@ -284,7 +297,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     door: door.door,             // the phone server's linkDoor: (req, res) → handled?
     changed,                     // main's state push, with its snapshot
     reads, sends, registerIpc,
-    snapshotView: () => ({ me: macName, version: L.versionOf(version), to: ownTo(), peers: client.view(), all: allView(), agentSends: agents ? agentsOn() : null }), // the snapshot's `link`: names and states, never a key
+    snapshotView: () => ({ me: macName, version: L.versionOf(version), to: ownTo(), peers: client.view(), all: allView(), agentSends: agents ? agentsOn() : null, phoneDirect: phoneDirectView() }), // the snapshot's `link`: names and states, never a key
     start() { store.warm(); client.start(); },
     stop() { clearInterval(allTimer); allTimer = null; all = null; client.stop(); door.close(); pairing.close(); },
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
@@ -296,6 +309,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
       send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name), D.newest({ version: L.versionOf(version), to: ownTo(), peers: client.view() }))), log }).serve(sockPath) : null),
     agentSend: client.agentSend,
     setAgentSends,
+    setPhoneDirect,
     openPairing: () => pairing.open(), // { code, expiresAt }: to the app window only, never a log or a file
     pairingHolds: pairing.holds,       // (code) → is that code still the open one
     peerNames: () => store.peers().map((p) => p.name),

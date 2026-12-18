@@ -58,6 +58,8 @@ contextBridge.exposeInMainWorld("cr", {
   fileReveal: (id) => ipcRenderer.invoke("cr:file-reveal", id),
   fileSave: (id) => ipcRenderer.invoke("cr:file-save", id),
   fileDownload: (id) => ipcRenderer.invoke("cr:file-download", id),
+  // Page comments: the picture of the spot he clicked in an HTML file's Page view (rect: CSS px of the window) → { ok, png }.
+  pageNoteShot: (rect) => ipcRenderer.invoke("cr:page-note-shot", rect),
   // A thread chip's Open in the mail app: the mail app on that conversation (main checks the uuid).
   mailThreadOpen: (id) => ipcRenderer.invoke("cr:mail-thread-open", id),
   // Browser live view (SPEC "Browser live view"), view only: asked about every 500 ms while a thumbnail or the enlarged
@@ -225,6 +227,8 @@ contextBridge.exposeInMainWorld("cr", {
   linkUpdateAll: () => ipcRenderer.invoke("cr:link-update-all"),
   // linkAgentSends(on): the user's switch for agents' messages across Macs → { ok } | { ok: false, error }.
   linkAgentSends: (on) => ipcRenderer.invoke("cr:link-agent-sends", on === true),
+  // linkPhoneDirect(on): the user's switch for the phone opening this Mac directly (saved; takes effect at restart).
+  linkPhoneDirect: (on) => ipcRenderer.invoke("cr:link-phone-direct", on === true),
   linkOpenPairing: () => ipcRenderer.invoke("cr:link-open-pairing"),
   linkClosePairing: () => ipcRenderer.invoke("cr:link-close-pairing"),
   linkPair: (host, code) => ipcRenderer.invoke("cr:link-pair", host, code),

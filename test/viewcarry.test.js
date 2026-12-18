@@ -15,3 +15,10 @@ test("a held clear survives an update's handoff; anything else on the held list 
     { key: "B", text: "/compact", after: 2000, note: "Before you compact…" },
   ]);
 });
+
+test("Settings open at an update: its page is carried over, and only a page id", () => {
+  const { pack, fresh } = require("../src/lib/viewcarry");
+  assert.equal(fresh(JSON.stringify(pack({ panes: [], settings: "updates" }, 5000)), 6000).settings, "updates");
+  assert.equal(pack({ panes: [] }).settings, null, "closed: nothing reopens");
+  assert.equal(pack({ panes: [], settings: "<b>x</b>" }).settings, null);
+});

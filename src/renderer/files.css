@@ -275,3 +275,64 @@ button.mf-t:hover { border-color: var(--line-strong); }
 .mf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A picture the chat can't draw (a web address, a path it couldn't place): its words and address, never nothing (md.js image). */
 .md-img { color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+
+/* ---------- comments on a page (pagenotes.js) ---------- */
+/* The head's speech bubble (pressed = comment mode), its count; in the mode the foot is the whole-page box and Send. */
+.pn-btn { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pn-btn:hover { background: var(--hover); color: var(--fg); }
+.pn-btn[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.pn-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pn-badge { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
+  background: var(--fg); color: var(--panel); font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.pn-badge[hidden] { display: none; }
+.pn-bar { display: none; flex: 1; align-items: flex-end; gap: 8px; min-width: 0; }
+.fv-foot.pn-on > :not(.pn-bar) { display: none; }
+.fv-foot.pn-on > .pn-bar { display: flex; }
+.pn-whole, .pn-pop textarea { flex: 1; min-width: 0; box-sizing: border-box; resize: none; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg);
+  color: var(--fg); font: inherit; font-size: 13px; line-height: 18px; padding: 6px 10px; outline: none; }
+.pn-whole { height: 32px; field-sizing: content; max-height: 120px; }
+.pn-whole:focus, .pn-pop textarea:focus { border-color: var(--focus); }
+.pn-bar .fv-btn:disabled { opacity: .45; cursor: default; filter: none; }
+/* The note box: beside the spot on the Mac, docked at the bottom on the phone. */
+.pn-pop { position: absolute; z-index: 3; width: 300px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border-radius: 10px; border: .5px solid var(--line-strong); background: var(--panel); box-shadow: 0 8px 28px rgb(0 0 0 / .22), 0 1px 3px rgb(0 0 0 / .12); }
+.pn-pop textarea { width: 100%; min-height: 64px; max-height: 200px; field-sizing: content; }
+.pn-pop-row { display: flex; align-items: center; gap: 6px; }
+.pn-pop .fv-btn { height: 28px; padding: 0 12px; font-size: 12.5px; }
+.pn-gap { flex: 1; }
+.pn-quiet { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.pn-quiet:hover { color: var(--fg); background: var(--hover); }
+.pn-pop.pn-dock { left: 8px; right: 8px; bottom: 8px; width: auto; }
+.phone .pn-btn { width: 44px; height: 44px; border-radius: 22px; }
+.phone .pn-whole, .phone .pn-pop textarea { font-size: 16px; line-height: 22px; } /* 16px: iOS never zooms into the box */
+.phone .pn-whole { height: 44px; padding: 10px 12px; }
+.phone .pn-bar .fv-btn, .phone .pn-pop .fv-btn { height: 44px; }
+.phone .pn-bar .fv-btn, .phone .pn-pop .fv-btn { flex: none; }
+
+/* The sent comments as his one card in the chat (pagenotes.js pnHisInner), and the viewer showing them: the page with
+   the sent pins, the notes listed beside it (below it on the phone); a note scrolls the page to its pin. */
+.pn-card { justify-content: flex-start; gap: 10px; min-width: 220px; max-width: 320px; padding: 0 10px 0 12px; color: var(--fg); text-align: left; }
+.pn-card > svg:first-child { color: var(--muted); }
+.pn-card > svg:last-child { width: 14px; height: 14px; margin-left: auto; }
+.pn-card-t { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.pn-card-n { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-card-m { font-size: 12px; color: var(--muted); }
+.fv-panel.pn-review .fv-stage { flex-direction: row; }
+.fv-panel.pn-review .fv-body { flex: 1; min-width: 0; }
+.pn-list { flex: none; width: 300px; box-sizing: border-box; overflow-y: auto; border-left: .5px solid var(--line); background: var(--panel);
+  display: flex; flex-direction: column; padding: 6px; gap: 2px; }
+.pn-row { display: flex; gap: 10px; align-items: flex-start; width: 100%; box-sizing: border-box; padding: 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
+.pn-row:hover { background: var(--hover); }
+.pn-row.on { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.pn-row-whole { flex-direction: column; gap: 4px; cursor: default; border-top: .5px solid var(--line); border-radius: 0; margin-top: 4px; padding-top: 10px; }
+.pn-row-whole:hover { background: transparent; }
+.pn-row-h { font-size: 12px; color: var(--muted); }
+.pn-num { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 11px 11px 11px 2px; background: var(--fg); color: var(--panel);
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pn-row-t { min-width: 0; display: flex; flex-direction: column; gap: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pn-row-t img { display: block; width: 100%; max-height: 140px; object-fit: cover; object-position: center; border-radius: 6px; border: .5px solid var(--line); }
+.phone .fv-panel.pn-review .fv-stage { flex-direction: column; }
+.phone .pn-list { width: auto; max-height: 38%; border-left: 0; border-top: .5px solid var(--line); }
+.phone .pn-row { min-height: 44px; font-size: 15px; line-height: 21px; }

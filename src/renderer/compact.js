@@ -15,7 +15,10 @@ function ctxButton(k) {
   if (!ctx || typeof ctx.pct !== "number") return "";
   const b = CRUsage.ctxBar(ctx);
   // While main clears it, the ring is a plain spinner on the button that started it (his 12-09: progress on the button).
-  if (clearingLane[k] || macClear(k) === "running") return `<button class="ctx-btn is-busy" data-compact="${esc(k)}" title="Clearing…" aria-label="Clearing" aria-busy="true" disabled><span class="spin" aria-hidden="true"></span></button>`;
+  // Also while its notes message is still typing (ringSending): a long one takes several seconds, and a ring that showed
+  // nothing meanwhile was tapped again and refused as "Still sending the last message" (his 12-18 8:55 AM, lane A).
+  const busy = clearingLane[k] || macClear(k) === "running" ? "Clearing" : ringSending[k] === "compact" ? "Compacting" : ringSending[k] ? "Clearing" : "";
+  if (busy) return `<button class="ctx-btn is-busy" data-compact="${esc(k)}" title="${busy}…" aria-label="${busy}" aria-busy="true" disabled><span class="spin" aria-hidden="true"></span></button>`;
   const tip = `${b ? b.text : Math.round(ctx.pct) + "% of context used"} · click to ${rec(k).canClear ? "clear or compact" : "compact"}`;
   return `<button class="ctx-btn" data-compact="${esc(k)}" title="${esc(tip)}" aria-haspopup="dialog">${ctxHtml(ctx, false, null)}</button>`;
 }
@@ -114,7 +117,8 @@ async function compactNow(k) {
   const why = compactBlocked(k);
   if (why) { ringSay(k, why); return; }
   if (!readyNow(k)) { ringSay(k, `Not compacted: ${shortName(k)} did something after its sign-off. Click the ring again.`); return; }
-  const r = await window.cr.send(k, "/compact");
+  const r = await ringSend(k, "compact", () => window.cr.send(k, "/compact"));
+  if (!r) return;
   if (!r.ok) { ringSay(k, "Not compacted: " + r.error); return; }
   addPending(k, "/compact");
   ringSay(k, "");
@@ -126,12 +130,22 @@ async function runCompact(k) {
   if (why) { ringSay(k, why); return; }
   const after = Date.now();
   const button = CRButton.of("compact");
-  const r = await window.cr.send(k, COMPACT_NOTE, { button });
+  const r = await ringSend(k, "compact", () => window.cr.send(k, COMPACT_NOTE, { button }));
+  if (!r) return;
   if (!r.ok) { ringSay(k, "Not compacted: " + r.error); return; }
   addPending(k, COMPACT_NOTE, Date.now(), button);
   (held[k] ||= []).push({ text: "/compact", after, note: COMPACT_NOTE, sinceAt: rec(k).since || 0 });
   ringSay(k, "");
   renderLog(k, { forceBottom: true });
+}
+
+// The ring's notes message (or "/compact") being typed now, per agent: "clear" | "compact". The ring spins meanwhile and a
+// second tap does nothing (ctxButton).
+const ringSending = {};
+async function ringSend(k, word, fn) {
+  if (ringSending[k]) return null;
+  ringSending[k] = word; refreshComposerLabels(k);
+  try { return await fn(); } finally { delete ringSending[k]; refreshComposerLabels(k); }
 }
 
 // The ring's Compact or Clear on a linked agent (ruled 2026-12-16 3:21 PM CST, "why not full interaction remote?"):
@@ -140,7 +154,8 @@ async function runCompact(k) {
 async function linkRing(k, word) {
   const why = compactBlocked(k);
   if (why) { ringSay(k, why); return; }
-  const r = await linkAsk(k, () => window.cr.linkRing(k, word), `the ${word} may not have started. Check its chat`);
+  const r = await ringSend(k, word, () => linkAsk(k, () => window.cr.linkRing(k, word), `the ${word} may not have started. Check its chat`));
+  if (!r) return;
   ringSay(k, r.ok ? "" : (word === "clear" ? "Not cleared: " : "Not compacted: ") + r.error);
 }
 
@@ -160,7 +175,8 @@ async function runClear(k) {
   if (ready && ready.at && Date.now() - ready.at < CLEAR_NOTE_FRESH_MS) { clearGo(k); return; }
   const after = Date.now(), note = clearNote(k);
   const button = CRButton.of("clear");
-  const r = await window.cr.send(k, note, { button, holdClear: true });
+  const r = await ringSend(k, "clear", () => window.cr.send(k, note, { button, holdClear: true }));
+  if (!r) return;
   if (!r.ok) { ringSay(k, "Not cleared: " + r.error); return; }
   addPending(k, note, Date.now(), button);
   if (!r.held) (held[k] ||= []).push({ text: "/clear", after, note, clear: true, sinceAt: rec(k).since || 0 });

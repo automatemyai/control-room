@@ -707,7 +707,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
   assert.deepEqual(await R.linkPage("K0", null, 80), { items: [], more: false, before: null });
   assert.deepEqual(await R.linkPage("K0@Church", null, 80), { items: [], more: false, before: null, error: "That Mac isn't linked." });
   assert.equal(asked.length, 3);
-  assert.deepEqual(b.link.snapshotView(), { me: "Laptop", version: "", to: "", peers: b.link.view(), all: null, agentSends: null });
+  assert.deepEqual(b.link.snapshotView(), { me: "Laptop", version: "", to: "", peers: b.link.view(), all: null, agentSends: null, phoneDirect: null });
   assert.ok(!JSON.stringify([s, b.link.snapshotView()]).match(/[A-Za-z0-9_-]{43}/), "no read carries a key");
 });
 
@@ -715,7 +715,7 @@ test("the app window's door: the reads join the phone's table and run from there
   const { a, b } = await pair(t);
   const handlers = {}, into = {};
   a.link.registerIpc({ handle: (ch, fn) => { handlers[ch] = fn; } }, (e) => !!(e && e.fromApp), into);
-  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-attach", "cr:link-close-pairing", "cr:link-commands", "cr:link-items", "cr:link-mark", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-ring", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-set-mode", "cr:link-set-model", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
+  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-attach", "cr:link-close-pairing", "cr:link-commands", "cr:link-items", "cr:link-mark", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-phone-direct", "cr:link-ring", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-set-mode", "cr:link-set-model", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
   assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkItems", "linkMark", "linkPage", "linkRing", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
   const ran = [];
   for (const n of Object.keys(into)) into[n] = (...args) => { ran.push([n, ...args]); return n; };
@@ -1502,8 +1502,8 @@ test("a message to a linked agent: the composer's own box, words and files throu
   const foot = p.get(`lkFoot("${k}")`);
   assert.match(foot, /^<div class="lk-slot" data-lkfoot="a@Laptop" data-lkmode="box"><div class="ask-slot" data-ask="a@Laptop"><\/div><div class="composer lk-comp">/);
   assert.match(foot, /<div class="thumbs" data-thumbs="a@Laptop"><\/div>\s*<div class="comp-msg" data-msg="a@Laptop" role="status"><\/div>\s*<textarea data-ta="a@Laptop" data-lkta="a@Laptop" placeholder="Message Alpha" rows="2"><\/textarea>/, "the composer's own file row, note and text box (data-ta: its typing, paste, slash menu and Return)");
-  assert.match(foot, /<div class="comp-row">\s*<tools a@Laptop>\s*<span class="lk-on">On Laptop<\/span><button class="send" data-lksend="a@Laptop" data-act="send" aria-label="Send" title="Send ⏎" disabled>/, "the composer's +, mode and model, then the link's own Send");
-  assert.doesNotMatch(foot, /data-send=|data-ctx|lock-slot|suggests|View only/, "never this Mac's Send (it turns into Stop), the compact ring, the lock note or a suggestion");
+  assert.match(foot, /<div class="comp-row">\s*<tools a@Laptop>\s*<span class="ctx-slot" data-ctx="a@Laptop">[^]*?<\/span>\s*<span class="lk-on">On Laptop<\/span><button class="send" data-lksend="a@Laptop" data-act="send" aria-label="Send" title="Send ⏎" disabled>/, "the composer's +, mode and model, the context ring (his 12-16; missing on a linked chat, his 12-18 8:51 AM), then the link's own Send");
+  assert.doesNotMatch(foot, /data-send=|lock-slot|suggests|View only/, "never this Mac's Send (it turns into Stop), the lock note or a suggestion");
   let focused = 0; const ta = { dataset: { lkta: k }, value: "", readOnly: false, focus: () => { focused++; } }, msg = { innerHTML: "" }, btn = { dataset: { act: "send" }, disabled: true };
   Object.assign(p.nodes, { [`[data-lkta="${k}"]`]: ta, [`[data-msg="${k}"]`]: msg, [`[data-lksend="${k}"]`]: btn });
 
@@ -1617,7 +1617,7 @@ test("a message to a linked agent: the composer's own box, words and files throu
   const cmp = read("renderer", "compact.js");
   assert.match(cmp, /if \(linked\) linkRing\(k, b\.hasAttribute\("data-cc-clear"\) \? "clear" : "compact"\);/, "a linked confirm goes to the owning Mac");
   assert.match(cmp, /ready = why \|\| linked \? null : readyNow\(k\)/, "no shortcut for a linked agent: its own Mac checks again");
-  assert.match(cmp, /const r = await linkAsk\(k, \(\) => window\.cr\.linkRing\(k, word\),/);
+  assert.match(cmp, /const r = await ringSend\(k, word, \(\) => linkAsk\(k, \(\) => window\.cr\.linkRing\(k, word\),/);
   assert.match(comp, /const takesFiles = \(k\) => !isLinked\(k\) \|\| \(typeof lkTakes === "function" && lkTakes\(\)\);/);
   assert.match(comp, /e\.dataTransfer\?\.files\?\.length && takesFiles\(pane\.dataset\.pane\)/, "a dropped file attaches unless the chat is view only");
   assert.match(comp, /e\.dataTransfer\?\.types\?\.includes\("Files"\) && takesFiles\(pane\.dataset\.pane\)/);
@@ -2600,4 +2600,13 @@ test("the ring over the link (ruled 2026-12-16): Compact and Clear run on the ow
   assert.equal(got.length, 2);
   const old = await pair(t); // a Mac from before: its usual 403 reads as "update it first"
   assert.deepEqual(await old.b.link.sends.linkRing("A@Desk", "clear"), { ok: false, update: true, error: "Update Control Room on Desk first." });
+});
+
+test("the phone-direct switch: drawn only with a Tailscale phone address, and its flip redraws the page", () => {
+  const D = require("../lib-devices");
+  assert.equal(D.directRow({ peers: [], phoneDirect: { on: false, ready: true } }), true);
+  assert.equal(D.directRow({ peers: [], phoneDirect: { on: true, ready: false } }), false, "no Tailscale name: no switch");
+  assert.equal(D.directRow({ peers: [], phoneDirect: null }), false);
+  assert.equal(D.directRow(null), false);
+  assert.notEqual(D.sig({ peers: [], phoneDirect: { on: false, ready: true } }, 0), D.sig({ peers: [], phoneDirect: { on: true, ready: true } }, 0));
 });

@@ -291,7 +291,9 @@ test("a self-clear's wake line with no divider above it becomes the Cleared divi
   const lone = fold([{ kind: "assistant", text: "Ready to clear.", ts: 1, id: "a" }, { kind: "user", text: WAKE, ts: 2, id: "w" }]).filter((x) => x.type === "note");
   assert.deepEqual(lone.map((x) => [x.text, !!x.divider]), [["Cleared", true]]);
   const withDiv = fold([{ kind: "note", text: "New session", divider: true, ts: 1, id: "d" }, { kind: "note", text: "/clear", ts: 2, id: "c" }, { kind: "user", text: WAKE, ts: 3, id: "w" }]).filter((x) => x.type === "note");
-  assert.deepEqual(withDiv.map((x) => [x.text, !!x.divider]), [["/clear", false], ["Cleared", true], [WAKE, false]]);
+  // Under the divider the wake folds to one line that opens to its words (his 12-18).
+  assert.deepEqual(withDiv.map((x) => [x.text, !!x.divider]), [["/clear", false], ["Cleared", true], ["Wake-up from Control Room", false]]);
+  assert.equal(withDiv[2].body, WAKE);
   // A task notice woke the fresh session before the wake line: its reply between them must not draw a second divider.
   const earlyWake = fold([{ kind: "note", text: "New session", divider: true, ts: 1, id: "d" }, { kind: "note", text: "/clear", ts: 2, id: "c" },
     { kind: "assistant", text: "Nothing in flight.", ts: 3, id: "a1" }, { kind: "assistant", text: "Waiting.", ts: 4, id: "a2" },

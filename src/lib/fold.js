@@ -11,6 +11,7 @@ const AGENT_WAKE = /^continue(?: [A-Z][A-Za-z]*)? — \S/;
 // Who typed it, from its own words (ruled 2026-12-11: a reboot wake is the watchdog's, not an agent's): Control Room's
 // restarter and a "<name>-watchdog" script name themselves in their fixed lines; anything else is another agent's.
 const wakeLabel = (t) => (/Control Room's restarter/.test(t) ? "Wake-up from Control Room" : /\b[a-z]+-watchdog\b/.test(t) ? "Wake-up from the watchdog" : "Wake-up from an agent");
+const CR_WAKE_LABEL = "Wake-up from Control Room"; // the folded line for a self-clear's wake (his 12-18)
 const WAKE = "[Cleared] Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
 // Typed instead when he is waiting on the cleared turn (lib/selfclear.js REPLY_WAKE_LINE; a test holds them equal). His
 // 12-16 report: drawn as his own bubble. Both are the script's, never his.
@@ -330,15 +331,17 @@ function fold(items, opts = {}) {
     if (it.kind === "user") endTurn();
     const ran = it.kind === "user" ? ranOf(it.text) : null;
     if (ran) blocks.push({ type: "ran", id: it.id, ts: it.ts || 0, text: it.text, ...ran });
-    // A wake under the new label ("[Control Room · automatic: Cleared]", his 12-17): the same quiet line under the divider.
-    else if (it.kind === "user" && it.button && !it.button.his && it.button.name === "Cleared") blocks.push({ type: "note", text: it.text, wake: true, id: it.id, ts: it.ts || 0 });
+    // A wake under the new label ("[Control Room · automatic: Cleared]", his 12-17): under the divider, folded to one
+    // "Wake-up from Control Room" line that opens to the words (his 12-18: the named wake drew as a grey paragraph).
+    // The label says who typed it, like the agents' wake-ups; the divider above already says why.
+    else if (it.kind === "user" && it.button && !it.button.his && it.button.name === "Cleared") blocks.push({ type: "note", text: CR_WAKE_LABEL, body: it.text, wake: true, id: it.id, ts: it.ts || 0 });
     // A button's pre-written text is not the user's message: one quiet line on the user's side that opens to the text. Where the
     // words are the user's own (", his words") it stays the user's bubble.
     else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name, it.text, it.button.source) });
     // A Sent note typed before it carried its tag (the email-draft cards' sentNoteText): the same quiet line.
     else if (it.kind === "user" && SENT_NOTE.test(String(it.text || "").trim())) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf("Email sent") });
     // The self-clear script's wake line is not the user's message: a quiet line under the "Cleared" divider (lib/pastchats.js).
-    else if (it.kind === "user" && isWake(it.text)) blocks.push({ type: "note", text: it.text, id: it.id, ts: it.ts || 0 });
+    else if (it.kind === "user" && isWake(it.text)) blocks.push({ type: "note", text: CR_WAKE_LABEL, body: it.text, wake: true, id: it.id, ts: it.ts || 0 });
     // An agent's wake-up typed into the pane ("continue D — the Mac rebooted…", the Integrator or agent-watchdog) is not
     // the user's message (his 7:28 AM CST 12-05): a quiet line that opens to the text, never his bubble or "↑ You".
     else if (it.kind === "user" && AGENT_WAKE.test(String(it.text || "").trim())) blocks.push({ type: "note", text: wakeLabel(String(it.text || "")), body: it.text, id: it.id, ts: it.ts || 0 });

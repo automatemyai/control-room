@@ -322,7 +322,10 @@ if (typeof settingsSection === "function") settingsSection({ id: "updates", labe
   value: () => CRUpdatePlan.updatesValue(updPageNow()),
   html: () => updPageHtml(),
   click(e, el) {
-    if (e.target.closest("[data-upd-go]")) return; // the bar's own handler takes it; Settings closes
+    // The bar's own handler takes it. Getting the update in the background (fetch): Settings stays, so the user can go
+    // on to the other Macs' rows (2026-12-18 8:48 AM CST); a relaunch closes it and opens it again after (updcarry.js).
+    const go = e.target.closest("[data-upd-go]");
+    if (go) return go.dataset.updGo === "fetch" ? "keep" : undefined;
     if (e.target.closest("[data-upd-check]") && e.detail >= 1) updCheckNow(el);
     return "keep";
   } });

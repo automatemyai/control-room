@@ -230,6 +230,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     // refuses (audit 2026-12-12; a field report 2026-12-14). Both Macs' names sit under the one tailnet, so "same-site"
     // lets that page load it and still refuses every other site. The session cookie and the id are still required.
     res.writeHead(200, direct ? { ...s.headers, "Cross-Origin-Resource-Policy": "same-site" } : s.headers);
+    if (s.body) { res.end(s.body); return; } // a Page view with its comments helper (main/chatfiles.js serve)
     const stream = fs.createReadStream(null, { fd: s.fd, autoClose: true });
     stream.on("error", () => res.destroy());
     res.on("close", () => stream.destroy());

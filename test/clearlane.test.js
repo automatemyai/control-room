@@ -61,6 +61,10 @@ test("the ring draws Clear and sends its notes message only where the project ha
   assert.match(src, /\(canClear \? `<button class="btn primary" data-cc-clear/, "the Clear button is drawn behind canClear");
   const run = src.slice(src.indexOf("async function runClear(k) {"));
   assert.ok(run.indexOf("if (!rec(k).canClear)") > 0 && run.indexOf("if (!rec(k).canClear)") < run.indexOf("window.cr.send("), "runClear stops before it sends");
+  // His 12-18 8:55 AM (lane A): the first tap typed its long notes message with nothing on screen; the second was refused.
+  assert.ok(run.indexOf('ringSend(k, "clear", () => window.cr.send(') > 0, "runClear's notes message goes through ringSend (the ring spins, a second tap does nothing)");
+  assert.match(src, /async function ringSend\(k, word, fn\) \{\n  if \(ringSending\[k\]\) return null;/, "a second tap while one types sends nothing");
+  assert.match(src, /ringSending\[k\] === "compact" \? "Compacting" : ringSending\[k\] \? "Clearing"/, "the ring spins while its notes message types");
   const main = fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8");
   assert.match(main, /ck = clearKind\(\(sessionInfo\.get\(a\.key\) \|\| \{\}\)\.cwd, \{ selfClearOn: SC\.on && /, "main asks clearKind per agent");
   assert.match(main, /canClear: !!devSnapshot\.snapshotMode\(\) \|\| !!ck, clearNotePath: crNote/, "main sends canClear and the runner's note path per agent");

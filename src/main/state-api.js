@@ -555,6 +555,15 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:file-reveal", (e, id) => (app(e) ? api.fileReveal(id) : NOT_APP));
   ipc.handle("cr:file-save", (e, id) => (app(e) ? api.fileSave(id) : NOT_APP));
   ipc.handle("cr:file-download", (e, id) => (app(e) ? api.fileDownload(id) : NOT_APP));
+  // Page comments (SPEC "Files in chat" › Comments on a page): the picture of the spot he clicked, cut from the app
+  // window itself (what he saw, the pin drawn) → { ok, png } (bytes). The rect is CSS px of the window, bounded here.
+  ipc.handle("cr:page-note-shot", async (e, rect) => {
+    if (!app(e)) return NOT_APP;
+    const n = (v, hi) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(0, v))) : 0);
+    const r = rect && typeof rect === "object" ? { x: n(rect.x, 20000), y: n(rect.y, 20000), width: n(rect.width, 1200), height: n(rect.height, 1200) } : null;
+    if (!r || r.width < 8 || r.height < 8) return { ok: false, error: "No picture." };
+    try { const img = await e.sender.capturePage(r); return img.isEmpty() ? { ok: false, error: "No picture." } : { ok: true, png: img.toPNG() }; } catch { return { ok: false, error: "No picture." }; }
+  });
   ipc.handle("cr:mail-thread-open", (e, id) => (app(e) ? api.mailThreadOpen(id) : NOT_APP));
   // The live view's frames go to the app window's top frame only.
   ipc.handle("cr:browser-frame", (e, id, viewer, size, target, since) => (app(e) ? api.browserFrame(id, viewer, size, target, since) : NOT_APP));

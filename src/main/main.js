@@ -197,7 +197,7 @@ let appIcon = null;                 // this Mac's app icon (main/appicon.js; SPE
 // Files in chat (SPEC "Files in chat"): a reply's trailing [file:<path>] lines become opaque ids before anything keeps or
 // sends the item; the page asks by id (state-api.js), the Mac's bytes come from crfile://f/<id>, the phone's from
 // GET /api/file/<id>. Open / Show in Finder / Save a copy: the user's clicks in the app window.
-const chatFiles = createChatFiles({ shell,
+const chatFiles = createChatFiles({ shell, pdfPages: require("./pdfpages").createPdfPages(),
   pickSave: async (name) => {
     const opts = { defaultPath: path.join(app.getPath("downloads"), name) };
     const r = await (win && !win.isDestroyed() ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts));
@@ -1413,11 +1413,13 @@ app.whenReady().then(async () => {
   // asks for it (the files snapshot, to look at the app with the sink on). No sink: `?page=1` answers the source as
   // plain text.
   pageSeal = devSnapshot.snapshotMode() && !process.env.CR_SNAPSHOT_SEAL ? true : await sealNetwork();
-  protocol.handle("crfile", (req) => {
+  protocol.handle("crfile", async (req) => {
     const u = CRFiles.crfileUrl(req.url);
-    const s = u && req.method === "GET" ? chatFiles.serve(u.id, { download: u.download, page: u.page && pageSeal }) : null;
+    // ?page=1 of a picture or PDF: inside a page of ours, so comments work on it (chatfiles.js servePage).
+    const s = !u || req.method !== "GET" ? null : u.page && pageSeal ? await chatFiles.servePage(u.id, { page: true, wrap: true })
+      : chatFiles.serve(u.id, { download: u.download, page: u.page && pageSeal });
     if (!s || !s.ok) return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain", "X-Content-Type-Options": "nosniff" } });
-    const body = require("stream").Readable.toWeb(fs.createReadStream(null, { fd: s.fd, autoClose: true }));
+    const body = s.body || require("stream").Readable.toWeb(fs.createReadStream(null, { fd: s.fd, autoClose: true })); // body: a Page view with its comments helper
     return new Response(body, { status: 200, headers: s.headers });
   });
   const defaultsMuted = Object.fromEntries(AGENTS.map((a) => [a.key, DEFAULT_MUTED.includes(a.key)]));
@@ -1774,7 +1776,7 @@ app.whenReady().then(async () => {
           const d = depsFor(claudePath());
           paneLocks.with(key, "wake", async () => {
             if (!(await CA.boxClear(d, pane))) throw new Error("box");
-            for (const args of typeKeys(pane, SC.CR_WAKE_LINE)) await d.tmux(args);
+            for (const args of typeKeys(pane, SC.crWakeLine({ who: (tmuxAgents.get(key) || {}).windowName, note: crNoteOf(key), dir: (scProjectOf(key) || {}).dir || s.cwd }))) await d.tmux(args);
             await d.tmux(["send-keys", "-t", pane, "Enter"]);
           }, (what) => new Error(`busy (${what})`))
             .then(() => { queue.delete(key); log(key, `woken in ${s.sessionId}`); })
@@ -2026,6 +2028,9 @@ app.whenReady().then(async () => {
     // Agents' messages across Macs (SPEC "Agents' messages across Macs"): on unless config linkAgentSends is false, read
     // each time (a live key), so the switch (Settings › Macs, or the menu bar on a Mac with no window) takes effect with no restart.
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
+    // The phone opening this Mac directly (config phoneDirect, read at start): the switch in Settings › Macs, shown only
+    // with a Tailscale phone address (phone/direct.js tailnetOf).
+    phoneDirect: { on: () => CONFIG.phoneDirect(), setOn: (on) => CONFIG.saveKey("phoneDirect", on === true), ready: () => !!require("./phone/direct").tailnetOf(CONFIG.phoneHost()) },
     agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentSends", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
       // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
       blocked: (key) => (flushWatch ? flushWatch.holdOf(key) : ""),

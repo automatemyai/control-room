@@ -19,6 +19,19 @@ const TTL_MS = 24 * 3600 * 1000;
 const MAX_IDS = 5000;
 
 // A path as a lane wrote it → { ok, path (normalized), real, size, mode } | { ok: false, reason }.
+// Page comments: lib/pagenotes-frame.js, inlined at the end of a Page view (read once; "" if it cannot be, or if it
+// would end its own script tag early).
+const PAGE_HOLD = 25 << 20;
+let helperText = null;
+function notesHelper() {
+  if (helperText !== null) return helperText;
+  try {
+    const src = fs.readFileSync(path.join(__dirname, "..", "lib", "pagenotes-frame.js"), "utf8");
+    helperText = /<\/script/i.test(src) ? "" : `\n<script>${src}</script>\n`;
+  } catch { helperText = ""; }
+  return helperText;
+}
+
 function resolveFile(p, { home, max = CF.MAX_BYTES, fsx = fs } = {}) {
   if (typeof p !== "string" || !p.startsWith("/") || p.length > 4096 || p.includes("\0")) return { ok: false, reason: "blocked" };
   // ".." and "." segments are refused, never resolved: what the user is shown is what the lane wrote.
@@ -153,7 +166,50 @@ function createChatFiles(deps = {}) {
     const o = openFd(r);
     if (!o) return { ok: false, reason: "missing" };
     const name = path.basename(r.e.path);
-    return { ok: true, fd: o.fd, size: o.size, headers: CF.headersFor({ name, size: o.size }, { download, frameAncestors, page, scripts, pageAncestors }) };
+    const headers = CF.headersFor({ name, size: o.size }, { download, frameAncestors, page, scripts, pageAncestors });
+    // The Page view with scripts on carries the comments helper at its end (SPEC § Comments on a page): { body } in
+    // place of { fd }. Too big to hold, or the helper unreadable: the page alone.
+    const helper = page && scripts !== false && /^text\/html/.test(headers["Content-Type"]) && o.size <= PAGE_HOLD ? notesHelper() : "";
+    if (helper) {
+      try {
+        const buf = Buffer.alloc(o.size);
+        let got = 0;
+        while (got < o.size) { const k = fsx.readSync(o.fd, buf, got, o.size - got, got); if (!k) break; got += k; }
+        const body = Buffer.concat([buf.subarray(0, got), Buffer.from(helper, "utf8")]);
+        return { ok: true, body, size: body.length, headers: { ...headers, "Content-Length": String(body.length) } };
+      } catch { return { ok: false, reason: "missing" }; } finally { try { fsx.closeSync(o.fd); } catch { /* closed */ } }
+    }
+    return { ok: true, fd: o.fd, size: o.size, headers };
+  }
+
+  // The Page view, either door: an HTML page as serve() answers it; on the Mac (wrap: true) a picture or a PDF inside
+  // a page of ours (CF.notesPage) with the comments helper appended. A PDF's pages come from deps.pdfPages (macOS draws
+  // them; main/pdfpages.js). Anything that cannot be wrapped (too big, a PDF macOS cannot read): the plain answer.
+  async function servePage(id, opts = {}) {
+    const r = current(id);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    const name = path.basename(r.e.path), kind = CF.previewOf(name);
+    if (!opts.wrap || !opts.page || opts.download || opts.scripts === false || !CF.notable(name) || r.c.size > PAGE_HOLD) return serve(id, opts);
+    const helper = notesHelper();
+    if (!helper) return serve(id, opts);
+    const o = openFd(r);
+    if (!o) return { ok: false, reason: "missing" };
+    let buf;
+    try {
+      buf = Buffer.alloc(o.size);
+      let got = 0;
+      while (got < o.size) { const k = fsx.readSync(o.fd, buf, got, o.size - got, got); if (!k) break; got += k; }
+      buf = buf.subarray(0, got);
+    } catch { return { ok: false, reason: "missing" }; } finally { try { fsx.closeSync(o.fd); } catch { /* closed */ } }
+    let page;
+    if (kind === "pdf") {
+      const st = deps.pdfPages ? await deps.pdfPages.pages(`${r.c.real}\0${o.size}\0${fsx.statSync(r.c.real).mtimeMs}`, buf) : { ok: false };
+      if (!st.ok) return serve(id, opts);
+      page = CF.notesPage({ name, kind, images: st.images, pages: st.pages });
+    } else page = CF.notesPage({ name, kind, mime: CF.mimeOf(name), images: [buf.toString("base64")] });
+    const body = Buffer.from(page + helper, "utf8");
+    const headers = CF.headersFor({ name, size: body.length }, { ...opts, wrapped: true });
+    return { ok: true, body, size: body.length, headers };
   }
 
   // The Mac's buttons (the app window only; the phone has no route to these). Each takes the id, never a path.
@@ -200,7 +256,7 @@ function createChatFiles(deps = {}) {
     return { ok: false, error: "Downloads already holds 99 copies of it." };
   }
 
-  return { rewrite, rewriteHis, idFor, register, info, text, serve, open, reveal, saveCopy, saveToDownloads, size: () => ids.size };
+  return { rewrite, rewriteHis, idFor, register, info, text, serve, servePage, open, reveal, saveCopy, saveToDownloads, size: () => ids.size };
 }
 
 module.exports = { createChatFiles, resolveFile, TTL_MS };

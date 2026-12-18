@@ -255,7 +255,7 @@ test("an HTML file as the page: text/html under the seal, only for .html/.htm, n
   const { home, put } = tmpHome(t);
   const files = createChatFiles({ home });
   const id = (rel, body) => /\[cr-file:([0-9a-f]{32})\]$/.exec(files.rewrite(`x\n[file:${put(rel, body)}]`))[1];
-  const close = (s) => { fs.closeSync(s.fd); return s.headers; };
+  const close = (s) => { if (s.fd != null) fs.closeSync(s.fd); return s.headers; }; // a Page view answers a held body (its comments helper)
   const h = close(files.serve(id("report.html", "<script>1</script>"), { page: true }));
   assert.equal(h["Content-Type"], "text/html; charset=utf-8");
   assert.equal(h["Content-Security-Policy"], CF.PAGE_CSP);

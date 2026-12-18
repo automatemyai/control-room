@@ -9,12 +9,14 @@
 // The scene's part is a contract for the theme: Themer.sceneSnapshot() → any JSON, Themer.sceneRestore(state) puts
 // each creature back; without them the scene simply starts fresh.
 /* global CRViewCarry, panes, focusedId, rememberPlace, logPlaces, restorePlace, renderLog, render, loadItems, items, byKey,
-   roster, held, flushHeld, closeMenu, bvOverlay, bvClose, Themer, PV, openHere, showFlush */
+   roster, held, flushHeld, closeMenu, menuEl, openSettingsAt, bvOverlay, bvClose, Themer, PV, openHere, showFlush */
 
 const UPD_CARRY = "cr.updCarry";
 let updPulseT0 = null; // when the veil's pulse started (carried over, so it never restarts)
 
 function updCapture() {
+  let settings = null; // Settings' page, read before closeMenu: the Updates page opens again after the update
+  try { const el = typeof menuEl !== "undefined" && menuEl && (menuEl.querySelector(".sm-pane") || (menuEl.matches(".menu.settings-menu") ? menuEl : null)); settings = (el && el.dataset && el.dataset.page) || null; } catch { settings = null; }
   try { closeMenu(); } catch { /* none open */ }
   try { if (typeof bvOverlay !== "undefined" && bvOverlay) bvClose(true); } catch { /* none open */ }
   const places = {};
@@ -27,6 +29,7 @@ function updCapture() {
     view: typeof PV !== "undefined" ? PV.view : null, places,
     composer: ta ? { key: ta.dataset.ta, start: ta.selectionStart, end: ta.selectionEnd } : null,
     pulseT0: updPulseT0, scene,
+    settings,
     rings: Object.keys(held).flatMap((k) => (held[k] || []).filter((h) => h.note).map((h) => ({ key: k, ...h }))),
   });
 }
@@ -82,6 +85,7 @@ async function updRestore(carried) {
     if (!place.bottom) { logPlaces[k] = place; try { found = restorePlace(k); } catch { found = false; } }
     if (CRViewCarry.placeAction(place, found) === "bottom") { delete logPlaces[k]; renderLog(k, { forceBottom: true, quiet: true }); }
   }
+  if (h.settings && typeof openSettingsAt === "function") { try { openSettingsAt(h.settings); } catch { /* not reopened */ } }
   const c = h.composer, ta = c && document.querySelector(`textarea[data-ta="${CSS.escape(c.key)}"]`);
   if (ta) { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(c.start, c.end); } catch { /* left unfocused */ } }
 }

@@ -85,7 +85,7 @@ function blockHtml(b) {
       // A waiting message (caption, Send now) keeps its words in .me-text with or without files, so the caption and
       // Send now always sit under the bubble, right-aligned (his 4:45 PM CST 12-04: inside on text-only, outside with files).
       const waits = !!(b.held || b.after || b.hid || b.fail);
-      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? fcHisInner(ht.text ? md(ht.text, true) : "", ht.items) : waits ? `<div class="me-text">${md(b.text, true)}</div>` : md(b.text, true)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.fail ? `<span class="heldfail" role="alert">${esc(b.fail)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
+      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? (typeof pnHisInner === "function" && pnHisInner(ht)) || fcHisInner(ht.text ? md(ht.text, true) : "", ht.items) : waits ? `<div class="me-text">${md(b.text, true)}</div>` : md(b.text, true)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.fail ? `<span class="heldfail" role="alert">${esc(b.fail)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
     }
     case "text": { // a reply ending [email-draft <mail>:<id>]: that line hidden, the email card in its place (emaildraft.js)
       // A trailing block of [cr-file:<id>] / [<mail>-thread:<uuid>] lines: hidden, file cards and thread chips after (files.js).
@@ -356,7 +356,10 @@ function heldNow(hid) {
   const clear = h && h.clearable ? `<button class="held-now" data-clear-box="${esc(k)}"${busy ? ' aria-busy="true" disabled' : ""}>${busy ? '<span class="spin" aria-hidden="true"></span>Clearing' : "Clear its box"}</button>` : "";
   const term = h && h.afterPrompt && !promptOpen(k) && typeof termButton === "function" ? termButton(k).replace('class="comp-clear"', 'class="held-now"') : "";
   const now = CRHeld.mayPush(h) ? `<button class="held-now" data-sendnow="${esc(hid)}" title="${h.failed ? "Try sending it again" : "Send it now, without waiting"}"${clear ? " disabled" : ""}>${h.failed ? "Retry" : "Send now"}</button>` : "";
-  return clear || term ? `<span class="held-acts">${term}${clear}${now}</span>` : now;
+  // A failed one can be put away where his eye is (his 12-18 11:13 AM CST: the × sat at the top of a tall bubble,
+  // scrolled off, and put the text back in the draft). Dismiss drops it; nothing goes back in the draft.
+  const off = h && h.failed ? `<button class="held-now" data-dismiss-held="${esc(hid)}" title="Remove this message; nothing is sent">Dismiss</button>` : "";
+  return clear || term || off ? `<span class="held-acts">${off}${term}${clear}${now}</span>` : now;
 }
 function heldCaption(k, h) {
   const name = byKey[k]?.name || k;
@@ -754,6 +757,8 @@ document.addEventListener("click", (e) => {
   if (bgB && bgK) { e.stopPropagation(); runInBackground(bgK, bgB); return; }
   const nowB = e.target.closest?.("[data-sendnow]"), nowK = nowB?.closest("[data-log]")?.dataset.log;
   if (nowB && nowK) { e.stopPropagation(); sendHeldNow(nowK, nowB.dataset.sendnow); return; }
+  const offB = e.target.closest?.("[data-dismiss-held]"), offK = offB?.closest("[data-log]")?.dataset.log;
+  if (offB && offK) { e.stopPropagation(); dismissHeld(offK, offB.dataset.dismissHeld); return; }
   const all = e.target.closest?.("[data-peer-all]"), allPane = all?.closest("[data-pane]");
   if (all) { peerAll.add(all.dataset.peerAll); if (allPane) renderLog(allPane.dataset.pane, { mine: true }); return; }
   const owc = e.target.closest?.("[data-ow-copy]");

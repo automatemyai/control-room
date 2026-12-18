@@ -8,6 +8,14 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.80
+
+- [everyone] Comments on a page: open an HTML page, a PDF or a picture from an agent's chat on the Mac, click the speech-bubble button at the top of the viewer, then click anywhere on it to drop a numbered pin and type a note (Enter adds it). "Comment on the whole page" at the bottom takes a general note. Send gives the agent every note at once, as one file with a picture of each spot; your chat shows it as one card that reopens the page with its pins. Unsent notes are kept, even through an Update. On the phone it works on HTML pages, words only.
+- [everyone] A message that failed to send has a Dismiss button beside Retry.
+- [everyone] Settings stays open while this Mac gets its update and comes back after the relaunch.
+- [self-clear] After a clear, the wake-up tells the agent who it is and which handoff note is its own, so two agents in one project can't read each other's notes. In the chat it shows as one "Wake-up from Control Room" line under the Cleared divider that opens to the words.
+- [addon:link] The context ring spins while Clear's notes message types, so a second tap no longer says "Still sending"; a chat with an agent on your other Mac shows its context ring.
+
 ## 0.1.79
 
 - [everyone] An agent that opens Chrome with a visible window now gets one line in its chat, labelled "Visible window", asking it to reopen headless or say why it needs the window. A launcher that means it writes `"window": "asked"` or `"site"` in the browser's entry (keeper/browsers.md).

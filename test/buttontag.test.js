@@ -217,6 +217,7 @@ test("PIN: every fill of the composer goes through fillDraft, or is listed as th
     { file: "renderer/compose.js", has: 'setDraftText(k, cur ? cur + "\\n\\n" + text : text);', why: "fillDraft itself" },
     { file: "renderer/compose.js", has: "setDraftText(k, next.text);", why: "a held message pulled back: keeps its own fill" },
     { file: "renderer/quoteask.js", has: "setDraftText(p.k, next);", why: "a quote of the user's own selection" },
+    { file: "renderer/pagenotes.js", has: "setDraftText(k, cur ? `${cur}\\n\\n${add}` : add);", why: "his comments on a page (or the line pointing at their file), his own words" },
     { file: "renderer/picker.js", has: "CRSlash.insertCommand(draft(k).text, c)", why: "a slash command" },
     { file: "renderer/picker.js", has: "CRSlash.insertCommand(draft(k).text, name)", why: "a slash command" },
   ];

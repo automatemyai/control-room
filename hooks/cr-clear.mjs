@@ -95,6 +95,7 @@ function logRun(pane, text) {
   try { mkdirSync(STATE, { recursive: true }); writeFileSync(join(STATE, `run-${pane.slice(1)}.log`), `${new Date().toISOString()} ${text}\n`, { flag: "a" }); } catch {}
 }
 const agentOf = (pane) => { try { return S.noteName(tmux("display-message", "-p", "-t", pane, "#{window_name}").trim()); } catch { return null; } };
+const windowOf = (pane) => { try { return tmux("display-message", "-p", "-t", pane, "#{window_name}").trim(); } catch { return ""; } };
 const projectOf = (r) => { try { return S.projectFor(S.projectsOf(JSON.parse(readFileSync(CONFIG, "utf8"))), r && r.cwd); } catch { return null; } };
 const notePath = (agent, r) => S.notePathFor({ home: HOME, name: agent, project: projectOf(r) });
 const flushingIn = (r, transcript) => { const p = projectOf(r); return !!(p && p.flush) && F.inFlush(tail(transcript, 4_000_000), Date.now(), p.flush); };
@@ -210,7 +211,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
     try { screen = screenOf(pane); } catch {}
     const atPrompt = r && (r.status === "idle" || r.status === "shell" || (r.status === "busy" && S.noPromptSince(events(), fresh, sentIso)));
     if (S.heSpokeSince(events(), fresh, sentIso)) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (user already spoke, not woken)`), 0;
-    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, waiting ? S.CR_REPLY_WAKE_LINE : S.CR_WAKE_LINE); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken${waiting ? " (the user was waiting)" : ""}`), 0; }
+    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, S.crWakeLine({ who: windowOf(pane), note: notePath(agent, r0), dir: (projectOf(r0) || {}).dir || r0.cwd, waiting })); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken${waiting ? " (the user was waiting)" : ""}`), 0; }
   }
   return console.log(`CLEARED ${agent} ${sid} -> ${fresh}; NOT woken (pane never idle with an empty input box)`), 1;
 }

@@ -46,6 +46,8 @@ function pack(s, now = Date.now()) {
     pulseT0: Number.isFinite(s.pulseT0) ? s.pulseT0 : null,
     scene: s.scene === undefined ? null : s.scene, // the theme scene's own snapshot (Themer.sceneSnapshot), passed as is
     rings: cleanRings(s.rings),
+    // Settings open at the update (its page id): opened again on that page after it (the user, 2026-12-18 8:48 AM CST).
+    settings: typeof s.settings === "string" && /^[a-z][a-z0-9-]{0,40}$/.test(s.settings) ? s.settings : null,
   };
 }
 

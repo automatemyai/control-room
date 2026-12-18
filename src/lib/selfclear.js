@@ -368,6 +368,19 @@ const REPLY_WAKE_LINE = "[Cleared] The user's last message may still be waiting 
 // The same, as hooks/cr-clear.mjs types it: the label line first (his 12-17).
 const CR_REPLY_WAKE_LINE = "[Control Room · automatic: Cleared]\nThe user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 
+// The wake Control Room types, naming who was cleared and its note (his 12-18: lane A, cleared at 11:25 AM, read
+// lane H's note as its own, because the wake named no one). `who` = the agent's window name, `note` = its note path,
+// shown relative to `dir` when inside it. Either missing = the unnamed line above (old readers still match it).
+function crWakeLine({ who, note, dir, waiting = false } = {}) {
+  const w = String(who || "").replace(/\s+/g, " ").trim(), n = String(note || "").trim();
+  if (!w || !n) return waiting ? CR_REPLY_WAKE_LINE : CR_WAKE_LINE;
+  const shown = dir && n.startsWith(String(dir).replace(/\/+$/, "") + "/") ? n.slice(String(dir).replace(/\/+$/, "").length + 1) : n;
+  const id = `You are ${w}. Your handoff note is ${shown}`;
+  return waiting
+    ? `[Control Room · automatic: Cleared]\n${id}. The user's last message may still be waiting on you: read your note, then give them the answer or question in full, or carry on their request.`
+    : `[Control Room · automatic: Cleared]\n${id}: read it and continue. Another agent's note is never yours.`;
+}
+
 // The user is waiting on the turn that started the clear: their last typed message came before the clear started and
 // no turn of this session ended (Stop in events.jsonl) between the two (a keeper report 2026-12-16: an agent answered
 // only in its note, cleared, and the fresh session sat idle on CURRENT TASK: none). A message after the start was
@@ -400,7 +413,7 @@ async function steadyRecord(read, { tries = 12, waitMs = 1000, sleep = (ms) => n
 module.exports = {
   steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
-  DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
+  DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, crWakeLine, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
   NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, crRefusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

@@ -14,6 +14,7 @@
 // CR_SNAPSHOT_BROWSER=1 shoots the Browser live view, faked in the page (snapshot-browser.js; needs CR_SNAPSHOT_OPEN).
 // CR_SNAPSHOT_ASK=1 shoots the prompt card: sheet, cut command, More, Show all, Sending…, stand-in, Send after (snapshot-ask.js).
 // CR_SNAPSHOT_FILES=1 shoots file cards (one, five pictures, a mixed reply) and the viewer on fake files, Mac and phone width (snapshot-files.js; needs CR_SNAPSHOT_OPEN).
+// CR_SNAPSHOT_NOTES=1 drops comment pins on a scrolling page in the viewer by real clicks, scrolls it, catches the Send (snapshot-notes.js; needs CR_SNAPSHOT_OPEN).
 // CR_SNAPSHOT_OWN=1 shoots what an agent does on its own: its notification, review findings, a plan, published pages (snapshot-own.js; needs CR_SNAPSHOT_OPEN).
 // CR_SNAPSHOT_COMPOSER=1 shoots the composer's attachments, held messages and a send during a compact (snapshot-composer.js).
 // CR_SNAPSHOT_COMPACT=1 shoots the compact confirm's "already said Ready to compact" shortcut, Mac and phone (snapshot-compact.js).
@@ -104,6 +105,12 @@ async function run(win, app, { chatFiles = null } = {}) {
   // CR_SNAPSHOT_FILES=1: file cards and the viewer on fake files (page only), light and dark, then phone width, then quit.
   if (process.env.CR_SNAPSHOT_FILES && open[0]) {
     await require("./snapshot-files").runFilesSteps({ win, wait, shot, errors, dir, k: open[0], chatFiles });
+    fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
+    return app.quit();
+  }
+  // CR_SNAPSHOT_NOTES=1: comments on a page, real clicks and scrolls in the viewer, Send caught (snapshot-notes.js).
+  if (process.env.CR_SNAPSHOT_NOTES && open[0]) {
+    await require("./snapshot-notes").runNotesSteps({ win, wait, shot, errors, dir, k: open[0], chatFiles });
     fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
     return app.quit();
   }

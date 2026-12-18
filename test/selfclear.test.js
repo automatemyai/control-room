@@ -122,6 +122,21 @@ test("clearRefusal: no agent, a note problem, the loop guard", () => {
   assert.ok(S.CR_REPLY_WAKE_LINE.endsWith(S.REPLY_WAKE_LINE.replace(/^\[Cleared\] /, "")));
 });
 
+test("crWakeLine: the wake names who was cleared and its note (his 12-18: A read H's note)", () => {
+  const B = require("../src/lib/buttontag");
+  const a = S.crWakeLine({ who: "A", note: "/p/proj/tmp/handoff/a.md", dir: "/p/proj/" });
+  assert.equal(a, "[Control Room · automatic: Cleared]\nYou are A. Your handoff note is tmp/handoff/a.md: read it and continue. Another agent's note is never yours.");
+  const w = S.crWakeLine({ who: "Integrator", note: "/h/.control-room/handoff/integrator.md", dir: "/p/proj", waiting: true });
+  assert.match(w, /\nYou are Integrator\. Your handoff note is \/h\/\.control-room\/handoff\/integrator\.md\. The user's last message may still be waiting on you/);
+  for (const l of [a, w]) {
+    assert.equal(S.promptKind(l), "lifecycle");
+    assert.deepEqual([B.crParse(l).source, B.crParse(l).name, B.crParse(l).his], ["automatic", "Cleared", false]);
+  }
+  assert.equal(S.crWakeLine({ who: "", note: "/x.md" }), S.CR_WAKE_LINE, "no name: the unnamed line");
+  assert.equal(S.crWakeLine({ who: "B", note: null, waiting: true }), S.CR_REPLY_WAKE_LINE, "no note: the unnamed line");
+  assert.equal(S.crWakeLine(), S.CR_WAKE_LINE);
+});
+
 test("heldForNote: the user wrote after the start and the note is older than that", () => {
   assert.equal(S.heldForNote({ lastHumanMs: 200, startMs: 100, noteMs: 150 }), true);
   assert.equal(S.heldForNote({ lastHumanMs: 200, startMs: 100, noteMs: 250 }), false);

@@ -305,6 +305,33 @@ const PAGE_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-
   "worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'";
 // The same seal with scripts off (the phone: Safari cannot keep a scripted frame's WebRTC off the network).
 const PAGE_CSP_STILL = PAGE_CSP.replace("sandbox allow-scripts", "sandbox").replace("script-src 'unsafe-inline'", "script-src 'none'");
+// A picture or a PDF takes comments too (his yes 2026-12-18 11:24 AM CST): the Mac's viewer shows it inside a page of
+// ours, under the same seal, with the comments helper appended (main/chatfiles.js servePage).
+const notable = (name) => { const p = previewOf(name); return p === "image" || p === "pdf"; };
+const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// That page: one <img> per PDF page ("Page N of M", the words a note quotes) or the one picture, fitted to the width,
+// each a direct child of <body> (a note's place is its child index and the spot inside it). The bytes ride inline as
+// data: URLs (the seal fetches nothing). { name, kind: "image" | "pdf", mime (image), images: [base64], pages (pdf: the
+// whole count; more than images.length → a line says only the first ones are shown) } → HTML text.
+function notesPage({ name, kind, mime, images, pages }) {
+  const list = Array.isArray(images) ? images.filter((b) => typeof b === "string" && /^[A-Za-z0-9+/=]*$/.test(b)) : [];
+  const pdf = kind === "pdf", total = Math.max(list.length, Number(pages) || 0);
+  const type = pdf ? "image/png" : /^image\/[a-z0-9.+-]{1,40}$/.test(String(mime)) ? mime : "application/octet-stream";
+  const imgs = list.map((b, k) => {
+    const label = pdf ? `Page ${k + 1} of ${total}` : String(name || "picture");
+    return `<img src="data:${type};base64,${b}" alt="${escHtml(label)}" aria-label="${escHtml(label)}" draggable="false">`;
+  }).join("\n");
+  const more = pdf && total > list.length ? `\n<p class="more">The first ${list.length} of ${total} pages are shown. Open the file for the rest.</p>` : "";
+  const css = pdf
+    ? "html{background:#3a3a3c}body{margin:0;padding:16px 0 24px;display:flex;flex-direction:column;align-items:center;gap:14px}" +
+      "img{display:block;width:min(100% - 32px,1100px);height:auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.35)}" +
+      ".more{color:#ddd;font:13px -apple-system,system-ui,sans-serif;margin:4px 0 0}"
+    : "html,body{margin:0;min-height:100%}body{display:flex;justify-content:center;align-items:flex-start}" +
+      "img{display:block;max-width:100%;height:auto}";
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+    `<title>${escHtml(name)}</title><style>${css}</style></head><body>\n${imgs}${more}\n</body></html>`;
+}
+
 // The Mac's byte address: crfile://f/<id>, `?dl=1` a download, `?page=1` the Page view → { id, download, page } | null.
 const CRFILE_RE = /^crfile:\/\/f\/([0-9a-f]{32})(\?dl=1|\?page=1)?$/;
 function crfileUrl(url) {
@@ -348,10 +375,11 @@ const runs = (name) => RUNS.has(extOf(name));
 // page: the viewer's Page view of an HTML file (never a download): text/html under PAGE_CSP (scripts: false → with
 // scripts off; pageAncestors: who may frame the page, in place of frameAncestors). Asked for anything else, it is the
 // plain answer.
-function headersFor(f, { download = false, frameAncestors = null, page = false, scripts = true, pageAncestors = null } = {}) {
+function headersFor(f, { download = false, frameAncestors = null, page = false, scripts = true, pageAncestors = null, wrapped = false } = {}) {
   const name = String(f.name || "file"), ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
   const pdf = extOf(name) === "pdf" && !download;
-  const asPage = page === true && !download && pageable(name);
+  // wrapped: a picture or PDF drawn inside a page of ours (notesPage), so comments work on it as on an HTML page.
+  const asPage = page === true && !download && (pageable(name) || (wrapped === true && notable(name)));
   const ancestors = asPage && pageAncestors ? pageAncestors : frameAncestors;
   const csp = [asPage ? (scripts === false ? PAGE_CSP_STILL : PAGE_CSP) : pdf ? "" : "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
     ancestors ? `frame-ancestors ${ancestors}` : ""].filter(Boolean).join("; ");
@@ -455,7 +483,7 @@ const mailWebUrl = (id) => (MAIL && validThread(id) ? MAIL.web + id : null);
 const mailAppName = () => (MAIL ? MAIL.name : "");
 
 const api = { FILE_RE, get THREAD_RE() { return THREAD_RE; }, MAX_FILES, MAX_BYTES, TEXT_MAX, CSV_ROWS, swapFiles, swapImages, localImagePath, namedFiles, addRefs, SHOWN_EXT, NAMED_MAX, parseTail, swapHis, hisTail,
-  extOf, kindOf, previewOf, pageable, PAGE_CSP, PAGE_CSP_STILL, crfileUrl, frameNavOk, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
+  extOf, kindOf, previewOf, pageable, notable, notesPage, PAGE_CSP, PAGE_CSP_STILL, crfileUrl, frameNavOk, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFiles = api;
 }

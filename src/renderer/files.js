@@ -310,6 +310,9 @@ function fcOpen(id, from, ids) {
 // page is sealed by what serves it (lib/chatfiles.js PAGE_CSP) and by its frame: it runs its own scripts, nothing
 // more. The mail sidebar's door shows the source only.
 const fvPages = (i) => !!i && i.preview === "html" && !window.CR_MAIL_DOOR;
+// A picture or a PDF takes comments on the Mac (his yes 2026-12-18 11:24 AM CST): it shows as itself (zoom, the PDF
+// view) until comments start on it, then inside a sealed page of ours (main/chatfiles.js servePage), pins and all.
+const fvNotable = (i) => !!i && (i.preview === "image" || i.preview === "pdf") && !window.CR_PHONE && !window.CR_MAIL_DOOR;
 
 // Draws file idx of the open viewer: its head (with "2 of 4"), body and buttons. Anything still loading for the file
 // shown before checks fcViewer.id and drops its answer. code: an HTML file's source instead of its page.
@@ -318,8 +321,10 @@ function fvShow(idx, code) {
   if (!v || idx < 0 || idx >= v.ids.length) return;
   const id = v.ids[idx], i = fcInfo[id];
   if (!i || !i.ok) return;
+  if (typeof pnLeave === "function") pnLeave(v); // a comment still being written on the file it leaves is kept
   v.idx = idx; v.id = id; v.file = null; v.code = !!code && fvPages(i);
-  const paged = fvPages(i) && !v.code;
+  const paged = (fvPages(i) && !v.code) || (fvNotable(i) && typeof pnWants === "function" && pnWants(v, id));
+  const notable = paged || fvNotable(i); // the comment button shows
   const seg = fvPages(i) ? `<span class="fv-seg" role="group" aria-label="Show as"><button type="button" data-fv-view="page" aria-pressed="${!v.code}">Page</button>` +
     `<button type="button" data-fv-view="code" aria-pressed="${v.code}">Code</button></span>` : "";
   v.el.setAttribute("aria-label", i.name);
@@ -327,24 +332,26 @@ function fvShow(idx, code) {
   const count = v.ids.length > 1 ? `<span class="fv-count" aria-live="polite">${idx + 1} of ${v.ids.length}</span>` : "";
   v.el.querySelector("[data-fv-head]").innerHTML = `<span class="fv-grab" aria-hidden="true"></span>${fcKindIcon(i)}` +
     `<span class="fv-h"><span class="fv-name" title="${esc(i.name)}">${esc(FC.midName(i.name, 60))}</span>` +
-    `<span class="fv-meta">${esc(fcMeta(i, true))}</span></span>${seg}${count}` +
+    `<span class="fv-meta">${esc(fcMeta(i, true))}</span></span>${typeof pnHeadHtml === "function" ? pnHeadHtml(v, id, notable) : ""}${seg}${count}` +
     `<button type="button" class="fv-x" data-fv-close aria-label="Close" title="Close (Esc)">${ICON.close}</button>`;
   const body = v.el.querySelector("[data-fv-body]");
   body.style.transition = ""; body.style.transform = "";
   body.innerHTML = fvBodyHtml(id, i, paged);
   body.scrollTop = 0;
   v.el.querySelector("[data-fv-foot]").innerHTML = `<span class="fv-msg" data-fv-msg role="status"></span>${fvButtonsHtml(id, i)}`;
+  if (typeof pnShown === "function") pnShown(v, id, paged); // comments on a page (pagenotes.js)
   for (const b of v.el.querySelectorAll("[data-fv-step]")) b.disabled = !v.ids[idx + Number(b.dataset.fvStep)];
   if (!paged && ["text", "markdown", "csv", "html"].includes(i.preview)) fvLoadText(id, i);
   if (window.CR_PHONE) fvPrepareShare(v, id, i);
   v.zoom = null;
-  if (i.preview === "image") { if (window.CR_PHONE) fvPinch(body.querySelector(".fv-img")); else fvMacZoom(v, body.querySelector(".fv-img")); }
+  if (i.preview === "image" && !paged) { if (window.CR_PHONE) fvPinch(body.querySelector(".fv-img")); else fvMacZoom(v, body.querySelector(".fv-img")); }
 }
 const fvStep = (d) => { if (fcViewer) fvShow(fcViewer.idx + d); };
 
 function fcClose(fromPop) {
   if (!fcViewer) return;
   const v = fcViewer;
+  if (typeof pnLeave === "function") pnLeave(v); // a comment still being written is kept, not thrown away
   fcViewer = null;
   v.el.remove();
   if (v.pushed && !fromPop && typeof skipPop !== "undefined") { skipPop++; history.back(); } // take back the entry it pushed
