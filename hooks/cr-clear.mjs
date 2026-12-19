@@ -233,6 +233,18 @@ function takeLock(pane) {
   process.on("exit", () => { try { if (Number(readFileSync(lockPath(pane), "utf8").trim()) === process.pid) unlinkSync(lockPath(pane)); } catch {} });
   return null;
 }
+// Is the run already waiting held on a message the user wrote after it started? Its start is its lock file's write.
+async function waitingHeld(pane) {
+  try {
+    const r = await S.steadyRecord(() => record(pane));
+    if (!r) return false;
+    // A --yes run never holds; its start line is the last "--self" line in the pane's run log.
+    const starts = readFileSync(join(STATE, `run-${pane.slice(1)}.log`), "utf8").split("\n").filter((l) => l.includes(" --self "));
+    if (starts.length && starts[starts.length - 1].includes(" --yes")) return false;
+    const startMs = statSync(lockPath(pane)).mtimeMs, { noteMs } = noteCheck(agentOf(pane), r);
+    return S.heldForNote({ lastHumanMs: S.lastHuman(tail(transcriptOf(r), 8_000_000)), startMs, noteMs });
+  } catch { return false; }
+}
 const ALREADY = "a clear is already waiting on this pane";
 
 async function preflight(pane) {
@@ -251,7 +263,7 @@ async function detach(pane, args) {
     return;
   }
   const holder = heldBy(pane);
-  if (holder) { console.log(`SKIP ${ALREADY} (pid ${holder}); nothing started`); process.exit(0); }
+  if (holder) { console.log(S.alreadyLine(holder, await waitingHeld(pane))); process.exit(0); }
   const why = await preflight(pane);
   if (why) { console.log(`REFUSED ${why}: fix it now and run the clear again`); process.exit(65); }
   mkdirSync(STATE, { recursive: true });

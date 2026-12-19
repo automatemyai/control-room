@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.88
+- [self-clear] An agent that runs its clear again while the first one is held (you wrote after it started) is now told to answer you, re-save its note and end its turn, so the clear goes instead of staying stuck.
+
 ## 0.1.87
 - [everyone] One tap on Update now downloads, installs and restarts into the new version, with no second Update. Settings › Updates shows each step as it happens (downloading with a percent, checking, installing, restarting).
 

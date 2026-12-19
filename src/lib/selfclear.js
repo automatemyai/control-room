@@ -245,6 +245,11 @@ const HELD_LINE = "HELD: a flush is open in this session, so this clear waits un
 // The user wrote after the clear started: hold until the note is re-saved after it (--yes skips this).
 const heldForNote = ({ yes, lastHumanMs, startMs, noteMs }) => !yes && Boolean(lastHumanMs) && lastHumanMs > startMs && !(noteMs > lastHumanMs);
 
+// The line a second run prints when a run already waits on the pane. Held on a message the user wrote after it started
+// (heldForNote), a bare SKIP left the agent idle and the clear held for good (Laptop, 12-19 4:15 PM CST): say the way out.
+const alreadyLine = (pid, held) => `SKIP a clear is already waiting on this pane (pid ${pid}); nothing started` +
+  (held ? ". It is held because the user wrote after it started: answer them, re-save your handoff note, then end your turn; the clear goes then." : "");
+
 // The pane's live record names another session than the one the run started on (a report, 2026-12-11: a run that
 // pinned the session at its start waited forever and logged nothing). Same process: the session changed under the run
 // (a clear or resume it did not type) → "stop". Another process: the start matched a different Claude Code naming the
@@ -417,6 +422,6 @@ module.exports = {
   steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
   DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, crWakeLine, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, crRefusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
+  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, crRefusedLine, heldForNote, alreadyLine, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

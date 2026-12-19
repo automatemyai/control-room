@@ -336,3 +336,10 @@ test("cr-clear asks tmux for UTF-8 (-u): with no locale a tab in its pane format
   const main = fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8");
   assert.match(main, /process\.env\.LC_CTYPE = "en_US\.UTF-8"/);
 });
+
+test("alreadyLine: a held run tells the second run's agent the way out; a plain one keeps the quiet SKIP", () => {
+  assert.equal(S.alreadyLine(42, false), "SKIP a clear is already waiting on this pane (pid 42); nothing started");
+  const held = S.alreadyLine(42, true);
+  assert.match(held, /^SKIP a clear is already waiting on this pane \(pid 42\)/);
+  assert.match(held, /re-save your handoff note, then end your turn/);
+});
