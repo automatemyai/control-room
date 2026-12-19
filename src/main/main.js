@@ -1829,10 +1829,11 @@ app.whenReady().then(async () => {
     const log = (key, line) => fs.promises.appendFile(LOG, `${new Date().toISOString()} ${key} ${line}\n`, { mode: 0o600 }).catch(() => {});
     const rm = (name) => fs.promises.unlink(path.join(DIR, name)).catch(() => {});
     const phase = new Map(); // pane → { going } | { waking, key, oldPid, wakeBy }
+    const idleFrom = new Map(); // pane → when the tick first saw its agent idle (UQ.QUIET_MS); a turn starts it over
     const paneOfKey = (key) => (tmuxAgents.get(key) || {}).paneId || null;
     const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
       return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
-    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); log(key, line);
+    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); idleFrom.delete(pane); log(key, line);
       Promise.all([rm(f.marker), rm(f.told), rm(f.wake)]).then(() => { if (!fs.readdirSync(DIR).some((n) => n.endsWith(".json"))) selfCheck.run("manual").catch(() => {}); }).catch(() => {}); };
     let ticking = false;
     updateQueue = {
@@ -1873,7 +1874,9 @@ app.whenReady().then(async () => {
             try { mk = UQ.readMarker(JSON.parse(fs.readFileSync(path.join(DIR, name), "utf8"))); } catch { mk = null; }
             if (!mk) { rm(name); continue; }
             const key = mk.key, s = sessionInfo.get(key) || {};
-            const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known: isRunning(key) && paneOfKey(key) === pane && !!s.pid, pid: s.pid, idle: laneIdleNow(key) });
+            const idle = laneIdleNow(key);
+            if (!idle) idleFrom.delete(pane); else if (!idleFrom.has(pane)) idleFrom.set(pane, Date.now());
+            const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known: isRunning(key) && paneOfKey(key) === pane && !!s.pid, pid: s.pid, idle, idleFor: idle ? Date.now() - idleFrom.get(pane) : 0 });
             if (v === "done") { finish(pane, key, "its process already changed; nothing done"); continue; }
             if (v.startsWith("drop:")) { finish(pane, key, `dropped: ${v.slice(5)}`); continue; }
             if (v !== "go") continue;

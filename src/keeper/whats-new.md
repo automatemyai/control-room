@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.85
+- [everyone] Settings › Updates checks for an update as soon as you open it, and follows a download or install as it happens.
+- [everyone] After a Claude Code update, an agent is restarted only once it has been quiet for 45 seconds, so an answer it just gave stays on screen.
+
 ## 0.1.84
 - [phone] Switching to another Mac is smoother: the list fades the moment you tap, and the other Mac's list appears fully styled, with no flash or double image.
 

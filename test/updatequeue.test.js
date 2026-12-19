@@ -41,7 +41,9 @@ test("readMarker: only a marker of ours", () => {
 
 test("step: idle goes, busy waits, a replaced process is done, a dead one dropped, an unseen one waits", () => {
   const m = { key: "a", version: "2.1.350", at: 0, pid: 101 };
-  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: true }), "go");
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: true, idleFor: UQ.QUIET_MS }), "go");
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: true, idleFor: 9000 }), "wait", "just answered a message: not yet");
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: true }), "wait", "no idle clock: never go");
   assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: false }), "wait");
   assert.equal(UQ.step(m, { alive: true, known: true, pid: 202, idle: true }), "done");
   assert.match(UQ.step(m, { alive: false, known: true, pid: 101, idle: true }), /^drop:/);

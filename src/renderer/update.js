@@ -264,11 +264,11 @@ document.addEventListener("click", (e) => {
 // ("Getting the update…", then "New version ready" or "Couldn't update: …"). No veil: the app keeps running.
 async function updFetch() {
   if (!window.cr || typeof window.cr.updateFetch !== "function") { updNeedsRestart(); return; }
-  if (update && update.source) { update = { ...update, source: { ...update.source, state: "working" } }; renderNotice(); }
+  if (update && update.source) { update = { ...update, source: { ...update.source, state: "working" } }; renderNotice(); updAfterState(); }
   let r = null;
   try { r = await window.cr.updateFetch(); } catch { r = null; }
   if (r && /no such call/i.test(String(r.error || ""))) { updNeedsRestart(); return; }
-  if (!r || !r.ok) { if (update && update.source) update = { ...update, source: { ...update.source, state: "failed", error: (r && r.error) || "The Mac didn't answer." } }; renderNotice(); }
+  if (!r || !r.ok) { if (update && update.source) update = { ...update, source: { ...update.source, state: "failed", error: (r && r.error) || "The Mac didn't answer." } }; renderNotice(); updAfterState(); }
 }
 
 // "Settings changed" → Restart: the same relaunch as an update (main updates.js restart), under "Restarting Control
@@ -292,6 +292,11 @@ async function updSettingsGo() {
 // The version, one status line, and one button: "Check for updates" (asks the Mac now; starts nothing), or Update once
 // there is one (the bar's own button, so its click is the bar's). CRUpdatePlan.updatesPage decides the words.
 let updCheck = null, updChecking = false;
+// Opening the page checks by itself (his 2026-12-19 report: the Laptop's page showed nothing new until he tapped Check;
+// the hourly check had not come round yet). At most once every UPD_AUTO_MS per page load; only when the page would
+// offer the Check button (nothing found yet), so it never replaces an update's own words.
+let updAutoAt = 0;
+const UPD_AUTO_MS = 5 * 60 * 1000;
 const updPageNow = () => CRUpdatePlan.updatesPage({ update, plan: updPlan(), check: updCheck, checking: updChecking });
 function updPageHtml() {
   const p = updPageNow();
@@ -301,9 +306,18 @@ function updPageHtml() {
     `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${btn}</div>` +
     (typeof lkUpdPageHtml === "function" ? lkUpdPageHtml() : ""); // Your other Macs (the link add-on)
 }
+const updDrawn = new WeakMap(); // section → the html last drawn in it (a push with no change leaves the page alone)
 function updPageDraw(el) {
   const sec = el && el.isConnected && el.dataset.page === "updates" ? el.querySelector('[data-sec="updates"]') : null;
-  if (sec) sec.innerHTML = updPageHtml();
+  if (!sec) return;
+  const html = updPageHtml();
+  if (updDrawn.get(sec) !== html) { sec.innerHTML = html; updDrawn.set(sec, html); }
+}
+// The Mac's update moved on (a state push: getting it, ready, failed): an open Updates page follows (his 2026-12-19
+// report: on the Laptop his Update tap seemed to do nothing until he went home and back; the page never redrew).
+function updAfterState() {
+  if (typeof menuEl === "undefined" || !menuEl) return;
+  updPageDraw(menuEl.dataset.page === "updates" ? menuEl : menuEl.querySelector('.sm-pane[data-page="updates"]'));
 }
 async function updCheckNow(el) {
   if (updChecking) return;
@@ -321,6 +335,11 @@ async function updCheckNow(el) {
 if (typeof settingsSection === "function") settingsSection({ id: "updates", label: "Updates",
   value: () => CRUpdatePlan.updatesValue(updPageNow()),
   html: () => updPageHtml(),
+  fill(el) {
+    if (updChecking || !updPageNow().check || Date.now() - updAutoAt < UPD_AUTO_MS) return;
+    updAutoAt = Date.now();
+    updCheckNow(el);
+  },
   click(e, el) {
     // The bar's own handler takes it. Getting the update in the background (fetch): Settings stays, so the user can go
     // on to the other Macs' rows (2026-12-18 8:48 AM CST); a relaunch closes it and opens it again after (updcarry.js).

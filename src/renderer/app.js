@@ -626,6 +626,7 @@ window.cr.onState((s) => {
   if (typeof clearSaidTake === "function") clearSaidTake(); // why a clear the Mac held did not go (compact.js)
   if (deskChanged && panes.includes(INBOX)) renderStage(); // a link saved or removed: the Inbox pane's page comes or goes
   if (typeof lkAfterState === "function") lkAfterState(); // a linked Mac in view is read again
+  if (typeof updAfterState === "function") updAfterState(); // an open Settings › Updates follows the update's state
 });
 
 window.cr.onTranscript(({ key, items: list, reset }) => {

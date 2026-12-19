@@ -12,6 +12,9 @@
 
 const DIR = "update-wait";
 const WAKE_WAIT_MS = 3 * 60 * 1000; // the resumed chat must show idle with an empty box within this, else no wake
+// Idle must hold this long before the restart (field report 2026-12-19: a message landed, the agent answered, and the
+// restart 9 s later cut the answer off his screen). A message that lands starts a turn, so the clock starts over.
+const QUIET_MS = 45 * 1000;
 const PANE_RE = /^%(\d+)$/, SESSION_RE = /^[0-9a-f-]{36}$/i;
 const WAKE_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Continue where you left off."; // the label line first (his 12-17)
 
@@ -38,13 +41,14 @@ function plan(lanes, target, cmp, now) {
 }
 
 // One tick for one marker m. facts: { alive (m.pid still runs), known (the app sees the agent running in that pane
-// with a session), pid (its process now), idle } → "go" | "wait" | "done" (another restart or a /exit already replaced
-// the process) | "drop:<why>". Not yet known (the app just started) waits: a reloaded queue is never dropped for that.
+// with a session), pid (its process now), idle, idleFor (ms idle without a break) } → "go" | "wait" | "done" (another
+// restart or a /exit already replaced the process) | "drop:<why>". Not yet known (the app just started) waits: a
+// reloaded queue is never dropped for that. Idle under QUIET_MS waits.
 function step(m, f) {
   if (!f.alive) return "drop:it stopped running.";
   if (!f.known) return "wait";
   if (f.pid !== m.pid) return "done";
-  return f.idle ? "go" : "wait";
+  return f.idle && Number(f.idleFor) >= QUIET_MS ? "go" : "wait";
 }
 
 // The note under the card after the click (w: groupNames).
@@ -63,4 +67,4 @@ function waitWords(version, wakeCmd) {
     `restart, run this once and you are told to continue when you're back: ${wakeCmd}`;
 }
 
-module.exports = { DIR, WAKE_WAIT_MS, WAKE_LINE, paneNum, files, readMarker, plan, step, queuedWords, waitWords };
+module.exports = { DIR, WAKE_WAIT_MS, QUIET_MS, WAKE_LINE, paneNum, files, readMarker, plan, step, queuedWords, waitWords };
