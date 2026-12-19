@@ -57,7 +57,8 @@ function createSource({ stamp, exec = defaultExec, log = defaultLog, onChange = 
   firstMs = FIRST_MS, everyMs = EVERY_MS }) {
   const source = parseSource(stamp);
   let state = "none", upstream = null, error = null, dismissed = null, first = null, every = null, checking = false;
-  const set = (s, e = null) => { state = s; error = e; onChange(); };
+  let step = null; // while working: "download" (the pull) | "build" (npm install and the build)
+  const set = (s, e = null) => { state = s; error = e; if (s !== "working") step = null; onChange(); };
   const git = (args) => exec("git", ["-C", source.dir, ...args], { cwd: source.dir, timeout: GIT_MS });
 
   // manual: the user's "Check for updates" (a hidden update shows again). Answers what it found: { ok, state } or
@@ -86,11 +87,12 @@ function createSource({ stamp, exec = defaultExec, log = defaultLog, onChange = 
 
   async function run() {
     const steps = [
-      ["git", ["-C", source.dir, "pull", "--ff-only", "--quiet"], GIT_MS],
-      ["npm", ["install", "--no-audit", "--no-fund"], BUILD_MS],
-      ["node", ["scripts/build-app.mjs"], BUILD_MS],
+      ["git", ["-C", source.dir, "pull", "--ff-only", "--quiet"], GIT_MS, "download"],
+      ["npm", ["install", "--no-audit", "--no-fund"], BUILD_MS, "build"],
+      ["node", ["scripts/build-app.mjs"], BUILD_MS, "build"],
     ];
-    for (const [cmd, args, timeout] of steps) {
+    for (const [cmd, args, timeout, st] of steps) {
+      if (step !== st) { step = st; onChange(); }
       try { await exec(cmd, args, { cwd: source.dir, timeout }); log(`ok: ${cmd} ${args.join(" ")}`); }
       catch (e) { const why = lastLine(e); log(`failed: ${cmd} ${args.join(" ")}: ${why}`); set("failed", why); return; }
     }
@@ -106,7 +108,7 @@ function createSource({ stamp, exec = defaultExec, log = defaultLog, onChange = 
     stop() { timers.clearTimeout(first); timers.clearInterval(every); first = every = null; },
     check,
     // updates.js view(): null without a source.
-    view: () => (source ? { state, id: upstream, error, dismissed: state === "available" && dismissed === upstream } : null),
+    view: () => (source ? { state, id: upstream, error, dismissed: state === "available" && dismissed === upstream, ...(state === "working" && step ? { step } : {}) } : null),
     dismiss(id) { if (typeof id === "string" && id === upstream) { dismissed = id; onChange(); } },
     // The user's click or tap: runs in the background; the bar follows the state. Single-flight.
     fetch() {

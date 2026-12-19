@@ -70,13 +70,14 @@ async function defaultFetchJson(url) {
   return res.json();
 }
 // Streams url into file, never past maxBytes; resolves the SHA-256 (hex) of what was written.
-async function defaultDownload(url, file, { maxBytes }) {
+// onBytes(n): how much has arrived so far (the page's percent).
+async function defaultDownload(url, file, { maxBytes, onBytes = () => {} }) {
   const res = await fetch(url, { headers: { "User-Agent": "Control-Room-updater" }, signal: AbortSignal.timeout(DOWNLOAD_MS) });
   if (!res.ok || !res.body) throw new Error(`the download answered ${res.status}`);
   const hash = crypto.createHash("sha256");
   let n = 0;
   const body = Readable.fromWeb(res.body);
-  body.on("data", (c) => { n += c.length; if (n > maxBytes) body.destroy(new Error("the download is larger than the release says")); hash.update(c); });
+  body.on("data", (c) => { n += c.length; if (n > maxBytes) body.destroy(new Error("the download is larger than the release says")); hash.update(c); onBytes(n); });
   await pipeline(body, fs.createWriteStream(file, { mode: 0o600 }));
   return hash.digest("hex");
 }
@@ -104,7 +105,11 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
   const feedUrl = rel ? (httpsOnly(feed) || rel.feed) : "";
   const on = !!(rel && feedUrl && bundle);
   let state = "none", latest = null, error = null, dismissed = null, first = null, every = null, checking = null;
-  const set = (s, e = null) => { state = s; error = e; onChange(); };
+  // While working: step "download" (pct 0-100) | "check" | "install" (his 2026-12-19 report: the page must say what
+  // is happening, so an Update tap never looks like nothing happened).
+  let step = null, pct = null;
+  const set = (s, e = null) => { state = s; error = e; if (s !== "working") { step = null; pct = null; } onChange(); };
+  const stepTo = (st, p = null) => { if (st === step && p === pct) return; step = st; pct = p; onChange(); };
 
   // manual: the user's "Check for updates" (a hidden version shows again). Answers { ok, state } or { ok: false, error }.
   // One read of the feed at a time: a second caller (a linked Mac's tap during the timed check) gets that same
@@ -139,7 +144,10 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
     const dmg = path.join(workDir, "update.dmg"), mount = path.join(workDir, "mnt");
     let attached = false;
     try {
-      const sha = await download(want.asset.url, dmg, { maxBytes: want.asset.size });
+      stepTo("download", 0);
+      const sha = await download(want.asset.url, dmg, { maxBytes: want.asset.size,
+        onBytes: (n) => { const p = Math.min(100, Math.floor((n / want.asset.size) * 100)); if (p >= pct + 5 || p === 100) stepTo("download", p); } });
+      stepTo("check");
       if (sha !== want.asset.sha256) throw new Error("the download's checksum does not match the release");
       fs.mkdirSync(mount);
       await exec("hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount, dmg]);
@@ -153,6 +161,7 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
       const got = parseRelease(JSON.parse(fs.readFileSync(path.join(app, "Contents", "Resources", "app", "build.json"), "utf8")));
       if (!got || got.version !== want.version) throw new Error("the new app's version is not " + want.version);
       const keepOld = !!(opts && opts.keepOld === true);
+      stepTo("install");
       swap(app, bundle, (from, to) => require("child_process").execFileSync("ditto", [from, to], { timeout: TOOL_MS }), log, undefined, { keepOld });
       // Asked for from a linked Mac: the old app stays beside the new one, and this note lets the next start (or the
       // comeback shell) tell which one came up.
@@ -172,7 +181,8 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
     },
     stop() { timers.clearTimeout(first); timers.clearInterval(every); first = every = null; },
     check,
-    view: () => (on ? { state, id: latest ? latest.version : null, error, dismissed: state === "available" && !!latest && dismissed === latest.version } : null),
+    view: () => (on ? { state, id: latest ? latest.version : null, error, dismissed: state === "available" && !!latest && dismissed === latest.version,
+      ...(state === "working" && step ? { step, ...(step === "download" ? { pct } : {}) } : {}) } : null),
     dismiss(id) { if (latest && typeof id === "string" && id === latest.version) { dismissed = id; onChange(); } },
     // opts (only an update asked for from a linked Mac passes any): { keepOld, comebackFile }.
     fetch(opts = {}) {

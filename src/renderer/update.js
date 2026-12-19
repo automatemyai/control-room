@@ -34,7 +34,7 @@ function updateBarHtml() {
   const b = updBarNow();
   if (!b) return "";
   const go = b.go === "settings" ? `<button type="button" class="ub-go" data-upd-go="settings" title="Restart Control Room to use the new settings">Restart</button>`
-    : b.go === "fetch" ? `<button type="button" class="ub-go" data-upd-go="fetch" title="Get the new version and build it (the app keeps running)">Update</button>`
+    : b.go === "fetch" ? `<button type="button" class="ub-go" data-upd-go="fetch" title="Get the new version; Control Room restarts into it when it is ready">Update</button>`
     : b.go ? `<button type="button" class="ub-go" data-upd-go title="Load the new version">Update</button>` : "";
   const x = b.x === "settings" ? `<button type="button" class="ub-x" data-upd-settings-x aria-label="Hide until settings change again">×</button>`
     : b.x === "restart" ? `<button type="button" class="ub-x" data-upd-restart-x aria-label="Hide">×</button>`
@@ -260,6 +260,21 @@ document.addEventListener("click", (e) => {
   renderUpdateModal(); // updGo is busy now: the dialog gives way to the veil
 });
 
+// Phone: its Update tap gets the update on the Mac, which then restarts by itself (main updates.js follow). Once the
+// Mac says it is restarting, this page waits under the veil and reloads into the new build, as after "New version ready".
+let updFollowRun = null;
+function updFollowMac() {
+  if (!window.CR_PHONE || !updFollowRun || updBusy || !update || !update.relaunching) return;
+  const from = updFollowRun;
+  updFollowRun = null; updBusy = true;
+  updShown().then(() => {
+    if (window.crConn) window.crConn.restarting(true);
+    updWaiter = CRUpdatePlan.createRelaunchWait({ from, probe: () => window.crUpdateStatus(),
+      onReady: () => { updStash(); updMarkFade(); location.reload(); }, onLate: () => updVeil("late") });
+    updWaiter.start();
+  });
+}
+
 // "Update available" (the shared copy): main pulls and rebuilds in the background; the bar follows its state
 // ("Getting the update…", then "New version ready" or "Couldn't update: …"). No veil: the app keeps running.
 async function updFetch() {
@@ -268,6 +283,7 @@ async function updFetch() {
   let r = null;
   try { r = await window.cr.updateFetch(); } catch { r = null; }
   if (r && /no such call/i.test(String(r.error || ""))) { updNeedsRestart(); return; }
+  if (r && r.ok && window.CR_PHONE) updFollowRun = (update && update.run) || null; // the Mac restarts by itself: follow it
   if (!r || !r.ok) { if (update && update.source) update = { ...update, source: { ...update.source, state: "failed", error: (r && r.error) || "The Mac didn't answer." } }; renderNotice(); updAfterState(); }
 }
 
@@ -303,7 +319,7 @@ function updPageHtml() {
   const btn = p.go ? `<button type="button" class="ub-go up-go" data-upd-go${p.go === "fetch" ? '="fetch"' : ""}>Update</button>`
     : p.check ? `<button type="button" class="btn up-check" data-upd-check${updChecking ? " disabled" : ""}>Check for updates</button>` : "";
   return `<div class="up-page"><div class="up-id"><b>Control Room</b>${p.version ? `<span>Version ${esc(p.version)}</span>` : ""}</div>` +
-    `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${btn}</div>` +
+    `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${p.note ? `<div class="up-note">${esc(p.note)}</div>` : ""}${btn}</div>` +
     (typeof lkUpdPageHtml === "function" ? lkUpdPageHtml() : ""); // Your other Macs (the link add-on)
 }
 const updDrawn = new WeakMap(); // section → the html last drawn in it (a push with no change leaves the page alone)
@@ -316,6 +332,7 @@ function updPageDraw(el) {
 // The Mac's update moved on (a state push: getting it, ready, failed): an open Updates page follows (his 2026-12-19
 // report: on the Laptop his Update tap seemed to do nothing until he went home and back; the page never redrew).
 function updAfterState() {
+  updFollowMac();
   if (typeof menuEl === "undefined" || !menuEl) return;
   updPageDraw(menuEl.dataset.page === "updates" ? menuEl : menuEl.querySelector('.sm-pane[data-page="updates"]'));
 }

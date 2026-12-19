@@ -111,7 +111,7 @@ test("a new install is taken once two reads agree, then waits for his click", as
   let changes = 0, relaunched = 0, reloaded = 0;
   const u = createUpdates({ appDir: dir, loaded: () => MAIN_LOADED, settleMs: 5, onChange: () => changes++,
     relaunch: () => relaunched++, reloadWindow: () => reloaded++, shownWaitMs: 0, shownMinMs: 0 });
-  const view = (s, kind) => ({ kind, id: s.id, dismissed: false, page: St.pageId(s), run: a.id, relaunching: false, version: "" });
+  const view = (s, kind) => ({ kind, id: s.id, dismissed: false, page: St.pageId(s), run: a.id, relaunching: false, follow: false, version: "" });
   assert.deepEqual(u.view(), view(a, "none"));
   assert.equal(u.apply().ok, false);
 
@@ -162,7 +162,7 @@ test("a stamp that changes between the two reads waits for the newer one to sett
   await wait(170); // the second read saw a different stamp: one more round
   assert.equal(u.view().kind, "none");
   await wait(200);
-  assert.deepEqual(u.view(), { kind: "relaunch", id: c.id, dismissed: false, page: St.pageId(c), run: a.id, relaunching: false, version: "" });
+  assert.deepEqual(u.view(), { kind: "relaunch", id: c.id, dismissed: false, page: St.pageId(c), run: a.id, relaunching: false, follow: false, version: "" });
   u.stop();
 });
 
@@ -629,7 +629,7 @@ test("update bar: the shared copy's Update available, working, failed; a built u
   assert.ok(updateBar({ update: src({ dismissed: true }), plan: "none", phone: true }), "the phone keeps its own ×");
   assert.deepEqual(updateBar({ update: src({ state: "working" }), plan: "none" }), { text: "Getting the update…", go: null, x: null });
   assert.deepEqual(updateBar({ update: src({ state: "failed", error: "npm ERR! x" }), plan: "none" }), { text: "Couldn't update: npm ERR! x", go: "fetch", x: null });
-  assert.equal(updateBar({ update: src({ state: "done" }), plan: "none" }), null);
+  assert.deepEqual(updateBar({ update: src({ state: "done" }), plan: "none" }), { text: "Installing the update…", go: null, x: null }, "installed: the new version shows in seconds");
   assert.equal(updateBar({ update: { ...src(), kind: "relaunch" }, plan: "relaunch" }).text, "New version ready");
   assert.equal(updateBar({ update: { id: "b1", kind: "none", source: null }, plan: "none" }), null, "his own app");
 });
@@ -876,4 +876,53 @@ test("remote update: a new app that never started is said once this Mac is back 
   fs.mkdirSync(m.bundle + ".old");
   assert.deepEqual(u.comeback(), { bundle: m.bundle, note: m.comebackFile }, "the note's path rides along: the shell gates on it");
   assert.equal(createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source }).comeback(), null, "no note file configured");
+});
+
+// ---------- one Update click gets it AND restarts into it (his 2026-12-19 report: it asked for Update twice) ----------
+
+test("his Update click: the update is got, then the app restarts into it by itself; a failed get ends it", async (t) => {
+  const m = releaseApp(t);
+  let relaunched = 0, veils = 0;
+  const u = createUpdates({ appDir: m.dir, loaded: () => MAIN_LOADED, source: m.source, settleMs: 5, shownMinMs: 1, shownWaitMs: 5,
+    relaunch: () => relaunched++, onRelaunching: () => veils++ });
+  m.s.state = "available"; m.s.id = "0.1.28";
+  assert.equal(u.view().follow, false);
+  assert.deepEqual(u.fetch(), { ok: true });
+  m.s.state = "working";
+  assert.equal(u.view().follow, true, "the page can say it restarts by itself");
+  m.s.state = "done";
+  fs.writeFileSync(path.join(m.dir, "build.json"), JSON.stringify(m.made({ "main/main.js": "m2" })));
+  u.check();
+  for (let i = 0; i < 100 && !relaunched; i++) await wait(10);
+  assert.equal(veils, 1, "the usual veil");
+  assert.equal(relaunched, 1, "no second click");
+  // A get that fails: no restart later, even when a build shows up.
+  const n = releaseApp(t);
+  let r2 = 0;
+  const v = createUpdates({ appDir: n.dir, loaded: () => MAIN_LOADED, source: n.source, settleMs: 5, shownMinMs: 1, shownWaitMs: 5, relaunch: () => r2++ });
+  n.s.state = "available"; n.s.id = "0.1.28";
+  v.fetch();
+  n.s.state = "failed"; n.s.error = "offline";
+  fs.writeFileSync(path.join(n.dir, "build.json"), JSON.stringify(n.made({ "main/main.js": "m3" })));
+  v.check();
+  await wait(100);
+  assert.equal(v.view().follow, false);
+  assert.equal(r2, 0);
+});
+
+test("while the update is got the page and bar say each step, and that it restarts by itself", () => {
+  const P = require("../src/lib/updateplan");
+  assert.equal(P.workingWords({ step: "download", pct: 42 }), "Downloading the update… 42%");
+  assert.equal(P.workingWords({ step: "check" }), "Checking the download…");
+  assert.equal(P.workingWords({ step: "install" }), "Installing the update…");
+  assert.equal(P.workingWords({ step: "build" }), "Building the update…");
+  assert.equal(P.workingWords({}), "Getting the update…");
+  const up = (o) => ({ version: "0.1.14", kind: "none", id: "b1", ...o });
+  const w = P.updatesPage({ update: up({ source: { state: "working", step: "download", pct: 5 } }) });
+  assert.equal(w.line, "Downloading the update… 5%");
+  assert.equal(w.note, P.RESTART_NOTE);
+  assert.equal(w.go, null);
+  assert.equal(P.updatesPage({ update: up({ kind: "relaunch", follow: true }), plan: "relaunch" }).line, "Restarting into the new version…");
+  assert.equal(P.updateBar({ update: up({ kind: "relaunch", follow: true }), plan: "relaunch" }).go, null, "no second Update button");
+  assert.equal(P.updatesPage({ update: up({ kind: "relaunch" }), plan: "relaunch" }).go, "apply", "found without his click: still his Update");
 });

@@ -151,6 +151,7 @@
 .up-id span { font-size: 12px; line-height: 16px; color: var(--muted); }
 .up-line { font-size: 13px; line-height: 18px; }
 .up-line:empty { display: none; }
+.up-note { font-size: 12px; line-height: 16px; color: var(--muted); margin-top: -4px; }
 .up-page .up-go { height: 28px; padding: 0 16px; border-radius: 14px; line-height: 28px; }
 .menu .up-page .up-check, .menu .up-page .up-go { justify-content: center; text-align: center; width: auto; }
 .phone .up-page { padding: 14px 16px; }

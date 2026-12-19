@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.87
+- [everyone] One tap on Update now downloads, installs and restarts into the new version, with no second Update. Settings › Updates shows each step as it happens (downloading with a percent, checking, installing, restarting).
+
 ## 0.1.86
 - [everyone] Self-check no longer fails "Sub-agent launches" when a helper agent runs in the foreground on Claude Code 2.1.353.
 

@@ -87,6 +87,7 @@ function createAckWatch({ ms = ACK_MS, onMissing = () => {}, timers = globalThis
 // (whose relaunch picks the settings up too) and ahead of the update source's states.
 function updateBar({ update = null, plan = "none", phone = false, dismissedId = null, restart = false, settings = 0, settingsHidden = 0 } = {}) {
   if (restart) return { text: phone ? "Restart Control Room on the Mac once" : "Control Room needs a full restart once: quit (⌘Q) and open it again", go: null, x: "restart" };
+  if (update && (update.relaunching || (update.follow && update.kind === "relaunch"))) return { text: "Restarting into the new version…", go: null, x: null };
   if (update && plan !== "none") {
     if (phone && dismissedId === update.id) return null;
     return { text: "New version ready", go: update.id, x: "build" };
@@ -94,12 +95,26 @@ function updateBar({ update = null, plan = "none", phone = false, dismissedId = 
   if (!phone && settings > 0 && settings !== settingsHidden) return { text: "Settings changed", go: "settings", x: "settings", id: settings, label: "Restart" };
   const s = update && update.source;
   if (!s) return null;
-  if (s.state === "working") return { text: "Getting the update…", go: null, x: null };
+  if (s.state === "working") return { text: workingWords(s), go: null, x: null };
+  if (s.state === "done") return { text: "Installing the update…", go: null, x: null };
   if (s.state === "failed") return { text: "Couldn't update: " + (s.error || "unknown error"), go: "fetch", x: null };
   if (s.state !== "available" || !s.id) return null;
   if (phone ? dismissedId === s.id : s.dismissed) return null;
   return { text: "Update available", go: "fetch", x: "fetch", id: s.id };
 }
+
+// What the update is doing while it is got (his 2026-12-19 report: Update seemed to do nothing): the source's step
+// (release.js / source.js view) → one line. Then the app restarts by itself (updates.js follow).
+function workingWords(s) {
+  const st = s && s.step;
+  if (st === "download") return Number.isFinite(s.pct) ? `Downloading the update… ${s.pct}%` : "Downloading the update…";
+  if (st === "check") return "Checking the download…";
+  if (st === "install") return "Installing the update…";
+  if (st === "build") return "Building the update…";
+  return "Getting the update…";
+}
+// The line under it while the update is got or restarting.
+const RESTART_NOTE = "Control Room restarts by itself when it's ready.";
 
 // "New version ready" and "Settings changed" open as a centred dialog first (SPEC "Updates"): Update / Restart, or
 // Later (or Esc) leaves the bar's pill. Mac only, once each: laterId is the one the user put off. Returns its id (a
@@ -118,9 +133,11 @@ function updateModal({ bar = null, phone = false, laterId = null } = {}) {
 function updatesPage({ update = null, plan = "none", check = null, checking = false } = {}) {
   const version = update && typeof update.version === "string" ? update.version : "";
   if (!update) return { version, line: "This copy runs from its source folder.", go: null, check: false };
+  if (update.relaunching || (update.follow && update.kind === "relaunch")) return { version, line: "Restarting into the new version…", go: null, check: false };
   if (plan !== "none") return { version, line: "New version ready", go: "apply", check: false };
   const s = update.source;
-  if (s && s.state === "working") return { version, line: "Getting the update…", go: null, check: false };
+  if (s && s.state === "working") return { version, line: workingWords(s), note: RESTART_NOTE, go: null, check: false };
+  if (s && s.state === "done") return { version, line: "Installing the update…", note: RESTART_NOTE, go: null, check: false };
   if (s && s.state === "failed") return { version, line: "Couldn't update: " + (s.error || "unknown error"), go: "fetch", check: false };
   if (s && s.state === "available" && s.id) return { version, line: "Update available", go: "fetch", check: false };
   if (checking) return { version, line: "Checking…", go: null, check: true };
@@ -130,7 +147,7 @@ function updatesPage({ update = null, plan = "none", check = null, checking = fa
 // The Settings row's right-hand word.
 function updatesValue(page) { return page.go ? "Update ready" : page.version; }
 
-const api = { updatesPage, updatesValue, updateModal, macPlan, phonePlan, createRelaunchWait, macOutcome, phoneOutcome, createAckWatch, updateBar, ACK_MS };
+const api = { workingWords, RESTART_NOTE, updatesPage, updatesValue, updateModal, macPlan, phonePlan, createRelaunchWait, macOutcome, phoneOutcome, createAckWatch, updateBar, ACK_MS };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRUpdatePlan = api;
 }

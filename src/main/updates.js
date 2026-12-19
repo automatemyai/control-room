@@ -54,7 +54,18 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
   // An update a linked Mac asked for (remote()): memory only. It ends when applied, when the source fails after our
   // fetch, or at `until`. drive() moves it one step; moved() runs it on every stamp or source change.
   let wish = null;
-  const moved = () => { drive(); onChange(); };
+  // His own Update click (Mac or phone; his 2026-12-19 report: Update downloaded, then asked for Update again): the
+  // same click restarts into the new version once it is installed. Memory only; ends on the restart, a failed get,
+  // or at `until`.
+  let follow = null;
+  const goOn = () => {
+    if (!follow) return;
+    const v = src && src.view();
+    if (now() > follow.until || pending || !v || v.state === "failed") { follow = null; return; }
+    if (kind() === "relaunch") { follow = null; self.apply(); return; }
+    if (v.state === "none") follow = null; // nothing being got any more
+  };
+  const moved = () => { drive(); goOn(); onChange(); };
   const src = source !== undefined ? source : parseRelease(running)
     ? createRelease({ stamp: running, bundle: bundle.endsWith(".app") ? bundle : "", feed, onChange: moved })
     : createSource({ stamp: running, onChange: moved });
@@ -138,7 +149,7 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
       if (!running) return null;
       const k = kind();
       return { kind: k, id: installed.id, dismissed: k !== "none" && dismissed === installed.id, page: St.pageId(installed),
-        run: running.id, relaunching: pending, version, ...(src && src.view() ? { source: src.view() } : {}) };
+        run: running.id, relaunching: pending, follow: !!follow || !!wish, version, ...(src && src.view() ? { source: src.view() } : {}) };
     },
     // Settings › Updates' "Check for updates" (the user's click or tap): reads the installed stamp now (two reads
     // settleMs apart must agree, as the watch's), then asks the update source now. A hidden update shows again.
@@ -172,7 +183,13 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     },
     // "Update available"'s click or tap: pull, npm install, rebuild (source.js), or download and swap in the release's
     // app (release.js); "New version ready" follows.
-    fetch: () => (src ? src.fetch() : { ok: false, error: "This copy has no update source." }),
+    // The click also restarts into it once it is installed (follow; goOn).
+    fetch() {
+      if (!src) return { ok: false, error: "This copy has no update source." };
+      const r = src.fetch();
+      if (r && r.ok) { follow = { until: now() + WISH_MS }; goOn(); }
+      return r;
+    },
     // The user's click on the pill, or the user's tap on the phone's (phoneUpdateApply). Relaunch: drafts are already saved on every
     // keystroke (phone/drafts.js); the window shows "Updating…" first, then main flushes and restarts. Single-flight.
     apply() {
@@ -187,6 +204,7 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     restart() {
       if (pending) return { ok: true, kind: "relaunch", already: true };
       pending = true;
+      onChange(); // the phone sees relaunching and waits for the new app (a restart its Update tap started on the Mac)
       // 1. the veil painted (or the wait ran out), 2. it stays up shownMinMs, 3. only then save and exit (relaunch).
       let done = false;
       const go = () => {
