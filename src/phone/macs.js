@@ -52,8 +52,12 @@ function pmToast(text) {
 async function pmShow(host) {
   const m = pmMac();
   if (!m || host === m.view) return "";
+  // extras.css: the tap answers at once (crMac.show moves the page onto any allowed Mac but one on another version).
+  const leave = CRPhoneMacs.allowed(host, m.home) ? document.documentElement.classList : null;
+  if (leave) leave.add("mac-leave");
   const name = pmNameOf(host), a = await m.show(host);
   if (a === "old") {
+    if (leave) leave.remove("mac-leave");
     pmToast(`Update Control Room on ${name}`);
     // Still linked to the home Mac in view: its view through the home Mac, as before.
     const link = pmHomeLink(), p = link ? CRLinkDevices.peersOf(link).find((x) => String(x.host || "").toLowerCase() === host) : null;

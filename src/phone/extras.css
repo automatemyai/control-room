@@ -39,8 +39,11 @@ html.mac-flip-in .app > :not(.theme-scene):not(.rail):not(.ptabs),
 html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { transition: opacity .4s ease; }
 html.mac-flip .rail > .pscroll:not(.pf-ghost), html.mac-flip-in .rail > .pscroll:not(.pf-ghost) { position: relative; z-index: 1; }
 .rail > .pf-ghost { position: absolute; left: 0; right: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.rail > .pf-ghost.pf-out { opacity: 0; transition: opacity .2s ease .2s; }
+/* The tap on another Mac answers at once: this Mac's list fades out under its header while the page asks that Mac and
+   reloads (macs.js pmShow); the header stays until the new page's picture takes its place. */
+html.mac-leave .rail > .pscroll > :not(#lkpick) { opacity: 0; transition: opacity .15s ease; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   html.mac-flip-in .app > :not(.theme-scene):not(.rail):not(.ptabs),
-  html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at), .rail > .pf-ghost.pf-out { transition: opacity .15s linear; }
+  html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { transition: opacity .15s linear; }
+  html.mac-leave .rail > .pscroll > :not(#lkpick) { transition: none; }
 }

@@ -187,6 +187,7 @@ function loadScreens({ view = "", list = macs, answer = "ok", direct = true, lin
   const el = (id) => ({ id, dataset: {}, classList: { add() {}, remove() {} }, setAttribute() {}, remove() { delete els[this.id]; }, innerHTML: "", textContent: "",
     parentNode: { insertBefore(n) { els[n.id] = n; } } });
   els.rows = el("rows");
+  const rootCls = new Set();
   const crMac = { direct, view, home: HOME, macs: () => list, old: () => old, ask: async (h) => { calls.push("ask " + h); await null; if (askAnswer === "ok") delete old[h]; return askAnswer; }, homeName: () => "Desk", everState: () => false,
     read: async (h) => reads[h] || { a: "off", snap: null },
     show: async (h) => { calls.push("show " + h); return answer; }, showHome: () => calls.push("home"), add: (m) => calls.push("add " + m.host), remove: (h) => calls.push("remove " + h) };
@@ -195,10 +196,11 @@ function loadScreens({ view = "", list = macs, answer = "ok", direct = true, lin
   const ctx = vm.createContext({ window: win, CRPhoneMacs: M, CRLinkDevices: require("../src/addons/link/lib-devices"), crAddonSnap: link ? { link } : null, linkView: null,
     CRState: S, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     lkHereQuiet: () => 0, lkPick: (n) => calls.push("link " + n), esc: (t) => String(t), setTimeout: () => 0, clearTimeout() {}, module: { exports: {} },
-    document: { getElementById: (id) => els[id] || null, createElement: () => el(""), addEventListener() {}, body: { appendChild(n) { els[n.id] = n; } } },
+    document: { getElementById: (id) => els[id] || null, createElement: () => el(""), addEventListener() {}, body: { appendChild(n) { els[n.id] = n; } },
+      documentElement: { classList: { add: (c) => rootCls.add(c), remove: (c) => rootCls.delete(c) } } },
     settingsSection: (s) => { sections[s.id] = s; }, smAct: (attrs, label, btn) => `[${label}|${btn}|${attrs}]`, smRow: (attrs, label) => `[${label}|${attrs}]` });
   vm.runInContext(src("phone/macs.js"), ctx);
-  return { pm: ctx.module.exports, calls, sections, listeners, els };
+  return { pm: ctx.module.exports, calls, sections, listeners, els, rootCls };
 }
 const LINK = { me: "Desk", peers: [{ name: "Laptop", host: LAP, online: true }, { name: "Mini", host: MINI, online: true }] };
 
@@ -232,9 +234,11 @@ test("a Mac that does not answer is still shown (its kept rows, greyed); one on 
   assert.equal(await s.pm.pmShow(LAP), "off");
   assert.equal(s.els["poff-toast"], undefined, "no refusal: crMac.show moved the page");
   assert.deepEqual(s.calls, ["show " + LAP]);
+  assert.ok(s.rootCls.has("mac-leave"), "the tap answers at once: this Mac's list fades while the page moves");
   s = loadScreens({ answer: "old", link: LINK });
   await s.pm.pmShow(LAP);
   assert.equal(s.els["poff-toast"].textContent, "Update Control Room on Laptop");
+  assert.ok(!s.rootCls.has("mac-leave"), "staying on this Mac: its list comes back");
   assert.deepEqual(s.calls, ["show " + LAP, "link Laptop"]);
 });
 
@@ -355,24 +359,34 @@ test("a dropped connection or a sign-in shows the page at once; the cap shows it
   assert.deepEqual(JSON.parse(f.store["cr.macFlip"]).scene, { theme: "aquarium", state: { n: 2 } });
 });
 
-test("leaving keeps a picture of this Mac's list; landing on it lays the picture (ids stripped, untappable) over the list area until the live list fades in", () => {
+test("leaving keeps a picture of this Mac's list and its stylesheets; landing on it lays the picture (styled, ids stripped, untappable) over the list area until the live list takes its place", async () => {
   const ls = {};
   const mkEl = (tag) => {
     const el = { tag, cls: new Set(), attrs: {}, style: {}, kids: [], parentNode: null, innerHTML: "", offsetTop: 0, offsetHeight: 0,
       classList: { add: (c) => el.cls.add(c) }, set className(v) { v.split(" ").forEach((c) => el.cls.add(c)); },
+      getAttribute: (k) => (k === "href" ? el.href : el.attrs[k]), set rel(v) { el.attrs.rel = v; },
       setAttribute: (k, v) => { el.attrs[k] = v; }, removeAttribute: (k) => { delete el.attrs[k]; },
       querySelectorAll: () => (el.innerHTML.includes("id=") ? [{ removeAttribute: () => { el.stripped = true; } }] : []),
       insertBefore: (n) => { n.parentNode = el; el.kids.push(n); }, removeChild: (n) => { el.kids = el.kids.filter((k) => k !== n); n.parentNode = null; } };
     return el;
   };
-  const rail = mkEl("aside"), list = mkEl("div");
+  const rail = mkEl("aside"), list = mkEl("div"), head = mkEl("head");
   list.parentNode = rail; list.innerHTML = '<div id="rows">Lee</div>'; list.offsetTop = 60; list.offsetHeight = 700;
   rail.querySelector = () => list;
-  const dom = { querySelector: (q) => (q === ".rail" ? rail : q.includes("pscroll") ? list : null), createElement: mkEl };
+  const sheet = (href) => { const l = mkEl("link"); l.href = href; l.parentNode = head; return l; };
+  let links = [sheet("/styles.css"), sheet("/addons/desk/desk.css"), sheet("/account.css"), sheet("/addons/link/link.css")];
+  const dom = { querySelector: (q) => (q === ".rail" ? rail : q.includes("pscroll") ? list : null), createElement: mkEl, head,
+    querySelectorAll: (q) => (q.includes("stylesheet") ? links : []) };
+  head.insertBefore = (n, at) => { n.parentNode = head; links.splice(links.indexOf(at), 0, n); };
+  head.appendChild = (n) => { n.parentNode = head; links.push(n); };
   let f = loadFlip({ stash: false, ls, dom });
   f.ctx.window.crFlipStash();
   const kept = JSON.parse(ls["cr.phone.ghost@mini.tail1234.ts.net.list"]);
   assert.equal(kept.html, '<div id="rows">Lee</div>', "keyed @host. so removing that Mac clears it");
+  assert.deepEqual(kept.css, ["/styles.css", "/addons/desk/desk.css", "/account.css", "/addons/link/link.css"], "the picture keeps its page's stylesheets");
+  // The new page has only its own sheets: the add-ons' come with the first snapshot, after the picture is up.
+  links = [sheet("/styles.css"), sheet("/account.css")];
+  ls["cr.phone.ghost@mini.tail1234.ts.net.list"] = JSON.stringify({ ...kept, css: [...kept.css, "https://evil.example/x.css", "/addons/../x.css"] });
   const roster = [];
   f = loadFlip({ roster, ls, dom });
   const g = rail.kids[0];
@@ -381,11 +395,19 @@ test("leaving keeps a picture of this Mac's list; landing on it lays the picture
   assert.ok(g.stripped, "no script finds the copy by id");
   assert.equal(g.attrs["aria-hidden"], "true");
   assert.deepEqual([g.style.top, g.style.height], ["60px", "700px"]);
+  assert.deepEqual(links.map((l) => l.href), ["/styles.css", "/addons/desk/desk.css", "/account.css", "/addons/link/link.css"],
+    "the add-on sheets go back where they were; nothing off-site or outside /addons/");
+  assert.equal(g.style.visibility, "hidden", "never painted unstyled");
+  links.filter((l) => l.onload).forEach((l) => l.onload());
+  await new Promise((r) => setImmediate(r));
+  assert.equal(g.style.visibility, "", "shown once its sheets are in");
   roster.push({ key: "a" }); f.mutate(); f.fire(300);
-  assert.ok(g.cls.has("pf-out") && f.cls.has("mac-flip-in"));
-  f.fire(450);
+  assert.ok(!f.cls.has("mac-flip") && !f.cls.has("mac-flip-in"), "over a picture: one-frame swap, no cross-fade");
   assert.equal(rail.kids.length, 0, "the picture is gone once the live list is in");
-  ls["cr.phone.ghost@mini.tail1234.ts.net.list"] = JSON.stringify({ t: Date.now() - 15 * 864e5, html: "<b>old</b>" });
+  ls["cr.phone.ghost@mini.tail1234.ts.net.list"] = JSON.stringify({ t: Date.now(), html: "<b>no sheets</b>" });
+  loadFlip({ ls, dom });
+  assert.equal(rail.kids.length, 0, "a picture kept before it carried its sheets is not shown");
+  ls["cr.phone.ghost@mini.tail1234.ts.net.list"] = JSON.stringify({ t: Date.now() - 15 * 864e5, html: "<b>old</b>", css: [] });
   loadFlip({ ls, dom });
   assert.equal(rail.kids.length, 0, "a picture over 14 days old is not shown");
 });

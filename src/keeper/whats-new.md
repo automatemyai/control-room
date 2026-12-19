@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.84
+- [phone] Switching to another Mac is smoother: the list fades the moment you tap, and the other Mac's list appears fully styled, with no flash or double image.
+
 ## 0.1.83
 - [phone] With another Mac in view, Settings › Updates shows that Mac's version, and Check for updates and Update go to that Mac.
 
