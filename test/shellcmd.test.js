@@ -111,3 +111,16 @@ test("blanks: a value left for the user to fill in is found; a command that asks
   const m = blankMessage(["rk_live_PASTE_HERE"]);
   assert.ok(m.includes('"rk_live_PASTE_HERE"') && m.includes("read -rs") && !m.includes("\n"), m);
 });
+
+test("spacedPathsOf: an unquoted path with a space is named only when the joined path exists and the first word does not", () => {
+  const { spacedPathsOf, spacedMessage } = require("../src/lib/shellcmd");
+  const disk = new Set(["/Users/x/Home Server/scripts/save.sh", "/opt/bin/tool"]);
+  const exists = (p) => disk.has(p);
+  assert.deepEqual(spacedPathsOf("/Users/x/Home Server/scripts/save.sh --yes", exists), ["/Users/x/Home Server/scripts/save.sh"]);
+  assert.deepEqual(spacedPathsOf("FOO=1 /Users/x/Home Server/scripts/save.sh", exists), ["/Users/x/Home Server/scripts/save.sh"]);
+  assert.deepEqual(spacedPathsOf('"/Users/x/Home Server/scripts/save.sh"', exists), [], "quoted");
+  assert.deepEqual(spacedPathsOf("/opt/bin/tool a b", exists), [], "exists as written");
+  assert.deepEqual(spacedPathsOf("/nope/a b c", exists), [], "nothing on disk: no guess");
+  assert.deepEqual(spacedPathsOf("ls /Users/x/Home Server", exists), [], "only a line's first command word");
+  assert.match(spacedMessage(["/a b"]), /not quoted \("\/a b"\).*double quotes/);
+});

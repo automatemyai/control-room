@@ -82,16 +82,22 @@ function addChoices(link, macs, homeHost) {
 // view: the host in view ("" = home). linkView: the linked Mac shown through the home Mac (null = none).
 // link: the HOME Mac's snapshot `link`, only while it is in view (else null: no waiting count, no linked rows).
 // linkRows: lib-devices.js pickerRows for that link (its rows after the first are the linked Macs).
-function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, online, hereQuiet = 0 }) {
+function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, online, hereQuiet = 0, asks = {}, quiets = {} }) {
   const peers = link && Array.isArray(link.peers) ? link.peers : [];
   const peerOf = (m) => peers.find((p) => p && String(p.host || "").toLowerCase() === m.host) || null;
   const home = !view;
-  const rows = [{ mac: null, go: "", name: homeName || "This Mac", line: "", on: home && !linkView, off: home ? false : false, dot: "on", quiet: home && linkView ? hereQuiet || 0 : 0 }];
+  // A Mac not in view and not read over the home Mac's link: its own last answer (asks, phone/macs.js reads each one
+  // every 10 s); not asked yet = drawn online. quiets: how many of its agents wait on the user, from that same read.
+  const answered = (h) => !(h in asks) || asks[h] === "ok" || asks[h] === "signedout";
+  const homeUp = home ? online !== false : answered("");
+  const rows = [{ mac: null, go: "", name: homeName || "This Mac", line: homeUp ? "" : "Offline", on: home && !linkView, off: !homeUp, dot: homeUp ? "on" : "off",
+    quiet: home ? (linkView ? hereQuiet || 0 : 0) : homeUp ? Number(quiets[""]) || 0 : 0 }];
   for (const m of macs) {
     const p = home ? peerOf(m) : null, on = view === m.host, stale = !!old[m.host];
-    const up = on ? online !== false : p ? !!p.online && !p.gone : true;
+    const up = on ? online !== false : p ? !!p.online && !p.gone : answered(m.host);
     rows.push({ mac: m.host, go: stale && home && p ? p.name : "direct:" + m.host, name: m.name, on: on || (stale && !!p && linkView === p.name), off: !up, dot: up ? "on" : "off",
-      line: stale ? `Update Control Room on ${m.name}` : up ? "" : "Offline", look: false, quiet: on || !p || !p.online || p.gone ? 0 : Number(p.quiet) || 0 });
+      line: stale ? `Update Control Room on ${m.name}` : up ? "" : "Offline", look: false,
+      quiet: on || !up ? 0 : p ? Number(p.quiet) || 0 : Number(quiets[m.host]) || 0 });
   }
   if (home) for (const r of (linkRows || []).slice(1)) {
     const p = peers.find((x) => x && x.name === r.mac);
@@ -101,13 +107,11 @@ function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, onlin
   return rows;
 }
 
-// ONE list of every Mac's agents, no picker (his yes 2026-12-17 4:38 PM CST): the Mac in view's own live list, and
-// each other Mac of this phone (the home Mac, each direct Mac) as its own section, read straight from that Mac. The
-// sections in a fixed order whatever is in view: the home Mac, then each direct Mac as stored. host "" = the home Mac.
+// Every Mac of this phone but the one in view, read in the background for the picker's dots and counts (phone/macs.js):
+// the home Mac (host ""), then each direct Mac as stored.
 function others({ view, macs, homeName }) {
   const all = [{ host: "", name: homeName || "Your Mac" }, ...macs.map((m) => ({ host: m.host, name: m.name }))];
-  const at = all.findIndex((m) => m.host === (view || ""));
-  return { before: all.slice(0, Math.max(at, 0)), here: all[at] || all[0], after: all.slice(at + 1) };
+  return all.filter((m) => m.host !== (view || ""));
 }
 
 // One Mac's rows as its snapshot said them (S: lib/state.js). Names and states only: no chat, no key of a secret.
@@ -120,7 +124,7 @@ function sectionRows(snap, S) {
       look: run ? S.look(r, !!mu[a.key]) : "read", run, line: S.statusLine(r, { running: run }).text || "" };
   });
 }
-// The rows kept for a Mac that does not answer now (drawn greyed), at most two weeks old.
+// The rows kept for the Mac in view when it does not answer (drawn greyed), at most two weeks old.
 const XAGE = 14 * 864e5;
 function keptRows(text, now) {
   let o = null;
@@ -128,17 +132,6 @@ function keptRows(text, now) {
   if (!o || !Number.isFinite(o.t) || now - o.t > XAGE || !Array.isArray(o.rows)) return [];
   return o.rows.filter((r) => r && typeof r.key === "string" && /^[A-Za-z]{1,20}$/.test(r.key) && typeof r.name === "string").slice(0, XMAX)
     .map((r) => ({ key: r.key, name: r.name.slice(0, 60), letter: typeof r.letter === "string" ? r.letter.slice(0, 2) : "", look: "read", run: false, line: "" }));
-}
-// A section's heading words beside the Mac's name: ask is that Mac's last answer ("ok" | "old" | "signedout" | "off"
-// | "" not asked yet).
-const sectionNote = (ask) => (ask === "off" ? "Offline" : ask === "old" ? "Needs an update" : ask === "signedout" ? "Sign in" : "");
-
-// The Mac in view never answered since the page opened (the home Mac is off, a laptop is shut): the page moves itself
-// to the first other Mac, in the list's order, that answered with this page's phone API. Once per page, never back.
-function autoGo({ direct, everState, offline, asks, order }) {
-  if (!direct || everState || !offline) return null;
-  const hit = order.find((m) => asks[m.host] === "ok" || asks[m.host] === "signedout");
-  return hit ? hit.host : null;
 }
 
 // A switch to another Mac reloads the page (phone/flip.js): what the old page hands the new one, read once. Only a
@@ -151,7 +144,7 @@ function flipTaken(raw, now) {
   return { scene: o.scene && typeof o.scene === "object" ? o.scene : null };
 }
 
-const api = { K, tailnetOf, allowed, parseMacs, withMac, withoutMac, viewOf, baseOf, keyFor, scopeKey, parseOld, sameApi, addChoices, pickerRows, others, sectionRows, keptRows, sectionNote, autoGo, flipTaken, FLIP_MS, NAME_RE };
+const api = { K, tailnetOf, allowed, parseMacs, withMac, withoutMac, viewOf, baseOf, keyFor, scopeKey, parseOld, sameApi, addChoices, pickerRows, others, sectionRows, keptRows, flipTaken, FLIP_MS, NAME_RE };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRPhoneMacs = api;
 }

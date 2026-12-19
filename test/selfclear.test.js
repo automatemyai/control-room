@@ -94,6 +94,8 @@ test("noteProblem: missing, stale, or wrong first line", () => {
   assert.equal(S.noteProblem("CURRENT TASK: x", 100, 200), "handoff note not written in this session");
   assert.equal(S.noteProblem("TASK: x", 300, 200), "handoff note line 1 does not start CURRENT TASK:");
   assert.equal(S.noteProblem("CURRENT TASK: x", 300, 200), null);
+  for (const ok of ["CURRENT TASK (his ask 12-18): x", "**CURRENT TASK:** x", "# CURRENT TASK: x"]) assert.equal(S.noteProblem(ok, 300, 200), null, ok);
+  for (const bad of ["⏸ PAUSED since 12-18", "CURRENT TASKS x", "CURRENT TASK x", "Notes\nCURRENT TASK: x"]) assert.equal(S.noteProblem(bad, 300, 200), "handoff note line 1 does not start CURRENT TASK:", bad);
   const at = (n) => S.noteProblem("CURRENT TASK: " + "x".repeat(n - 14), 300, 200);
   assert.equal(at(S.NOTE_CAP), null);
   assert.equal(at(S.NOTE_CAP + 1), `handoff note is ${S.NOTE_CAP + 1} chars, over the ${S.NOTE_CAP} cap: trim it (point at files, drop what is done)`);

@@ -69,15 +69,16 @@ function registerActions(deps) {
   function wrapClears(now = Date.now()) {
     if (!deps.clearLane) return;
     for (const b of (store.get("broadcasts") || []).slice(0, 5)) {
-      for (const key of wrapClearsDue(b, (k) => replyFor(itemsOf(k), b, records[k]), now)) {
+      for (const key of wrapClearsDue(b, (k) => replyFor(itemsOf(k), b, records[k]), now, (k) => records[k])) {
         if (clearing.has(key)) continue;
         clearing.add(key);
-        markClear(b.id, key, { state: "running", at: now });
+        const tries = ((b.clears && b.clears[key] && b.clears[key].tries) || (b.clears && b.clears[key] ? 1 : 0)) + 1;
+        markClear(b.id, key, { state: "running", at: now, tries });
         (async () => { check(key); return deps.clearLane(key); })()
           .then((r) => markClear(b.id, key, r && r.code === 0 && /^CLEARED /.test(r.line || "")
-            ? { state: "cleared", at: Date.now() }
-            : { state: "refused", at: Date.now(), why: String((r && (r.note || r.line)) || "no answer").slice(0, 200) }))
-          .catch((e) => markClear(b.id, key, { state: "refused", at: Date.now(), why: String(e && e.message || e).slice(0, 200) }))
+            ? { state: "cleared", at: Date.now(), tries }
+            : { state: "refused", at: Date.now(), tries, why: String((r && (r.note || r.line)) || "no answer").slice(0, 200) }))
+          .catch((e) => markClear(b.id, key, { state: "refused", at: Date.now(), tries, why: String(e && e.message || e).slice(0, 200) }))
           .finally(() => clearing.delete(key));
       }
     }

@@ -115,7 +115,38 @@ function blankMessage(blanks) {
     `For any other value: read "V?Question: ". Never ask me to edit a command before running it.`;
 }
 
-const api = { isShellBlock, commandFromBlock, riskOf, blanksOf, blankMessage };
+// A program path with a space, left unquoted ("/Users/x/Home Server/scripts/save.sh"): the shell runs "/Users/x/Home"
+// and fails. A keeper report 2026-12-19. For each line's first command word that looks like a path and is not on disk,
+// joins it with the words after it until one is; returns each such path (at most 5), [] when none. exists(path) is the
+// caller's (main: fs, against the run's folder), so this stays pure. Never flags a path that exists as written.
+function spacedPathsOf(command, exists) {
+  const out = [];
+  for (const raw of String(command ?? "").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const words = line.split(/\s+/);
+    let i = 0;
+    while (i < words.length && ENV_ASSIGN.test(words[i])) i++;
+    const w = words[i] || "";
+    if (!/^(\/|~\/|\.{1,2}\/)/.test(w) || /["'\\]/.test(w)) continue;
+    try { if (exists(w)) continue; } catch { continue; }
+    for (let j = i + 1, p = w; j < words.length && j < i + 12; j++) {
+      p += " " + words[j];
+      let hit = false;
+      try { hit = !!exists(p); } catch {}
+      if (hit) { if (!out.includes(p)) out.push(p); break; }
+    }
+  }
+  return out.slice(0, 5);
+}
+// What Control Room sends the lane when the user sends such a command back (the user's click; run.js).
+function spacedMessage(paths) {
+  const list = paths.map((x) => `"${x}"`).join(", ");
+  return `Control Room did not run your command: a path with a space is not quoted (${list}), so the shell would run only the part before the space. ` +
+    `Send it again in its own fenced bash block with the path in double quotes.`;
+}
+
+const api = { isShellBlock, commandFromBlock, riskOf, blanksOf, blankMessage, spacedPathsOf, spacedMessage };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRShell = api;
 }

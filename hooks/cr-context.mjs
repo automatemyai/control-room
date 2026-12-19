@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { compactMark, sayOnce } from "./cr-once.mjs";
 
 const bail = setTimeout(() => process.exit(0), 4000);
 bail.unref();
@@ -109,19 +110,38 @@ export function updateWaitFor(input, env = process.env) {
   return UQ.waitWords(m.version, `touch ${q(join(UPDATE, f.wake))}`);
 }
 
+// How to hand the user a command he can Run (SPEC "Run and Copy" › Telling agents), once per session at its first
+// prompt and again after each compact (cr-once.mjs), in any project, whatever self-clear's switch says; config `runHint: false` turns it off. Before it, nothing an
+// agent read said HOW: a lane told "Control Room can run scripts" wrote a path as inline code and he got Copy only
+// (a keeper report 2026-12-19); nor that a run can ask him for input, or how (a second keeper report, same day).
+export const RUN_HINT = "Control Room: to give the user a command to run, put it alone in a fenced ```bash block (one command " +
+  "per block; quote any path with a space). Control Room shows a Run button on it; inline `code` gets Copy only. " +
+  "A run may ask him for input: end the prompt with `:` or `?` and he gets an answer box (one line, 200 characters); " +
+  "for a secret use `read -rs -p \"<what> (secret): \" VAR` and he gets a hidden box.";
+export function runHintFor(input, env = process.env) {
+  if (!input || (input.hook_event_name || "UserPromptSubmit") !== "UserPromptSubmit" || !env.TMUX_PANE) return null;
+  const sid = input.session_id;
+  if (typeof sid !== "string" || !sid) return null;
+  let cfg = {};
+  try { cfg = JSON.parse(readFileSync(CONFIG, "utf8")); } catch { return null; }
+  if (cfg.runHint === false) return null;
+  return sayOnce(join(STATE, "runhint"), sid, compactMark(input.transcript_path)) ? RUN_HINT : null;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     const chunks = [];
     process.stdin.on("data", (c) => chunks.push(c));
     process.stdin.on("end", () => {
-      let input = null, out = null, roster = null, wait = null;
+      let input = null, out = null, roster = null, wait = null, hint = null;
       try { input = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch {}
       try { out = adviceFor(input); } catch {}
       try { wait = updateWaitFor(input); } catch {}
+      try { hint = runHintFor(input); } catch {}
       // Who the other agents are, once per session (hooks/cr-roster.mjs); its own switch, not self-clear's.
       const done = () => {
         try {
-          const text = [roster, wait, out && out.hookSpecificOutput.additionalContext].filter(Boolean).join("\n\n");
+          const text = [roster, hint, wait, out && out.hookSpecificOutput.additionalContext].filter(Boolean).join("\n\n");
           if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: (input && input.hook_event_name) || "UserPromptSubmit", additionalContext: text } }) + "\n");
         } catch {}
         process.exit(0);

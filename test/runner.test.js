@@ -5,7 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { Runner, WRAPPER, windowArgs, laneMarks, pipeArgs, terminalScript, parseRecord, parseExit, stripAnsi, files, validId,
-  waitingForInput, secretPrompt, echoOff, cleanupDue, pruneSelect, replyArgs } = require("../src/main/runner");
+  waitingForInput, secretPrompt, hiddenPrompt, echoOff, cleanupDue, pruneSelect, replyArgs } = require("../src/main/runner");
 
 // A fake tmux; no real tmux is touched here.
 function fakeTmux({ session = true } = {}) {
@@ -413,6 +413,13 @@ test("secretPrompt / echoOff: the last line asks for a secret; the terminal's ec
   assert.equal(echoOff(STTY_OFF), true);
   assert.equal(echoOff(STTY_ON), false);
   assert.equal(echoOff("garbage"), null);
+});
+
+test("secretPrompt takes a named key; hiddenPrompt (echo already off) takes any prompt-shaped line", () => {
+  for (const t of ["Enter private key:", "Surfshark WireGuard private key (secret): ", "API key?"]) assert.equal(secretPrompt(t), true, t);
+  for (const t of ["Press any key to continue", "Enter WireGuard key:"]) assert.equal(secretPrompt(t), false, t);
+  for (const t of ["Enter WireGuard key:", "Value?", "Password:"]) assert.equal(hiddenPrompt(t), true, t);
+  for (const t of ["", "Building...", "Saving key"]) assert.equal(hiddenPrompt(t), false, t);
 });
 
 function secretRig({ stty = STTY_OFF, pane = "Password:\n" } = {}) {

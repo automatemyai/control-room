@@ -425,10 +425,13 @@ test("direct: ask, show, add and remove", async () => {
   api = API; assert.equal(await m.ask(LAP), "ok");
   assert.deepEqual(plain(m.old()), {}, "the mark clears once it matches");
   status = 503; assert.equal(await m.show(LAP), "off");
-  assert.deepEqual(replaced, []);
+  assert.equal(prefs["cr.phone.mac"], LAP, "an offline Mac is still put in view (his 2026-12-18): its kept rows show");
+  assert.deepEqual(replaced, ["/"]);
   status = 401; assert.equal(await m.show(LAP), "signedout");
   assert.equal(prefs["cr.phone.mac"], LAP);
-  assert.deepEqual(replaced, ["/"]);
+  assert.deepEqual(replaced, ["/", "/"]);
+  assert.equal(await m.show("x.other-example.ts.net"), "off");
+  assert.deepEqual(replaced, ["/", "/"], "never a host outside the home Mac's tailnet");
 
   assert.equal(m.add({ name: "Mini", host: "mini.example.ts.net" }), true);
   assert.equal(m.add({ name: "Evil", host: "x.other-example.ts.net" }), false);
@@ -449,7 +452,7 @@ test("direct: ask, show, add and remove", async () => {
   assert.equal(prefs["cr.phone.draft.A"], "home", "the home Mac's drafts stay");
   m.showHome();
   assert.equal(prefs["cr.phone.mac"], undefined);
-  assert.equal(replaced.length, 2);
+  assert.equal(replaced.length, 3);
 });
 
 test("a file over the Mac's limit is refused on the phone with its size, unread and unsent; a bare 413 reads as too large", async () => {
@@ -472,4 +475,18 @@ test("the text box's attachment row is redrawn only when it changed, and a stray
   assert.doesNotMatch(compose, /if \(t\) t\.innerHTML = d\.files\.map/);
   assert.match(chat, /if \(s\.n === 1\) strayBox\(el, k\);/);
   for (const w of ["stray-log sh=", "stray-pane ", "stray-box "]) assert.ok(chat.includes(w), w);
+});
+
+// His 12:17 AM CST 2026-12-19 report: "Can't reach your Mac" stayed while every reply arrived by push.
+test("a pushed state while offline puts the page back online", async () => {
+  let down = true;
+  const { ctx, sources } = loadShim({ respond: (url) => { if (down && url === "/api/snapshot") throw new Error("net"); return { status: 200, body: {} }; } });
+  ctx.cr.onState(() => {});
+  await ctx.crConn.tryNow();
+  assert.equal(ctx.crConn.offline(), true, "the probe failed");
+  const es = sources[sources.length - 1];
+  assert.ok(es, "a stream is open");
+  es.on.state({ data: JSON.stringify({ settings: {}, agents: {} }) });
+  assert.equal(ctx.crConn.offline(), false, "the push proves the Mac answers");
+  down = false;
 });

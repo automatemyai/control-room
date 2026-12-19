@@ -252,15 +252,22 @@ test("Clear when done: due once the answer ends unless Not ready, under 2 hours;
   assert.deepEqual(wrapClearsDue({ ...b, clears: { A: { state: "running" } } }, (k) => replies[k], 2000), []);
   assert.deepEqual(wrapClearsDue(b, (k) => replies[k], 1000 + 2 * 60 * 60 * 1000), []);
   assert.deepEqual(wrapClearsDue({ ...b, kind: "tidy", clear: undefined }, (k) => replies[k], 2000), []);
+  const why = "Didn't clear A: handoff note line 1 does not start CURRENT TASK:.";
+  const refused = { ...b, clears: { A: { state: "refused", at: 3000, why } } };
+  assert.deepEqual(wrapClearsDue(refused, (k) => replies[k], 4000, () => ({ status: "idle", since: 2500 })), [], "no turn since the refusal");
+  assert.deepEqual(wrapClearsDue(refused, (k) => replies[k], 4000, () => ({ status: "working", since: 3500 })), [], "still working");
+  assert.deepEqual(wrapClearsDue(refused, (k) => replies[k], 4000, () => ({ status: "idle", since: 3500 })), ["A"], "note fixed: try again");
+  assert.deepEqual(wrapClearsDue({ ...b, clears: { A: { state: "refused", at: 3000, why, tries: 3 } } }, (k) => replies[k], 4000, () => ({ status: "idle", since: 3500 })), [], "3 tries in all");
+  assert.deepEqual(wrapClearsDue({ ...b, clears: { A: { state: "refused", at: 3000, why: "Didn't clear A: not running" } } }, (k) => replies[k], 4000, () => ({ status: "idle", since: 3500 })), [], "only a note refusal retries");
   assert.ok(!signsOffClear("Ready to clear.\nmore"));
   assert.ok(!signsOffClear("Not ready: x\nReady to clear."));
 });
 
-test("a refused Wrap up clear reads Not ready in the roll-up", () => {
+test("a refused Wrap up clear reads its refusal, never Not ready (the lane said Ready)", () => {
   const r = rollUp("wrap", [{ key: "A", done: true, text: "Ready to clear.", clear: { state: "refused", why: "Didn't clear A: note too old." } },
     { key: "B", done: true, text: "Ready to clear.", clear: { state: "cleared" } }]);
   assert.deepEqual(r.clear, ["B"]);
-  assert.equal(r.items[0].first, "Not ready: Didn't clear A: note too old.");
+  assert.equal(r.items[0].first, "Didn't clear A: note too old.");
 });
 
 test("Clear when done: any non-Hold broadcast with clear clears its signed-off lanes; Hold never", () => {

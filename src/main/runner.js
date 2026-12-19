@@ -189,8 +189,11 @@ function replyArgs(id, text) {
 
 // A secret prompt ("Password:", "Enter passphrase for key ...:", "PIN:"): the pane's last non-blank line asks for one.
 // Only a hint that decides the Reply box is masked; the real gate is echoOff (below), checked again at send time.
-const SECRET_RE = /\b(pass(word|phrase|code)|pin|secret|token|api key)\b[^\n]{0,80}[:?]\s*$/i;
+const SECRET_RE = /\b(pass(word|phrase|code)|pin|secret|token|(api|private|secret|access|license) key)\b[^\n]{0,80}[:?]\s*$/i;
 const secretPrompt = (text) => { const ls = String(text ?? "").split("\n").filter((l) => l.trim()); return !!ls.length && SECRET_RE.test(ls[ls.length - 1]); };
+// With echo already off, any prompt-shaped last line (ends `:` or `?`) is a hidden ask: a near-miss wording ("Enter WireGuard
+// key:") must still get the masked box, never the plain one that shows what he types (a keeper report 2026-12-19).
+const hiddenPrompt = (text) => secretPrompt(text) || /[:?]\s*$/.test(String(text ?? "").split("\n").filter((l) => l.trim()).pop() || "");
 // `stty -a` of a terminal: is its ECHO flag off (what sudo, ssh and `read -s` do while they ask)? null when it cannot be told.
 const echoOff = (stty) => { const t = String(stty ?? ""); return /(^|\s)-?echo(\s|$)/.test(t) ? /(^|\s)-echo(\s|$)/.test(t) : null; };
 
@@ -362,14 +365,14 @@ class Runner {
   }
 
   // Is this running command asking for a secret right now? The window's terminal has echo off (nothing typed shows) AND its
-  // last line reads as a password prompt. Never persisted: asked live, each look. false when anything cannot be told.
+  // last line reads as a prompt (hiddenPrompt). Never persisted: asked live, each look. false when anything cannot be told.
   async secretOf(id, text) {
     try {
       const tty = (await this.run(["display-message", "-p", "-t", target(id), "#{pane_tty}"])).trim();
       if (!/^\/dev\/tty[\w]+$/.test(tty)) return false;
       if (echoOff(await this.stty(tty)) !== true) return false;
       const t = typeof text === "string" ? text : await this.run(["capture-pane", "-p", "-J", "-t", target(id), "-S", "-5"]);
-      return secretPrompt(t);
+      return hiddenPrompt(t);
     } catch { return false; }
   }
 
@@ -440,4 +443,4 @@ class Runner {
 }
 
 module.exports = { Runner, WRAPPER, batchScript, windowArgs, laneMarks, pipeArgs, terminalScript, laneTerminalScript, parseRecord, parseExit, files, validId, target, stripAnsi, shq,
-  waitingForInput, secretPrompt, echoOff, cleanupDue, pruneSelect, replyArgs, WAIT_MS, KEEP_MS, MAX_REPLY };
+  waitingForInput, secretPrompt, hiddenPrompt, echoOff, cleanupDue, pruneSelect, replyArgs, WAIT_MS, KEEP_MS, MAX_REPLY };

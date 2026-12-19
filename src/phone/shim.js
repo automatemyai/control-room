@@ -193,7 +193,12 @@
     if (dropTimer) { clearTimeout(dropTimer); dropTimer = null; }
     openedAt = Date.now();
     es = new EventSource(...(BASE ? [BASE + "/api/events", { withCredentials: true }] : ["/api/events"])); // the home Mac: the one-argument form, as always
-    es.addEventListener("state", (e) => { seen(); const s = phoneSettings(JSON.parse(e.data)); stateCbs.forEach((cb) => cb(s)); catchUp(s); });
+    // A pushed state is the Mac answering with fresh state (open chats heal through catchUp): online, whatever a probe
+    // said (his 12:17 AM CST 2026-12-19 report: the pill stayed while pushes drew every reply).
+    es.addEventListener("state", (e) => {
+      seen(); const s = phoneSettings(JSON.parse(e.data)); stateCbs.forEach((cb) => cb(s)); catchUp(s);
+      if (conn.state().mode === "offline") { connNote("online by push"); conn.note({ type: "ok" }); }
+    });
     es.addEventListener("transcript", (e) => { seen(); const t = JSON.parse(e.data); if (t.reset && !loaded.has(t.key)) pushed.add(t.key); hold(t.key, t.items, t.reset); transcriptCbs.forEach((cb) => cb(t)); });
     es.addEventListener("open", () => { seen(); connNote("stream open mode=" + conn.state().mode); if (conn.state().mode === "offline") kick(); });
     // Dropped (the Mac went away, the phone slept): the probe decides offline, signed out or a fresh resync.
@@ -539,8 +544,9 @@
     everState: () => ever,
     ask: askMac,
     read: readMac,
-    // Show a direct Mac: only one that answers (signed out counts: its Face ID sheet opens over its page).
-    show: async (host) => { const a = await askMac(host); if (a === "ok" || a === "signedout") { keep(M.K.mac, host); flipStash(); location.replace("/"); } return a; },
+    // Show a direct Mac, even one that does not answer (his 2026-12-18: go straight to either Mac, offline too; its
+    // kept rows show greyed). Never one on another phone API: that one opens through the home Mac.
+    show: async (host) => { if (!DIRECT || !M.allowed(host, HOME_HOST)) return "off"; const a = await askMac(host); if (a !== "old") { keep(M.K.mac, host); flipStash(); location.replace("/"); } return a; },
     showHome,
     add: (mac) => {
       if (!DIRECT || !mac || !M.allowed(mac.host, HOME_HOST) || !M.NAME_RE.test(String(mac.name || ""))) return false;

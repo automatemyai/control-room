@@ -188,11 +188,14 @@ const noteIdle = (text) =>
 // the host project's lane-compact NOTE_CAP (characters as JS counts them); checked in preflight so the agent trims while its
 // turn is open.
 const NOTE_CAP = 4000;
+// Line 1 names the task. Markdown marks before it and words before the colon pass ("**CURRENT TASK:**",
+// "CURRENT TASK (his ask 12-18): …"): 2 of 11 lanes signed off "Ready to clear." on 12-19 and were refused for that alone.
+const noteHead = (text) => /^[\s#*>_`-]*CURRENT TASK\b[^\n:]*:/.test(String(text).split("\n")[0]);
 function noteProblem(text, mtimeMs, sessionStartMs = 0) {
   if (text == null) return "no handoff note";
   if (mtimeMs < sessionStartMs) return "handoff note not written in this session";
   text = String(text);
-  if (!text.split("\n")[0].startsWith("CURRENT TASK:")) return "handoff note line 1 does not start CURRENT TASK:";
+  if (!noteHead(text)) return "handoff note line 1 does not start CURRENT TASK:";
   if (text.length > NOTE_CAP) return `handoff note is ${text.length} chars, over the ${NOTE_CAP} cap: trim it (point at files, drop what is done)`;
   return null;
 }
@@ -414,6 +417,6 @@ module.exports = {
   steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
   DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, crWakeLine, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  NOTE_CAP, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, crRefusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
+  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, crRefusedLine, heldForNote, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

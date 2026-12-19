@@ -42,7 +42,7 @@ function wakeWanted(text, mtimeMs, requestedAt, noteIdle, turnSince = 0) {
   const from = Math.max(requestedAt - NOTE_FRESH_MS, turnSince > 0 ? turnSince - TURN_SLACK_MS : 0);
   if (text == null || !(mtimeMs >= from)) return false;
   const first = String(text).split("\n")[0] || "";
-  return /^CURRENT TASK:/.test(first.trim()) && !noteIdle(text);
+  return /^[\s#*>_`-]*CURRENT TASK\b[^\n:]*:/.test(first) && !noteIdle(text); // same head as selfclear noteHead
 }
 
 module.exports = { refusal, queuedLine, refusedLine, step, wakeWanted, GIVE_UP_MS, WAKE_WAIT_MS, NOTE_FRESH_MS };

@@ -26,6 +26,14 @@
   let st = C.initial(), backUntil = 0, backTimer = null, graceTimer = null, whyOpen = false, toastTimer = null, barWas = "none";
 
   function draw() {
+    // The banner follows the connection itself, never only this file's last copy of it: his 7:37 AM Central 2026-12-19
+    // report showed "Can't reach your Mac" 15 s after a healthy stream opened while the stream stayed open and every
+    // reply arrived (the loop closes the stream when it goes offline, and no "state offline" line ever reached the Mac).
+    const live = window.crConn && typeof window.crConn.state === "function" ? window.crConn.state() : null;
+    if (live && live.mode !== st.mode) {
+      if (window.crConnNote) window.crConnNote("banner stale drew=" + st.mode + " live=" + live.mode);
+      st = live;
+    }
     const now = Date.now(), back = backUntil > now;
     root.classList.toggle("cr-offline", C.shown(st, now)); // dims the rows and headers (phone.css)
     if (!bar) return;

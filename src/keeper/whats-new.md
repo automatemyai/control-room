@@ -8,6 +8,14 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.81
+
+- [everyone] Agents are told how to hand you a command you can Run: alone in a code block, so it gets a Run button rather than Copy only. They hear it again after a compact, along with who the other agents are.
+- [everyone] Agents are told a command can ask you for an answer while it runs. Any secret it asks for gets the hidden box, even when the question doesn't say "password".
+- [everyone] A command with an unquoted folder name that has a space in it is refused as "Not runnable as written", with Send back.
+- [everyone] Clear no longer shows a red note when the clear is queued or already done.
+- [phone] One Mac per view, picked from a dropdown; the "Can't reach your Mac" banner no longer sticks after the Mac answers.
+
 ## 0.1.80
 
 - [everyone] Comments on a page: open an HTML page, a PDF or a picture from an agent's chat on the Mac, click the speech-bubble button at the top of the viewer, then click anywhere on it to drop a numbered pin and type a note (Enter adds it). "Comment on the whole page" at the bottom takes a general note. Send gives the agent every note at once, as one file with a picture of each spot; your chat shows it as one card that reopens the page with its pins. Unsent notes are kept, even through an Update. On the phone it works on HTML pages, words only.

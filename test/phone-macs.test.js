@@ -124,10 +124,19 @@ test("a direct Mac on another phone API says so, and its tap goes through the ho
 });
 
 const S = require("../src/lib/state");
-test("one list: the Macs in a fixed order around the one in view, home first", () => {
+test("the Macs read in the background: every Mac of the phone but the one in view, home first", () => {
   const two = [...macs, { name: "Mini", host: MINI }];
-  assert.deepEqual(M.others({ view: "", macs: two, homeName: "Desk" }), { before: [], here: { host: "", name: "Desk" }, after: [{ host: LAP, name: "Laptop" }, { host: MINI, name: "Mini" }] });
-  assert.deepEqual(M.others({ view: LAP, macs: two, homeName: "" }), { before: [{ host: "", name: "Your Mac" }], here: { host: LAP, name: "Laptop" }, after: [{ host: MINI, name: "Mini" }] });
+  assert.deepEqual(M.others({ view: "", macs: two, homeName: "Desk" }), [{ host: LAP, name: "Laptop" }, { host: MINI, name: "Mini" }]);
+  assert.deepEqual(M.others({ view: LAP, macs: two, homeName: "" }), [{ host: "", name: "Your Mac" }, { host: MINI, name: "Mini" }]);
+});
+
+test("the picker's dots and counts for a Mac not in view come from its own read; any Mac can be picked, offline too", () => {
+  const rows = M.pickerRows({ homeName: "Desk", macs, view: LAP, linkView: null, link: null, linkRows: [], old: {}, online: true, asks: { "": "off" }, quiets: { "": 3 } });
+  assert.deepEqual(rows.map((r) => [r.name, r.dot, r.line, r.quiet, r.go]), [["Desk", "off", "Offline", 0, ""], ["Laptop", "on", "", 0, "direct:" + LAP]]);
+  const home = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: null, link: null, linkRows: [], old: {}, online: false, asks: { [LAP]: "ok" }, quiets: { [LAP]: 2 } });
+  assert.deepEqual(home.map((r) => [r.name, r.dot, r.quiet]), [["Desk", "off", 0], ["Laptop", "on", 2]], "the home Mac in view and offline: grey");
+  const away = M.pickerRows({ homeName: "Desk", macs, view: LAP, linkView: null, link: null, linkRows: [], old: {}, online: true, asks: { "": "ok" }, quiets: { "": 1 } });
+  assert.equal(away[0].quiet, 1);
 });
 
 test("a Mac's section rows: names and states from its snapshot; junk keys dropped; kept rows come back plain and expire", () => {
@@ -140,17 +149,6 @@ test("a Mac's section rows: names and states from its snapshot; junk keys droppe
   assert.deepEqual(M.keptRows(kept, now), [{ key: "H", name: "Control Room", letter: "H", look: "read", run: false, line: "" }]);
   assert.deepEqual(M.keptRows(kept, now + 15 * 864e5), [], "two weeks on: gone");
   for (const junk of ["", null, "{", "{}"]) assert.deepEqual(M.keptRows(junk, now), []);
-  assert.deepEqual(["off", "old", "signedout", "ok", ""].map(M.sectionNote), ["Offline", "Needs an update", "Sign in", "", ""]);
-});
-
-test("the Mac in view never answered and is offline: the page moves to the first Mac that answered, in the list's order", () => {
-  const order = [{ host: "" }, { host: LAP }, { host: MINI }];
-  const base = { direct: true, everState: false, offline: true, asks: { "": "off", [LAP]: "off", [MINI]: "ok" }, order };
-  assert.equal(M.autoGo(base), MINI);
-  assert.equal(M.autoGo({ ...base, asks: { "": "ok", [MINI]: "ok" } }), "", "the home Mac first");
-  assert.equal(M.autoGo({ ...base, asks: { [LAP]: "signedout" } }), LAP, "signed out answers: its Face ID sheet opens there");
-  assert.equal(M.autoGo({ ...base, asks: { [LAP]: "old" } }), null, "another phone API is never opened");
-  for (const over of [{ direct: false }, { everState: true }, { offline: false }]) assert.equal(M.autoGo({ ...base, ...over }), null, JSON.stringify(over));
 });
 
 // The page files that use the Mac in view (their own behaviour is the shim's and the sheet's tests).
@@ -229,10 +227,10 @@ test("a picker tap: a direct Mac is shown directly, the way home leaves a direct
   assert.equal(loadScreens({ list: [] }).pm.pmGo("direct:" + LAP), false);
 });
 
-test("a Mac that does not answer says so and the page stays; one on another version opens through the home Mac", async () => {
+test("a Mac that does not answer is still shown (its kept rows, greyed); one on another version opens through the home Mac", async () => {
   let s = loadScreens({ answer: "off", link: LINK });
   assert.equal(await s.pm.pmShow(LAP), "off");
-  assert.equal(s.els["poff-toast"].textContent, "Can't reach Laptop.");
+  assert.equal(s.els["poff-toast"], undefined, "no refusal: crMac.show moved the page");
   assert.deepEqual(s.calls, ["show " + LAP]);
   s = loadScreens({ answer: "old", link: LINK });
   await s.pm.pmShow(LAP);
@@ -253,33 +251,17 @@ test("a Mac marked for update is asked again when the picker draws, at most once
   assert.deepEqual(none.calls, [], "no marked Mac: nothing is asked");
 });
 
-test("one list: other Macs' sections around the live rows, offline ones greyed from what was kept; the page moves to a Mac that answers", async () => {
-  const snapLap = { roster: [{ key: "H", name: "Control Room", letter: "H" }], agents: { H: { ...S.initialRecord(), running: true, status: "working" } }, muted: {} };
-  const s = loadScreens({ offline: true, reads: { "": { a: "off" }, [LAP]: { a: "ok", snap: snapLap } }, kept: { "cr.phone.xrows.": JSON.stringify({ t: Date.now(), rows: [{ key: "B", name: "Platform", letter: "B" }] }) } });
+test("the Mac in view never answered and is offline: its kept rows greyed, a tap says so; other Macs feed the picker", async () => {
+  const snapLap = { roster: [{ key: "H", name: "Control Room", letter: "H" }], agents: { H: { ...S.initialRecord(), running: true, status: "needs" } }, muted: {} };
+  const s = loadScreens({ offline: true, reads: { [LAP]: { a: "ok", snap: snapLap } }, kept: { "cr.phone.xrows.": JSON.stringify({ t: Date.now(), rows: [{ key: "B", name: "Platform", letter: "B" }] }) } });
   await s.pm.pmxPoll();
-  assert.match(s.els.pmxh.innerHTML, /^<div class="group pmx-mac">Desk<span class="pmx-note">Offline<\/span><\/div><button type="button" class="row pmx pmx-off has-letter offline" data-pmx="" data-pmx-key="B"/);
-  assert.match(s.els.pmxb.innerHTML, /^<div class="group pmx-mac">Laptop<span class="gcount">1<\/span><\/div><button type="button" class="row pmx working has-letter" data-pmx="laptop\.example\.ts\.net" data-pmx-key="H"/);
-  assert.equal(s.els.pmxa, undefined, "nothing comes before the home Mac");
-  assert.deepEqual(s.calls, ["show " + LAP], "moved once to the Mac that answered");
-  await s.pm.pmxPoll();
-  assert.deepEqual(s.calls, ["show " + LAP], "never twice");
-  const off = loadScreens({ askAnswer: "off", reads: { [LAP]: { a: "off" } }, kept: { ["cr.phone.xrows@" + LAP + "."]: JSON.stringify({ t: Date.now(), rows: [{ key: "H", name: "Control Room", letter: "H" }] }) } });
-  await off.pm.pmxPoll();
-  assert.match(off.els.pmxb.innerHTML, /Laptop<span class="pmx-note">Offline<\/span><span class="gcount">1<\/span><\/div><button type="button" class="row pmx pmx-off/);
-  assert.equal(off.els.pmxh.innerHTML, `<div class="group pmx-mac">Desk</div>`, "the Mac in view online: its name over its live rows");
-  assert.deepEqual(off.calls, [], "the Mac in view is online: it never moves");
-  await off.pm.pmxOpen(LAP, "H");
-  assert.equal(off.els["poff-toast"].textContent, "Can't reach Laptop.");
-  const none = loadScreens({ list: [] });
-  await none.pm.pmxPoll();
-  assert.equal(none.els.pmxh, undefined, "no other Mac: no headings at all");
-});
-
-test("a tap on another Mac's live agent opens that chat on that Mac", async () => {
-  const s = loadScreens({ reads: { [LAP]: { a: "ok", snap: { roster: [] } } } });
-  await s.pm.pmxPoll();
-  await s.pm.pmxOpen(LAP, "H");
-  assert.deepEqual(s.calls, ["away ?open=chat%3AH " + LAP]);
+  assert.match(s.els.pmxh.innerHTML, /^<button type="button" class="row pmx pmx-off has-letter offline" data-pmx="" data-pmx-key="B"/);
+  assert.deepEqual(s.calls, [], "never moves itself: he picks");
+  assert.deepEqual(s.pm.pmPickRows().map((r) => [r.name, r.dot, r.quiet]), [["Desk", "off", 0], ["Laptop", "on", 1]]);
+  const on = loadScreens({ reads: { [LAP]: { a: "off" } } });
+  await on.pm.pmxPoll();
+  assert.equal(on.els.pmxh, undefined, "the Mac in view online: its live rows alone, no other Mac's rows");
+  assert.deepEqual(on.pm.pmPickRows().map((r) => [r.name, r.dot, r.line]), [["Desk", "on", ""], ["Laptop", "off", "Offline"]]);
 });
 
 test("Settings › Macs: a row per Mac with Remove, Add a Mac only for a linked Mac not yet paired and the home Mac in view", () => {
@@ -294,7 +276,7 @@ test("Settings › Macs: a row per Mac with Remove, Add a Mac only for a linked 
 
 test("the screens are wired: the script tag, the Settings group and icon, the picker's rows and taps, pairing with the Mac's own session", () => {
   const html = src("phone/index.html"), lk = src("addons/link/renderer.js"), pm = src("phone/macs.js");
-  assert.match(lk, /const one = typeof pmOn === "function" && pmOn\(\);\n  if \(one && typeof pmxDraw === "function"\) pmxDraw\(\);\n  const rows = one \? \[\] : lkPickRows\(\);/, "one list: no picker once the phone holds a Mac");
+  assert.match(lk, /if \(typeof pmxDraw === "function"\) pmxDraw\(\);\n  const rows = lkPickRows\(\);/, "one Mac per view: the picker always");
   assert.match(html, /<script src="\/phone\/reconnect\.js"><\/script>\n<script src="\/phone\/macs\.js"><\/script>\n<script src="\/phone\/flip\.js"><\/script>\n<script src="\/phone\/phone\.js">/);
   assert.ok(require("../src/lib/settingsmenu").layout(["macs"]).length === 1, "a section outside the groups never lists");
   assert.match(src("renderer/settings-menu.js"), /\n  macs: '</);

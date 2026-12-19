@@ -19,7 +19,7 @@ const SID = "11111111-1111-4111-8111-111111111111";
 function mac(t, { cfg = {}, roster = ROSTER } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-roster-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ roster, macName: "Laptop", ...cfg }));
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ roster, macName: "Laptop", runHint: false, ...cfg }));
   const tmux = path.join(dir, "tmux");
   fs.writeFileSync(tmux, `#!/bin/sh\ncat <<'EOF'\ncc|hymnal|0|%1\ncc|web|0|%2\nEOF\n`, { mode: 0o755 });
   const sdir = path.join(dir, "sessions");
@@ -117,4 +117,39 @@ test("a live session on this Mac with that name passes; no app answer or message
   assert.equal(await send(m2, "LBC Graphics Mac"), null, "the app did not answer");
   await app(t, m2, { ok: false, off: true });
   assert.equal(await send(m2, "LBC Graphics Mac"), null, "agents' messages are off here");
+});
+
+// SPEC "Run and Copy" › Telling agents: how to hand the user a runnable command, once per session, alone or not.
+test("the Run line: said once per session at its first prompt, even with no one else to name; runHint false and outside tmux say nothing", async (t) => {
+  const m = mac(t, { cfg: { runHint: true }, roster: [ROSTER[0]] });
+  const first = await prompt(m);
+  assert.match(first.additionalContext, /fenced ```bash block/);
+  assert.match(first.additionalContext, /inline `code` gets Copy only/);
+  assert.equal(await prompt(m), null, "once per session");
+  assert.match((await prompt(m, { session_id: "22222222-2222-4222-8222-222222222222" })).additionalContext, /Run button/, "a new session (a clear) hears it again");
+  const off = mac(t, { roster: [ROSTER[0]] });
+  assert.equal(await prompt(off), null, "runHint false");
+  const away = mac(t, { cfg: { runHint: true }, roster: [ROSTER[0]] });
+  delete away.env.TMUX_PANE;
+  assert.equal(await prompt(away), null, "outside tmux (not a Control Room agent)");
+});
+
+// hooks/cr-once.mjs: a compact keeps the session id but summarizes the start lines away, so both are said again once.
+test("after a compact, the roster and the Run line are said once more; an older compact or none says nothing new", async (t) => {
+  const m = mac(t, { cfg: { runHint: true } });
+  await app(t, m, { ok: true, me: "Laptop", macs: [] });
+  const tp = path.join(m.dir, "t.jsonl");
+  fs.writeFileSync(tp, JSON.stringify({ type: "user", uuid: "u1" }) + "\n");
+  const first = await prompt(m, { transcript_path: tp });
+  assert.match(first.additionalContext, /you are hymnal/);
+  assert.match(first.additionalContext, /fenced ```bash block/);
+  assert.equal(await prompt(m, { transcript_path: tp }), null);
+  fs.appendFileSync(tp, JSON.stringify({ type: "system", subtype: "compact_boundary", uuid: "c1" }) + "\n" + JSON.stringify({ type: "user", isCompactSummary: true, uuid: "u2" }) + "\n");
+  const after = await prompt(m, { transcript_path: tp });
+  assert.match(after.additionalContext, /you are hymnal/, "roster again after the compact");
+  assert.match(after.additionalContext, /fenced ```bash block/, "Run line again after the compact");
+  assert.equal(await prompt(m, { transcript_path: tp }), null, "once per compact");
+  fs.appendFileSync(tp, JSON.stringify({ type: "system", subtype: "compact_boundary", uuid: "c2" }) + "\n");
+  assert.ok(await prompt(m, { transcript_path: tp }), "a second compact says them again");
+  assert.equal(await prompt(m, { transcript_path: path.join(m.dir, "missing.jsonl") }), null, "an unreadable transcript never re-says");
 });

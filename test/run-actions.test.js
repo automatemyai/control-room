@@ -232,3 +232,21 @@ test("a command with a blank to fill in is flagged at prepare and never starts",
   assert.equal(t.started.length, 0);
   assert.equal("blanks" in (await t.call("cr:run-prepare", t.app, "E", "ls")), false, "no blanks, no field");
 });
+
+test("a path with a space left unquoted is flagged at prepare and never starts; quoted, it runs", async () => {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-spaced-"));
+  try {
+    fs.mkdirSync(path.join(dir, "Home Server"));
+    const script = path.join(dir, "Home Server", "save.sh");
+    fs.writeFileSync(script, "true\n");
+    const t = setup();
+    const p = await t.call("cr:run-prepare", t.app, "E", script);
+    assert.deepEqual(p.spaced, [script]);
+    const r = await t.call("cr:run-start", t.app, p.token);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /path with a space is not quoted/);
+    assert.equal(t.started.length, 0);
+    assert.equal("spaced" in (await t.call("cr:run-prepare", t.app, "E", JSON.stringify(script))), false, "quoted: no flag");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -15,7 +15,10 @@
 
 const crypto = require("crypto");
 const { execFile } = require("child_process");
-const { riskOf, blanksOf } = require("../lib/shellcmd");
+const { riskOf, blanksOf, spacedPathsOf } = require("../lib/shellcmd");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const { Runner, terminalScript, laneTerminalScript } = require("./runner");
 const { MAX_STEPS } = require("../lib/runcard");
 const { createRunNotes } = require("./runnotes");
@@ -53,8 +56,10 @@ function registerRunActions(deps) {
     const token = crypto.randomBytes(18).toString("hex");
     // A blank left for the user to fill in ("PASTE_HERE"): the confirm shows it and offers to send the command back; it never starts.
     const blanks = blanksOf(command);
-    pending.set(token, { key, command, steps, cwd, at: Date.now(), door, blanks });
-    return { token, command, ...(steps ? { steps } : {}), cwd, lane: deps.nameOf(key), risks: riskOf(command, deps.dbWords ? deps.dbWords() : []), ...(blanks.length ? { blanks } : {}) };
+    // A path with a space left unquoted: the same refusal and Send back (lib/shellcmd.js spacedPathsOf).
+    const spaced = spacedPathsOf(command, deps.exists || ((p) => fs.existsSync(path.resolve(cwd, p.replace(/^~(?=\/)/, os.homedir())))));
+    pending.set(token, { key, command, steps, cwd, at: Date.now(), door, blanks, spaced });
+    return { token, command, ...(steps ? { steps } : {}), cwd, lane: deps.nameOf(key), risks: riskOf(command, deps.dbWords ? deps.dbWords() : []), ...(blanks.length ? { blanks } : {}), ...(spaced.length ? { spaced } : {}) };
   }
 
   // Single use: the token is spent on the first look, even if the start then fails.
@@ -67,6 +72,7 @@ function registerRunActions(deps) {
   // The user's Run click started it: the lane will hear how it went (runnotes.js), with no other click.
   const start = async (p) => {
     if (p.blanks && p.blanks.length) throw new Error(`It has a blank to fill in (${p.blanks[0]}), so it would run as written.`);
+    if (p.spaced && p.spaced.length) throw new Error(`A path with a space is not quoted (${p.spaced[0]}), so it would fail.`);
     // hand: this is the user's own click, so the run carries a one-time hand-run token (handrun.js); a proposal's run never does.
     const run = await deps.runner.start({ key: p.key, lane: deps.nameOf(p.key), cwd: p.cwd, command: p.command, ...(p.steps ? { steps: p.steps } : {}), hand: true,
       ...(deps.paneOf ? { pane: deps.paneOf(p.key) } : {}), ...(deps.sessionOf ? { session: deps.sessionOf(p.key) } : {}),

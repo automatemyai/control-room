@@ -147,10 +147,19 @@ const withClearLine = (text, kind, clear) => clear && kind !== "wrap" && canClea
 // A broadcast stored before the switch (no clear field) keeps the old rule: Wrap up clears.
 const clearsOn = (b) => !!b && canClear(b.kind) && (b.clear === true || (b.clear === undefined && b.kind === "wrap"));
 
-function wrapClearsDue(b, replyOf, now) {
+// A clear refused for its handoff note (the lane said "Ready to clear."; the script said no) is tried again once the
+// lane has finished a turn since the refusal, where it fixes the note: up to CLEAR_TRIES in all. recOf(key) → { status, since }.
+const CLEAR_TRIES = 3;
+const noteRefusal = (c) => !!c && c.state === "refused" && /handoff note/.test(c.why || "") && (c.tries || 1) < CLEAR_TRIES;
+function wrapClearsDue(b, replyOf, now, recOf) {
   if (!clearsOn(b) || !(now - (Number(b.at) || 0) < WRAP_CLEAR_MS)) return [];
-  return (b.keys || []).filter((k) => b.results && b.results[k] === "sent" && !(b.clears && b.clears[k]))
-    .filter((k) => { const r = replyOf(k); return !!r && r.done && !saysNotReady(r.text); });
+  return (b.keys || []).filter((k) => b.results && b.results[k] === "sent").filter((k) => {
+    const c = b.clears && b.clears[k];
+    if (!c) { const r = replyOf(k); return !!r && r.done && !saysNotReady(r.text); }
+    if (!noteRefusal(c) || !recOf) return false;
+    const rec = recOf(k);
+    return !!rec && rec.status !== "working" && rec.status !== "needs" && (rec.since || 0) > (c.at || 0);
+  });
 }
 
 // entries: [{ key, done, text, error, clear? }] (clear: a Wrap up clear's state; refused reads "Not ready") → { waiting[], failed[], clear[], items[] }.
@@ -160,7 +169,7 @@ function rollUp(kind, entries) {
   for (const e of entries || []) {
     if (e.error) { out.failed.push({ key: e.key, error: e.error }); continue; }
     if (!e.done) { out.waiting.push(e.key); continue; }
-    if (e.clear && e.clear.state === "refused") { out.items.push({ key: e.key, first: "Not ready: " + (e.clear.why || "the clear was refused"), rest: [] }); continue; }
+    if (e.clear && e.clear.state === "refused") { out.items.push({ key: e.key, first: e.clear.why || "Didn't clear: the clear was refused", rest: [] }); continue; }
     if (style !== "next" && style !== "all" && isClear(e.text)) { out.clear.push(e.key); continue; }
     const ls = lines(e.text);
     const item = { key: e.key, first: ls[0] || "(no reply text)", rest: ls.slice(1) };
@@ -286,7 +295,7 @@ function notSentText(failed, nameOf) {
   return `Not sent to ${names}. Click the Broadcast pill to see why.`;
 }
 
-const api = { NOT_RUNNING, failWhy, notSentText, SAVED, HOLD_SENDS, savedFor, promptsFrom, CARD_ORDER, cardsFor, promptsFor, defaultRecipients, isClear, parseBack, replyFor, rollUp, wrapClearsDue, signsOffClear, saysNotReady, clearsByDefault, canClear, CLEAR_LINE, withClearLine, clearsOn, WRAP_CLEAR_MS, firstLine, labelOf, recipNote,
+const api = { NOT_RUNNING, failWhy, notSentText, SAVED, HOLD_SENDS, savedFor, promptsFrom, CARD_ORDER, cardsFor, promptsFor, defaultRecipients, isClear, parseBack, replyFor, rollUp, wrapClearsDue, CLEAR_TRIES, signsOffClear, saysNotReady, clearsByDefault, canClear, CLEAR_LINE, withClearLine, clearsOn, WRAP_CLEAR_MS, firstLine, labelOf, recipNote,
   UNDO_MS, undoLeft, waitsForUndo, lockLine, pillSummary, rowMarks, PILL_MS, PILL_CLEAR_MS, pillLive, freshness, withRecipients };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRBroadcast = api;

@@ -1,20 +1,21 @@
 // cr-roster: tells an agent who the other agents are and how to reach them (SPEC § Agent lookup › The roster at a
 // start). Not a hook of its own: hooks/cr-context.mjs calls it on UserPromptSubmit, so a Mac whose hooks are already
 // wired needs nothing added. Said once per session id, at its first prompt: a start, a resume and a clear each begin a
-// new id, so an agent hears it again after each.
+// new id, so an agent hears it again after each; and again at the first prompt after each compact (cr-once.mjs).
 //
 // Silent when config.json has `agentRoster: false`, when this session is not one of the roster's running agents, when
 // there is no other agent to name, and in a project with its own SendMessage guard (cr-message.mjs projectGuards: that
 // project tells its agents its own way). Any error says nothing.
 // Tests: test/cr-roster.test.js (CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX, CR_SEND_SOCK, CR_ROSTER_DIR).
 
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRows, askApp, farRows, macHeading, farLine } from "./cr-agents.mjs";
 import { projectGuards } from "./cr-message.mjs";
+import { compactMark, sayOnce } from "./cr-once.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const q = (p) => (/[\s"'$`\\]/.test(p) ? JSON.stringify(p) : p);
@@ -43,15 +44,6 @@ export function rosterText({ me, rows, device, app, node, dir, clock = () => "" 
   return out.join("\n");
 }
 
-// True the first time this session id asks.
-function firstFor(sid, dir) {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const p = join(dir, String(sid).replace(/[^A-Za-z0-9-]/g, "_"));
-  if (existsSync(p)) return false;
-  writeFileSync(p, "");
-  return true;
-}
-
 // The roster for this prompt, or null. input: the hook's JSON; node: the command that runs a tool.
 export async function rosterFor(input, env = process.env, node = q(process.execPath)) {
   if (!input || (input.hook_event_name || "UserPromptSubmit") !== "UserPromptSubmit") return null;
@@ -67,7 +59,7 @@ export async function rosterFor(input, env = process.env, node = q(process.execP
   const app = await askApp(env, 1200);
   const text = rosterText({ me, rows, device, app, node, dir: HERE, clock: (ms) => createRequire(import.meta.url)("../src/lib/central.js").timeOrDate(ms) });
   if (!text) return null;
-  // Marked only once there is something to say, so an agent that started alone hears it at its first prompt after a second one exists.
-  if (!firstFor(sid, env.CR_ROSTER_DIR || join(homedir(), ".control-room", "selfclear", "roster"))) return null;
+  // Said again after each compact (hooks/cr-once.mjs). Marked only once there is something to say, so an agent that started alone hears it at its first prompt after a second one exists.
+  if (!sayOnce(env.CR_ROSTER_DIR || join(homedir(), ".control-room", "selfclear", "roster"), sid, compactMark(input.transcript_path))) return null;
   return text;
 }

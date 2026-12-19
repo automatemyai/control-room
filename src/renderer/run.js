@@ -208,11 +208,11 @@ async function askRunAll(k, blocks) {
 
 function runConfirmHtml(p) {
   const risky = p.risks.length > 0, steps = p.steps && p.steps.length >= 2 ? p.steps : null;
-  const blanks = p.blanks && p.blanks.length ? p.blanks : null;
-  if (blanks) return `<div class="run-title run-ask">Not runnable as written</div>
-    <div class="run-does" role="alert">${blanks.map((x) => `<div>⚠ Blank to fill in: ${esc(x)}</div>`).join("")}</div>
+  const blanks = p.blanks && p.blanks.length ? p.blanks : null, spaced = p.spaced && p.spaced.length ? p.spaced : null;
+  if (blanks || spaced) return `<div class="run-title run-ask">Not runnable as written</div>
+    <div class="run-does" role="alert">${(blanks || []).map((x) => `<div>⚠ Blank to fill in: ${esc(x)}</div>`).join("")}${(spaced || []).map((x) => `<div>⚠ Path with a space, not quoted: ${esc(x)}</div>`).join("")}</div>
     ${steps ? steps.map((c, i) => `<div class="run-step">${i + 1}.</div><pre class="run-cmd">${esc(c)}</pre>`).join("") : `<pre class="run-cmd">${esc(p.command)}</pre>`}
-    <div class="run-quiet">Send back: ${esc(p.lane)} rewrites it to ask for the value.</div>
+    <div class="run-quiet">Send back: ${esc(p.lane)} rewrites it${blanks ? " to ask for the value" : " with the path quoted"}.</div>
     <div class="run-msg" data-run-msg></div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn primary" data-run-back>Send back</button></div>`;
   return `<div class="run-title run-ask">${steps ? "Run commands?" : "Run command?"}</div>
@@ -240,11 +240,11 @@ function showRunConfirm(k, p) {
       else runSendRefused(el, k, r, "");
       return;
     }
-    // A command with a blank never runs: the user's click sends the lane a fixed note asking for one that asks (lib/shellcmd.js).
+    // A command with a blank, or an unquoted path with a space, never runs: the user's click sends the lane a fixed note asking for one that asks (lib/shellcmd.js).
     const back = e.target.closest("[data-run-back]");
     if (back && !back.disabled && e.detail >= 1) {
       back.disabled = true;
-      const text = CRShell.blankMessage(p.blanks);
+      const text = [p.blanks && p.blanks.length ? CRShell.blankMessage(p.blanks) : "", p.spaced && p.spaced.length ? CRShell.spacedMessage(p.spaced) : ""].filter(Boolean).join("\n\n");
       const button = CRButton.of("sendBack");
       const r = await (linked ? window.cr.linkSend(k, text) : window.cr.send(k, text, { button }));
       if (!r.ok) { runSendRefused(el, k, r); back.disabled = false; return; }

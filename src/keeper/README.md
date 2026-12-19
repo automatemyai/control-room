@@ -110,6 +110,8 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
 - `screenshots.md`: their screenshots in the sidebar and on the phone.
 - `feedback.md`: a report to Control Room's maker, when something here is broken, unexplained or missing (offer it
   yourself in those cases; nothing goes without the user's yes to the exact text).
+- `run.md`: the Run and Run all buttons on commands in chat, what agents are told about them, and why a command
+  can show Copy only (nothing to set up).
 - `files.md`: how an agent's files and pictures show as cards in chat (nothing to set up; an old workaround to
   remove from agents' notes).
 - `browsers.md`: a live picture of the Chrome an agent holds open, and what their project must write for it (on by

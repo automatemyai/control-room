@@ -2,8 +2,8 @@
 // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): the phone's screens for it. All of it is
 // off unless the page is in direct mode (shim.js crMac.direct). Rules and words: lib/phonemacs.js.
 //   - The picker's rows and taps (the link add-on's picker draws them: addons/link/renderer.js lkPickRows, lkShowMenu).
-//   - One list of every Mac's agents (no picker): each other Mac's section, read straight from it; the page moves
-//     itself to a Mac that answers when the one in view never did.
+//   - Each other Mac read in the background for the picker's dots and counts; the Mac in view that never answered
+//     shows the rows last read from it, greyed.
 //   - Settings › Macs: each Mac this phone paired with itself (Remove…), and Add a Mac… while the home Mac is in view.
 // Names here start with `pm` (the page's scripts share one scope).
 
@@ -37,7 +37,7 @@ function pmPickRows() {
   pmRecheck(m);
   return CRPhoneMacs.pickerRows({ homeName: m.homeName() || (link && link.me) || "", macs: m.macs(), view: m.view, linkView: link ? linkView : null, link,
     linkRows: link ? CRLinkDevices.pickerRows(link, linkView, Date.now(), quiet) : [], old: m.old(),
-    online: !(window.crConn && window.crConn.offline()), hereQuiet: quiet });
+    online: !(window.crConn && window.crConn.offline()), hereQuiet: quiet, asks: pmxAsk, quiets: pmxQuiets() });
 }
 
 function pmToast(text) {
@@ -47,13 +47,13 @@ function pmToast(text) {
   clearTimeout(pmToast.timer); pmToast.timer = setTimeout(() => t.classList.remove("on"), 2600);
 }
 
-// Show a direct Mac. It must answer first (crMac.show reloads the page onto it); else say why and stay.
+// Show a direct Mac, answering or not (crMac.show reloads the page onto it; his 2026-12-18). One on another version:
+// say so and open it through the home Mac.
 async function pmShow(host) {
   const m = pmMac();
   if (!m || host === m.view) return "";
   const name = pmNameOf(host), a = await m.show(host);
-  if (a === "off") pmToast(`Can't reach ${name}.`);
-  else if (a === "old") {
+  if (a === "old") {
     pmToast(`Update Control Room on ${name}`);
     // Still linked to the home Mac in view: its view through the home Mac, as before.
     const link = pmHomeLink(), p = link ? CRLinkDevices.peersOf(link).find((x) => String(x.host || "").toLowerCase() === host) : null;
@@ -72,51 +72,45 @@ function pmGo(go) {
   return true;
 }
 
-// ---------- one list of every Mac (his yes 2026-12-17 4:38 PM CST: no picker) ----------
-// The Mac in view's live list stays where it is (#rows), under its name; every other Mac of this phone is a section of
-// its own, read straight from that Mac every PMX_MS while the page shows, in one fixed order (CRPhoneMacs.others). A
-// Mac that does not answer shows the rows last read from it, greyed. A tap on another Mac's agent opens that chat on
-// that Mac (the page reloads onto it). The Mac in view never answered: the page moves to the first Mac that did.
+// ---------- every other Mac, for the picker (his 2026-12-18: one Mac per view, a dropdown to switch) ----------
+// Each other Mac of this phone is read straight from it every PMX_MS while the page shows: its dot and its waiting
+// count in the picker. The Mac in view's rows are kept; when it never answered since the page opened (it is off), those
+// rows show greyed where its list would be, and a tap on one says it can't be reached.
 
 const PMX_MS = 10000, PMX_FIRST_MS = 2500;
 const pmxAsk = {};   // host ("" = home) -> its last answer
-const pmxRows = {};  // host -> its rows as last drawn
-let pmxTimer = 0, pmxBusy = false, pmxMoved = false;
+const pmxRows = {};  // host -> its rows as last read
+let pmxTimer = 0, pmxBusy = false;
 const pmxKey = (host) => CRPhoneMacs.keyFor("cr.phone.xrows.", host);
 const pmxKeep = (host, rows) => { try { localStorage.setItem(pmxKey(host), JSON.stringify({ t: Date.now(), rows: rows.map((r) => ({ key: r.key, name: r.name, letter: r.letter })) })); } catch { /* not kept */ } };
 const pmxKept = (host) => { try { return CRPhoneMacs.keptRows(localStorage.getItem(pmxKey(host)), Date.now()); } catch { return []; } };
-const pmxOrder = (m) => CRPhoneMacs.others({ view: m.view, macs: m.macs(), homeName: m.homeName() });
-
-const pmxRowHtml = (host, r, live) => `<button type="button" class="row pmx ${live ? esc(r.look) : "pmx-off"}${r.letter ? " has-letter" : ""}${r.run ? "" : " offline"}" data-pmx="${esc(host)}" data-pmx-key="${esc(r.key)}" aria-label="${esc(r.name)}">` +
-  `<span class="lead">${r.letter ? `<span class="mono">${esc(r.letter)}</span>` : ""}<span class="dot"></span></span>` +
-  `<span class="l1"><span class="name">${esc(r.name)}</span></span><span class="l2"><span class="activity">${esc(live ? r.line : "")}</span></span></button>`;
-const pmxHead = (name, note, n) => `<div class="group pmx-mac">${esc(name)}${note ? `<span class="pmx-note">${esc(note)}</span>` : ""}${n ? `<span class="gcount">${n}</span>` : ""}</div>`;
-function pmxSection(mac) {
-  const ask = pmxAsk[mac.host] || "", live = ask === "ok" && !!pmxRows[mac.host], rows = live ? pmxRows[mac.host] : pmxKept(mac.host);
-  return pmxHead(mac.name, CRPhoneMacs.sectionNote(ask), rows.length) + rows.map((r) => pmxRowHtml(mac.host, r, live)).join("");
+function pmxQuiets() {
+  const q = {};
+  for (const [h, rows] of Object.entries(pmxRows)) if (pmxAsk[h] === "ok") q[h] = rows.filter((r) => r.look === "needs").length;
+  return q;
 }
-function pmxPut(id, html, at) {
+
+const pmxRowHtml = (host, r) => `<button type="button" class="row pmx pmx-off${r.letter ? " has-letter" : ""} offline" data-pmx="${esc(host)}" data-pmx-key="${esc(r.key)}" aria-label="${esc(r.name)}">` +
+  `<span class="lead">${r.letter ? `<span class="mono">${esc(r.letter)}</span>` : ""}<span class="dot"></span></span>` +
+  `<span class="l1"><span class="name">${esc(r.name)}</span></span><span class="l2"><span class="activity"></span></span></button>`;
+function pmxPut(id, html) {
   let el = document.getElementById(id);
   if (!html) { if (el) el.remove(); return; }
   if (!el) {
     const rows = document.getElementById("rows");
     if (!rows) return;
     el = document.createElement("div"); el.id = id; el.className = "pmx-box";
-    rows.parentNode.insertBefore(el, at === "after" ? rows.nextSibling : rows);
+    rows.parentNode.insertBefore(el, rows);
   }
   if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
 }
-// The Mac in view's own heading (never answered and offline: its kept rows, greyed); then the other Macs' sections.
+// The Mac in view never answered and is offline: its kept rows, greyed. Else nothing (its live list is #rows).
 function pmxDraw() {
   const m = pmMac();
-  if (!m || !pmOn()) { ["pmxa", "pmxh", "pmxb"].forEach((id) => pmxPut(id, "")); return; }
-  const o = pmxOrder(m), here = m.everState(), offline = !!(window.crConn && window.crConn.offline());
-  const hereRows = here || !offline ? [] : pmxKept(m.view);
-  pmxPut("pmxa", o.before.map(pmxSection).join(""), "before");
-  pmxPut("pmxh", pmxHead(o.here.name, !here && offline ? "Offline" : "", 0) + hereRows.map((r) => pmxRowHtml(m.view, r, false)).join(""), "before");
-  pmxPut("pmxb", o.after.map(pmxSection).join(""), "after");
+  const off = !!m && pmOn() && !m.everState() && !!(window.crConn && window.crConn.offline());
+  pmxPut("pmxh", off ? pmxKept(m.view).map((r) => pmxRowHtml(m.view, r)).join("") : "");
 }
-// Read every other Mac, draw, and (the Mac in view never answered) move to the first that did.
+// Read every other Mac and draw the picker again.
 async function pmxPoll() {
   clearTimeout(pmxTimer);
   const m = pmMac();
@@ -128,38 +122,27 @@ async function pmxPoll() {
       const rows = CRPhoneMacs.sectionRows({ roster, agents, muted }, CRState);
       if (rows.length) pmxKeep(m.view, rows);
     }
-    const o = pmxOrder(m), list = [...o.before, ...o.after];
-    await Promise.all(list.map(async (mac) => {
+    await Promise.all(CRPhoneMacs.others({ view: m.view, macs: m.macs(), homeName: m.homeName() }).map(async (mac) => {
       const r = await m.read(mac.host).catch(() => ({ a: "off", snap: null }));
       pmxAsk[mac.host] = r.a;
-      if (r.a === "ok" && r.snap) { pmxRows[mac.host] = CRPhoneMacs.sectionRows(r.snap, CRState); pmxKeep(mac.host, pmxRows[mac.host]); }
+      if (r.a === "ok" && r.snap) pmxRows[mac.host] = CRPhoneMacs.sectionRows(r.snap, CRState);
     }));
     pmxBusy = false;
     pmxDraw();
-    const go = pmxMoved ? null : CRPhoneMacs.autoGo({ direct: true, everState: m.everState(), offline: !!(window.crConn && window.crConn.offline()), asks: pmxAsk, order: list });
-    if (go !== null) { pmxMoved = true; if (go) m.show(go); else m.showHome(); }
+    if (typeof lkRailDraw === "function") lkRailDraw();
   }
   pmxTimer = setTimeout(pmxPoll, PMX_MS);
 }
-// A tap on another Mac's agent: that chat, on that Mac. One that does not answer: say so and stay.
-async function pmxOpen(host, key) {
-  const m = pmMac();
-  if (!m) return;
-  if (pmxAsk[host] !== "ok" && pmxAsk[host] !== "signedout") {
-    const a = host ? await m.ask(host) : (await m.read("")).a;
-    pmxAsk[host] = a;
-    if (a !== "ok" && a !== "signedout") { pmToast(a === "old" ? `Update Control Room on ${pmNameOf(host)}` : `Can't reach ${host ? pmNameOf(host) : m.homeName() || "your Mac"}.`); pmxDraw(); return; }
-  }
-  if (typeof window.crAwayHome === "function") window.crAwayHome("?open=" + encodeURIComponent("chat:" + key), host);
-}
 
-if (typeof window.addEventListener === "function") window.addEventListener("cr-conn", () => pmxDraw());
+if (typeof window.addEventListener === "function") window.addEventListener("cr-conn", () => { if (typeof lkRailDraw === "function") lkRailDraw(); else pmxDraw(); });
 if (typeof document.addEventListener === "function") {
+  // A kept row of the Mac in view that does not answer: say so.
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-pmx-key]");
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    pmxOpen(b.dataset.pmx, b.dataset.pmxKey);
+    const m = pmMac();
+    pmToast(`Can't reach ${m && m.view ? pmNameOf(m.view) : (m && m.homeName()) || "your Mac"}.`);
   }, true);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pmxPoll(); });
 }
@@ -277,4 +260,4 @@ function pmShowRemove(host) {
   };
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { pmOn, pmPickRows, pmGo, pmShow, pmxDraw, pmxPoll, pmxOpen, pmChoices };
+if (typeof module !== "undefined" && module.exports) module.exports = { pmOn, pmPickRows, pmGo, pmShow, pmxDraw, pmxPoll, pmChoices };

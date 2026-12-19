@@ -70,7 +70,7 @@ test("fold matches a sent text to its row with the ask line", () => {
   assert.equal(blocks.filter((b) => b.type === "user").length, 1, "no second bubble for the pending send");
 });
 
-test("actions: a signed-off Wrap up clears once; a refusal reads Not ready; his next answer carries the ask line", async () => {
+test("actions: a signed-off Wrap up clears once; a refusal reads its why, never Not ready; his next answer carries the ask line", async () => {
   const { registerActions } = require("../src/main/actions");
   const wrapText = "Wrap-up: go";
   const items = { A: [{ kind: "user", text: wrapText, ts: 1000 }, reply], B: [{ kind: "user", text: wrapText, ts: 1000 }, { kind: "assistant", text: "Ready to clear.", ts: 1500 }] };
@@ -87,7 +87,7 @@ test("actions: a signed-off Wrap up clears once; a refusal reads Not ready; his 
   assert.deepEqual(cleared.sort(), ["A", "B"], "each lane once");
   assert.equal(data.broadcasts[0].clears.A.state, "cleared");
   const roll = api.broadcasts()[0].rollup;
-  assert.ok(roll.items.some((i) => i.first === "Not ready: Didn't clear B: note too old."));
+  assert.ok(roll.items.some((i) => i.first === "Didn't clear B: note too old."));
   items.A.push(div, wake);
   await api.send("A", "yes");
   assert.match(sent.pop(), /^\[Control Room · re your question at .+, before your clear\] "Ship the pill change\?"\n\nyes$/);

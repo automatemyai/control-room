@@ -593,10 +593,9 @@ const lkDot = (d) => `<span class="lk-dot${d === "on" ? " on" : ""}" aria-hidden
 // The picker atop the sidebar, only while a Mac is linked: the Mac in view, and how many agents wait on the others.
 // An offline Mac in view keeps the rows last read, greyed.
 function lkRailDraw() {
-  // The phone in direct mode holding a Mac: one list of every Mac (phone/macs.js), no picker.
-  const one = typeof pmOn === "function" && pmOn();
-  if (one && typeof pmxDraw === "function") pmxDraw();
-  const rows = one ? [] : lkPickRows();
+  // The phone in direct mode: the Mac in view that never answered shows its kept rows, greyed (phone/macs.js).
+  if (typeof pmxDraw === "function") pmxDraw();
+  const rows = lkPickRows();
   let el = document.getElementById("lkpick");
   lkUpdsDraw();
   if (!el) {
