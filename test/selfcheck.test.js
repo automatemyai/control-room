@@ -127,6 +127,7 @@ test("transcript shapes: every row type the app reads passes as measured on 2.1.
     row({ type: "system", subtype: "stop_hook_summary", hookCount: 2, hookInfos: [], hookErrors: ["Not ready yet"] }),
     row({ type: "permission-mode", permissionMode: "auto" }), row({ type: "permission-mode", permissionMode: "acceptEdits" }),
     agentUse("t1"), agentResult("t1", { isAsync: true, status: "async_launched", agentId: "ag1" }),
+    agentUse("t1f"), agentResult("t1f", { status: "completed", agentId: "ag9" }), // a foreground run (2.1.353)
     userText(note("ag1"), { origin: { kind: "task-notification" } }),
     row({ type: "attachment", attachment: { type: "queued_command", commandMode: "task-notification", prompt: note("ag2"), origin: { kind: "task-notification" } } }),
     userText("Another Claude session sent a message:\n" + PEER, { isMeta: true, origin: { kind: "peer", from: "uds:x", name: "E: Accounting", body: "flush 9: full" } }),

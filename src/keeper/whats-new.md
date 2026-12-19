@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.86
+- [everyone] Self-check no longer fails "Sub-agent launches" when a helper agent runs in the foreground on Claude Code 2.1.353.
+
 ## 0.1.85
 - [everyone] Settings › Updates checks for an update as soon as you open it, and follows a download or install as it happens.
 - [everyone] After a Claude Code update, an agent is restarted only once it has been quiet for 45 seconds, so an answer it just gave stays on screen.

@@ -365,13 +365,16 @@ function scanRow(s, o) {
   const org = o.origin || (o.attachment && o.attachment.origin) || null;
   const text = rowText(o);
   if (text === null) return;
-  // An Agent call's result (its tool_use seen in the window): every one came back as a launch on 2.1.285.
+  // An Agent call's result (its tool_use seen in the window): a background launch (2.1.285) or a foreground run's end.
   const c = o.message && Array.isArray(o.message.content) ? o.message.content : [];
   const result = c.find((b) => b && b.type === "tool_result" && s.agentCalls.has(b.tool_use_id));
   if (result && result.is_error !== true) {
     s.launches++;
     const r = items().find((it) => it.kind === "result" && it.toolId === result.tool_use_id);
-    if (!r || !r.async || !r.agentId) s.launchBad++;
+    // A foreground run (2.1.353, field report 2026-12-19: web-fetch) ends with its result: status "completed", no
+    // isAsync. subagents.js reads a non-launch result as that, so it passes too.
+    const fg = !!o.toolUseResult && typeof o.toolUseResult === "object" && o.toolUseResult.status === "completed";
+    if (!fg && (!r || !r.async || !r.agentId)) s.launchBad++;
     return;
   }
   const t = text.trimStart();
