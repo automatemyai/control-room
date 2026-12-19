@@ -34,7 +34,6 @@
   let es = null;
   const C = window.CRConn;
   const GONE = "Can't reach the Mac. Nothing was sent.";
-  const HOME_UPD_MS = 60000; // the home Mac's update, read again at most this often while another Mac is in view
 
   // One phone app, every Mac directly (SPEC "One phone, every Mac directly"; rules: lib/phonemacs.js). The HOME Mac
   // served this page; the Mac in VIEW is the home Mac ("" base, as always) or a Mac this phone paired with itself
@@ -132,7 +131,7 @@
   // auto: the page reads this by itself (a resync), so it never counts as the user's activity (X-CR-Auto).
   // A call the Mac never got (no network, or Tailscale's 502/503/504) answers { ok: false, offline: true } and starts
   // the probe loop; compose.js holds a Send that met it ("Send when back").
-  // home: a call that is always the HOME Mac's (lock-screen alerts, updates), whichever Mac is in view. While another
+  // home: a call that is always the HOME Mac's (lock-screen alerts), whichever Mac is in view. While another
   // Mac is in view its failure is only an answer: no probe, no sign-in sheet, nothing counted as the Mac in view's.
   async function call(method, args, fail = "result", auto = false, home = false) {
     let r;
@@ -171,23 +170,14 @@
     keepLook(out);
     ever = true;
     if (DIRECT && !BASE && s && s.link && typeof s.link.me === "string" && s.link.me !== homeSaved) { homeSaved = s.link.me; keep(M.K.home, homeSaved); }
-    // Updates are the home Mac's (this page came from it, and its update calls go there): with another Mac in view the
-    // home Mac's own update stands in for it, never the Mac in view's, never none (null read "runs from its source
-    // folder" and hid Check for updates: his 2026-12-19 8:09 AM CST report).
-    if (BASE) { homeUpdRead(); return { ...s, settings: out, update: homeUpd }; }
+    if (BASE) return { ...s, settings: out, update: viewUpd(s && s.update) };
     return { ...s, settings: out };
   }
   let homeSaved = DIRECT ? raw(M.K.home) : null;
-  // The home Mac's update while another Mac is in view: read from its snapshot at most once a minute.
-  let homeUpd = null, homeUpdAt = 0, homeUpdP = null;
-  function homeUpdRead(force = false) {
-    if (!BASE || (!force && (homeUpdP || Date.now() - homeUpdAt < HOME_UPD_MS))) return homeUpdP || Promise.resolve();
-    homeUpdAt = Date.now();
-    homeUpdP = call("snapshot", [], "result", true, true)
-      .then((h) => { if (h && typeof h === "object" && "update" in h && !h.error) homeUpd = h.update || null; })
-      .catch(() => {}).finally(() => { homeUpdP = null; });
-    return homeUpdP;
-  }
+  // Updates are the Mac in view's (his 2026-12-19 8:14 AM CST report: viewing the Laptop, the page showed the desk
+  // Mac's version and its Check went to the desk). Its page code is never this page's (the home Mac served this one),
+  // so its page id is dropped: only a relaunch of that Mac's app is offered, never a reload of this page.
+  const viewUpd = (u) => (u && typeof u === "object" ? { ...u, page: null } : u);
 
   // The first snapshot waits for the Mac: a page with no state has nothing to show.
   async function snapshot() {
@@ -195,7 +185,6 @@
       let s;
       try { s = await call("snapshot", [], "throw"); } catch { await new Promise((r) => setTimeout(r, wait)); continue; }
       if (gate(s)) return new Promise(() => {}); // the page is leaving for the home Mac
-      if (BASE) await homeUpdRead(true);
       return phoneSettings(s);
     }
   }
@@ -482,7 +471,7 @@
     const ac = typeof AbortController === "function" ? new AbortController() : null;
     const t = ac ? setTimeout(() => ac.abort(), 2500) : null;
     try {
-      const r = await fetch("/api/phoneUpdateStatus", { method: "POST", credentials: "same-origin", cache: "no-store",
+      const r = await fetch(BASE + "/api/phoneUpdateStatus", { method: "POST", credentials: CRED, cache: "no-store",
         headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: "{\"args\":[]}", signal: ac ? ac.signal : undefined });
       if (r.status === 401) return { signedOut: true };
       if (!r.ok) return null; // tailscale's 502 while the Mac app is down
@@ -812,10 +801,11 @@
     selfCheckDismiss: (runId) => fire("selfCheckDismiss", [runId]),
     // Updates (update.js): the user's tap on "Update" when the Mac's main is newer asks the Mac to relaunch (the same
     // function as the Mac's button); a page-only update is this page's own reload. The × is kept on the phone.
-    updateApply: () => call("phoneUpdateApply", [], "result", false, true),
-    updateFetch: () => call("phoneUpdateFetch", [], "result", false, true), // "Update available": the Mac pulls and rebuilds
-    updateCheck: () => call("phoneUpdateCheck", [], "result", false, true) // Settings › Updates: the Mac checks now
-      .then((r) => { if (BASE && r && r.update && typeof r.update === "object") { homeUpd = r.update; homeUpdAt = Date.now(); } return r; }),
+    // All three go to the Mac in view.
+    updateApply: () => call("phoneUpdateApply", []),
+    updateFetch: () => call("phoneUpdateFetch", []), // "Update available": the Mac pulls and rebuilds
+    updateCheck: () => call("phoneUpdateCheck", []) // Settings › Updates: the Mac checks now
+      .then((r) => (BASE && r && r.update && typeof r.update === "object" ? { ...r, update: viewUpd(r.update) } : r)),
     updateDismiss: () => {},
     settingsRestart: notHere, // "Settings changed" shows on the Mac only
     onUpdating: () => {}, // the Mac window's own signal; the phone shows its overlay from its own tap

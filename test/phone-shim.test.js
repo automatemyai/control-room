@@ -65,7 +65,7 @@ test("every phone API call the shim makes is a route the server serves", () => {
   const src = read("phone/shim.js");
   // call()/fire(), plus the update wait's own probe (a bare fetch: no sign-in sheet, a 2.5 s timeout), plus the routes
   // Run's two helpers are handed by name (runPrepareBy: the prepare; runStartBy: the start and its cancel).
-  const used = new Set([...src.matchAll(/\b(?:call|fire)\("(\w+)"|\bfetch\("\/api\/(\w+)"/g)].map((m) => m[1] || m[2]));
+  const used = new Set([...src.matchAll(/\b(?:call|fire)\("(\w+)"|\bfetch\((?:BASE \+ )?"\/api\/(\w+)"/g)].map((m) => m[1] || m[2]));
   for (const m of src.matchAll(/\brun(?:Prepare|Start)By\("(\w+)"(?:, "(\w+)")?/g)) { used.add(m[1]); if (m[2]) used.add(m[2]); }
   assert.ok(used.size >= 10);
   for (const name of used) assert.ok(name in ROUTES, name);
@@ -313,7 +313,7 @@ function loadDirect({ view = "", hash = "", search = "", api = API, respond, pre
   const out = loadShim({ respond, prefs: p, extra: { ...(lib ? { CRPhoneMacs: PM } : {}), document: doc, location: { hostname: HOME, hash, search, replace: (u) => replaced.push(u) } } });
   return { ...out, replaced, prefs: p };
 }
-const snapOk = (url) => ({ status: 200, body: url.endsWith("/api/snapshot") ? { roster: [], settings: {}, phoneApi: API, update: { kind: "page" }, link: { me: "Desk" } } : { ok: true } });
+const snapOk = (url) => ({ status: 200, body: url.endsWith("/api/snapshot") ? { roster: [], settings: {}, phoneApi: API, update: { kind: "relaunch", page: "p2", run: "r1" }, link: { me: "Desk" } } : { ok: true } });
 
 test("direct: off without the page's meta or the lib, and with the home Mac in view every call is as before", async () => {
   for (const o of [{ api: "" }, { lib: false }, {}]) {
@@ -334,10 +334,7 @@ test("direct: a paired Mac in view gets every call, the probe and the stream at 
   const { cr, ctx, fetches, sources, prefs } = loadDirect({ view: LAP, respond: snapOk });
   assert.equal(ctx.crMac.view, LAP);
   const s = await cr.snapshot();
-  assert.deepEqual(plain(s.update), { kind: "page" }, "the home Mac's update stands in, never none");
-  assert.equal(fetches.filter((f) => f.url === "/api/snapshot").length, 1, "read from the home Mac");
-  assert.equal(fetches.find((f) => f.url === "/api/snapshot").opts.credentials, "same-origin");
-  fetches.splice(0, fetches.length, ...fetches.filter((f) => f.url !== "/api/snapshot"));
+  assert.deepEqual(plain(s.update), { kind: "relaunch", page: null, run: "r1" }, "the Mac in view's update, its page id dropped (never this page's reload)");
   await cr.send("A", "hi");
   cr.onState(() => {});
   await ctx.crResync();
@@ -351,12 +348,27 @@ test("direct: a paired Mac in view gets every call, the probe and the stream at 
   assert.equal(prefs["cr.phone.home"], undefined, "another Mac's name for itself is never the home Mac's");
 });
 
-test("direct: alerts and updates are always the home Mac's; their failure there opens no sheet and starts no probe", async () => {
+test("direct: updates go to the Mac in view; its Check answer drops the page id", async () => {
+  const { cr, ctx, fetches } = loadDirect({ view: LAP, respond: (url) => ({ status: 200, body: url.endsWith("/api/phoneUpdateStatus") ? { ok: true, run: "r2" }
+    : { ok: true, update: { kind: "relaunch", page: "p9", run: "r1" } } }) });
+  await cr.updateApply(); await cr.updateFetch();
+  const c = await cr.updateCheck();
+  assert.deepEqual(plain(c.update), { kind: "relaunch", page: null, run: "r1" });
+  assert.deepEqual(plain(await ctx.crUpdateStatus()), { run: "r2" });
+  assert.deepEqual(fetches.map((f) => f.url), ["/api/phoneUpdateApply", "/api/phoneUpdateFetch", "/api/phoneUpdateCheck", "/api/phoneUpdateStatus"].map((u) => "https://" + LAP + u));
+  for (const f of fetches) assert.equal(f.opts.credentials, "include");
+  // The home Mac in view: as before.
+  const home = loadDirect({ respond: (url) => ({ status: 200, body: { ok: true, update: { kind: "page", page: "p9" } } }) });
+  assert.deepEqual(plain((await home.cr.updateCheck()).update), { kind: "page", page: "p9" });
+  assert.equal(home.fetches[0].url, "/api/phoneUpdateCheck");
+});
+
+test("direct: alerts are always the home Mac's; their failure there opens no sheet and starts no probe", async () => {
   let reauth = 0;
-  const { cr, ctx, fetches } = loadDirect({ view: LAP, respond: (url) => (url.startsWith("https://") ? { status: 200, body: { ok: true } } : { status: 401, body: {} }) });
+  const { ctx, fetches } = loadDirect({ view: LAP, respond: (url) => (url.startsWith("https://") ? { status: 200, body: { ok: true } } : { status: 401, body: {} }) });
   ctx.crReauth = () => { reauth++; };
-  const answers = [await ctx.crPush.key("e"), await ctx.crPush.subscribe({}), await ctx.crPush.unsubscribe("e"), await cr.updateApply(), await cr.updateFetch(), await cr.updateCheck()];
-  assert.deepEqual(fetches.map((f) => f.url), ["/api/pushKey", "/api/pushSubscribe", "/api/pushUnsubscribe", "/api/phoneUpdateApply", "/api/phoneUpdateFetch", "/api/phoneUpdateCheck"]);
+  const answers = [await ctx.crPush.key("e"), await ctx.crPush.subscribe({}), await ctx.crPush.unsubscribe("e")];
+  assert.deepEqual(fetches.map((f) => f.url), ["/api/pushKey", "/api/pushSubscribe", "/api/pushUnsubscribe"]);
   for (const f of fetches) assert.equal(f.opts.credentials, "same-origin");
   for (const a of answers) { assert.equal(a.ok, false); assert.equal(a.signedOut, true); }
   assert.equal(reauth, 0);
@@ -371,7 +383,7 @@ test("direct: alerts and updates are always the home Mac's; their failure there 
 test("direct: the home Mac's name is kept from its own snapshot", async () => {
   const { cr, prefs } = loadDirect({ respond: snapOk });
   const s = await cr.snapshot();
-  assert.deepEqual(plain(s.update), { kind: "page" });
+  assert.deepEqual(plain(s.update), { kind: "relaunch", page: "p2", run: "r1" }, "the home Mac in view: its update as is");
   assert.equal(prefs["cr.phone.home"], "Desk");
   assert.ok(prefs["cr.phone.look"]);
 });

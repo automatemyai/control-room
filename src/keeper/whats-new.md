@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.83
+- [phone] With another Mac in view, Settings › Updates shows that Mac's version, and Check for updates and Update go to that Mac.
+
 ## 0.1.82
 
 - [phone] Settings › Updates shows the home Mac's version and Check for updates again while another Mac is in view.
