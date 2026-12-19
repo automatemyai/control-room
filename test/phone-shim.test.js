@@ -334,7 +334,10 @@ test("direct: a paired Mac in view gets every call, the probe and the stream at 
   const { cr, ctx, fetches, sources, prefs } = loadDirect({ view: LAP, respond: snapOk });
   assert.equal(ctx.crMac.view, LAP);
   const s = await cr.snapshot();
-  assert.equal(s.update, null, "Update ready is the home Mac's");
+  assert.deepEqual(plain(s.update), { kind: "page" }, "the home Mac's update stands in, never none");
+  assert.equal(fetches.filter((f) => f.url === "/api/snapshot").length, 1, "read from the home Mac");
+  assert.equal(fetches.find((f) => f.url === "/api/snapshot").opts.credentials, "same-origin");
+  fetches.splice(0, fetches.length, ...fetches.filter((f) => f.url !== "/api/snapshot"));
   await cr.send("A", "hi");
   cr.onState(() => {});
   await ctx.crResync();

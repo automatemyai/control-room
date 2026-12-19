@@ -34,6 +34,7 @@
   let es = null;
   const C = window.CRConn;
   const GONE = "Can't reach the Mac. Nothing was sent.";
+  const HOME_UPD_MS = 60000; // the home Mac's update, read again at most this often while another Mac is in view
 
   // One phone app, every Mac directly (SPEC "One phone, every Mac directly"; rules: lib/phonemacs.js). The HOME Mac
   // served this page; the Mac in VIEW is the home Mac ("" base, as always) or a Mac this phone paired with itself
@@ -170,10 +171,23 @@
     keepLook(out);
     ever = true;
     if (DIRECT && !BASE && s && s.link && typeof s.link.me === "string" && s.link.me !== homeSaved) { homeSaved = s.link.me; keep(M.K.home, homeSaved); }
-    // "Update ready" is the home Mac's (this page came from it): another Mac's never shows here.
-    return BASE ? { ...s, settings: out, update: null } : { ...s, settings: out };
+    // Updates are the home Mac's (this page came from it, and its update calls go there): with another Mac in view the
+    // home Mac's own update stands in for it, never the Mac in view's, never none (null read "runs from its source
+    // folder" and hid Check for updates: his 2026-12-19 8:09 AM CST report).
+    if (BASE) { homeUpdRead(); return { ...s, settings: out, update: homeUpd }; }
+    return { ...s, settings: out };
   }
   let homeSaved = DIRECT ? raw(M.K.home) : null;
+  // The home Mac's update while another Mac is in view: read from its snapshot at most once a minute.
+  let homeUpd = null, homeUpdAt = 0, homeUpdP = null;
+  function homeUpdRead(force = false) {
+    if (!BASE || (!force && (homeUpdP || Date.now() - homeUpdAt < HOME_UPD_MS))) return homeUpdP || Promise.resolve();
+    homeUpdAt = Date.now();
+    homeUpdP = call("snapshot", [], "result", true, true)
+      .then((h) => { if (h && typeof h === "object" && "update" in h && !h.error) homeUpd = h.update || null; })
+      .catch(() => {}).finally(() => { homeUpdP = null; });
+    return homeUpdP;
+  }
 
   // The first snapshot waits for the Mac: a page with no state has nothing to show.
   async function snapshot() {
@@ -181,6 +195,7 @@
       let s;
       try { s = await call("snapshot", [], "throw"); } catch { await new Promise((r) => setTimeout(r, wait)); continue; }
       if (gate(s)) return new Promise(() => {}); // the page is leaving for the home Mac
+      if (BASE) await homeUpdRead(true);
       return phoneSettings(s);
     }
   }
@@ -799,7 +814,8 @@
     // function as the Mac's button); a page-only update is this page's own reload. The × is kept on the phone.
     updateApply: () => call("phoneUpdateApply", [], "result", false, true),
     updateFetch: () => call("phoneUpdateFetch", [], "result", false, true), // "Update available": the Mac pulls and rebuilds
-    updateCheck: () => call("phoneUpdateCheck", [], "result", false, true), // Settings › Updates: the Mac checks now
+    updateCheck: () => call("phoneUpdateCheck", [], "result", false, true) // Settings › Updates: the Mac checks now
+      .then((r) => { if (BASE && r && r.update && typeof r.update === "object") { homeUpd = r.update; homeUpdAt = Date.now(); } return r; }),
     updateDismiss: () => {},
     settingsRestart: notHere, // "Settings changed" shows on the Mac only
     onUpdating: () => {}, // the Mac window's own signal; the phone shows its overlay from its own tap

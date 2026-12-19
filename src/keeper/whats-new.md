@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.82
+
+- [phone] Settings › Updates shows the home Mac's version and Check for updates again while another Mac is in view.
+
 ## 0.1.81
 
 - [everyone] Agents are told how to hand you a command you can Run: alone in a code block, so it gets a Run button rather than Copy only. They hear it again after a compact, along with who the other agents are.
