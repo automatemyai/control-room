@@ -2029,7 +2029,7 @@ app.whenReady().then(async () => {
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
     send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
-    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): on unless config linkAgentSends is false, read
+    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): off unless config linkAgentSends is true, read
     // each time (a live key), so the switch (Settings › Macs, or the menu bar on a Mac with no window) takes effect with no restart.
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
     // The phone opening this Mac directly (config phoneDirect, read at start): the switch in Settings › Macs, shown only

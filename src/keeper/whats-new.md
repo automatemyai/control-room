@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.93
+- [everyone] Agents no longer message agents on your other Macs unless you turn that on (Settings › Devices). It was on by default.
+
 ## 0.1.92
 - [everyone] A long message you send shows in your chat as you wrote it, not as a line about a file.
 

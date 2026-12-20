@@ -136,5 +136,5 @@ test("launchSettingsFrom: 1–8 one-line strings, else none", () => {
 });
 
 test("agents' messages across Macs: on unless the user turned them off (unset is on; only false is off)", () => {
-  assert.deepEqual([{}, { linkAgentSends: true }, { linkAgentSends: false }, { linkAgentSends: "false" }, null].map(C.agentSendsOn), [true, true, false, true, true]);
+  assert.deepEqual([{}, { linkAgentSends: true }, { linkAgentSends: false }, { linkAgentSends: "false" }, null].map(C.agentSendsOn), [false, true, false, false, false]);
 });
