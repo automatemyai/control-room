@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.98
+- [phone] Tapping an action row in a chat keeps that row still while its details open or close; the chat no longer jumps.
+- [everyone] An agent with background work running stays queued for its Claude Code restart until that work ends, so the self-check card stops coming back after Restart.
+
 ## 0.1.97
 - [everyone] Self-check no longer says "needs a look" when agents are only waiting to restart onto the newest Claude Code; that wait shows under Claude Code is up to date › Details.
 

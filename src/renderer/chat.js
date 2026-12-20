@@ -449,7 +449,8 @@ document.addEventListener("touchcancel", lift, { capture: true, passive: true })
 // Rebuilds one pane's log, keeping it pinned to the bottom if it was, else keeping the scroll position
 // (new messages never pull the user down while the user reads above). quiet: a load or reload, nothing animates in.
 const deferred = {}; // key -> a redraw held until the user's gesture settles (CRUi.deferDraw)
-function renderLog(k, { forceBottom = false, quiet = false, mine = false } = {}) {
+// tap: { x: a step's data-x, off: its top below the log's top edge } — the row he just tapped stays exactly there.
+function renderLog(k, { forceBottom = false, quiet = false, mine = false, tap = null } = {}) {
   const el = logEl(k); if (!el) return;
   const selecting = CRHold.busy(el);
   if (CRUi.deferDraw({ pinned: pinned[k] !== false, busy: scrollBusy(k), mine, forceBottom, selecting })) {
@@ -461,7 +462,9 @@ function renderLog(k, { forceBottom = false, quiet = false, mine = false } = {})
   // pinned: a pane that is narrowing can be "not at bottom" for a frame without the user having scrolled.
   // A glide up to his message (youGoing) is never stuck back to the end: it starts at the bottom, so its first frames read
   // as "at the bottom" and a reply arriving then snapped it back down (his 1:52 PM CST 12-04: Up jittered, didn't move).
-  const stick = forceBottom || (!youGoing[k] && (pinned[k] === true || (!scrollBusy(k) && atBottom(el))));
+  // Field report 2026-12-20 (phone, "super weird glitchy movement" tapping action rows): a tap on a step row while pinned
+  // rebuilt stuck to the end, so the row jumped with the details' height and slid again at end-late. A tap holds the row.
+  const stick = !tap && (forceBottom || (!youGoing[k] && (pinned[k] === true || (!scrollBusy(k) && atBottom(el)))));
   // Scrolled up: the block at the top of the view stays exactly where it is, whatever was added above or below.
   const anchor = stick ? null : topBlock(el);
   el.innerHTML = logHtml(k, !stick);
@@ -472,7 +475,8 @@ function renderLog(k, { forceBottom = false, quiet = false, mine = false } = {})
   // (blocks added above it), and never mid-gesture (see SETTLE_MS).
   const act = forceBottom ? "end" : CRUi.followNew({ pinned: stick, busy: scrollBusy(k) });
   pinned[k] = stick;
-  if (act === "end") toEnd(el, k);
+  if (tap) holdTap(el, k, tap);
+  else if (act === "end") toEnd(el, k);
   else if (anchor && !scrollBusy(k) && !youGoing[k]) holdAnchor(el, anchor); // a glide re-aims below instead
   if (stick) seenMsgs[k] = msgCount[k];
   if (jumping.has(k) && !stick) jumpToLatest(k); // a rebuild cancels a smooth scroll in flight
@@ -492,6 +496,15 @@ function topBlock(el) {
     if (found.length > 6) break;
   }
   return found.length ? { ...found[0], next: found.slice(1) } : null;
+}
+// The tapped row back to its place (a write only when it moved); the log stays unpinned until he scrolls to the end again.
+const tapOf = (el, step) => ({ x: step.dataset.x, off: step.getBoundingClientRect().top - el.getBoundingClientRect().top });
+function holdTap(el, k, tap) {
+  const row = [...el.querySelectorAll("[data-x]")].find((x) => x.dataset.x === tap.x);
+  if (!row) return;
+  clearTimeout(lateEnd[k]);
+  const d = Math.round(row.getBoundingClientRect().top - el.getBoundingClientRect().top - tap.off);
+  if (d) writeTop(el, k, el.scrollTop + d, "tap");
 }
 function holdAnchor(el, a) {
   for (const c of [a, ...(a.next || [])]) {
@@ -770,9 +783,16 @@ document.addEventListener("click", (e) => {
   if (open) expanded.add(id); else expanded.delete(id);
   Motion.stepToggled(id, open);
   if (!pane) return;
-  const k = pane.dataset.pane;
-  renderLog(k, { mine: true });
-  if (!open && !Motion.reduced()) setTimeout(() => renderLog(k, { mine: true }), Motion.DUR + 20); // drop the collapsed details
+  const k = pane.dataset.pane, log = logEl(k);
+  renderLog(k, { mine: true, tap: log ? tapOf(log, step) : null });
+  // Once the height settles: drop the collapsed details (the row held where it is then); at the end again → pinned again,
+  // so new messages follow as before the tap.
+  setTimeout(() => {
+    const l = logEl(k); if (!l) return;
+    const row = [...l.querySelectorAll("[data-x]")].find((x) => x.dataset.x === id);
+    if (!open && !Motion.reduced()) renderLog(k, { mine: true, tap: row ? tapOf(l, row) : null });
+    if (!touching[k] && atBottom(l)) { pinned[k] = true; syncJump(k); }
+  }, Motion.reduced() ? 0 : Motion.DUR + 20);
 });
 
 // Live timers (chat live lines, rows and chat headers) tick every second without re-rendering. data-fmt="min": a

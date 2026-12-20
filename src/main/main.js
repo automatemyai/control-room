@@ -1875,7 +1875,11 @@ app.whenReady().then(async () => {
             try { mk = UQ.readMarker(JSON.parse(fs.readFileSync(path.join(DIR, name), "utf8"))); } catch { mk = null; }
             if (!mk) { rm(name); continue; }
             const key = mk.key, s = sessionInfo.get(key) || {};
-            const idle = laneIdleNow(key);
+            // Field report 2026-12-20: E idle with a background task was queued, hit "Background work is running" at /exit,
+            // was left as is and DROPPED, so the card came back after every Restart tap. Background work = not idle yet:
+            // it stays queued (the card passes, "restart as each goes idle") until its tasks end.
+            const t = transcripts[key], bg = bgCount(t ? t.bg : null, (records[key] || {}).lastStop, s.startedAt || 0);
+            const idle = laneIdleNow(key) && !(bg > 0);
             if (!idle) idleFrom.delete(pane); else if (!idleFrom.has(pane)) idleFrom.set(pane, Date.now());
             const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known: isRunning(key) && paneOfKey(key) === pane && !!s.pid, pid: s.pid, idle, idleFor: idle ? Date.now() - idleFrom.get(pane) : 0 });
             if (v === "done") { finish(pane, key, "its process already changed; nothing done"); continue; }

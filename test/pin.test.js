@@ -101,9 +101,11 @@ test("chat.js: no write to the log's scrollTop under his finger, none at all for
   assert.doesNotMatch(chat, /el\.scrollTop \+= /);
   const rl = body("renderLog");
   assert.match(rl, /const act = forceBottom \? "end" : CRUi\.followNew\(\{ pinned: stick, busy: scrollBusy\(k\) \}\);/);
-  assert.match(rl, /if \(act === "end"\) toEnd\(el, k\);\n  else if \(anchor && !scrollBusy\(k\) && !youGoing\[k\]\) holdAnchor\(el, anchor\);/);
+  assert.match(rl, /if \(tap\) holdTap\(el, k, tap\);\n  else if \(act === "end"\) toEnd\(el, k\);\n  else if \(anchor && !scrollBusy\(k\) && !youGoing\[k\]\) holdAnchor\(el, anchor\);/);
   // A glide up to his message is never stuck back to the end (2026-12-04: Up jittered and didn't move).
-  assert.match(rl, /const stick = forceBottom \|\| \(!youGoing\[k\] && /);
+  assert.match(rl, /const stick = !tap && \(forceBottom \|\| \(!youGoing\[k\] && /);
+  // A tap on a step row holds that row where it is, never stuck to the end (2026-12-20: glitchy movement on the phone).
+  assert.match(body("holdTap"), /if \(d\) writeTop\(el, k, el\.scrollTop \+ d, "tap"\);/);
   assert.match(body("holdAnchor"), /if \(d\) writeTop\(/, "the anchor writes only when the block moved");
   assert.match(chat, /touchstart", \(e\) => \{\n  const k = e\.target\.closest\?\.\("\[data-log\]"\)\?\.dataset\.log; if \(!k\) return;\n  touching\[k\] = true;/);
   assert.match(chat, /was = pinned\[k\] !== false, dy = top - \(lastTop\[k\] \?\? top\);\n  const busy = scrollBusy\(k\);\n  pinned\[k\] = youGoing\[k\] \? false : CRUi\.pinAfterScroll\(\{ pinned: was, fromEnd: fromEnd\(el\), dy, own, touching: !!touching\[k\], top, view: el\.clientHeight, handsOnly: HANDS_ONLY, busy \}\);/);
