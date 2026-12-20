@@ -288,8 +288,11 @@ function modeFromScreen(screen) {
 // send stops partway: a phone number copied from Messages comes wrapped in U+202A/U+202C (ruled 2026-11-12 1:28 PM
 // CST, a paste to the Assistant: stop log "box 106 ours 106 same 91"). Dropped before typing; they show nothing anyway.
 // U+200D stays: it joins emoji.
+// Also composed (NFC): Claude Code's box joins a letter and its accent mark into one character ("e" + U+0301 → "é"),
+// so a decomposed paste never matched and every send stopped (ruled 2026-12-19 11:25 PM CST, the laptop's "home": a
+// copied web page's text, stop log "hidden 54 cap 7 box 143 ours 994 same 0"; measured on 2.1.352 the same night).
 const INVISIBLE = /(?!\u200d)\p{Cf}/gu;
-function dropInvisible(text) { return String(text ?? "").replace(INVISIBLE, ""); }
+function dropInvisible(text) { return String(text ?? "").replace(INVISIBLE, "").normalize("NFC"); }
 
 function keystrokesFor(text) {
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");

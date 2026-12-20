@@ -139,7 +139,9 @@ function currentCheck(version, newest, laneVersions = [], w = null, inst = null,
   c.say = stale ? `Installed ${version}; the newest is ${newest}.` : `${plural(older, wordsOf(w).one, wordsOf(w).many)} still ${older === 1 ? "runs" : "run"} a version older than ${target}.`;
   if (stale && inst && !inst.ok && inst.why === "npm") c.act = "update";
   else if (stale && inst && !inst.ok && inst.why === "other") c.act = "switch";
-  else if (waiting) c.say = `${plural(older, wordsOf(w).one, wordsOf(w).many)} restart as each goes idle.`;
+  // `waiting`: nothing for anyone to do (field report 2026-12-19: the card offered "Send to <keeper>" and the keeper was
+  // asked to fix a queue already draining) — the view draws no button at all.
+  else if (waiting) { c.say = `${plural(older, wordsOf(w).one, wordsOf(w).many)} restart as each goes idle.`; c.waiting = true; }
   else if (older) c.act = "restart";
   return c;
 }

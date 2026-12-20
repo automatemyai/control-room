@@ -130,8 +130,9 @@ function sentTo(details) {
 
 // Also without invisible format characters (Unicode Cf but U+200D): the composer drops them before typing
 // (prompt.js dropInvisible), so the user's draft keeps them and the transcript never does; compared with them, the sent
-// bubble never matched and stayed as a second, hung copy (ruled 2026-11-12 1:36 PM CST, the Assistant).
-const squash = (t) => String(t ?? "").replace(/\s+|(?!\u200d)\p{Cf}/gu, "");
+// bubble never matched and stayed as a second, hung copy (ruled 2026-11-12 1:36 PM CST, the Assistant). Composed (NFC)
+// for the same reason: dropInvisible composes accent marks before typing (2026-12-19).
+const squash = (t) => String(t ?? "").replace(/\s+|(?!\u200d)\p{Cf}/gu, "").normalize("NFC");
 // His message for the "has it arrived" match: its words and how many files it carries. The echo holds his attachments'
 // paths and the transcript row their ids (lib/chatfiles.js hisTail), so the two are never the same text.
 // Control Room's "re your question" first line (lib/clearask.js) is not his words: a sent text matches its row without it.

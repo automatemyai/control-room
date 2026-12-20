@@ -154,6 +154,15 @@ test("dropInvisible strips direction marks around a copied phone number, keeps e
   assert.equal(dropInvisible(null), "");
 });
 
+// Measured 2026-12-19, Claude Code 2.1.352 on a scratch 80×24 pane: typed "cafe" + U+0301, the box drew "café" (U+00E9).
+// Mixed Cyrillic, Devanagari, Hebrew, Arabic and Thai marks drew as typed.
+test("dropInvisible composes accent marks the way Claude Code's box draws them", () => {
+  const typed = "Sпoнсоpеd पृथ्वी שָׁלוֹם مَرْحَبًا สวัสดี cafe\u0301 na\u0303o";
+  const drawn = "Sпoнсоpеdपृथ्वीשָׁלוֹםمَرْحَبًاสวัสดีcaf\u00e9n\u00e3o";
+  assert.equal(dropInvisible(typed).replace(/\s+/g, ""), drawn);
+  assert.deepEqual(ourPart(drawn, dropInvisible(typed), false), { m: drawn.length, k: dropInvisible(typed).length });
+});
+
 // Measured 2026-12-08, Claude Code 2.1.337 on a scratch 80×24 pane: past its cap the box's top rule reads "↑ N more" and
 // no row has the ❯. Read as no box, every long send stopped as "a prompt opened".
 test("a 2.1.337 box scrolled past its cap (↑ N more, no ❯) is found, scrolled, and its rows counted", () => {

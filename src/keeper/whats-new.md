@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.89
+- [everyone] Text pasted from a web page with accented or mixed-language letters now sends instead of stopping with "its input box changed while typing".
+
 ## 0.1.88
 - [self-clear] An agent that runs its clear again while the first one is held (you wrote after it started) is now told to answer you, re-save its note and end its turn, so the clear goes instead of staying stuck.
 

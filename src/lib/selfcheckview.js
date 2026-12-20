@@ -118,7 +118,7 @@ function scvModel(d, now, w) {
   const s = scvSummary(ran ? checks : null, running);
   // Never run: only a row that says why (the signals row held for sign-in carries a note). Its bare placeholder drew
   // "No checks passing yet · 1 with nothing to check yet" under "Not checked yet", which told a first-time user nothing.
-  const rows = scvOrder(ran ? checks : checks.filter((c) => c.note)).map((c) => ({ id: c.id, result: c.result, detail: String(c.reason || ""), ...(c.setup ? { setup: true } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(ACT_OK.has(c.act) ? { act: c.act } : {}), ...plainOf(c, w) }));
+  const rows = scvOrder(ran ? checks : checks.filter((c) => c.note)).map((c) => ({ id: c.id, result: c.result, detail: String(c.reason || ""), ...(c.setup ? { setup: true } : {}), ...(c.waiting ? { waiting: true } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(ACT_OK.has(c.act) ? { act: c.act } : {}), ...plainOf(c, w) }));
   return { ...s, checked: at ? scvCheckedWords(at, now) : "", version: (r && r.version) || null, running,
     problems: rows.filter((c) => c.result === "fail"), rest: rows.filter((c) => c.result !== "fail"),
     passing: rows.filter((c) => c.result === "pass").length, unchecked: rows.filter((c) => c.result === "unknown").length };
@@ -165,7 +165,7 @@ function scvBodyHtml(m, ui = {}) {
     if (fix && fix.busy) acts.push(`<button type="button" class="rb-act" disabled>${esc(fix.text)}</button>`);
     else if (fix) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-fix="${esc(c.fixRobot)}">${esc(fix.text)}</button>`);
     // No robot covers it here (the Robots add-on off): the core's own "Send to <keeper>". Not where only the user can act.
-    else if (ui.keeper && c.fixRobot && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Checking…" : `Send to ${ui.keeper}`)}</button>`);
+    else if (ui.keeper && c.fixRobot && !c.waiting && (!c.act || c.act === "reviewed")) acts.push(`<button type="button" class="rb-act rb-primary" data-sk-keeper="${esc(c.id)}"${ui.keeperBusy === c.id ? " disabled" : ""}>${esc(ui.keeperBusy === c.id ? "Checking…" : `Send to ${ui.keeper}`)}</button>`);
     // The phone: "Send to <keeper>" (his 2026-12-09 7:40 PM CST) and "Check again" (his 2026-12-12 7:16 AM: a stale
     // card needs a way to recheck there) and the Claude Code card's own button (field report 2026-12-15: "need to be able
     // to do something about it"); robot fixes, Mark reviewed and the folder asks stay the Mac's.
