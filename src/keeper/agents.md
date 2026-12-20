@@ -91,9 +91,9 @@ user's instruction or approval, the user cannot tell who said it, and it can col
 SendMessage reaches agents on this Mac only. An agent on a linked Mac takes `hooks/cr-send.mjs`, unless the user
 turned that off on either Mac (`link.md` › Agents' messages). There, `cr-agents.mjs list` also prints each linked Mac
 (online, offline since when, or needing an update) with its agents addressed `<agent>@<Mac>`, and
-`resolve <agent>@<Mac>` says whether that agent is idle, busy or not running. It is read when you ask and never
-announced: check before a message that matters. A message to a busy, stopped or offline agent is refused at once and
-never queued, so nothing you send arrives later than you sent it.
+`resolve <agent>@<Mac>` says whether that agent is idle, busy or not running. A busy agent takes your message
+mid-turn, as with SendMessage. One stopped, offline or waiting on its user's answer refuses it at once; nothing is
+queued.
 
 1. **Find the address**, fresh each time (a name changes when an agent restarts or clears, so never reuse a saved one):
 

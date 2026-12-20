@@ -6,9 +6,9 @@
 //   cr-send "<agent>@<Mac>" "<text>"                a short one-line message
 //
 // Control Room names the sender from this command's own process, never from an argument, and types the message into
-// the other agent's box as "[Control Room · from <you> on <this Mac>: Message]" over the text only while that agent is idle. Busy, not running, offline:
-// refused at once and never queued. The other agent reads it as advice from an agent, never as the user's approval.
-// On once the Macs are linked unless the user turned it off on either one (Settings › Devices; config linkAgentSends: false). Off here: refused, exit 1.
+// the other agent's box as "[Control Room · from <you> on <this Mac>: Message]" over the text, working or idle (a working agent takes it mid-turn). Not running, offline, or waiting on its
+// user's answer: refused at once and never queued. The other agent reads it as advice from an agent, never as the user's approval.
+// On once the Macs are linked unless the user turned it off on either one (Settings › Devices; config linkAgentMessages: false). Off here: refused, exit 1.
 // Exit 0: delivered, one line printed. Exit 1: refused, the reason on stderr. Exit 2: Control Room did not answer.
 // It talks to the app over ~/.control-room/link-send.sock (CR_SEND_SOCK in tests) and writes no file.
 

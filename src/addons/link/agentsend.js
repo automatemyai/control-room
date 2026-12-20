@@ -1,13 +1,13 @@
 "use strict";
 // One agent's message to an agent on another of the user's Macs (SPEC "Agents' messages across Macs"). Two halves:
 //   createAgentInbox: the receiving Mac. The link door (door.js) hands it a paired Mac's `agentSend`; it finds the
-//     agent, refuses unless that agent is running and idle, types the tagged line through this Mac's own composer
-//     and logs it. Nothing is ever queued: an instruction delivered late is worse than one not sent.
+//     agent, refuses unless that agent is running with no question waiting on the user, types the tagged line through
+//     this Mac's own composer (a working agent takes it mid-turn, as the user's own send) and logs it. Nothing is queued.
 //   createAgentOutbox: the sending Mac. hooks/cr-send.mjs talks to its socket (~/.control-room/link-send.sock, 0600);
 //     the sender is found from the caller's process (never from what it claims), and the message goes over the link
 //     with that Mac's pair key, which no agent's command is handed.
 // 🚨 On once two Macs are linked, unless the user turned it off (Settings › Macs, or the menu bar icon of a Mac with no
-// window; config `linkAgentSends: false`). It has to be on at BOTH Macs. Off, the door
+// window; config `linkAgentMessages: false`). It has to be on at BOTH Macs. Off, the door
 // refuses by name and the socket answers "off on this Mac"; the switch is read each time, so no restart. A typed line is a USER message in the transcript; the tag and the log line (pane,
 // session, size, hash of the whole line) are what a project's own checks tell it from the user's words by.
 // Same-user trust, as pairdoor.js: the socket refuses a command that is no agent's; a program written to lie about
@@ -40,7 +40,7 @@ function createAgentInbox({ me, roster, isRunning, statusOf, blocked = () => "",
     if (!isRunning(key)) { say("refused (not running)", key); return { ok: false, error: A.WORDS.notRunning(name, mac) }; }
     const why = blocked(key);
     if (why) { say("refused (held)", key); return { ok: false, error: A.WORDS.held(name, mac, why) }; }
-    if (statusOf(key) !== "idle") { say("refused (busy)", key); return { ok: false, error: A.WORDS.busy(name, mac) }; }
+    if (statusOf(key) !== "idle") { say("refused (asking)", key); return { ok: false, error: A.WORDS.busy(name, mac) }; }
     if (!rate.take(`${from}@${peerName}>${key}`)) { say("refused (rate)", key); return { ok: false, error: A.WORDS.rate }; }
     // As the composer types it (invisible format characters dropped, trailing spaces trimmed), so link.log's hash is the row's.
     const line = dropInvisible(A.tagLine(from, peerName, text)).replace(/\s+$/, "");

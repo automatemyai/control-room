@@ -69,7 +69,7 @@ test("his send waits for another agent's message being typed, never refused as '
   locks.held.set("N", "agent");
   await c.sendText("N", "his words");
   assert.deepEqual(s.sent, ["his words"]);
-  assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8"), /sendText\(key, line, \{ idleOnly: true, agent: true \}\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8"), /sendText\(key, line, \{ agent: true \}\)/);
 });
 
 // Field report 2026-12-20 6:35 AM CST: his chat showed the pointer line as words he never typed.

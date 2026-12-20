@@ -101,8 +101,9 @@
 
 //   deviceOnly       true: this Mac runs Control Room with no window and no Dock icon (SPEC "Device-only mode"), for a
 //                    Mac the user does not sit at. Read only with the link add-on on; anything else → a window as usual.
-//   linkAgentSends   true: this Mac's agents message agents on a linked Mac and take theirs, once a Mac is linked.
-//                    Unset or anything else: they do not (off by default, his 2026-12-20) (live: read each time; the switch in Settings › Macs, or the menu bar
+//   linkAgentMessages  Unset or true: this Mac's agents message agents on a linked Mac and take theirs, once a Mac is linked.
+//                    false: they do not (on by default, his 2026-12-20 11:34 AM CST; the old key linkAgentSends, saved
+//                    off that morning by a misread ask, is ignored) (live: read each time; the switch in Settings › Macs, or the menu bar
 //                    icon of a Mac with no window, saves it)
 //                    (hooks/cr-send.mjs; SPEC "Agents' messages across Macs"). Needed on both Macs.
 //   phoneDirect      true: with the link add-on and a Tailscale phone address, the phone app a LINKED Mac served may
@@ -273,8 +274,8 @@ const deviceOnly = () => config().deviceOnly === true;
 const deviceRestarter = () => config().deviceRestarter === true;
 // Agents' messages across linked Macs (SPEC "Agents' messages across Macs"): on once a Mac is linked, unless the user
 // turned it off here (`false`). Unset is on; it does nothing without the link add-on and a linked Mac.
-const agentSendsOn = (c) => !!(c && c.linkAgentSends === true); // pure, for the test. Off unless set true (his 2026-12-20).
-const linkAgentSends = () => agentSendsOn(config());
+const agentSendsOn = (c) => !(c && c.linkAgentMessages === false); // pure, for the test. On unless set false (his 2026-12-20 11:34 AM CST).
+const linkAgentSends = () => agentSendsOn(config()); // config key linkAgentMessages
 // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): off unless the user set this on a Mac.
 const phoneDirect = () => config().phoneDirect === true;
 const browsersDir = () => absPath(config(), "browsersDir");

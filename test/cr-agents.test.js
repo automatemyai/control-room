@@ -223,7 +223,7 @@ test("list with linked Macs: this Mac first, then each Mac with its state and it
   assert.match(lines[12], /^On Studio · offline since (Dec 12, )?\d{1,2}:\d\d [AP]M · needs update$/);
   assert.equal(lines[13], "mix@Studio (M: Mixer)", "an offline Mac's agent carries no state");
   assert.equal(lines[15], "On Old · no longer linked to this Mac");
-  assert.match(lines[lines.length - 1], /^To message an agent on another Mac: .*refused at once and nothing is queued/);
+  assert.match(lines[lines.length - 1], /^To message an agent on another Mac: .*A working agent takes it mid-turn;.*refuses it at once, and nothing is queued/);
   assert.deepEqual(asked, [{ list: true }], "one read, and it names no sender");
 
   const json = JSON.parse((await runA(m, ["list", "--json"])).out);
@@ -261,7 +261,7 @@ test("resolve <agent>@<linked Mac>: found with how to message it; busy said; not
   assert.deepEqual([ok.status, ok.out], [0, 'hymnal@Laptop (H: Hymnal): idle\nTo message it: node <source folder>/hooks/cr-send.mjs "hymnal@Laptop" --file <text file>.\n']);
   const busy = await runA(m, ["resolve", "Church Website@Laptop"]);
   assert.equal(busy.status, 0);
-  assert.match(busy.out, /^web@Laptop \(W: Church Website\): busy\n.*It is busy now: a message is refused until it is idle, never queued\.\n$/);
+  assert.match(busy.out, /^web@Laptop \(W: Church Website\): busy\nTo message it: .*--file <text file>\.\n$/);
   assert.deepEqual(JSON.parse((await runA(m, ["resolve", "web@Laptop", "--json"])).out).mac, "Laptop");
   const cases = [["notes@Laptop", 3, /^notes@Laptop \(Notes\): not running on Laptop\. A message to it would be refused\.$/], ["mix@Studio", 3, /^Studio is offline since .*A message to mix@Studio would be refused, and nothing is queued\.$/],
     ["church@Laptop", 4, /^No agent on Laptop is called "church"\. Its agents: hymnal, web, notes, twin1, twin2\.$/], ["Twin@Laptop", 5, /^"Twin" names 2 agents on Laptop: twin1 \(Twin\), twin2 \(twin\)\. Name one by its key\.$/],

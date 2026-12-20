@@ -5,7 +5,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 
 ## How it behaves
 
-- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish`, `selfClear`, `leanStart` and `linkAgentSends` take effect at once,
+- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish`, `selfClear`, `leanStart` and `linkAgentMessages` take effect at once,
   and so does a `roster` edit that only renames, re-letters, moves to or from the desk, mutes or reorders existing
   rows. Adding or removing a row, or changing a row's `dir`, `settings` or `env`, needs a restart, as does any other key:
   Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
@@ -40,7 +40,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `phoneHost` | The phone door, its lock-screen alerts, a mail add-on's sidebar address | A bare host name (`mac.example.ts.net`): no `https://`, port or path. |
 | `deviceOnly` | A Mac nobody sits at: no window, no Dock icon, only a menu bar icon | `true`, and only with `link` in `addons` (ignored without it). Set up and linked by one pasted line at that Mac (`link.md`), which writes this. Restart to apply. |
 | `agentRoster` | Each agent is told, at a conversation's first prompt, who the other agents are and how to reach them (`agents.md` § Talking to an agent) | `false` = off; unset or `true` = on. Read at each prompt, no restart. |
-| `linkAgentSends` | Agents on this Mac may message agents on a linked Mac, and take theirs (`link.md` › Agents' messages) | `false` = off; unset or `true` = on once a Mac is linked, and only with `link` in `addons`. Needed on both Macs. Takes effect at once, no restart; the user's own switch is in Settings › Macs, or the menu bar icon's menu on a Mac with no window. |
+| `linkAgentMessages` | Agents on this Mac may message agents on a linked Mac, and take theirs (`link.md` › Agents' messages) | `false` = off; unset or `true` = on once a Mac is linked, and only with `link` in `addons`. Needed on both Macs. Takes effect at once, no restart; the user's own switch is in Settings › Macs, or the menu bar icon's menu on a Mac with no window. The old key `linkAgentSends` is ignored. |
 | `phoneDirect` | The phone app served by one Mac may call this Mac itself, so one home-screen app shows every Mac (built, not yet tried on a real phone) | `true` = on, and only with `link` in `addons` and a Tailscale `phoneHost` (`mac.example.ts.net`); else ignored with one line in the log. Set on each Mac that takes part. A phone paired after it is on gets a passkey under the tailnet's name. Off unless the user asks for it. Read at start. |
 | `deviceRestarter` | The background restarter on a `deviceOnly` Mac (it has no Settings to turn it on in) | `true` = on. Written by that Mac's setup (`link.md`); read only with `deviceOnly`. |
 | `macName` | The line under "Control Room" on the phone's sign-in page | What they call this Mac (`Office Mac`): letters, digits, spaces, `.` `'` `-`; at most 40. Unset = no line. |

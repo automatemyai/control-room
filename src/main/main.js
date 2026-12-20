@@ -1690,11 +1690,11 @@ app.whenReady().then(async () => {
   // The model whose own limit stopped this lane, or null: nothing sent to it would be answered (actions.js send).
   const modelStopOf = (key) => { const l = lanePause(key); return l && l.scope === "model" && limitPaused({ ...(records[key] || initialRecord()), limit: l }) ? (l.model || "model") : null; };
   // An agent's message from a linked Mac (addons/link/agentsend.js tags and logs it): typed as it came, by the composer
-  // alone, so nothing marks it as the user's send.
+  // alone, so nothing marks it as the user's send. A working agent takes it as it takes his own send mid-turn.
   const typeAgentLine = async (key, line) => {
     const stop = modelStopOf(key);
     if (stop) throw new Error(`it is stopped at its ${stop} limit.`);
-    await composer.sendText(key, line, { idleOnly: true, agent: true });
+    await composer.sendText(key, line, { agent: true }); // busy or not, as the user's own send (his 2026-12-20)
   };
   const composer = new Composer({ run: runTmux, session: SESSION, busy: (key) => laneStatus(key), locks: paneLocks,
     saveLong: (name, bytes) => require("./uploads").saveBlob(name, bytes),
@@ -2029,13 +2029,13 @@ app.whenReady().then(async () => {
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
   if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
     send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
-    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): off unless config linkAgentSends is true, read
+    // Agents' messages across Macs (SPEC "Agents' messages across Macs"): on unless config linkAgentMessages is false, read
     // each time (a live key), so the switch (Settings › Macs, or the menu bar on a Mac with no window) takes effect with no restart.
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
     // The phone opening this Mac directly (config phoneDirect, read at start): the switch in Settings › Macs, shown only
     // with a Tailscale phone address (phone/direct.js tailnetOf).
     phoneDirect: { on: () => CONFIG.phoneDirect(), setOn: (on) => CONFIG.saveKey("phoneDirect", on === true), ready: () => !!require("./phone/direct").tailnetOf(CONFIG.phoneHost()) },
-    agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentSends", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (require("../addons/link/lib-agentsend").takesMessage(laneStatus(key), records[key] && records[key].status) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
+    agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentMessages", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (require("../addons/link/lib-agentsend").takesMessage(laneStatus(key), records[key] && records[key].status) ? "idle" : "asking"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
       // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
       blocked: (key) => (flushWatch ? flushWatch.holdOf(key) : ""),
       type: (key, line) => typeAgentLine(key, line) },

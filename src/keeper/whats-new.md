@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.94
+- [everyone] Agents can message agents on your other Macs again, on by default once Macs are linked (the switch is still in Settings › Devices). A busy agent gets the message right away, as it would from an agent on the same Mac; only one waiting on your answer to a question refuses it.
+
 ## 0.1.93
 - [everyone] Agents no longer message agents on your other Macs unless you turn that on (Settings › Devices). It was on by default.
 

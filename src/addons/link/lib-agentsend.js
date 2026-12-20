@@ -132,16 +132,16 @@ const WORDS = {
   text: `A message is plain text, not blank, at most ${MAX_CHARS} characters.`,
   rate: `Refused: more than ${RATE_MAX} messages to that agent in a minute.`,
   notRunning: (name, mac) => `${name} isn't running on ${mac}, so nothing was sent.`,
-  busy: (name, mac) => `${name} on ${mac} is busy, so nothing was sent and nothing is queued. Try again when it is idle.`,
+  busy: (name, mac) => `${name} on ${mac} is waiting on its user's answer to a question, so nothing was sent. Try again once it is answered.`,
   held: (name, mac, why) => `${name} on ${mac} can't take a message now (${why}). Nothing was sent.`,
   away: (mac) => `Not sent: ${mac} is offline.`,
   unsure: (mac) => `${mac} stopped answering, so this may not have been delivered. Don't send it again unasked.`,
 };
 
 // May an agent take a message now? session: Claude Code's session-file status (lib/sessions.js laneStatus); record: its
-// hook record's status. Its turn must be over: "idle", or "shell" (turn ended, a background shell still running; measured
-// on 2.1.352 2026-12-19 11:35 PM CST: the laptop's Keeper sat idle with a task running and every message was
-// refused as busy). Never while its record says working or waiting on him.
-const takesMessage = (session, record) => (session === "idle" || session === "shell") && record !== "working" && record !== "needs";
+// hook record's status. Working or idle, yes: a working agent takes it mid-turn as it takes the user's own send, as
+// SendMessage does on one Mac (his 2026-12-20 11:34 AM CST: "just like they do same device agents, no block"). Never
+// while a question or permission card waits on the user: the typed text could answer it. session is kept for the caller.
+const takesMessage = (session, record) => record !== "needs";
 
 module.exports = { CALL, MAX_CHARS, BODY_MAX, RATE_MAX, RATE_MS, FROM_RE, TAG_RE, validText, validFrom, validTo, agentArgs, splitAddress, tagLine, tagOf, lineMark, labelOf, resolveTo, matchTo, macRow, senderOf, createRate, takesMessage, WORDS };

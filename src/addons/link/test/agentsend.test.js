@@ -126,8 +126,8 @@ test("inbox: no such agent, not running, held, busy, over the rate, not typed: e
 
   for (const status of ["busy", "needs", undefined]) {
     const busy = inbox({ status });
-    assert.deepEqual(await busy.take("Laptop", ["H", "W", "hi"]), { ok: false, error: "H on Desk is busy, so nothing was sent and nothing is queued. Try again when it is idle." }, String(status));
-    assert.match(busy.logs[0], /refused \(busy\), session S1, pane %3, to hymnal$/);
+    assert.deepEqual(await busy.take("Laptop", ["H", "W", "hi"]), { ok: false, error: "H on Desk is waiting on its user's answer to a question, so nothing was sent. Try again once it is answered." }, String(status));
+    assert.match(busy.logs[0], /refused \(asking\), session S1, pane %3, to hymnal$/);
     busy.state.status = "idle";
     assert.deepEqual(busy.typed, [], "going idle later types nothing");
   }
@@ -253,7 +253,7 @@ test("on both Macs: the command's message is typed on the other Mac, tagged with
 
   state.status = "busy";
   const busy = await run(sock, "h@Desk", "again");
-  assert.deepEqual(busy, { code: 1, out: "", err: "Refused: H on Desk is busy, so nothing was sent and nothing is queued. Try again when it is idle." });
+  assert.deepEqual(busy, { code: 1, out: "", err: "Refused: H on Desk is waiting on its user's answer to a question, so nothing was sent. Try again once it is answered." });
   state.status = "idle";
   assert.deepEqual(await run(sock, "h@Laptop", "x"), { code: 1, out: "", err: "Refused: h is on this Mac: use SendMessage (cr-agents resolve h names the session)." });
   assert.equal((await run(sock, "h@Desk")).code, 1, "usage");
@@ -343,16 +343,16 @@ test("the command says so when Control Room serves no socket", async (t) => {
   assert.match(r.err, /^Control Room did not answer, so nothing was sent\./);
 });
 
-// Measured 2026-12-19 on Claude Code 2.1.352: a turn ended with a background shell still running sets the session file's
-// status to "shell". The laptop's Keeper sat like that and every message to it was refused as busy.
-test("lib: an agent whose turn ended takes a message even with a background shell running", () => {
+// His 2026-12-20 11:34 AM CST: an agent on another Mac is messaged "just like same device agents, no block": a working
+// agent takes it mid-turn. Only a question or permission card waiting on the user refuses it (typed text could answer it).
+test("lib: a working or idle agent takes a message; one waiting on the user's answer does not", () => {
   const { takesMessage } = require("../lib-agentsend");
   assert.equal(takesMessage("idle", "read"), true);
   assert.equal(takesMessage("shell", "read"), true);
   assert.equal(takesMessage("shell", undefined), true);
-  assert.equal(takesMessage("busy", "read"), false);
-  assert.equal(takesMessage("waiting", "read"), false);
-  assert.equal(takesMessage(null, "read"), false);
-  assert.equal(takesMessage("shell", "working"), false);
+  assert.equal(takesMessage("busy", "read"), true);
+  assert.equal(takesMessage("busy", "working"), true);
+  assert.equal(takesMessage(null, "read"), true);
+  assert.equal(takesMessage("waiting", "needs"), false);
   assert.equal(takesMessage("idle", "needs"), false);
 });
