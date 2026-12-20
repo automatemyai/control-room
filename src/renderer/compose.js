@@ -408,6 +408,10 @@ async function flushHeld(k) {
   } else if (r.offline) { // gone again before it went: back to "when back", in the same place
     held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, whenBack: true } : h));
     renderLog(k);
+  } else if (CRUi.heldStops(r.error, r.clearable)) { // it stopped partway or left text (his 12-20 6:25 AM CST: "offer a way
+    // out, not just error text"): failed, so it never retypes by itself and its bubble shows Retry, Dismiss, Clear its box
+    held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, failed: CRUi.sendRefusal(r.error, shortName(k)), clearable: !!r.clearable } : h));
+    renderLog(k);
   } else if (!PROMPT_REFUSAL.test(r.error || "")) { // still held; the why shows in red under its own bubble
     held[k] = (held[k] || []).map((h) => (going.has(h.id) ? { ...h, err: CRUi.heldRefusal(r.error, shortName(k)), clearable: !!r.clearable } : h));
     renderLog(k);

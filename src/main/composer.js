@@ -11,6 +11,7 @@
 const { inputBox, tailOurs, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn } = require("../lib/prompt");
 const { PaneLocks } = require("./panelock");
 const Button = require("../lib/buttontag");
+const LongMsg = require("../lib/longmsg");
 
 const MAX_TEXT = 100000;
 const TYPE_CHUNK = 40, TYPE_PAUSE_MS = 30; // measured 2026-11-05: 1,200 characters arrive whole, never as a paste
@@ -74,8 +75,11 @@ class Composer {
   // Claude Code's own session status (null: unknown, so the screen decides).
   // locks: the PaneLocks main shares with the answerer (one typer per pane).
   // onCard(key): a digit card refused a send (main makes it the lane's needs-you, so its card shows and can be answered).
-  constructor({ run, session = "cc", sleep = (ms) => new Promise((r) => setTimeout(r, ms)), busy = () => null, locks = new PaneLocks(), stopLog = null, onCard = null }) {
+  // saveLong(name, bytes) → path: a message longer than LongMsg.LONG_AT is saved there and only a line naming it is typed
+  // (main: uploads.saveBlob; null types everything, as tests do).
+  constructor({ run, session = "cc", sleep = (ms) => new Promise((r) => setTimeout(r, ms)), busy = () => null, locks = new PaneLocks(), stopLog = null, onCard = null, saveLong = null }) {
     this.run = run;
+    this.saveLong = saveLong;
     this.onCard = onCard;
     this.stopLog = stopLog; // a file path: noteMiss appends there (main only; tests leave it null)
     this.statusOf = busy;
@@ -103,13 +107,16 @@ class Composer {
     try { const w = parseInt(await this.run(["display-message", "-p", "-t", this.target(key), "#{pane_width}"]), 10); return w > 0 ? w : null; } catch { return null; }
   }
 
-  // what: "send" (the user's message, Stop, a mode change) or "note" (the run note to the lane, runnotes.js). The user's send that
-  // meets a note being typed waits for it (a note is a line or two), never refused for it.
+  // what: "send" (the user's message, Stop, a mode change), "note" (the run note to the lane, runnotes.js) or "agent" (another
+  // agent's message, typeAgentLine). The user's send that meets a note or an agent's message being typed waits for it (a
+  // line or two; a long one goes as a file), never refused for it (his 12-19 11:41 PM CST: "Still sending the last
+  // message" while a keeper's message was being typed).
   async exclusive(key, fn, what = "send") {
-    for (let i = 0; what === "send" && this.locks.held.get(key) === "note" && i < NOTE_WAIT_MS / 100; i++) await this.sleep(100);
+    const waitsFor = (h) => h === "note" || h === "agent";
+    for (let i = 0; what === "send" && waitsFor(this.locks.held.get(key)) && i < NOTE_WAIT_MS / 100; i++) await this.sleep(100);
     return this.locks.with(key, what, fn, (held) =>
       new SendError(held === "answer" ? "Still answering its prompt. Nothing was sent." : held === "note" ? "Still telling it how a run went. Nothing was sent."
-        : "Still sending the last message."));
+        : held === "agent" ? "Still typing another agent's message to it. Nothing was sent." : "Still sending the last message."));
   }
 
   // Before every chunk: the box must be on screen (no dialog) and hold exactly what we typed so far — all of it, or, once
@@ -359,14 +366,19 @@ class Composer {
 
   // Types text and presses Enter. Refuses when the prompt is not an empty input box.
   // opts.interrupt: stop the running turn first (otherwise Claude Code delivers it at the next step).
-  // opts.note: the run note (runnotes.js), sent under its own lock name so the user's send waits for it.
+  // opts.note: the run note (runnotes.js), sent under its own lock name so the user's send waits for it; opts.agent: another
+  // agent's message, the same.
+  // A message longer than LongMsg.LONG_AT is saved as a file and only a line naming it is typed (longmsg.js).
   // opts.button: { name, his } (lib/buttontag.js): a button's pre-written text. 🚨 THE ONE DOOR that adds the tag line; no
   // feature builds the tag line itself (test/buttontag.test.js pins every send site).
   sendText(key, text, opts = {}) {
     const said = dropInvisible(text).replace(/\s+$/, "");
     if (!said.trim()) return Promise.reject(new SendError("Nothing to send."));
-    const body = Button.tag(Button.clean(opts.button), said);
+    let body = Button.tag(Button.clean(opts.button), said);
     if (body.length > MAX_TEXT) return Promise.reject(new SendError("Message is too long to type."));
+    if (this.saveLong) {
+      try { body = LongMsg.shorten(body, this.saveLong); } catch (e) { return Promise.reject(new SendError(`Not sent: it is long, and saving it as a file failed (${e && e.message || e}).`)); }
+    }
     return this.exclusive(key, async () => {
       if (opts.interrupt) await this.interrupt(key);
       // opts.idleOnly (an agent's message over the link): refused once the lock is held if a turn is running, so it is never
@@ -431,7 +443,7 @@ class Composer {
       }
       this.ours.delete(key);
       return { ok: true };
-    }, opts.note ? "note" : "send");
+    }, opts.note ? "note" : opts.agent ? "agent" : "send");
   }
 
   // Shift+Tab until the footer shows the wanted mode (Claude Code cycles auto → manual → accept edits → plan).

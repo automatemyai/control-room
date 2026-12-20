@@ -142,6 +142,17 @@ test("a held message that meets an agent that is not running: the line names it 
   assert.match(read("renderer/compose.js"), /err: CRUi\.heldRefusal\(r\.error, shortName\(k\)\), clearable: !!r\.clearable/);
 });
 
+test("a held send that stopped partway fails with Retry and Dismiss, never 'Not sent yet: Not sent:'", () => {
+  const ui = require(path.join(SRC, "lib", "ui.js"));
+  const stop = "Not sent: its input box changed while typing. Part of it may still be in its input box in the terminal.";
+  assert.equal(ui.heldRefusal(stop, "Home Control"), stop, "no doubled prefix");
+  assert.equal(ui.heldStops(stop, false), true);
+  assert.equal(ui.heldStops("Its input box already has text in it. Nothing was sent.", true), true);
+  assert.equal(ui.heldStops("Still sending the last message.", false), false, "a busy lock still goes by itself");
+  assert.equal(ui.heldStops("That agent is not running.", false), false);
+  assert.match(read("renderer/compose.js"), /CRUi\.heldStops\(r\.error, r\.clearable\)\) \{[^]*?failed: CRUi\.sendRefusal\(r\.error, shortName\(k\)\), clearable: !!r\.clearable/);
+});
+
 test("the phone bar's first tab reads the agents heading, never a built-in team word", () => {
   assert.match(read("phone/index.html"), /data-ptab="lanes"[^\n]*<span>Agents<\/span><\/button>/, "the page ships the neutral word");
   assert.ok(!/<span>Lanes<\/span>/.test(read("phone/index.html")));

@@ -1694,9 +1694,10 @@ app.whenReady().then(async () => {
   const typeAgentLine = async (key, line) => {
     const stop = modelStopOf(key);
     if (stop) throw new Error(`it is stopped at its ${stop} limit.`);
-    await composer.sendText(key, line, { idleOnly: true });
+    await composer.sendText(key, line, { idleOnly: true, agent: true });
   };
   const composer = new Composer({ run: runTmux, session: SESSION, busy: (key) => laneStatus(key), locks: paneLocks,
+    saveLong: (name, bytes) => require("./uploads").saveBlob(name, bytes),
     stopLog: path.join(os.homedir(), ".control-room", "composer-stops.log"),
     // The feedback-draft card sends no hook, so nothing else marks the lane needs-you: without this the user's held message
     // waited on a prompt Control Room never showed (2026-11-11). promptWatch clears it once the box is back.

@@ -249,7 +249,12 @@ const emptyChat = (o, g) => {
 // draft was kept, never main's bare "That agent is not running.". Any other refusal passes through.
 const NOT_RUNNING = "That agent is not running.";
 // Both draw in red under the message's own bubble (his 12-09: failures on the thing that failed), so neither says "message".
-const heldRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent yet: ${name || "this agent"} isn't running. Still waiting.` : "Not sent yet: " + error);
+const heldRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent yet: ${name || "this agent"} isn't running. Still waiting.`
+  : /^Not sent\b/.test(error || "") ? error : "Not sent yet: " + error);
+// A held message's refusal that must not retry by itself: its send stopped partway ("Not sent…") or left text in the box
+// (clearable). It turns into a failed bubble with Retry and Dismiss (and Clear its box); a busy lock or a stopped agent
+// stays held and goes by itself.
+const heldStops = (error, clearable) => !!clearable || /^Not sent\b/.test(error || "");
 const sendRefusal = (error, name) => (error === NOT_RUNNING ? `Not sent: ${name || "this agent"} isn't running.` : /^Not sent\b/.test(error || "") ? error : "Not sent: " + (error || "no answer."));
 
 // One attached file in a composer's tray, the same in the Mac chats and the mail sidebar (his 12-08: "behave
@@ -306,7 +311,7 @@ function runStrip(o, esc) {
 
 const api = { runBar, runAgo, runStrip, attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
-  nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal };
+  nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal, heldStops };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRUi = api;
 }

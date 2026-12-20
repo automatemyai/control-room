@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.91
+- [everyone] A message over 1,200 characters (a pasted web page, a long note) is saved as a file and the agent is told to read it, instead of being typed and stopping with "its input box changed while typing".
+- [everyone] A waiting message whose send stopped partway now shows Retry and Dismiss (and Clear its box when text was left behind) instead of only red text.
+- [everyone] Your send no longer fails with "Still sending the last message" while another agent's message is being typed: it waits a moment and goes.
+
 ## 0.1.90
 - [addon:link] An agent on another Mac that has finished its turn but still has a task running now takes messages instead of refusing as busy.
 
