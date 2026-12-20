@@ -500,6 +500,11 @@ test("Claude Code up to date: older than the newest stable fails with both numbe
   assert.equal(ahead.result, "fail");
   assert.match(ahead.reason, /^installed 2\.1\.337 \(newer than stable 2\.1\.332\); 1 /);
   assert.equal(ahead.act, "restart");
+  // 12-20: current copy, every older lane already queued → nothing needs a look; the queue stays in Details
+  const queued = SC.currentCheck("2.1.352", "2.1.352", ["2.1.340", "2.1.352"], null, null, [true, false]);
+  assert.equal(queued.result, "pass");
+  assert.match(queued.reason, /^installed 2\.1\.352 · newest 2\.1\.352; 1 agent restart as each goes idle$/);
+  assert.equal(SC.currentCheck("2.1.352", "2.1.352", ["2.1.340"], null, null, [false]).result, "fail", "not queued: still its card");
 });
 
 test("held sends and can't-read questions count the last 24 h of their logs, never the saved screens", () => {

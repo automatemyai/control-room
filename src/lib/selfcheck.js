@@ -131,6 +131,9 @@ function currentCheck(version, newest, laneVersions = [], w = null, inst = null,
   const stale = compareVersions(version, newest) < 0;
   const head = ahead ? `installed ${version} (newer than stable ${newest})` : `installed ${version} · newest ${newest}`;
   if (!stale && !older) return check("version-current", name, "pass", `${head}${how}`);
+  // Field report 2026-12-20: "1 thing needs a look" with nothing for anyone to do — the installed copy is current and
+  // every older lane is already queued to restart. That passes; the queue shows only in its Details.
+  if (!stale && waiting) return check("version-current", name, "pass", `${head}; ${plural(older, wordsOf(w).one, wordsOf(w).many)} restart as each goes idle${how}`);
   const c = check("version-current", name, "fail", `${head}${lanes}${how}`);
   // An npm copy is updated where it is (field report 2026-12-15: launchers that start `claude` from PATH keep running the
   // npm copy after a switch, so the switch alone fixed nothing there); any other copy that can't update itself: switch.

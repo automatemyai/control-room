@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.97
+- [everyone] Self-check no longer says "needs a look" when agents are only waiting to restart onto the newest Claude Code; that wait shows under Claude Code is up to date › Details.
+
 ## 0.1.96
 - [phone] One phone app reaches every Mac directly by default: on the phone, Settings › Macs › Add a Mac…, then Another Mac… and the name its Pair a Phone panel shows, then its code. The Macs need no link to each other; pairing the phone at a Mac is what lets the app in. Removing the phone there ends it. Every Mac needs this version. Lock-screen alerts from a Mac that is not linked come only while that Mac is in view.
 

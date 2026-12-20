@@ -61,7 +61,12 @@ test("the wake line is a lifecycle prompt: no self-clear advice on it", () => {
 });
 
 test("currentCheck: every older agent queued → its line says so and no button; one not queued keeps Restart", () => {
-  const all = SC.currentCheck("2.1.350", "2.1.350", ["2.1.300", "2.1.350", "2.1.300"], null, null, [true, false, true]);
+  // 12-20: with the installed copy current, a fully queued drain passes (nothing needs a look); the card below is the
+  // stale-copy case, where the install itself still needs one.
+  const cur = SC.currentCheck("2.1.350", "2.1.350", ["2.1.300", "2.1.350", "2.1.300"], null, null, [true, false, true]);
+  assert.equal(cur.result, "pass");
+  assert.match(cur.reason, /; 2 agents restart as each goes idle$/);
+  const all = SC.currentCheck("2.1.349", "2.1.350", ["2.1.300", "2.1.350", "2.1.300"], null, null, [true, false, true]);
   assert.equal(all.act, undefined);
   assert.equal(all.say, "2 agents restart as each goes idle.");
   assert.equal(all.waiting, true);
