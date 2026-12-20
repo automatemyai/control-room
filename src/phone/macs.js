@@ -164,7 +164,7 @@ if (typeof settingsSection === "function") settingsSection({ id: "macs", label: 
     const m = pmMac();
     if (!m) return "";
     return m.macs().map((x) => smAct(`data-pm-remove="${esc(x.host)}"`, x.name, "Remove…")).join("") +
-      (pmChoices().length ? smRow('data-pm="add"', "Add a Mac…") : "");
+      (!m.view ? smRow('data-pm="add"', "Add a Mac…") : "");
   },
   click(e) { // each opens a screen inside Settings
     const rm = e.target.closest("[data-pm-remove]");
@@ -189,17 +189,32 @@ async function pmPost(host, name, body) {
 }
 const pmWhy = (e) => (e && (e.name === "NotAllowedError" || e.name === "AbortError") ? "Face ID was cancelled or timed out. Try again." : String((e && e.message) || e));
 
-// "Add a Mac…": pick one (when there are several), its pairing code, then Face ID. Two taps as on the sign-in page:
+// "Add a Mac…": pick one (the home Mac's linked Macs, or Another Mac… by its name), its pairing code, then Face ID.
+// No link is needed: pairing at that Mac is the trust (his 2026-12-20). Two taps as on the sign-in page:
 // Check code fetches the passkey options, so the Face ID prompt opens straight from the second tap.
+// A typed name → its host: "church-imac", or the whole address its Pair a Phone panel shows; this phone's tailnet only.
+function pmHostOf(typed, homeHost) {
+  const t = CRPhoneMacs.tailnetOf(homeHost), v = String(typed || "").trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/.*$/, "");
+  if (!t || !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9-]+)*$/.test(v)) return "";
+  const host = v.includes(".") ? v : v + "." + t;
+  return CRPhoneMacs.allowed(host, homeHost) ? host : "";
+}
 function pmShowAdd() {
   const choices = pmChoices();
-  if (!choices.length) return;
+  if (pmMac().view) return;
   const el = openOverlay(`<div class="run-title">Add a Mac</div><div data-pm-body></div>`, null, "Add a Mac");
   const body = el.querySelector("[data-pm-body]");
   let mac = null, reg = null, busy = false;
   const say = (t) => { const x = body.querySelector("[data-pm-msg]"); if (x) x.textContent = t || ""; };
-  const drawPick = () => { body.innerHTML = `<div class="sm-grp">${choices.map((c, i) => smRow(`data-pm-pick="${i}"`, c.name, c.online ? "" : "Offline")).join("")}</div>
+  const drawPick = () => { body.innerHTML = `<div class="sm-grp">${choices.map((c, i) => smRow(`data-pm-pick="${i}"`, c.name, c.online ? "" : "Offline")).join("")}${smRow("data-pm-other", "Another Mac…")}</div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button></div>`; };
+  const drawName = () => {
+    body.innerHTML = `<div class="run-quiet">On that Mac: Pair a Phone…</div>
+      <label class="lk-field">Its name<input class="lk-in lk-code" type="text" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" placeholder="mac-name" data-pm-name></label>
+      <div class="run-msg" data-pm-msg role="status"></div>
+      <div class="confirm-actions"><button class="btn" data-run-cancel>Cancel</button><button class="btn primary" data-pm-named>Next</button></div>`;
+    body.querySelector("[data-pm-name]").focus();
+  };
   const drawCode = () => {
     body.innerHTML = `<div class="run-quiet">On ${esc(mac.name)}: Settings › Devices › Pair a Phone…</div>
       <label class="lk-field">Its code<input class="lk-in lk-code" type="text" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="9" placeholder="ABCD EFGH" data-pm-code></label>
@@ -214,6 +229,14 @@ function pmShowAdd() {
     if (e.target.closest("[data-run-cancel]")) { closeOverlay(); return; }
     const pick = e.target.closest("[data-pm-pick]");
     if (pick) { mac = choices[Number(pick.dataset.pmPick)] || null; if (mac) drawCode(); return; }
+    if (e.target.closest("[data-pm-other]")) { drawName(); return; }
+    if (e.target.closest("[data-pm-named]")) {
+      const typed = body.querySelector("[data-pm-name]").value, host = pmHostOf(typed, pmMac().home);
+      if (!host) { say("Type the name its Pair a Phone panel shows."); return; }
+      if (pmMac().macs().some((x) => x.host === host)) { say("This phone already has that Mac."); return; }
+      const label = host.split(".")[0], nm = (CRPhoneMacs.NAME_RE.test(label) ? label : "Mac");
+      mac = { name: nm, host, online: true }; drawCode(); return;
+    }
     if (e.target.closest("[data-pm-show]")) {
       if (busy) return;
       busy = true;
@@ -246,7 +269,7 @@ function pmShowAdd() {
       say(pmWhy(err));
     } finally { busy = false; if (go.isConnected) go.disabled = false; }
   };
-  if (choices.length === 1) { mac = choices[0]; drawCode(); } else drawPick();
+  if (choices.length) drawPick(); else drawName();
 }
 
 // "Remove…": one confirm. The row, its marks and what was kept for that Mac go from this phone (crMac.remove); with
@@ -264,4 +287,4 @@ function pmShowRemove(host) {
   };
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { pmOn, pmPickRows, pmGo, pmShow, pmxDraw, pmxPoll, pmChoices };
+if (typeof module !== "undefined" && module.exports) module.exports = { pmOn, pmPickRows, pmGo, pmShow, pmxDraw, pmxPoll, pmChoices, pmHostOf };

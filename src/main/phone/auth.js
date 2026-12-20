@@ -20,6 +20,10 @@
 //   it; one saved before keeps this Mac's host name and works on this Mac's own page only. Every check uses the
 //   credential's own rpID; a tailnet passkey's origin may be any trusted one, a host passkey's only this Mac's.
 //   Without deps.direct a tailnet passkey is never offered or accepted.
+//   Pairing is the trust (his 2026-12-20 12:28 PM CST: one phone app reaching each Mac directly is the default, no link
+//   between Macs needed): a pairing whose page came from another Mac of this tailnet (`from`, checked by server.js
+//   while the pairing the user's click opened is live) saves that origin on the passkey (`home`), and while that
+//   passkey stays paired its page is trusted here. Remove or Forget phones ends it.
 // Nothing here logs a code, a cookie, a session id or a request body.
 
 const crypto = require("crypto");
@@ -128,7 +132,12 @@ function createAuth(deps) {
   const isTail = (c) => !!c && c.rp === "tailnet";
   const usable = (c) => !isTail(c) || !!direct;
   const rpOf = (c) => (isTail(c) && direct ? direct.tailnet : rpID);
-  const trusted = () => (direct ? [origin, ...direct.others()] : [origin]);
+  // The phone apps' own Macs (each tailnet passkey's `home`, same tailnet only): trusted while that passkey stays.
+  const homes = () => { const out = []; if (!direct) return out;
+    for (const c of creds()) { const h = isTail(c) && typeof c.home === "string" ? c.home : "";
+      if (h && h !== origin && Direct.tailnetOf(h.replace(/^https:\/\//, "")) === direct.tailnet && !out.includes(h)) out.push(h); }
+    return out; };
+  const trusted = () => (direct ? [...new Set([origin, ...direct.others(), ...homes()])] : [origin]);
   const originsOf = (c) => (isTail(c) && direct ? trusted() : origin);
 
   const creds = () => (Array.isArray(deps.store.get(STORE_KEY)) ? deps.store.get(STORE_KEY) : []);
@@ -199,17 +208,19 @@ function createAuth(deps) {
     return opts;
   }
 
-  async function registerVerify(body, { device = null } = {}) {
+  async function registerVerify(body, { device = null, from = null } = {}) {
+    // from: another Mac of this tailnet whose page asked for this pairing (server.js pairFrom); null = this Mac's page.
+    const fromOk = !!direct && typeof from === "string" && from !== origin && Direct.tailnetOf(from.replace(/^https:\/\//, "")) === direct.tailnet;
     if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
     let v;
     try {
       v = await wa.verifyRegistrationResponse({ response: body && body.response, expectedChallenge: spend("register"),
-        expectedOrigin: direct ? trusted() : origin, expectedRPID: newRp(), requireUserVerification: true });
+        expectedOrigin: direct ? [...new Set([...trusted(), ...(fromOk ? [from] : [])])] : origin, expectedRPID: newRp(), requireUserVerification: true });
     } catch { v = null; }
     if (!v || !v.verified || !v.registrationInfo) throw new AuthError(403, "The passkey could not be checked. Try again.");
     const c = v.registrationInfo.credential;
     saveCreds([...creds().filter((x) => x.id !== c.id),
-      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now(), ...(direct ? { rp: "tailnet" } : {}),
+      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now(), ...(direct ? { rp: "tailnet" } : {}), ...(fromOk ? { home: from } : {}),
         ...(typeof device === "string" && device ? { device: device.slice(0, 24) } : {}) }]);
     pairing = null; // one phone per click
     log("a phone was paired");
@@ -384,7 +395,7 @@ function createAuth(deps) {
   const currentCred = () => (asking.getStore() || {}).cred || null;
 
   return {
-    rpID, origin, trusted, during, direct: !!direct, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
+    rpID, origin, trusted, homes, during, direct: !!direct, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
     pairingHolds, closePairing, phones, forget, endSession, currentCred, onPhones: (fn) => { phoneListeners.add(fn); return () => phoneListeners.delete(fn); },
     signOutAll, forgetAll, onSignOut: (fn) => { signOutListeners.add(fn); return () => signOutListeners.delete(fn); }, count: () => creds().length,
   };

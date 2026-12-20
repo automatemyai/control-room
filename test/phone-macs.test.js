@@ -268,13 +268,13 @@ test("the Mac in view never answered and is offline: its kept rows greyed, a tap
   assert.deepEqual(on.pm.pmPickRows().map((r) => [r.name, r.dot, r.line]), [["Desk", "on", ""], ["Laptop", "off", "Offline"]]);
 });
 
-test("Settings › Macs: a row per Mac with Remove, Add a Mac only for a linked Mac not yet paired and the home Mac in view", () => {
+test("Settings › Macs: a row per Mac with Remove, Add a Mac whenever the home Mac is in view (no link needed)", () => {
   const home = loadScreens({ link: LINK }).sections.macs;
   assert.equal(home.html(), `[Laptop|Remove…|data-pm-remove="${LAP}"][Add a Mac…|data-pm="add"]`);
   assert.equal(home.value(), "1");
   assert.equal(loadScreens({ view: LAP, link: LINK }).sections.macs.html(), `[Laptop|Remove…|data-pm-remove="${LAP}"]`);
   assert.equal(loadScreens({ list: [], link: LINK }).sections.macs.html(), `[Add a Mac…|data-pm="add"]`);
-  assert.equal(loadScreens({ list: [] }).sections.macs.html(), "", "nothing to remove or add: the row is left out");
+  assert.equal(loadScreens({ list: [] }).sections.macs.html(), `[Add a Mac…|data-pm="add"]`, "no linked Mac: Add a Mac by name");
   assert.equal(loadScreens({ direct: false, link: LINK }).sections.macs.html(), "");
 });
 

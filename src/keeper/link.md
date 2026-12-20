@@ -128,7 +128,7 @@ Then on this Mac: Settings › Devices › Enter a code…, the address and the 
   address and the code), or `pair-cli.js` in the add-on's folder (its first lines give the one command).
 - **To pair a phone with a Mac that has no window**: its menu bar icon › Paired Devices › Pair a Phone… (the code and
   address in a small panel), or the `pair-cli.js` command with the word `phone` after it. The phone types the code
-  under its Settings › Macs › Add a Mac…, which needs `phoneDirect: true` on that Mac and on the phone's home Mac.
+  under its Settings › Macs › Add a Mac…, on by default (`phoneDirect` unset); a Mac that is not linked is added there by name (Another Mac…).
   To remove one phone: Paired Devices › that phone › Remove….
 - **It needs macOS 26 or newer** and says so before it downloads or changes anything.
 - **It refuses** a Mac whose config names `watchdogDir` (it has its own program that restarts agents), a config or

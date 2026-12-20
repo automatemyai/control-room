@@ -90,8 +90,8 @@ function showPairing(r) {
   const code = String(r.code), shown = code.slice(0, 4) + " " + code.slice(4);
   const before = (phList || []).map((p) => p.id);
   const el = openOverlay(`<div class="run-title">Pair your phone</div><div data-pair-body>
-    <ol class="pair-steps"><li>On your iPhone, open <b>${esc(r.url)}</b> in Safari.</li>
-      <li>Tap <b>Pair this phone</b> and enter this code:</li></ol>
+    <ol class="pair-steps"><li>On your phone, in Control Room: Settings › Macs › Add a Mac…, then <b>${esc(String(r.url).replace(/^https:\/\//, "").split(".")[0])}</b>. No app on the phone yet: open <b>${esc(r.url)}</b> in Safari and tap <b>Pair this phone</b>.</li>
+      <li>Enter this code:</li></ol>
     <div class="pair-code" aria-label="Pairing code">${esc(shown)}</div>
     <div class="run-quiet" data-pair-left></div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Close</button></div></div>`, () => { phRead().then(phRedraw); }, "Pair phone");

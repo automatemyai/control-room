@@ -617,13 +617,13 @@ test("Phone opens each Mac directly: a row only when config phoneDirect is set a
   assert.equal(SC.phoneDirectCheck(""), null, "unset, or set and working: no row");
   assert.equal(SC.phoneDirectCheck(undefined), null);
   const D = require("../src/main/phone/direct");
-  const off = D.mode({ flag: true, linkOn: false, host: "mac.example.ts.net" }).why;
+  const off = D.mode({ flag: true, host: "mac.local" }).why;
   const c = SC.phoneDirectCheck(off);
   assert.equal(c.id, "phone-direct");
   assert.equal(c.result, "fail");
-  assert.match(c.reason, /link add-on is off, so it is ignored: fix that and restart Control Room, or take phoneDirect out of config$/);
-  assert.equal(SC.phoneDirectCheck(D.mode({ flag: true, linkOn: true, host: "mac.local" }).why).result, "fail", "not a Tailscale name");
-  assert.equal(D.mode({ flag: true, linkOn: true, host: "mac.example.ts.net" }).why, "", "set and working: no words, so no row");
+  assert.match(c.reason, /not a Tailscale name \(name.example.ts.net\), so it is ignored: fix that and restart Control Room, or take phoneDirect out of config$/);
+  assert.equal(SC.phoneDirectCheck(D.mode({ flag: true, host: "mac.local" }).why).result, "fail", "not a Tailscale name");
+  assert.equal(D.mode({ flag: true, host: "mac.example.ts.net" }).why, "", "set and working: no words, so no row");
   // The runner carries it through its dep, and leaves it out without one.
   const { home, lanes } = fakeHome(t, { statusValue: "idle", hooks: true });
   const mk = (dep) => createSelfCheck({ newest: async () => null, store: memStore(), home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.285", log: () => {}, ...dep });

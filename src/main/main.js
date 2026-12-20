@@ -2034,7 +2034,7 @@ app.whenReady().then(async () => {
     // Typed through the composer itself, never actionsApi.send: that marks a send as the user's own.
     // The phone opening this Mac directly (config phoneDirect, read at start): the switch in Settings › Macs, shown only
     // with a Tailscale phone address (phone/direct.js tailnetOf).
-    phoneDirect: { on: () => CONFIG.phoneDirect(), setOn: (on) => CONFIG.saveKey("phoneDirect", on === true), ready: () => !!require("./phone/direct").tailnetOf(CONFIG.phoneHost()) },
+    phoneDirect: { on: () => CONFIG.phoneDirect() !== false, setOn: (on) => CONFIG.saveKey("phoneDirect", on === true), ready: () => !!require("./phone/direct").tailnetOf(CONFIG.phoneHost()) },
     agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentMessages", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (require("../addons/link/lib-agentsend").takesMessage(laneStatus(key), records[key] && records[key].status) ? "idle" : "asking"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
       // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
       blocked: (key) => (flushWatch ? flushWatch.holdOf(key) : ""),
@@ -2064,16 +2064,16 @@ app.whenReady().then(async () => {
     phoneAuth: () => (phone && phone.auth) || null,
     macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
   if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads, its send, its card answer and its Update join Run's table, as the desk add-on's proposals do
-  // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): only with config phoneDirect, the link
-  // add-on on and a Tailscale phone address (phone/direct.js mode); else null and the door is as it always was.
-  const directMode = require("./phone/direct").mode({ flag: CONFIG.phoneDirect(), linkOn: !!link, host: CONFIG.phoneHost() });
+  // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): on unless config phoneDirect is false,
+  // with a Tailscale phone address (phone/direct.js mode); else null and the door is as it always was.
+  const directMode = require("./phone/direct").mode({ flag: CONFIG.phoneDirect(), host: CONFIG.phoneHost() });
   phoneDirectWhy = directMode.why;
   if (directMode.why) console.error("phone: " + directMode.why);
   const phoneDirect = directMode.on ? { tailnet: directMode.tailnet, addonPages: () => ADDON_PAGES,
-    others: () => require("./phone/direct").others(CONFIG.phoneHost(), link.peerHosts(), directMode.tailnet) } : null;
+    others: () => (link ? require("./phone/direct").others(CONFIG.phoneHost(), link.peerHosts(), directMode.tailnet) : []) } : null;
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
     off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName(), direct: phoneDirect,
-    homeKey: phoneDirect ? (h) => link.alertKeyFrom(h) : null });
+    homeKey: phoneDirect && link ? (h) => link.alertKeyFrom(h) : null });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
   // The lanes watchdog's signed-out file, or the background restarter's while it is on, read every 5 s (account-io.js

@@ -26,13 +26,13 @@ test("the tailnet's name is the host minus its first label, and only for a Tails
   for (const h of ["other-example.ts.net", "ts.net", "cr.example.com", "cr.example.ts.net.evil.com", "", null, "cr..ts.net", "a b.example.ts.net"]) assert.equal(D.tailnetOf(h), "", String(h));
 });
 
-test("the switch is on only with the flag, the link add-on and a Tailscale address; set and ignored says why", () => {
-  assert.deepEqual(D.mode({ flag: true, linkOn: true, host: RP_ID }), { on: true, tailnet: TAILNET, why: "" });
-  assert.deepEqual(D.mode({ flag: false, linkOn: true, host: RP_ID }), { on: false, tailnet: "", why: "" });
-  assert.deepEqual(D.mode({ flag: "true", linkOn: true, host: RP_ID }), { on: false, tailnet: "", why: "" });
-  const noLink = D.mode({ flag: true, linkOn: false, host: RP_ID }), noTail = D.mode({ flag: true, linkOn: true, host: "mac.example.com" });
-  assert.equal(noLink.on, false); assert.match(noLink.why, /link add-on is off/);
+test("the switch is on by default with a Tailscale address, no link needed; false turns it off; set and ignored says why", () => {
+  assert.deepEqual(D.mode({ flag: true, host: RP_ID }), { on: true, tailnet: TAILNET, why: "" });
+  assert.deepEqual(D.mode({ flag: null, host: RP_ID }), { on: true, tailnet: TAILNET, why: "" });
+  assert.deepEqual(D.mode({ flag: false, host: RP_ID }), { on: false, tailnet: "", why: "" });
+  const noTail = D.mode({ flag: true, host: "mac.example.com" });
   assert.equal(noTail.on, false); assert.match(noTail.why, /not a Tailscale name/);
+  assert.deepEqual(D.mode({ flag: null, host: "mac.example.com" }), { on: false, tailnet: "", why: "" }, "unset and no tailnet: no words");
 });
 
 test("trusted: each linked Mac of the same tailnet, never this Mac, never another tailnet's", () => {
@@ -47,6 +47,7 @@ test("another origin may call the API, the two ceremonies and the sign-out, neve
 });
 
 test("the CSP gains the linked origins in connect-src and img-src only", () => {
+  assert.match(D.csp("img-src 'self' data: blob:; connect-src 'self';", [], TAILNET), new RegExp(`connect-src 'self' https://\\*\\.example\\.ts\\.net;`), "the tailnet's wildcard");
   const base = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'none'";
   assert.equal(D.csp(base, []), base);
   const c = D.csp(base, [PEER]);
@@ -334,7 +335,7 @@ test("direct on: this Mac's own page is marked, carries its phone API id, and it
   const page = await request(port, "GET", "/", { headers: { Cookie: cookie } });
   assert.equal(page.headers["x-cr-page"], "app");
   assert.match(page.text, new RegExp(`<meta name="cr-phone-api" content="${D.phoneApi(ROUTES)}">`));
-  assert.match(page.headers["content-security-policy"], new RegExp(`connect-src 'self' ${PEER};`));
+  assert.match(page.headers["content-security-policy"], new RegExp(`connect-src 'self' ${PEER} https://\\*\\.${TAILNET.replace(/\./g, "\\.")};`), "plus any Mac of the tailnet, for Add a Mac by name");
   assert.match(page.headers["content-security-policy"], /script-src 'self';/);
   const signin = await request(port, "GET", "/");
   assert.equal(signin.headers["x-cr-page"], undefined);
@@ -450,4 +451,24 @@ test("the worker, direct on: a signed-out ask keeps no page", async () => {
   const shell = SW.createShell({ direct: true, caches, origin: ORIGIN, appFiles: [], fetch: async () => new Response("sign in") });
   await shell.ensureApp();
   assert.deepEqual(kept(caches), []);
+});
+
+// Pairing is the trust (his 2026-12-20 12:28 PM CST): a Mac not linked to the phone's home Mac trusts that home Mac's
+// page once a phone was paired from it here, and stops when that phone is removed. Another tailnet never counts.
+test("pairing is the trust: a pairing from an unlinked Mac's page saves its origin, which is trusted until Forget", async () => {
+  const HOME = "https://church.example.ts.net";
+  const { auth, store } = makeAuth({ peers: [] });
+  assert.deepEqual(auth.trusted(), [ORIGIN]);
+  const { code } = auth.openPairing();
+  const o = await auth.registerOptions({ code });
+  await auth.registerVerify({ response: { id: "c9", challenge: o.challenge, origin: HOME, rpId: TAILNET } }, { from: HOME });
+  assert.equal(store.data.phoneCredentials[0].home, HOME);
+  assert.deepEqual(auth.homes(), [HOME]);
+  assert.deepEqual(auth.trusted(), [ORIGIN, HOME]);
+  assert.equal(auth.forget("c9"), true);
+  assert.deepEqual(auth.trusted(), [ORIGIN], "removed: trusted no more");
+  // Another tailnet's page is never saved as a home, and its pairing fails the origin check.
+  const p2 = auth.openPairing(), o2 = await auth.registerOptions({ code: p2.code });
+  await assert.rejects(auth.registerVerify({ response: { id: "c8", challenge: o2.challenge, origin: "https://x.other-example.ts.net", rpId: TAILNET } }, { from: "https://x.other-example.ts.net" }));
+  assert.deepEqual(auth.homes(), []);
 });

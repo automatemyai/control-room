@@ -22,11 +22,12 @@ function tailnetOf(host) {
 }
 
 // Is direct mode on for this Mac? → { on, tailnet, why } (why: the Self-check's words when the switch is set and ignored).
-function mode({ flag, linkOn, host }) {
-  if (flag !== true) return { on: false, tailnet: "", why: "" };
-  if (!linkOn) return { on: false, tailnet: "", why: "phoneDirect is set, but the link add-on is off, so it is ignored." };
+// On by default (his 2026-12-20 12:28 PM CST: the default for every phone and Mac); flag false turns it off. No link
+// add-on needed: pairing the phone at a Mac is the trust (auth.js homes). Words only when the user set it on and it can't be.
+function mode({ flag, host }) {
+  if (flag === false) return { on: false, tailnet: "", why: "" };
   const tailnet = tailnetOf(host);
-  if (!tailnet) return { on: false, tailnet: "", why: "phoneDirect is set, but this Mac's phone address is not a Tailscale name (name.example.ts.net), so it is ignored." };
+  if (!tailnet) return { on: false, tailnet: "", why: flag === true ? "phoneDirect is set, but this Mac's phone address is not a Tailscale name (name.example.ts.net), so it is ignored." : "" };
   return { on: true, tailnet, why: "" };
 }
 
@@ -51,10 +52,12 @@ const cors = (origin) => ({ "Access-Control-Allow-Origin": origin, "Access-Contr
 const preflight = (origin) => ({ ...cors(origin), "Access-Control-Allow-Methods": ALLOW_METHODS, "Access-Control-Allow-Headers": ALLOW_HEADERS,
   "Access-Control-Max-Age": PREFLIGHT_MAX_AGE });
 
-// The page's CSP with the linked origins added to connect-src and img-src only (frames, scripts and styles stay its own).
-function csp(base, list) {
-  if (!list.length) return base;
-  const add = " " + list.join(" ");
+// The page's CSP with the other Macs added to connect-src and img-src only (frames, scripts and styles stay its own):
+// the trusted origins, and any Mac of this tailnet (tailnet given), so "Add a Mac…" reaches a Mac not linked here.
+function csp(base, list, tailnet = "") {
+  const all = [...list, ...(tailnet ? ["https://*." + tailnet] : [])];
+  if (!all.length) return base;
+  const add = " " + all.join(" ");
   return base.replace("img-src 'self' data: blob:;", `img-src 'self' data: blob:${add};`).replace("connect-src 'self';", `connect-src 'self'${add};`);
 }
 

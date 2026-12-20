@@ -106,9 +106,9 @@
 //                    off that morning by a misread ask, is ignored) (live: read each time; the switch in Settings › Macs, or the menu bar
 //                    icon of a Mac with no window, saves it)
 //                    (hooks/cr-send.mjs; SPEC "Agents' messages across Macs"). Needed on both Macs.
-//   phoneDirect      true: with the link add-on and a Tailscale phone address, the phone app a LINKED Mac served may
-//                    call this Mac itself (SPEC "One phone, every Mac directly"). Set on each Mac that takes part.
-//                    Read at start. Off unless the user asks for it.
+//   phoneDirect      Unset or true: with a Tailscale phone address, the phone app another Mac of the tailnet served
+//                    may call this Mac itself once the phone was paired here, or the Mac is linked (SPEC "One phone,
+//                    every Mac directly"; on by default, his 2026-12-20 12:28 PM CST). false: off. Read at start.
 //   deviceRestarter  true: on a deviceOnly Mac, the background restarter is on (it has no Settings to turn it on in;
 //                    addons/link/setup-cli.js asks and writes it). Read only in device-only mode.
 
@@ -277,7 +277,8 @@ const deviceRestarter = () => config().deviceRestarter === true;
 const agentSendsOn = (c) => !(c && c.linkAgentMessages === false); // pure, for the test. On unless set false (his 2026-12-20 11:34 AM CST).
 const linkAgentSends = () => agentSendsOn(config()); // config key linkAgentMessages
 // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): off unless the user set this on a Mac.
-const phoneDirect = () => config().phoneDirect === true;
+// true / false as set, null unset (on by default: phone/direct.js mode).
+const phoneDirect = () => (config().phoneDirect === true ? true : config().phoneDirect === false ? false : null);
 const browsersDir = () => absPath(config(), "browsersDir");
 const watchdogLogs = () => absPath(config(), "watchdogLogs");
 const watchdogJob = () => launchdLabel(config(), "watchdogJob");

@@ -128,7 +128,7 @@ test("the phone door keeps each subscription's phone, and tells one removal (or 
   assert.match(src, /auth\.onSignOut\(\(one\) => \{ if \(typeof one === "string"\) alerts\.dropFor\(one\); else if \(one === undefined\) alerts\.clear\(\); \}\)/);
   const srv = fs.readFileSync(path.join(__dirname, "../src/main/phone/server.js"), "utf8");
   assert.match(srv, /auth\.onSignOut\(\(\) => \{ for \(const c of \[\.\.\.clients\]\) if \(!auth\.session\(c\.sid\)\) drop\(/);
-  assert.match(srv, /auth\.registerVerify\(body, \{ device: require\("\.\/auth"\)\.deviceWord\(req\.headers\["user-agent"\]\) \}\)/);
+  assert.match(srv, /auth\.registerVerify\(body, \{ device: require\("\.\/auth"\)\.deviceWord\(req\.headers\["user-agent"\]\), from: /);
 });
 
 // ---------- Settings › Devices on a Mac with a window (ruled 2026-12-13) ----------

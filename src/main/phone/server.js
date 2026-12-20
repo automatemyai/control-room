@@ -94,12 +94,13 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   const clients = new Set(); // { res, sid, ping }
   let server = null;
   // Direct mode: the linked Macs' origins (live: Unlink ends it at once), and this Mac's phone API id.
-  const others = () => { try { return direct ? direct.others() : []; } catch { return []; } };
+  // Plus the phone apps' own Macs this Mac paired a phone from (auth.homes: pairing is the trust, no link needed).
+  const others = () => { try { return direct ? [...new Set([...direct.others(), ...(auth.homes ? auth.homes() : [])])] : []; } catch { return []; } };
   const PHONE_API = direct ? Direct.phoneApi(ROUTES) : "";
 
   function base(res, status, type, extra = {}) {
     res.writeHead(status, { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": direct ? Direct.csp(CSP, others()) : CSP, "Cache-Control": "no-store", ...extra });
+      "Content-Security-Policy": direct ? Direct.csp(CSP, others(), direct.tailnet) : CSP, "Cache-Control": "no-store", ...extra });
   }
   function json(res, status, body, extra) { base(res, status, "application/json", extra); res.end(JSON.stringify(body ?? null)); }
   const fail = (res, status, error) => json(res, status, { ok: false, error });
@@ -116,6 +117,11 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   // In direct mode a linked Mac's page counts too (crossOf).
   const crossOf = (req) => { const o = req.headers.origin; return !!direct && typeof o === "string" && o !== auth.origin && others().includes(o); };
   const fromPage = (req) => (req.headers.origin === auth.origin || crossOf(req)) && req.headers["x-cr"] === "1";
+  // A pairing asked by the page of another Mac of this tailnet, only while the pairing the user's click opened here is
+  // live, and only on /auth/register: the code typed on the phone is what makes it the user's.
+  const pairFrom = (req) => { const o = req.headers.origin; return !!direct && typeof o === "string" && o !== auth.origin && /^https:\/\//.test(o)
+    && Direct.tailnetOf(o.slice(8)) === direct.tailnet && typeof auth.pairingOpen === "function" && auth.pairingOpen() ? o : null; };
+  const pairPage = (req) => fromPage(req) || (!!pairFrom(req) && req.headers["x-cr"] === "1");
 
   // Over the limit → 413 with its reason. The rest of the body is read and dropped, never req.destroy(): that kills
   // the socket the 413 goes out on, Tailscale answers 502 or a reset, and the phone takes it for "Mac unreachable".
@@ -292,7 +298,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   // ---------- requests ----------
 
   async function ceremony(req, res, kind) {
-    if (!fromPage(req)) { fail(res, 403, "Not from the phone page."); return; }
+    if (!(kind === "register" ? pairPage(req) : fromPage(req))) { fail(res, 403, "Not from the phone page."); return; }
     const body = await readJson(req, 64 << 10);
     const step = body && body.step;
     if (kind === "register" && step === "report") {
@@ -308,7 +314,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     }
     if (step !== "verify") { fail(res, 400, "Unknown step."); return; }
     let s;
-    try { s = kind === "register" ? await auth.registerVerify(body, { device: require("./auth").deviceWord(req.headers["user-agent"]) }) : await auth.loginVerify(body, direct ? { cross: crossOf(req) } : undefined); }
+    try { s = kind === "register" ? await auth.registerVerify(body, { device: require("./auth").deviceWord(req.headers["user-agent"]), from: crossOf(req) || pairFrom(req) ? req.headers.origin : null }) : await auth.loginVerify(body, direct ? { cross: crossOf(req) } : undefined); }
     catch (e) { note(`${kind} verify refused ${e && e.status || "error"}`); throw e; }
     note(`${kind} verify ok`);
     json(res, 200, { ok: true, exp: s.exp }, { "Set-Cookie": cookie(s) });
@@ -340,7 +346,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     const get = req.method === "GET", post = req.method === "POST";
     // Direct mode: a linked Mac's page. Its answers carry the CORS headers on the callable paths; anything else it
     // asks for (a page, a script, a style) does not exist to it.
-    if (crossOf(req)) {
+    if (crossOf(req) || (pairFrom(req) && p === "/auth/register")) {
       if (!Direct.callable(p)) { fail(res, 404, "Not found."); return; }
       if (req.method === "OPTIONS") { res.writeHead(204, Direct.preflight(req.headers.origin)); res.end(); return; }
       for (const [k, v] of Object.entries(Direct.cors(req.headers.origin))) res.setHeader(k, v);
