@@ -80,6 +80,10 @@ test("silent: switched off, outside tmux, not a roster agent, alone, a project w
   m = mac(t);
   fs.writeFileSync(path.join(m.proj, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "SendMessage", hooks: [{ type: "command", command: "python3 guard.py" }] }] } }));
   assert.equal(await prompt(m), null, "that project tells its agents its own way");
+  await app(t, m, { ok: true, me: "Laptop", macs: MACS });
+  const guarded = (await prompt(m)).additionalContext;
+  assert.match(guarded, /graphics@LBC Graphics Mac Mini/, "a guarded project still hears the linked Macs' agents");
+  assert.doesNotMatch(guarded, /On this Mac|web \(W: Church Website\)/, "but not this Mac's: its own way covers those");
   m = mac(t);
   assert.equal(await run(CTX, m, { hook_event_name: "PostToolUse", session_id: SID, cwd: m.proj }), null, "prompts only");
 });
