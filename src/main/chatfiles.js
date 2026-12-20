@@ -13,6 +13,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const CF = require("../lib/chatfiles");
+const LongMsg = require("../lib/longmsg");
 const { fileRule } = require("../lib/fileallow");
 
 const TTL_MS = 24 * 3600 * 1000;
@@ -105,8 +106,19 @@ function createChatFiles(deps = {}) {
   const uploads = deps.uploads || path.join(os.homedir(), ".control-room", "uploads");
   const idFor = (p) => (typeof p === "string" && p.startsWith(uploads + "/") && path.resolve(p) === p ? register(p) : null);
   // His message's text with its trailing uploads paths swapped for [cr-file:<id>]; anything else unchanged.
-  const rewriteHis = (text) => (typeof text === "string" && text.includes("/uploads/")
-    ? CF.swapHis(text, (p) => { const id = idFor(p); return id ? `[cr-file:${id}]` : null; }) : text);
+  // A long message typed as a pointer (lib/longmsg.js) shows as the message he sent: the file's text, from a message*.txt
+  // inside uploads only, at most CF.TEXT_MAX.
+  const readLong = (p) => {
+    if (!/^message(-\d+)*\.txt$/.test(path.basename(p)) || idFor(p) === null) return null;
+    const c = check(p);
+    if (!c.ok || c.size > CF.TEXT_MAX) return null;
+    return fsx.readFileSync(c.real, "utf8");
+  };
+  const rewriteHis = (text) => {
+    if (typeof text !== "string" || !text.includes("/uploads/")) return text;
+    const t = LongMsg.expand(text, readLong);
+    return t.includes("/uploads/") ? CF.swapHis(t, (p) => { const id = idFor(p); return id ? `[cr-file:${id}]` : null; }) : t;
+  };
 
   // The file behind an id, checked again now → { ok, e, c } | { ok: false, reason }.
   function current(id) {

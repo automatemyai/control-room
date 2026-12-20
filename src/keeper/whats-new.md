@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.92
+- [everyone] A long message you send shows in your chat as you wrote it, not as a line about a file.
+
 ## 0.1.91
 - [everyone] A message over 1,200 characters (a pasted web page, a long note) is saved as a file and the agent is told to read it, instead of being typed and stopping with "its input box changed while typing".
 - [everyone] A waiting message whose send stopped partway now shows Retry and Dismiss (and Clear its box when text was left behind) instead of only red text.

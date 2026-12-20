@@ -510,6 +510,23 @@ test("his attachments: main gives an id only to a file inside the uploads folder
   assert.deepEqual(CF.hisTail(out), { text: "here", items: [{ id: m[1] }] });
 });
 
+test("his long message: the pointer line shows as the file's text, only for a message*.txt inside uploads", () => {
+  const LongMsg = require("../src/lib/longmsg");
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cr-long-")));
+  const day = path.join(home, ".control-room", "uploads", "2026-12-20");
+  fs.mkdirSync(day, { recursive: true });
+  const body = "w".repeat(1300) + "\n\n" + path.join(day, "a.png");
+  fs.writeFileSync(path.join(day, "message.txt"), body);
+  fs.writeFileSync(path.join(day, "a.png"), "png");
+  fs.writeFileSync(path.join(day, "notes.txt"), body);
+  const files = createChatFiles({ home, uploads: path.join(home, ".control-room", "uploads") });
+  const out = files.rewriteHis(LongMsg.pointer("", body.length, path.join(day, "message.txt")));
+  assert.ok(out.startsWith("w".repeat(1300) + "\n\n[cr-file:"), out.slice(1290));
+  assert.ok(!out.includes(home), "no path left in his text");
+  const other = LongMsg.pointer("", body.length, path.join(day, "notes.txt"));
+  assert.ok(!files.rewriteHis(other).includes("w".repeat(10)), "only a message*.txt is opened");
+});
+
 // ---------- files named, not sent ----------
 
 test("named files: a link to a local file or a whole path in a code span, looked-at kinds only, nothing inside code", () => {

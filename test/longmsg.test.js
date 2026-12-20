@@ -71,3 +71,16 @@ test("his send waits for another agent's message being typed, never refused as '
   assert.deepEqual(s.sent, ["his words"]);
   assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main", "main.js"), "utf8"), /sendText\(key, line, \{ idleOnly: true, agent: true \}\)/);
 });
+
+// Field report 2026-12-20 6:35 AM CST: his chat showed the pointer line as words he never typed.
+test("his chat shows the message he sent, not the pointer line", () => {
+  const long = "z".repeat(1500) + "\n/Users/x/.control-room/uploads/2026-12-20/a.png";
+  const ptr = LongMsg.pointer("", long.length, "/u/message.txt");
+  assert.equal(LongMsg.expand(ptr, () => long), long);
+  const tag = "[Control Room · from Keeper on Laptop: Message]";
+  assert.equal(LongMsg.expand(LongMsg.pointer(tag, long.length, "/u/message.txt"), () => long), `${tag}\n${long}`);
+  assert.equal(LongMsg.expand(ptr, () => long + "x"), ptr, "a file of another length is not his message");
+  assert.equal(LongMsg.expand(ptr, () => null), ptr, "an unreadable file leaves the line");
+  assert.equal(LongMsg.expand(ptr, () => { throw new Error("gone"); }), ptr);
+  assert.equal(LongMsg.expand("before\n" + ptr, () => long), "before\n" + ptr, "only a message that IS a pointer");
+});
