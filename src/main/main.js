@@ -2034,7 +2034,7 @@ app.whenReady().then(async () => {
     // The phone opening this Mac directly (config phoneDirect, read at start): the switch in Settings › Macs, shown only
     // with a Tailscale phone address (phone/direct.js tailnetOf).
     phoneDirect: { on: () => CONFIG.phoneDirect(), setOn: (on) => CONFIG.saveKey("phoneDirect", on === true), ready: () => !!require("./phone/direct").tailnetOf(CONFIG.phoneHost()) },
-    agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentSends", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (laneIdleNow(key) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
+    agents: { on: () => CONFIG.linkAgentSends(), setOn: (on) => CONFIG.saveKey("linkAgentSends", on === true), roster: () => AGENTS, isRunning, statusOf: (key) => (require("../addons/link/lib-agentsend").takesMessage(laneStatus(key), records[key] && records[key].status) ? "idle" : "busy"), paneOf: (key) => (tmuxAgents.get(key) || {}).paneId || null,
       // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
       blocked: (key) => (flushWatch ? flushWatch.holdOf(key) : ""),
       type: (key, line) => typeAgentLine(key, line) },

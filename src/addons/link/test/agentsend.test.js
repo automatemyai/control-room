@@ -342,3 +342,17 @@ test("the command says so when Control Room serves no socket", async (t) => {
   assert.equal(r.code, 2);
   assert.match(r.err, /^Control Room did not answer, so nothing was sent\./);
 });
+
+// Measured 2026-12-19 on Claude Code 2.1.352: a turn ended with a background shell still running sets the session file's
+// status to "shell". The laptop's Keeper sat like that and every message to it was refused as busy.
+test("lib: an agent whose turn ended takes a message even with a background shell running", () => {
+  const { takesMessage } = require("../lib-agentsend");
+  assert.equal(takesMessage("idle", "read"), true);
+  assert.equal(takesMessage("shell", "read"), true);
+  assert.equal(takesMessage("shell", undefined), true);
+  assert.equal(takesMessage("busy", "read"), false);
+  assert.equal(takesMessage("waiting", "read"), false);
+  assert.equal(takesMessage(null, "read"), false);
+  assert.equal(takesMessage("shell", "working"), false);
+  assert.equal(takesMessage("idle", "needs"), false);
+});

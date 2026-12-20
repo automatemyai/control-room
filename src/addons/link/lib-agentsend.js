@@ -138,4 +138,10 @@ const WORDS = {
   unsure: (mac) => `${mac} stopped answering, so this may not have been delivered. Don't send it again unasked.`,
 };
 
-module.exports = { CALL, MAX_CHARS, BODY_MAX, RATE_MAX, RATE_MS, FROM_RE, TAG_RE, validText, validFrom, validTo, agentArgs, splitAddress, tagLine, tagOf, lineMark, labelOf, resolveTo, matchTo, macRow, senderOf, createRate, WORDS };
+// May an agent take a message now? session: Claude Code's session-file status (lib/sessions.js laneStatus); record: its
+// hook record's status. Its turn must be over: "idle", or "shell" (turn ended, a background shell still running; measured
+// on 2.1.352 2026-12-19 11:35 PM CST: the laptop's Keeper sat idle with a task running and every message was
+// refused as busy). Never while its record says working or waiting on him.
+const takesMessage = (session, record) => (session === "idle" || session === "shell") && record !== "working" && record !== "needs";
+
+module.exports = { CALL, MAX_CHARS, BODY_MAX, RATE_MAX, RATE_MS, FROM_RE, TAG_RE, validText, validFrom, validTo, agentArgs, splitAddress, tagLine, tagOf, lineMark, labelOf, resolveTo, matchTo, macRow, senderOf, createRate, takesMessage, WORDS };

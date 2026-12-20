@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.90
+- [addon:link] An agent on another Mac that has finished its turn but still has a task running now takes messages instead of refusing as busy.
+
 ## 0.1.89
 - [everyone] Text pasted from a web page with accented or mixed-language letters now sends instead of stopping with "its input box changed while typing".
 
