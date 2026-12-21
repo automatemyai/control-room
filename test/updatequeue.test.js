@@ -15,7 +15,7 @@ const SID = "11111111-1111-1111-1111-111111111111";
 const CTX = path.join(__dirname, "..", "hooks", "cr-context.mjs");
 
 test("files: one marker, wake and told file per pane number; anything else is not a pane", () => {
-  assert.deepEqual(UQ.files("%12"), { marker: "12.json", wake: "12.wake", told: "12.told" });
+  assert.deepEqual(UQ.files("%12"), { marker: "12.json", wake: "12.wake", told: "12.told", pause: "12.pause" });
   assert.equal(UQ.files("12"), null);
   assert.equal(UQ.files("%1; rm"), null);
   assert.equal(UQ.files(undefined), null);
@@ -60,6 +60,33 @@ test("queuedWords: the note under the card", () => {
 
 test("the wake line is a lifecycle prompt: no self-clear advice on it", () => {
   assert.equal(promptKind(UQ.WAKE_LINE), "lifecycle");
+  assert.equal(promptKind(UQ.REARM_LINE), "lifecycle");
+});
+
+test("askPause: once, only when idle but for its background tasks and quiet long enough", () => {
+  const m = { key: "e", version: "2.1.350", at: 1, pid: 101 };
+  const f = { known: true, pid: 101, laneIdle: true, laneIdleFor: UQ.QUIET_MS, bg: 1, held: false, asked: false };
+  assert.equal(UQ.askPause(m, f), true);
+  assert.equal(UQ.askPause(m, { ...f, bg: 0, held: true }), true, "/exit saw tasks the count missed");
+  assert.equal(UQ.askPause(m, { ...f, bg: 0 }), false, "no background work: the plain restart");
+  assert.equal(UQ.askPause(m, { ...f, asked: true }), false, "asked once");
+  assert.equal(UQ.askPause(m, { ...f, laneIdle: false }), false, "mid-turn");
+  assert.equal(UQ.askPause(m, { ...f, laneIdleFor: UQ.QUIET_MS - 1 }), false, "not quiet yet");
+  assert.equal(UQ.askPause(m, { ...f, pid: 102 }), false, "another process");
+  assert.equal(UQ.askPause(m, { ...f, known: false }), false);
+  assert.match(UQ.PAUSE_LINE, /READY TO RESTART$/);
+});
+
+test("readyAfter: the agent's own reply since the ask, never his line or an older one", () => {
+  const items = [
+    { kind: "assistant", text: "READY TO RESTART", ts: 50 },
+    { kind: "user", text: UQ.PAUSE_LINE, ts: 100 },
+    { kind: "assistant", text: "Stopping the watcher.", ts: 110 },
+  ];
+  assert.equal(UQ.readyAfter(items, 100), false, "an old one and the ask itself do not count");
+  assert.equal(UQ.readyAfter([...items, { kind: "assistant", text: "Watcher stopped.\n\nREADY TO RESTART", ts: 120 }], 100), true);
+  assert.equal(UQ.readyAfter(items, 0), false);
+  assert.equal(UQ.readyAfter(null, 100), false);
 });
 
 test("currentCheck: every older agent queued → its line says so and no button; one not queued keeps Restart", () => {

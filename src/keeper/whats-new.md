@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.102
+- [everyone] Update: an agent held only by its background tasks is asked to pause them; once it answers READY TO RESTART it restarts and is told to set them going again.
+- [phone] A PDF in chat opens as its pages, top to bottom, instead of "Tap Share".
+
 ## 0.1.101
 - [settings] Updating from Settings › Updates keeps Settings open: it shows the restart there and comes back on the same page, so your other Macs' Update buttons are one click away.
 

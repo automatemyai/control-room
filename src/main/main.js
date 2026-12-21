@@ -1832,11 +1832,14 @@ app.whenReady().then(async () => {
     const phase = new Map(); // pane → { going } | { waking, key, oldPid, wakeBy }
     const idleFrom = new Map(); // pane → when the tick first saw its agent idle (UQ.QUIET_MS); a turn starts it over
     const bgHold = new Map(); // pane → when to try again after /exit saw background work (UQ.BG_RETRY_MS); never dropped for it
+    const laneFrom = new Map(); // pane → when its agent's turn ended (background tasks aside): the pause ask's quiet clock
+    const asking = new Set(); // panes whose pause ask is being typed
+    const askedAt = (pane) => { try { return Number(fs.readFileSync(path.join(DIR, UQ.files(pane).pause), "utf8")) || 0; } catch { return 0; } };
     const paneOfKey = (key) => (tmuxAgents.get(key) || {}).paneId || null;
     const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
       return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
-    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); idleFrom.delete(pane); bgHold.delete(pane); log(key, line);
-      Promise.all([rm(f.marker), rm(f.told), rm(f.wake)]).then(() => { if (!fs.readdirSync(DIR).some((n) => n.endsWith(".json"))) selfCheck.run("manual").catch(() => {}); }).catch(() => {}); };
+    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); idleFrom.delete(pane); bgHold.delete(pane); laneFrom.delete(pane); log(key, line);
+      Promise.all([rm(f.marker), rm(f.told), rm(f.wake), rm(f.pause)]).then(() => { if (!fs.readdirSync(DIR).some((n) => n.endsWith(".json"))) selfCheck.run("manual").catch(() => {}); }).catch(() => {}); };
     let ticking = false;
     updateQueue = {
       async add(lanes, version) {
@@ -1862,12 +1865,12 @@ app.whenReady().then(async () => {
             const d = depsFor(require("./claudebin").findClaude());
             paneLocks.with(w.key, "wake", async () => {
               if (!(await CA.boxClear(d, pane))) throw new Error("box");
-              for (const args of typeKeys(pane, UQ.WAKE_LINE)) await d.tmux(args);
+              for (const args of typeKeys(pane, w.rearm ? UQ.REARM_LINE : UQ.WAKE_LINE)) await d.tmux(args);
               await d.tmux(["send-keys", "-t", pane, "Enter"]);
             }, (what) => new Error(`busy (${what})`)).then(() => finish(pane, w.key, "woken"), () => { w.busy = false; });
           }
           for (const name of names) {
-            const m = /^(\d+)\.(json|wake|told)$/.exec(name);
+            const m = /^(\d+)\.(json|wake|told|pause)$/.exec(name);
             if (!m) continue;
             const pane = `%${m[1]}`;
             if (m[2] !== "json") { if (!names.includes(`${m[1]}.json`) && !phase.has(pane)) rm(name); continue; } // a leftover
@@ -1880,9 +1883,28 @@ app.whenReady().then(async () => {
             // was left as is and DROPPED, so the card came back after every Restart tap. Background work = not idle yet:
             // it stays queued (the card passes, "restart as each goes idle") until its tasks end.
             const t = transcripts[key], bg = bgCount(t ? t.bg : null, (records[key] || {}).lastStop, s.startedAt || 0);
-            const idle = laneIdleNow(key) && !(bg > 0);
+            // His design 2026-12-21: background work holding it → ask the agent once to pause its tasks (UQ.PAUSE_LINE);
+            // its READY TO RESTART reply makes it idle, and the restart stops whatever is left and wakes it to re-arm.
+            const laneIdle = laneIdleNow(key), asked = askedAt(pane), known = isRunning(key) && paneOfKey(key) === pane && !!s.pid;
+            const ready = asked > 0 && laneIdle && UQ.readyAfter(t ? t.items : null, asked);
+            const idle = laneIdle && (!(bg > 0) || ready);
             if (!idle) idleFrom.delete(pane); else if (!idleFrom.has(pane)) idleFrom.set(pane, Date.now());
-            const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known: isRunning(key) && paneOfKey(key) === pane && !!s.pid, pid: s.pid, idle, idleFor: idle ? Date.now() - idleFrom.get(pane) : 0, holdUntil: bgHold.get(pane) || 0, now: Date.now() });
+            if (!laneIdle) laneFrom.delete(pane); else if (!laneFrom.has(pane)) laneFrom.set(pane, Date.now());
+            if (!asking.has(pane) && UQ.askPause(mk, { known, pid: s.pid, laneIdle, laneIdleFor: laneIdle ? Date.now() - laneFrom.get(pane) : 0, bg, held: bgHold.has(pane), asked: asked > 0 })) {
+              asking.add(pane);
+              const d = depsFor(require("./claudebin").findClaude()), f = UQ.files(pane), at = Date.now();
+              paneLocks.with(key, "update-pause", async () => {
+                if (!(await CA.boxClear(d, pane))) throw new Error("box");
+                for (const args of typeKeys(pane, UQ.PAUSE_LINE)) await d.tmux(args);
+                await d.tmux(["send-keys", "-t", pane, "Enter"]);
+              }, (what) => new Error(`busy (${what})`)).then(async () => {
+                await fs.promises.writeFile(path.join(DIR, f.pause), String(at), { mode: 0o600 });
+                await fs.promises.writeFile(path.join(DIR, f.wake), "", { mode: 0o600 });
+                log(key, "asked to pause its background tasks; restarts on READY TO RESTART");
+              }, () => {}).finally(() => asking.delete(pane));
+              continue;
+            }
+            const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known, pid: s.pid, idle, idleFor: idle ? Date.now() - idleFrom.get(pane) : 0, holdUntil: ready ? 0 : bgHold.get(pane) || 0, now: Date.now() });
             if (v === "done") { finish(pane, key, "its process already changed; nothing done"); continue; }
             if (v.startsWith("drop:")) { finish(pane, key, `dropped: ${v.slice(5)}`); continue; }
             if (v !== "go") continue;
@@ -1895,12 +1917,12 @@ app.whenReady().then(async () => {
               let rc = false;
               try { rc = !!JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${s.pid}.json`), "utf8")).bridgeSessionId; } catch { rc = false; }
               const rname = rosterSessionName(key);
-              await CA.restartOne({ key, pane, sessionId: s.sessionId, cwd: s.cwd, name: rname, ...(await launchProfileOf(key)) }, claude, d, RA.extra({ rc: require("../lib/settingsmenu").rcFlag(rcWantOf(key), rc), name: rname }));
+              await CA.restartOne({ key, pane, sessionId: s.sessionId, cwd: s.cwd, name: rname, stopTasks: ready, ...(await launchProfileOf(key)) }, claude, d, RA.extra({ rc: require("../lib/settingsmenu").rcFlag(rcWantOf(key), rc), name: rname }));
             }, (what) => new Error(`busy (${what})`)).then(() => {
               const wake = fs.existsSync(path.join(DIR, UQ.files(pane).wake));
               if (!wake) { finish(pane, key, `restarted (was ${mk.pid})`); return; }
               log(key, `restarted (was ${mk.pid}); waking`);
-              phase.set(pane, { waking: true, key, oldPid: mk.pid, wakeBy: Date.now() + UQ.WAKE_WAIT_MS });
+              phase.set(pane, { waking: true, key, oldPid: mk.pid, wakeBy: Date.now() + UQ.WAKE_WAIT_MS, rearm: asked > 0 });
             }, (e) => {
               const why = String((e && e.message) || e);
               if (why === BOX || /^busy \(/.test(why)) { phase.delete(pane); return; } // text in its box or the pane in use: next tick

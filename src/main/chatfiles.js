@@ -197,13 +197,15 @@ function createChatFiles(deps = {}) {
   // The Page view, either door: an HTML page as serve() answers it; on the Mac (wrap: true) a picture or a PDF inside
   // a page of ours (CF.notesPage) with the comments helper appended. A PDF's pages come from deps.pdfPages (macOS draws
   // them; main/pdfpages.js). Anything that cannot be wrapped (too big, a PDF macOS cannot read): the plain answer.
+  // still: the phone's PDF (his yes 2026-12-21): its pages as pictures, no comments helper, scripts off (PAGE_CSP_STILL).
   async function servePage(id, opts = {}) {
     const r = current(id);
     if (!r.ok) return { ok: false, reason: r.reason };
-    const name = path.basename(r.e.path), kind = CF.previewOf(name);
-    if (!opts.wrap || !opts.page || opts.download || opts.scripts === false || !CF.notable(name) || r.c.size > PAGE_HOLD) return serve(id, opts);
-    const helper = notesHelper();
-    if (!helper) return serve(id, opts);
+    const name = path.basename(r.e.path), kind = CF.previewOf(name), still = opts.still === true;
+    if (still ? kind !== "pdf" : !opts.wrap || opts.scripts === false || !CF.notable(name)) return serve(id, opts);
+    if (!opts.page || opts.download || r.c.size > PAGE_HOLD) return serve(id, opts);
+    const helper = still ? "" : notesHelper();
+    if (!still && !helper) return serve(id, opts);
     const o = openFd(r);
     if (!o) return { ok: false, reason: "missing" };
     let buf;
@@ -220,7 +222,7 @@ function createChatFiles(deps = {}) {
       page = CF.notesPage({ name, kind, images: st.images, pages: st.pages });
     } else page = CF.notesPage({ name, kind, mime: CF.mimeOf(name), images: [buf.toString("base64")] });
     const body = Buffer.from(page + helper, "utf8");
-    const headers = CF.headersFor({ name, size: body.length }, { ...opts, wrapped: true });
+    const headers = CF.headersFor({ name, size: body.length }, { ...opts, wrapped: true, ...(still ? { scripts: false } : {}) });
     return { ok: true, body, size: body.length, headers };
   }
 

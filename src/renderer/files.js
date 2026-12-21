@@ -326,7 +326,9 @@ function fvShow(idx, code) {
   if (!i || !i.ok) return;
   if (typeof pnLeave === "function") pnLeave(v); // a comment still being written on the file it leaves is kept
   v.idx = idx; v.id = id; v.file = null; v.code = !!code && fvPages(i);
-  const paged = (fvPages(i) && !v.code) || (fvNotable(i) && typeof pnWants === "function" && pnWants(v, id));
+  // The phone's PDF (his yes 2026-12-21): its pages as pictures in the viewer's frame (main/chatfiles.js servePage still).
+  const pdfPics = i.preview === "pdf" && !!window.CR_PHONE && !window.CR_MAIL_DOOR;
+  const paged = (fvPages(i) && !v.code) || pdfPics || (fvNotable(i) && typeof pnWants === "function" && pnWants(v, id));
   const notable = paged || fvNotable(i); // the comment button shows
   const seg = fvPages(i) ? `<span class="fv-seg" role="group" aria-label="Show as"><button type="button" data-fv-view="page" aria-pressed="${!v.code}">Page</button>` +
     `<button type="button" data-fv-view="code" aria-pressed="${v.code}">Code</button></span>` : "";
@@ -342,7 +344,7 @@ function fvShow(idx, code) {
   body.innerHTML = fvBodyHtml(id, i, paged);
   body.scrollTop = 0;
   v.el.querySelector("[data-fv-foot]").innerHTML = `<span class="fv-msg" data-fv-msg role="status"></span>${fvButtonsHtml(id, i)}`;
-  if (typeof pnShown === "function") pnShown(v, id, paged); // comments on a page (pagenotes.js)
+  if (typeof pnShown === "function") pnShown(v, id, paged && !pdfPics); // comments on a page (pagenotes.js); none on the phone's PDF
   for (const b of v.el.querySelectorAll("[data-fv-step]")) b.disabled = !v.ids[idx + Number(b.dataset.fvStep)];
   if (!paged && ["text", "markdown", "csv", "html"].includes(i.preview)) fvLoadText(id, i);
   if (window.CR_PHONE) fvPrepareShare(v, id, i);

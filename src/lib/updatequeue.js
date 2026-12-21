@@ -7,8 +7,12 @@
 // may ask for a wake line after the restart by touching its `.wake` file.
 //
 // The markers ARE the queue, so a queue survives an app restart: ~/.control-room/update-wait/<pane number>.json
-// { key, version, at, pid }. `<n>.wake`: the agent asked to be woken; `<n>.told`: the session ids already told.
-// Deleted on done or drop. Pure rules here, so the tests need no app.
+// { key, version, at, pid }. `<n>.wake`: the agent asked to be woken; `<n>.told`: the session ids already told;
+// `<n>.pause`: when it was asked to pause its background tasks (ms). Deleted on done or drop.
+//
+// Background work (his design 2026-12-21: "it tells the agent to pause its tasks and when agent says ready to restart
+// … control room does it"): an agent idle but for its background tasks is asked once (PAUSE_LINE, typed under the pane
+// lock); once its reply says READY TO RESTART, it restarts (stopping anything left) and is woken with REARM_LINE. Pure rules here, so the tests need no app.
 
 const DIR = "update-wait";
 const WAKE_WAIT_MS = 3 * 60 * 1000; // the resumed chat must show idle with an empty box within this, else no wake
@@ -21,8 +25,15 @@ const BG_RETRY_MS = 5 * 60 * 1000;
 const PANE_RE = /^%(\d+)$/, SESSION_RE = /^[0-9a-f-]{36}$/i;
 const WAKE_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Continue where you left off."; // the label line first (his 12-17)
 
+const PAUSE_LINE = "[Control Room · automatic: Update waiting]\nControl Room will restart you on the newer Claude Code: the " +
+  "same chat, resumed, nothing lost. Only your background tasks are holding it. Pause them now (stop any watcher, loop or " +
+  "background shell, and note what to re-arm), then reply with exactly: READY TO RESTART";
+const REARM_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Re-arm the background tasks you " +
+  "paused for the restart, then continue where you left off.";
+const READY_RE = /\bREADY TO RESTART\b/;
+
 const paneNum = (pane) => { const m = PANE_RE.exec(String(pane || "")); return m ? m[1] : null; };
-const files = (pane) => { const n = paneNum(pane); return n ? { marker: `${n}.json`, wake: `${n}.wake`, told: `${n}.told` } : null; };
+const files = (pane) => { const n = paneNum(pane); return n ? { marker: `${n}.json`, wake: `${n}.wake`, told: `${n}.told`, pause: `${n}.pause` } : null; };
 
 // A marker's parsed object → it, or null when it is not one of ours.
 function readMarker(o) {
@@ -56,6 +67,25 @@ function step(m, f) {
   return f.idle && Number(f.idleFor) >= QUIET_MS ? "go" : "wait";
 }
 
+// Ask marker m's agent to pause its background tasks? f: { known, pid, laneIdle, laneIdleFor (ms), bg (its task count),
+// held (/exit saw background work the count missed), asked } → true once: idle but for its tasks, quiet QUIET_MS.
+function askPause(m, f) {
+  if (f.asked || !f.known || f.pid !== m.pid || !f.laneIdle) return false;
+  if (!(Number(f.bg) > 0) && !f.held) return false;
+  return Number(f.laneIdleFor) >= QUIET_MS;
+}
+
+// Did the agent answer READY TO RESTART since `since` (ms)? items: its chat items ({ kind, text, ts }).
+function readyAfter(items, since) {
+  if (!Array.isArray(items) || !(Number(since) > 0)) return false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (!it || Number(it.ts) < since) break;
+    if (it.kind === "assistant" && READY_RE.test(String(it.text || ""))) return true;
+  }
+  return false;
+}
+
 // The note under the card after the click (w: groupNames).
 function queuedWords(r, w) {
   const one = (w && w.one) || "agent", many = (w && w.many) || "agents", n = (k) => `${k} ${k === 1 ? one : many}`;
@@ -72,4 +102,4 @@ function waitWords(version, wakeCmd) {
     `restart, run this once and you are told to continue when you're back: ${wakeCmd}`;
 }
 
-module.exports = { DIR, WAKE_WAIT_MS, QUIET_MS, BG_RETRY_MS, WAKE_LINE, paneNum, files, readMarker, plan, step, queuedWords, waitWords };
+module.exports = { DIR, WAKE_WAIT_MS, QUIET_MS, BG_RETRY_MS, WAKE_LINE, PAUSE_LINE, REARM_LINE, askPause, readyAfter, paneNum, files, readMarker, plan, step, queuedWords, waitWords };

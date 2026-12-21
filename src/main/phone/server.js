@@ -227,10 +227,13 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   // nosniff, a sandbox CSP (all but an inline PDF), never framed. Thumbnails load by themselves, so no auth.touch here.
   // `?page=1`: an HTML file as the page, for the viewer's own frame alone: the seal with its scripts on (ruled 2026-12-11;
   // Safari cannot keep a scripted frame's WebRTC off the network, accepted), framable by this page only. Any other file
-  // asked that way: the plain answer.
-  function serveChatFile(req, res, id) {
+  // asked that way: the plain answer. A PDF asked that way (his yes 2026-12-21): its pages as pictures in a page of ours,
+  // scripts off (main/chatfiles.js servePage still), since the phone has no PDF view in a frame.
+  async function serveChatFile(req, res, id) {
     const q = String(req.url || "").split("?")[1] || "";
-    const s = files ? files.serve(id, { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: "'self'" }) : null;
+    const o = { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: "'self'" };
+    let s = null;
+    try { s = !files ? null : o.page && files.servePage ? await files.servePage(id, { ...o, still: true }) : files.serve(id, o); } catch { s = null; }
     if (!s || !s.ok) { fail(res, 404, "Not found."); return; }
     // Direct mode: the page of a linked Mac draws this Mac's pictures (an <img> to another origin), which "same-origin"
     // refuses (audit 2026-12-12; a field report 2026-12-14). Both Macs' names sit under the one tailnet, so "same-site"
@@ -374,7 +377,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     if (!signedIn) { fail(res, 401, "Sign in first."); return; }
     if (get && p === "/api/events") { events(req, res, id); return; }
     const fm = /^\/api\/file\/([0-9a-f]{32})$/.exec(p);
-    if (fm) { if (!get) { fail(res, 405, "Method not allowed."); return; } serveChatFile(req, res, fm[1]); return; }
+    if (fm) { if (!get) { fail(res, 405, "Method not allowed."); return; } serveChatFile(req, res, fm[1]).catch(() => fail(res, 500, "Couldn't read it.")); return; }
     const sm = /^\/api\/shot\/([tf])\/([01])\/([^/]{1,800})$/.exec(p);
     if (sm) { if (!get) { fail(res, 405, "Method not allowed."); return; } return serveShot(res, sm[1] === "t" ? "thumb" : "full", sm[2] === "1", sm[3]); }
     const m = /^\/api\/([A-Za-z]+)$/.exec(p);

@@ -174,6 +174,14 @@ test("a picture or a PDF opens inside a page of ours on the Mac (wrap), with the
   }
   const html = await files.servePage(put("m.html", "<h1>Hi</h1>"), { page: true, wrap: true });
   assert.ok(html.body.toString("utf8").startsWith("<h1>Hi</h1>\n<script>"));
+  // The phone's PDF (still, his yes 2026-12-21): its pages as pictures, no helper, scripts off; a picture or HTML file
+  // asked that way gets serve()'s own answer.
+  const ph = await files.servePage(put("p.pdf", "%PDF ok"), { page: true, still: true, frameAncestors: "'none'", pageAncestors: "'self'" });
+  assert.match(ph.body.toString("utf8"), /aria-label="Page 2 of 75"/);
+  assert.equal(ph.body.toString("utf8").includes("<script"), false);
+  assert.equal(ph.headers["Content-Security-Policy"], `${CF.PAGE_CSP_STILL}; frame-ancestors 'self'`);
+  assert.equal(close(await files.servePage(png, { page: true, still: true })).headers["Content-Type"], "image/png");
+  assert.equal(close(await files.servePage(put("bad2.pdf", "%PDF bad"), { page: true, still: true })).headers["Content-Type"], "application/pdf");
   // Without wrap the headers never make a picture a page.
   assert.equal(CF.headersFor({ name: "a.png", size: 1 }, { page: true })["Content-Type"], "image/png");
   assert.equal(CF.headersFor({ name: "a.svg", size: 1 }, { page: true, wrapped: true })["Content-Type"], "text/plain; charset=utf-8");
