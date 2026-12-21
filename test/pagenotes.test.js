@@ -195,3 +195,10 @@ test("notes on a PDF or a picture say where in words: the page and how far down,
   const img = PN.message({ name: "s.png", preview: "image" }, [{ n: 1, a: a("s.png", 0.1, 0.9), text: "Crop" }], "");
   assert.equal(img, "Comments on s.png:\n\n1. At 10% across and 90% down the image:\n   Crop");
 });
+
+test("Send counts a new note still being typed, and follows the note box as he types", () => {
+  const r = src("renderer/pagenotes.js");
+  assert.match(r, /pnEdit && !pnEdit\.n \? v\.el\.querySelector\("\.pn-pop textarea"\)/);
+  assert.match(r, /send\.disabled = !sn;/);
+  assert.match(r, /e\.target\.closest\("\.pn-pop"\)\) \{ pnSync\(v\); return; \}/);
+});

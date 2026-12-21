@@ -136,8 +136,12 @@ function pnSync(v) {
   const st = pnOf(v.id), n = pnCount(st);
   const badge = v.el.querySelector(".pn-badge");
   if (badge) { badge.textContent = String(n); badge.hidden = !n; }
+  // A new note still being typed counts for Send (pnSend adds it first): left out, Send stayed greyed and his click
+  // did nothing until closing the viewer saved the note (his report 2026-12-21 1:41 PM CST).
+  const box = pnEdit && !pnEdit.n ? v.el.querySelector(".pn-pop textarea") : null;
+  const sn = n + (box && box.value.trim() && st.notes.length < PN.MAX_NOTES ? 1 : 0);
   const send = v.el.querySelector("[data-pn-send]");
-  if (send) { send.textContent = n ? `Send ${n}` : "Send"; send.disabled = !n; }
+  if (send) { send.textContent = sn ? `Send ${sn}` : "Send"; send.disabled = !sn; }
   const f = pnFrame(v);
   if (f && f.contentWindow) f.contentWindow.postMessage({ crNotes: 1, on: !!v.pnOn, pins: st.notes.map((x) => ({ n: x.n, a: x.a })), draft: pnEdit && !pnEdit.n ? pnEdit.a : null, edit: pnEdit ? pnEdit.n : null }, "*");
 }
@@ -381,6 +385,7 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("input", (e) => {
   const v = fcViewer;
+  if (v && e.target.closest && e.target.closest(".pn-pop")) { pnSync(v); return; } // Send's count follows the note box
   if (!v || !e.target.classList || !e.target.classList.contains("pn-whole")) return;
   pnOf(v.id).whole = e.target.value;
   pnPutSoon(v.id);
