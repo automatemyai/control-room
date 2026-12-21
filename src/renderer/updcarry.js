@@ -14,10 +14,11 @@
 const UPD_CARRY = "cr.updCarry";
 let updPulseT0 = null; // when the veil's pulse started (carried over, so it never restarts)
 
-function updCapture() {
+// keepOpen: Settings is left up (an update run from Settings › Updates, update.js updQuiet); quiet goes in the handoff.
+function updCapture(keepOpen = false) {
   let settings = null; // Settings' page, read before closeMenu: the Updates page opens again after the update
   try { const el = typeof menuEl !== "undefined" && menuEl && (menuEl.querySelector(".sm-pane") || (menuEl.matches(".menu.settings-menu") ? menuEl : null)); settings = (el && el.dataset && el.dataset.page) || null; } catch { settings = null; }
-  try { closeMenu(); } catch { /* none open */ }
+  if (!keepOpen) { try { closeMenu(); } catch { /* none open */ } }
   try { if (typeof bvOverlay !== "undefined" && bvOverlay) bvClose(true); } catch { /* none open */ }
   const places = {};
   try { panes.forEach(rememberPlace); for (const k of panes) if (logPlaces[k]) places[k] = logPlaces[k]; } catch { /* no chats */ }
@@ -29,15 +30,15 @@ function updCapture() {
     view: typeof PV !== "undefined" ? PV.view : null, places,
     composer: ta ? { key: ta.dataset.ta, start: ta.selectionStart, end: ta.selectionEnd } : null,
     pulseT0: updPulseT0, scene,
-    settings,
+    settings, quiet: !!(keepOpen && settings),
     rings: Object.keys(held).flatMap((k) => (held[k] || []).filter((h) => h.note).map((h) => ({ key: k, ...h }))),
   });
 }
 
 // Before this page reloads itself (both doors).
-function updStash() {
+function updStash(keepOpen = false) {
   let h = null;
-  try { h = updCapture(); } catch { return; }
+  try { h = updCapture(keepOpen); } catch { return; }
   try { sessionStorage.setItem(UPD_CARRY, JSON.stringify(h)); } catch { /* private mode: the view starts fresh */ }
 }
 // On the next load: read once, then gone.
@@ -50,7 +51,8 @@ function updTakeStash() {
 const updUntil = async (ok, ms) => { const t0 = Date.now(); while (!ok() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 40)); return ok(); };
 
 // Puts the view back once the app has drawn its data. carried: from sessionStorage, else main's handoff (relaunch).
-async function updRestore(carried) {
+// noSettings: Settings is already open again (a quiet update), so it is not opened a second time.
+async function updRestore(carried, noSettings = false) {
   let h = carried;
   if (!h && window.cr && typeof window.cr.updateHandoff === "function") {
     try { h = CRViewCarry.fresh(await window.cr.updateHandoff()); } catch { h = null; }
@@ -85,7 +87,7 @@ async function updRestore(carried) {
     if (!place.bottom) { logPlaces[k] = place; try { found = restorePlace(k); } catch { found = false; } }
     if (CRViewCarry.placeAction(place, found) === "bottom") { delete logPlaces[k]; renderLog(k, { forceBottom: true, quiet: true }); }
   }
-  if (h.settings && typeof openSettingsAt === "function") { try { openSettingsAt(h.settings); } catch { /* not reopened */ } }
+  if (h.settings && !noSettings && typeof openSettingsAt === "function") { try { openSettingsAt(h.settings); } catch { /* not reopened */ } }
   const c = h.composer, ta = c && document.querySelector(`textarea[data-ta="${CSS.escape(c.key)}"]`);
   if (ta) { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(c.start, c.end); } catch { /* left unfocused */ } }
 }

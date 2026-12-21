@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.101
+- [settings] Updating from Settings › Updates keeps Settings open: it shows the restart there and comes back on the same page, so your other Macs' Update buttons are one click away.
+
 ## 0.1.100
 - [everyone] Opening a file from a chat in the mail sidebar shows the file with its close button, instead of an empty box with no way out.
 

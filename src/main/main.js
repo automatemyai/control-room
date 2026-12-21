@@ -1362,7 +1362,7 @@ function createWindow() {
   if (updates) updates.windowLoaded();
   // The saved theme rides in the URL so themer.js paints it before the first state arrives.
   const query = { skin: (store.get("settings") || {}).theme || Themes.DEFAULT };
-  if (freshFromUpdate) { query.updated = "1"; freshFromUpdate = false; }
+  if (freshFromUpdate) { query.updated = updates && updates.quietStart() ? "settings" : "1"; freshFromUpdate = false; }
   win.loadFile(path.join(__dirname, "..", "renderer", "index.html"), { query });
   if (devSnapshot.snapshotMode()) devSnapshot.run(win, app, { chatFiles });
 }

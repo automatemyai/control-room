@@ -22,3 +22,18 @@ test("Settings open at an update: its page is carried over, and only a page id",
   assert.equal(pack({ panes: [] }).settings, null, "closed: nothing reopens");
   assert.equal(pack({ panes: [], settings: "<b>x</b>" }).settings, null);
 });
+
+test("quiet: an update run from Settings carries quiet only with a Settings page", () => {
+  const V = require("../src/lib/viewcarry.js");
+  assert.equal(V.pack({ settings: "updates", quiet: true }).quiet, true);
+  assert.equal(V.pack({ settings: null, quiet: true }).quiet, false);
+  assert.equal(V.pack({ settings: "updates" }).quiet, false);
+});
+
+test("Settings › Updates says Restarting while a quiet restart runs, then Updated to version N", () => {
+  const P = require("../src/lib/updateplan.js");
+  const u = { kind: "none", version: "0.1.101", source: { state: "none" } };
+  assert.equal(P.updatesPage({ update: u, restarting: true }).line, "Restarting into the new version…");
+  assert.equal(P.updatesPage({ update: u, updated: true }).line, "Updated to version 0.1.101");
+  assert.equal(P.updatesPage({ update: u, updated: true, checking: true }).line, "Checking…");
+});

@@ -48,6 +48,9 @@ function pack(s, now = Date.now()) {
     rings: cleanRings(s.rings),
     // Settings open at the update (its page id): opened again on that page after it (the user, 2026-12-18 8:48 AM CST).
     settings: typeof s.settings === "string" && /^[a-z][a-z0-9-]{0,40}$/.test(s.settings) ? s.settings : null,
+    // The update ran with Settings open on it (the user, 2026-12-21): no full-screen veil on either side, Settings
+    // stays up and opens again at once, so the other Macs' Update buttons are one click away.
+    quiet: s.quiet === true && typeof s.settings === "string",
   };
 }
 

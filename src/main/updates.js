@@ -232,6 +232,8 @@ function createUpdates({ appDir, onChange = () => {}, relaunch = () => {}, busy 
     },
     // The new window asks once for what the last app handed over (null when none, stale, or already taken).
     takeHandoff() { const h = incoming; incoming = null; return h; },
+    // The last app restarted with Settings open on its update (viewcarry quiet): the new window opens with no veil.
+    quietStart: () => !!(incoming && incoming.quiet && incoming.settings),
     // ---------- an update asked for from a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
     // Where this Mac's own update stands, for a linked Mac's row (link/lib.js statusOf).
     status() {

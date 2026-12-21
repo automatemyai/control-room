@@ -28,6 +28,20 @@ let updRestart = false;
 let updSettings = 0, updSettingsHidden = 0, updLater = null;
 let updWord = "Updating"; // the veil's verb: "Restarting" for a settings restart
 
+// An update run while Settings is open on Updates (the user, 2026-12-21: "I don't want settings modal to disappear"):
+// no full-screen veil; Settings stays up with "Restarting into the new version…" in its page, and the new window opens
+// Settings › Updates again at once, saying "Updated to version N", so the other Macs' Update buttons are right there.
+// Mac only (the phone's sheet reloads with its page). updQuiet: such a restart is under way; updJustAt: this page
+// was loaded by one.
+let updQuiet = false, updJustAt = 0;
+const UPD_JUST_MS = 60 * 1000;
+const updOnPage = () => {
+  if (window.CR_PHONE || typeof menuEl === "undefined" || !menuEl) return false;
+  const pane = menuEl.dataset.page ? menuEl : menuEl.querySelector(".sm-pane");
+  return !!(pane && pane.dataset.page === "updates");
+};
+const updQuietRedraw = () => { if (typeof menuEl !== "undefined" && menuEl) updPageDraw(menuEl.dataset.page === "updates" ? menuEl : menuEl.querySelector('.sm-pane[data-page="updates"]')); };
+
 // The update bar (#updbar, pinned under the usage meters on both doors, its own slim style; never in #notice):
 // "New version ready" left, the filled Update button right, then ×. CRUpdatePlan.updateBar decides what shows.
 function updateBarHtml() {
@@ -82,7 +96,7 @@ function renderUpdateBar() {
 // ---------- the "Updating…" veil ----------
 
 const updWait = (ms) => new Promise((r) => setTimeout(r, ms));
-const updMarkFade = () => { try { sessionStorage.setItem(UPD_FADE, "1"); } catch { /* no fade: nothing else changes */ } };
+const updMarkFade = (quiet = false) => { try { sessionStorage.setItem(UPD_FADE, quiet ? "settings" : "1"); } catch { /* no fade: nothing else changes */ } };
 
 // Aquarium: the veil is the tank itself, a soft dim over the live scene (its fish keep swimming; their state crosses
 // the update, updcarry.js). Other themes: a soft pulse, its phase carried over too (updPulseT0).
@@ -142,16 +156,26 @@ async function updShown() {
 // places, composer, the scene), then the veil fades out; then the Mac's window turns transparent again for the
 // sidebar's vibrancy (updateSettled).
 (() => {
-  let fade = false;
-  try { fade = sessionStorage.getItem(UPD_FADE) === "1"; sessionStorage.removeItem(UPD_FADE); } catch { /* none */ }
+  let fade = false, quiet = false;
+  try { const f = sessionStorage.getItem(UPD_FADE); fade = f === "1" || f === "settings"; quiet = f === "settings"; sessionStorage.removeItem(UPD_FADE); } catch { /* none */ }
   const q = new URLSearchParams(location.search);
-  if (q.get("updated") === "1") {
-    fade = true;
+  if (q.get("updated") === "1" || q.get("updated") === "settings") {
+    fade = true; quiet = q.get("updated") === "settings";
     q.delete("updated");
     try { history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } catch { /* kept */ }
   }
   if (!fade) return;
   const carried = updTakeStash(); // sessionStorage (a reload); a Mac relaunch asks main in updRestore
+  if (quiet && !window.CR_PHONE) { // Settings › Updates again at once, no veil (updQuiet)
+    updJustAt = Date.now(); updAutoAt = Date.now(); // its own line stays: no check runs over it
+    setTimeout(() => {
+      try { openSettingsAt("updates"); } catch { /* not reopened: the app is still back */ }
+      Promise.race([updRestore(carried, true), updWait(4500)]).catch(() => {}).then(() => {
+        if (window.cr && typeof window.cr.updateSettled === "function") window.cr.updateSettled();
+      });
+    }, 0);
+    return;
+  }
   if (carried && Number.isFinite(carried.pulseT0)) updPulseT0 = carried.pulseT0;
   updVeil("updating", "", true);
   const v = document.getElementById("upd-veil");
@@ -175,9 +199,10 @@ async function updShown() {
 if (window.cr && typeof window.cr.onUpdating === "function") {
   window.cr.onUpdating(async () => {
     if (updAck) updAck.ack(); // main took the update
-    await updShown();
+    const quiet = updQuiet || updOnPage();
+    if (quiet) { updQuiet = true; updBusy = true; updQuietRedraw(); await updFrames(); } else await updShown();
     let h = null;
-    try { h = updCapture(); } catch { h = null; }
+    try { h = updCapture(quiet); } catch { h = null; }
     if (typeof window.cr.updateShown === "function") window.cr.updateShown(h);
   });
 }
@@ -188,7 +213,7 @@ let updBusy = false, updWaiter = null, updAck = null;
 
 // The running main cannot do it: drop the veil, ask for one restart by hand (in the update bar).
 function updNeedsRestart() {
-  updBusy = false; updRestart = true; updVeilOff();
+  updBusy = false; updQuiet = false; updRestart = true; updVeilOff(); updQuietRedraw();
   const n = document.getElementById("updbar"); if (n) n.dataset.key = "";
   renderNotice();
 }
@@ -197,8 +222,9 @@ async function updGo() {
   const plan = updPlan();
   if (plan === "none" || updBusy) return;
   updBusy = true;
-  await updShown(); // painted before anything reloads, relaunches or saves
-  await updWait(UPD_CALM_MS);
+  updQuiet = updOnPage();
+  if (updQuiet) { updQuietRedraw(); await updFrames(); }
+  else { await updShown(); await updWait(UPD_CALM_MS); } // painted before anything reloads, relaunches or saves
   if (window.CR_PHONE && plan === "page") { updStash(); updMarkFade(); location.reload(); return; }
   if (window.CR_PHONE) { await updAskMac(); return; }
   // An old main: its snapshot has no update.run, or its door no onUpdating. Its apply could only reload this window
@@ -206,7 +232,7 @@ async function updGo() {
   const hasIpc = !!window.cr && typeof window.cr.updateApply === "function" && typeof window.cr.onUpdating === "function"
     && !!update && typeof update.run === "string";
   if (!hasIpc) { updNeedsRestart(); return; }
-  updStash(); updMarkFade(); // a relaunch passes ?updated=1 (and main keeps the view); a reload keeps sessionStorage
+  updStash(updQuiet); updMarkFade(updQuiet); // a relaunch passes ?updated=1 (and main keeps the view); a reload keeps sessionStorage
   updAck = CRUpdatePlan.createAckWatch({ onMissing: updNeedsRestart });
   updAck.start();
   let r = null;
@@ -215,7 +241,7 @@ async function updGo() {
   if (out === "wait") return; // main asks for the veil (cr:updating) within 3 s, else updNeedsRestart
   updAck.ack();
   if (out === "restart") { updNeedsRestart(); return; }
-  updBusy = false; updVeilOff(); const n = document.getElementById("updbar"); if (n) n.dataset.key = ""; renderNotice();
+  updBusy = false; updQuiet = false; updVeilOff(); updQuietRedraw(); const n = document.getElementById("updbar"); if (n) n.dataset.key = ""; renderNotice();
 }
 
 // Phone: ask the Mac to relaunch, then wait (the page is in memory, so nothing here needs the Mac until the reload).
@@ -313,7 +339,8 @@ let updCheck = null, updChecking = false;
 // offer the Check button (nothing found yet), so it never replaces an update's own words.
 let updAutoAt = 0;
 const UPD_AUTO_MS = 5 * 60 * 1000;
-const updPageNow = () => CRUpdatePlan.updatesPage({ update, plan: updPlan(), check: updCheck, checking: updChecking });
+const updPageNow = () => CRUpdatePlan.updatesPage({ update, plan: updPlan(), check: updCheck, checking: updChecking,
+  restarting: updQuiet, updated: !!updJustAt && Date.now() - updJustAt < UPD_JUST_MS });
 function updPageHtml() {
   const p = updPageNow();
   const btn = p.go ? `<button type="button" class="ub-go up-go" data-upd-go${p.go === "fetch" ? '="fetch"' : ""}>Update</button>`
@@ -361,7 +388,8 @@ if (typeof settingsSection === "function") settingsSection({ id: "updates", labe
     // The bar's own handler takes it. Getting the update in the background (fetch): Settings stays, so the user can go
     // on to the other Macs' rows (2026-12-18 8:48 AM CST); a relaunch closes it and opens it again after (updcarry.js).
     const go = e.target.closest("[data-upd-go]");
-    if (go) return go.dataset.updGo === "fetch" ? "keep" : undefined;
+    // On the Mac a restart keeps it too (updQuiet): it opens again on this page after.
+    if (go) return go.dataset.updGo === "fetch" || !window.CR_PHONE ? "keep" : undefined;
     if (e.target.closest("[data-upd-check]") && e.detail >= 1) updCheckNow(el);
     return "keep";
   } });
