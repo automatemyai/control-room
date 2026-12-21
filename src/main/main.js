@@ -1831,10 +1831,11 @@ app.whenReady().then(async () => {
     const rm = (name) => fs.promises.unlink(path.join(DIR, name)).catch(() => {});
     const phase = new Map(); // pane → { going } | { waking, key, oldPid, wakeBy }
     const idleFrom = new Map(); // pane → when the tick first saw its agent idle (UQ.QUIET_MS); a turn starts it over
+    const bgHold = new Map(); // pane → when to try again after /exit saw background work (UQ.BG_RETRY_MS); never dropped for it
     const paneOfKey = (key) => (tmuxAgents.get(key) || {}).paneId || null;
     const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
       return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
-    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); idleFrom.delete(pane); log(key, line);
+    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); idleFrom.delete(pane); bgHold.delete(pane); log(key, line);
       Promise.all([rm(f.marker), rm(f.told), rm(f.wake)]).then(() => { if (!fs.readdirSync(DIR).some((n) => n.endsWith(".json"))) selfCheck.run("manual").catch(() => {}); }).catch(() => {}); };
     let ticking = false;
     updateQueue = {
@@ -1881,7 +1882,7 @@ app.whenReady().then(async () => {
             const t = transcripts[key], bg = bgCount(t ? t.bg : null, (records[key] || {}).lastStop, s.startedAt || 0);
             const idle = laneIdleNow(key) && !(bg > 0);
             if (!idle) idleFrom.delete(pane); else if (!idleFrom.has(pane)) idleFrom.set(pane, Date.now());
-            const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known: isRunning(key) && paneOfKey(key) === pane && !!s.pid, pid: s.pid, idle, idleFor: idle ? Date.now() - idleFrom.get(pane) : 0 });
+            const v = UQ.step(mk, { alive: require("../lib/selfclear").pidAlive(mk.pid), known: isRunning(key) && paneOfKey(key) === pane && !!s.pid, pid: s.pid, idle, idleFor: idle ? Date.now() - idleFrom.get(pane) : 0, holdUntil: bgHold.get(pane) || 0, now: Date.now() });
             if (v === "done") { finish(pane, key, "its process already changed; nothing done"); continue; }
             if (v.startsWith("drop:")) { finish(pane, key, `dropped: ${v.slice(5)}`); continue; }
             if (v !== "go") continue;
@@ -1903,7 +1904,12 @@ app.whenReady().then(async () => {
             }, (e) => {
               const why = String((e && e.message) || e);
               if (why === BOX || /^busy \(/.test(why)) { phase.delete(pane); return; } // text in its box or the pane in use: next tick
-              finish(pane, key, why === "background work running" ? "left as is: background work running" : `failed: ${RA.failWords(e)}`);
+              if (why === "background work running") { // still queued: tried again in 5 min, logged once per hold
+                phase.delete(pane); idleFrom.delete(pane);
+                if (!bgHold.has(pane)) log(key, "still queued: background work running; tries again every 5 min");
+                bgHold.set(pane, Date.now() + UQ.BG_RETRY_MS); return;
+              }
+              finish(pane, key, `failed: ${RA.failWords(e)}`);
             });
           }
         } finally { ticking = false; }

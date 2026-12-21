@@ -48,6 +48,8 @@ test("step: idle goes, busy waits, a replaced process is done, a dead one droppe
   assert.equal(UQ.step(m, { alive: true, known: true, pid: 202, idle: true }), "done");
   assert.match(UQ.step(m, { alive: false, known: true, pid: 101, idle: true }), /^drop:/);
   assert.equal(UQ.step(m, { alive: true, known: false, pid: undefined, idle: false }), "wait", "the app just started: never dropped for that");
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: true, idleFor: UQ.QUIET_MS, holdUntil: 5000, now: 4000 }), "wait", "/exit saw background work: held");
+  assert.equal(UQ.step(m, { alive: true, known: true, pid: 101, idle: true, idleFor: UQ.QUIET_MS, holdUntil: 5000, now: 5001 }), "go", "the hold passed: tries again");
 });
 
 test("queuedWords: the note under the card", () => {
