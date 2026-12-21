@@ -88,7 +88,7 @@ function noteSignin(file, line) {
   } catch { /* best effort: the log never breaks a sign-in */ }
 }
 
-function createPhoneServer({ api, auth, build = () => null, mailDoor = null, linkDoor = null, files = null, shots = null, direct = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null }) {
+function createPhoneServer({ api, auth, build = () => null, mailDoor = null, linkDoor = null, files = null, shots = null, direct = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null, probe = null }) {
   const note = (line) => noteSignin(signinLog, line);
   const noteChat = (line) => noteSignin(chatLog, line);
   const clients = new Set(); // { res, sid, ping }
@@ -343,6 +343,8 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     const p = String(req.url || "/").split("?")[0];
     // The user's own mail sidebar (the mail add-on): its key opens the mail sidebar's page only; nothing below ever reads it.
     // Its probe page (no data, no powers, no session) is the only framable route.
+    // THROWAWAY pairing-redesign probe (probe.js): /probe/ from the neutral page only, while armed; else not handled.
+    if (probe && probe(req, res)) return;
     if (mailDoor && mailDoor(req, res)) return;
     // Another of the user's Macs (the link add-on): its pair key opens /link/ only (reads and the user's message); nothing below ever reads it.
     if (linkDoor && linkDoor(req, res)) return;

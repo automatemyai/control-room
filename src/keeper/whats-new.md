@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.106
+- [everyone] Fixes only.
+
 ## 0.1.105
 - [everyone] Send on page comments works while a comment is still being typed.
 

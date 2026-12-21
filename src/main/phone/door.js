@@ -42,7 +42,9 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
       const { createPhoneServer } = require("./server");
       const s = createPhoneServer({ api, auth, build, mailDoor, linkDoor, files, shots, macName, direct, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
         signinLog: require("path").join(require("os").homedir(), ".control-room", "phone-signin.log"),
-        chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log") });
+        chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log"),
+        probe: require("./probe").createProbe({ host, file: require("path").join(require("os").homedir(), ".control-room", "pairing-probe.json"),
+          resultsFile: require("path").join(require("os").homedir(), ".control-room", "pairing-probe-results.json") }) });
       server = s;
       s.listen().catch((e) => { console.error("phone: could not start:", e.message); if (server === s) server = null; });
     } catch (e) { console.error("phone: off:", e.message); server = null; }
