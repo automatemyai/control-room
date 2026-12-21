@@ -273,6 +273,13 @@ button.mf-t:hover { border-color: var(--line-strong); }
 .mf-t svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
 .mf-t .spin { width: 14px; height: 14px; border-width: 2px; }
 .mf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* His PDF, doc or sheet: page 1 on top (Quick Look's picture, top-aligned), its icon and name in a strip under it. */
+.mf-doc { position: relative; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; width: 180px; height: auto; border-radius: 14px; color: var(--fg); }
+.mf-pv { display: block; height: 150px; background: var(--panel); overflow: hidden; border-bottom: .5px solid var(--line); }
+.mf-pv img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.mf-cap { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 8px; min-width: 0; }
+.mf-doc::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(0,0,0,.06); opacity: 0; transition: opacity .15s; pointer-events: none; }
+.mf-doc:hover::after { opacity: 1; }
 /* A picture the chat can't draw (a web address, a path it couldn't place): its words and address, never nothing (md.js image). */
 .md-img { color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
 

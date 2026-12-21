@@ -332,11 +332,20 @@ function notesPage({ name, kind, mime, images, pages }) {
     `<title>${escHtml(name)}</title><style>${css}</style></head><body>\n${imgs}${more}\n</body></html>`;
 }
 
-// The Mac's byte address: crfile://f/<id>, `?dl=1` a download, `?page=1` the Page view → { id, download, page } | null.
-const CRFILE_RE = /^crfile:\/\/f\/([0-9a-f]{32})(\?dl=1|\?page=1)?$/;
+// The Mac's byte address: crfile://f/<id>, `?dl=1` a download, `?page=1` the Page view, `?thumb=1` a file's first-page
+// picture (thumbable) → { id, download, page, thumb } | null.
+const CRFILE_RE = /^crfile:\/\/f\/([0-9a-f]{32})(\?dl=1|\?page=1|\?thumb=1)?$/;
 function crfileUrl(url) {
   const m = CRFILE_RE.exec(String(url ?? ""));
-  return m ? { id: m[1], download: m[2] === "?dl=1", page: m[2] === "?page=1" } : null;
+  return m ? { id: m[1], download: m[2] === "?dl=1", page: m[2] === "?page=1", thumb: m[2] === "?thumb=1" } : null;
+}
+// His tile shows a first-page picture (macOS Quick Look draws it; main/chatfiles.js serveThumb) for these kinds.
+const thumbable = (name) => { const k = kindOf(name); return k === "pdf" || k === "doc" || k === "sheet"; };
+// The thumbnail's headers: a JPEG, never a page, kept 5 minutes as a picture is.
+function thumbHeaders(size) {
+  return { "Content-Type": "image/jpeg", "Content-Length": String(size), "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox; default-src 'none'", "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "private, max-age=300" };
 }
 // 🚨 The second lock on a Page view (main's will-frame-navigate, for every frame but the window's own): a frame that
 // shows a page never goes anywhere else (measured 2026-12-10: the app page's `frame-src` does not stop a framed page
@@ -483,7 +492,7 @@ const mailWebUrl = (id) => (MAIL && validThread(id) ? MAIL.web + id : null);
 const mailAppName = () => (MAIL ? MAIL.name : "");
 
 const api = { FILE_RE, get THREAD_RE() { return THREAD_RE; }, MAX_FILES, MAX_BYTES, TEXT_MAX, CSV_ROWS, swapFiles, swapImages, localImagePath, namedFiles, addRefs, SHOWN_EXT, NAMED_MAX, parseTail, swapHis, hisTail,
-  extOf, kindOf, previewOf, pageable, notable, notesPage, PAGE_CSP, PAGE_CSP_STILL, crfileUrl, frameNavOk, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
+  extOf, kindOf, previewOf, pageable, notable, notesPage, PAGE_CSP, PAGE_CSP_STILL, crfileUrl, thumbable, thumbHeaders, frameNavOk, mimeOf, risky, runs, headersFor, midName, fmtSize, shortDir, reasonWords, groupWords, savedAllWords, shareAllFits, csvRows, validId, validThread, mailAppFrom, setMailApp, mailApp: () => MAIL, mailAppUrl, mailWebUrl, mailAppName, threadSubject, SUBJECT_MAX };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRFiles = api;
 }

@@ -198,6 +198,7 @@ let appIcon = null;                 // this Mac's app icon (main/appicon.js; SPE
 // sends the item; the page asks by id (state-api.js), the Mac's bytes come from crfile://f/<id>, the phone's from
 // GET /api/file/<id>. Open / Show in Finder / Save a copy: the user's clicks in the app window.
 const chatFiles = createChatFiles({ shell, pdfPages: require("./pdfpages").createPdfPages(),
+  thumbnail: async (p) => { const img = await require("electron").nativeImage.createThumbnailFromPath(p, { width: 480, height: 480 }); return img && !img.isEmpty() ? img.toJPEG(80) : null; },
   pickSave: async (name) => {
     const opts = { defaultPath: path.join(app.getPath("downloads"), name) };
     const r = await (win && !win.isDestroyed() ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts));
@@ -1409,7 +1410,7 @@ if (isBuiltApp() && !devSnapshot.snapshotMode()) {
 
 app.whenReady().then(async () => {
   shots.watch(); // the Screenshots folder's changes bump the state push's stamp
-  // Files in chat on the Mac: crfile://f/<id>[?dl=1 | ?page=1], GET only, for the window's own session; the same checks and
+  // Files in chat on the Mac: crfile://f/<id>[?dl=1 | ?page=1 | ?thumb=1], GET only, for the window's own session; the same checks and
   // headers as the phone's route (chatfiles.js serve). Anything else answers 404.
   // 🚨 The Page view's last lock (SPEC "Files in chat" › HTML as the page; measured 2026-12-10): Chromium does not know
   // the CSP `webrtc` directive, so a framed page could still send STUN packets. Every connection Chromium would make
@@ -1422,7 +1423,7 @@ app.whenReady().then(async () => {
   protocol.handle("crfile", async (req) => {
     const u = CRFiles.crfileUrl(req.url);
     // ?page=1 of a picture or PDF: inside a page of ours, so comments work on it (chatfiles.js servePage).
-    const s = !u || req.method !== "GET" ? null : u.page && pageSeal ? await chatFiles.servePage(u.id, { page: true, wrap: true })
+    const s = !u || req.method !== "GET" ? null : u.thumb ? await chatFiles.serveThumb(u.id) : u.page && pageSeal ? await chatFiles.servePage(u.id, { page: true, wrap: true })
       : chatFiles.serve(u.id, { download: u.download, page: u.page && pageSeal });
     if (!s || !s.ok) return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain", "X-Content-Type-Options": "nosniff" } });
     const body = s.body || require("stream").Readable.toWeb(fs.createReadStream(null, { fd: s.fd, autoClose: true })); // body: a Page view with its comments helper

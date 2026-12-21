@@ -222,7 +222,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   }
 
   // ---------- files in chat (SPEC "Files in chat") ----------
-  // GET /api/file/<id>[?dl=1 | ?page=1]: a signed-in session only (never the mail key: that opens the mail sidebar's page alone). main/chatfiles.js
+  // GET /api/file/<id>[?dl=1 | ?page=1 | ?thumb=1 (a doc's first-page picture)]: a signed-in session only (never the mail key: that opens the mail sidebar's page alone). main/chatfiles.js
   // re-checks the file now and opens it O_NOFOLLOW; its headers: the type (HTML/SVG as text/plain), inline or attachment,
   // nosniff, a sandbox CSP (all but an inline PDF), never framed. Thumbnails load by themselves, so no auth.touch here.
   // `?page=1`: an HTML file as the page, for the viewer's own frame alone: the seal with its scripts on (ruled 2026-12-11;
@@ -233,7 +233,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     const q = String(req.url || "").split("?")[1] || "";
     const o = { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: "'self'" };
     let s = null;
-    try { s = !files ? null : o.page && files.servePage ? await files.servePage(id, { ...o, still: true }) : files.serve(id, o); } catch { s = null; }
+    try { s = !files ? null : q === "thumb=1" ? (files.serveThumb ? await files.serveThumb(id) : null) : o.page && files.servePage ? await files.servePage(id, { ...o, still: true }) : files.serve(id, o); } catch { s = null; }
     if (!s || !s.ok) { fail(res, 404, "Not found."); return; }
     // Direct mode: the page of a linked Mac draws this Mac's pictures (an <img> to another origin), which "same-origin"
     // refuses (audit 2026-12-12; a field report 2026-12-14). Both Macs' names sit under the one tailnet, so "same-site"

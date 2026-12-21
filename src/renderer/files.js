@@ -28,7 +28,7 @@ const fcApi = { info: (id) => window.cr.fileInfo(id), text: (id) => window.cr.fi
 // a fetch of it carries the session there (fcCred).
 const fcBase = () => (window.CR_PHONE && window.crMac && window.crMac.base) || "";
 const fcCred = () => (fcBase() ? "include" : "same-origin");
-let fcUrl = (id, dl, page) => (window.CR_PHONE ? `${fcBase()}/api/file/${id}` : `crfile://f/${id}`) + (dl ? "?dl=1" : page ? "?page=1" : "");
+let fcUrl = (id, dl, page, thumb) => (window.CR_PHONE ? `${fcBase()}/api/file/${id}` : `crfile://f/${id}`) + (dl ? "?dl=1" : page ? "?page=1" : thumb ? "?thumb=1" : "");
 const fcSvg = (inner, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const FC_PAGE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
 const FC_ICON = {
@@ -54,6 +54,9 @@ const FC_ICON = {
 const fcKindIcon = (i) => `<span class="fc-ic fc-k-${esc(i.kind)}">${FC_ICON[i.kind] || FC_ICON.other}</span>`;
 const fcMeta = (i, where) => [i.ext ? String(i.ext).toUpperCase() : "File", FC.fmtSize(i.size), where ? i.where : ""].filter(Boolean).join(" · ");
 const fcOkImage = (i) => !!(i && i.ok && i.preview === "image" && !i.thumbFailed);
+// His PDF, doc or sheet: its first page as a picture above its name (main serveThumb). Not in the mail sidebar's door
+// (its address has no thumb); a picture macOS can't draw → thumbFailed → the icon and name alone.
+const fcOkDocThumb = (i) => !!(i && i.ok && !window.CR_MAIL_DOOR && FC.thumbable(i.name) && !i.thumbFailed);
 
 // ---------- the cards ----------
 
@@ -230,6 +233,7 @@ function fcHisTile(id) {
   if (!i.ok) return `<span class="mf-t mf-off" data-mf="${id}" role="note" title="${esc(FC.reasonWords(i.reason))}">${FC_ICON.lock}</span>`;
   const open = `data-mf="${id}" data-fc-open="${id}" title="${esc(i.name)}" aria-label="Open ${esc(i.name)}"`;
   if (fcOkImage(i)) return `<button type="button" class="mf-t mf-img" ${open}><img data-fc-thumb="${id}" src="${fcUrl(id)}" alt="" decoding="async" draggable="false"></button>`;
+  if (fcOkDocThumb(i)) return `<button type="button" class="mf-t mf-doc" ${open}><span class="mf-pv"><img data-fc-thumb="${id}" src="${fcUrl(id, false, false, true)}" alt="" decoding="async" draggable="false"></span><span class="mf-cap">${FC_ICON[i.kind] || FC_ICON.other}<span class="mf-name">${esc(FC.midName(i.name, 22))}</span></span></button>`;
   return `<button type="button" class="mf-t mf-file" ${open}>${FC_ICON[i.kind] || FC_ICON.other}<span class="mf-name">${esc(FC.midName(i.name, 24))}</span></button>`;
 }
 // His bubble's inside: the tiles first, then his words in their own bubble (.me-text); no files: his words alone.

@@ -226,6 +226,27 @@ function createChatFiles(deps = {}) {
     return { ok: true, body, size: body.length, headers };
   }
 
+  // His tile's first-page picture (SPEC "Files in chat" › his attachments): a PDF, doc or sheet drawn by macOS Quick Look
+  // (deps.thumbnail(realpath) → JPEG Buffer | null), kept by realpath + size + modified time (the newest 40); a failure
+  // is never kept, so the next draw asks again. No picture: { ok: false } and the tile shows its icon and name.
+  const thumbs = new Map();
+  async function serveThumb(id) {
+    const r = current(id);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    if (!deps.thumbnail || !CF.thumbable(path.basename(r.e.path))) return { ok: false, reason: "binary" };
+    let mt = 0;
+    try { mt = fsx.statSync(r.c.real).mtimeMs; } catch { return { ok: false, reason: "missing" }; }
+    const key = `${r.c.real}\0${r.c.size}\0${mt}`;
+    let jpeg = thumbs.get(key);
+    if (!jpeg) {
+      try { jpeg = await deps.thumbnail(r.c.real); } catch { jpeg = null; }
+      if (!jpeg || !jpeg.length) return { ok: false, reason: "binary" };
+      thumbs.set(key, jpeg);
+      while (thumbs.size > 40) thumbs.delete(thumbs.keys().next().value);
+    }
+    return { ok: true, body: jpeg, size: jpeg.length, headers: CF.thumbHeaders(jpeg.length) };
+  }
+
   // The Mac's buttons (the app window only; the phone has no route to these). Each takes the id, never a path.
   const NO = (reason) => ({ ok: false, error: `Can't: ${CF.reasonWords(reason)}.` });
   async function open(id) {
@@ -270,7 +291,7 @@ function createChatFiles(deps = {}) {
     return { ok: false, error: "Downloads already holds 99 copies of it." };
   }
 
-  return { rewrite, rewriteHis, idFor, register, info, text, serve, servePage, open, reveal, saveCopy, saveToDownloads, size: () => ids.size };
+  return { rewrite, rewriteHis, idFor, register, info, text, serve, servePage, serveThumb, open, reveal, saveCopy, saveToDownloads, size: () => ids.size };
 }
 
 module.exports = { createChatFiles, resolveFile, TTL_MS };

@@ -286,10 +286,11 @@ test("an HTML file as the page: text/html under the seal, only for .html/.htm, n
 
 test("the Mac's byte address and the frame lock: a page frame never navigates, no frame leaves for the network", () => {
   const u = `crfile://f/${ID1}`;
-  assert.deepEqual(CF.crfileUrl(u), { id: ID1, download: false, page: false });
-  assert.deepEqual(CF.crfileUrl(u + "?dl=1"), { id: ID1, download: true, page: false });
-  assert.deepEqual(CF.crfileUrl(u + "?page=1"), { id: ID1, download: false, page: true });
-  for (const bad of [u + "?page=1&dl=1", u + "?page=2", u + "#x", u + "/", "crfile://g/" + ID1, "crfile://f/" + ID1.toUpperCase(), "https://f/" + ID1, "", null, u + "?page=1\n"]) assert.equal(CF.crfileUrl(bad), null, String(bad));
+  assert.deepEqual(CF.crfileUrl(u), { id: ID1, download: false, page: false, thumb: false });
+  assert.deepEqual(CF.crfileUrl(u + "?dl=1"), { id: ID1, download: true, page: false, thumb: false });
+  assert.deepEqual(CF.crfileUrl(u + "?page=1"), { id: ID1, download: false, page: true, thumb: false });
+  assert.deepEqual(CF.crfileUrl(u + "?thumb=1"), { id: ID1, download: false, page: false, thumb: true });
+  for (const bad of [u + "?page=1&dl=1", u + "?page=2", u + "?thumb=2", u + "?thumb=1&dl=1", u + "#x", u + "/", "crfile://g/" + ID1, "crfile://f/" + ID1.toUpperCase(), "https://f/" + ID1, "", null, u + "?page=1\n"]) assert.equal(CF.crfileUrl(bad), null, String(bad));
   // A frame's first load (from "") and a PDF's own viewer are allowed; a page frame goes nowhere, not even to another file.
   assert.equal(CF.frameNavOk("", u + "?page=1"), true);
   assert.equal(CF.frameNavOk("", u), true);
@@ -317,7 +318,7 @@ test("the viewer draws an HTML file as a sealed frame with Page | Code; the mail
   assert.match(page, /const fvPages = \(i\) => !!i && i\.preview === "html" && !window\.CR_MAIL_DOOR;/);
   assert.match(page, /data-fv-view="page" aria-pressed="\$\{!v\.code\}">Page<\/button>/);
   assert.match(page, /data-fv-view="code" aria-pressed="\$\{v\.code\}">Code<\/button>/);
-  assert.match(page, /\(dl \? "\?dl=1" : page \? "\?page=1" : ""\)/);
+  assert.match(page, /\(dl \? "\?dl=1" : page \? "\?page=1" : thumb \? "\?thumb=1" : ""\)/);
   assert.doesNotMatch(page, /Scripts are off on the phone/);
   // The mail door's own byte address never asks for a page.
   // (An add-on file the shared copy does not carry: found by its ending, checked where it exists.)
@@ -585,4 +586,37 @@ test("main gives a named file its card only when it exists, is allowed and is no
   const open = "Done: `tmp/report.pdf`\n```\nstill typing";
   assert.equal(files.rewrite(open, cwd), open);
   assert.equal(files.rewrite(7, cwd), 7);
+});
+
+test("his PDF, doc or sheet: a first-page picture from Quick Look, kept per file version; anything else or a failure: none", async (t) => {
+  const { home, put } = tmpHome(t);
+  const pdf = put("Developer/reports/scan.pdf", "%PDF-1.4 x"), txt = put("Developer/reports/notes.txt", "hi");
+  const calls = [];
+  let answer = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const files = createChatFiles({ home, thumbnail: async (p) => { calls.push(p); return answer; } });
+  const idOf = (p) => /\[cr-file:([0-9a-f]{32})\]$/.exec(files.rewrite(`x\n[file:${p}]`))[1];
+  const a = await files.serveThumb(idOf(pdf));
+  assert.equal(a.ok, true);
+  assert.equal(a.headers["Content-Type"], "image/jpeg");
+  assert.equal(a.headers["X-Content-Type-Options"], "nosniff");
+  assert.match(a.headers["Content-Security-Policy"], /^sandbox; default-src 'none'$/);
+  assert.equal(a.headers["Cache-Control"], "private, max-age=300");
+  assert.deepEqual(a.body, answer);
+  await files.serveThumb(idOf(pdf));
+  assert.equal(calls.length, 1, "the same version is drawn once");
+  assert.deepEqual(await files.serveThumb(idOf(txt)), { ok: false, reason: "binary" }, "a text file has no first-page picture");
+  assert.equal(calls.length, 1);
+  assert.equal((await files.serveThumb("0".repeat(32))).reason, "expired");
+  // Quick Look has nothing: no answer, and it is asked again next time (a failure is never kept).
+  const doc = put("Developer/reports/memo.docx", "PK");
+  answer = null;
+  assert.equal((await files.serveThumb(idOf(doc))).ok, false);
+  answer = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  assert.equal((await files.serveThumb(idOf(doc))).ok, true);
+  assert.equal(CF.thumbable("a.PDF"), true);
+  assert.equal(CF.thumbable("a.xlsx"), true);
+  assert.equal(CF.thumbable("a.png"), false);
+  assert.equal(CF.thumbable("a.zip"), false);
+  // No drawer (a test or snapshot Mac): none.
+  assert.equal((await createChatFiles({ home }).serveThumb(idOf(pdf))).ok, false);
 });

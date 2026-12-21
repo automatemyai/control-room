@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.104
+- [everyone] A PDF, doc or spreadsheet you attach shows a preview of its first page above its name.
+
 ## 0.1.103
 - [addon:link] On a Mac with no window, the menu bar menu lists each agent with its state; click one to open its Terminal window, or bring forward the one already open. The icon shows how many wait on you.
 - [everyone] "Open in Terminal" brings forward a Terminal already showing that agent instead of opening a second one.
