@@ -4,7 +4,7 @@
 // Pure; required by main/menubar.js and the tests.
 // Rows: { id, label, enabled, checked?, submenu? (rows) } | { sep: true }. Ids: status (never enabled), devices (a
 // submenu: pair, pairPhone, a device's own row with unlink { name } or forgetPhone { cred }), sends (a checkbox:
-// `checked` is there), update, restart, full, open, quit.
+// `checked` is there), agent { key } (a row per agent, its state in `sublabel`), update, restart, full, open, quit.
 
 const { badgeCount, badgeText } = require("./ui");
 const { TZ } = require("./central.js");
@@ -66,14 +66,31 @@ function devicesRow({ link, phones } = {}) {
 const unlinkConfirm = (name) => ({ message: `Unlink ${name}?`, detail: "Its agents stop showing on your other Macs through this Mac, and this Mac's stop showing there. You can link it again with a new code.", buttons: ["Unlink", "Cancel"] });
 const forgetPhoneConfirm = (device) => ({ message: `Remove this ${device || "phone"}?`, detail: "It is signed out of this Mac at once and must be paired again to come back. Your other devices stay paired.", buttons: ["Remove", "Cancel"] });
 
+// Agents (ruled 2026-12-21 1:20 PM CST): one row per agent on this Mac, its name with its state under it; a click opens
+// Terminal on its tmux window. names: { key: shown name } in roster order (the rows' order and which agents are listed);
+// local: the keys with a pane on this Mac (only those can open). Ids: agent { key }.
+const STATE_WORDS = { needs: "Waiting on you", working: "Working" };
+function agentState(r) {
+  if (!r || r.running === false) return "Offline";
+  return STATE_WORDS[r.status] || "Idle";
+}
+function agentRows({ agents, names, local } = {}) {
+  const here = new Set(Array.isArray(local) ? local : []);
+  return Object.entries(names || {}).map(([key, name]) => {
+    const r = (agents || {})[key], state = agentState(r);
+    return { id: "agent", key, label: String(name || key), sublabel: state, enabled: state !== "Offline" && here.has(key) };
+  });
+}
+
 // → the rows, top to bottom.
-function menuModel({ agents, link, update, phones = null, checking = false } = {}) {
-  const sends = sendsRow(link), up = updateRow(update, checking);
+function menuModel({ agents, names, local, link, update, phones = null, checking = false } = {}) {
+  const sends = sendsRow(link), up = updateRow(update, checking), list = agentRows({ agents, names, local });
   // One restart row at a time: "Restart to Update" (or "Restarting…") is the restart, so the plain one is left out.
   const oneRestart = up.act === "apply" || !!(update && update.relaunching);
   return [
     { id: "status", label: statusLine({ agents, link }), enabled: false },
     { sep: true },
+    ...(list.length ? [...list, { sep: true }] : []),
     devicesRow({ link, phones }),
     ...(sends ? [sends] : []),
     { sep: true },
@@ -140,4 +157,4 @@ function checkAnswer(r, version) {
   return { message: "Control Room is up to date", detail: version ? `Version ${version}` : "" };
 }
 
-module.exports = { statusLine, updateRow, sendsRow, SENDS_LABEL, devicesRow, LINK_MAC, PAIR_PHONE, unlinkConfirm, forgetPhoneConfirm, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };
+module.exports = { agentState, agentRows, statusLine, updateRow, sendsRow, SENDS_LABEL, devicesRow, LINK_MAC, PAIR_PHONE, unlinkConfirm, forgetPhoneConfirm, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };

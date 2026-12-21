@@ -1,6 +1,6 @@
 "use strict";
 // The menu bar icon (SPEC "Menu bar icon"). On a Mac with no window it is the one thing on screen: a template glyph
-// (src/icons/menubar, tinted by macOS for a light or dark bar) and a menu: a status line, the devices row (a submenu), the
+// (src/icons/menubar, tinted by macOS for a light or dark bar) and a menu: a status line, a row per agent (a click opens its Terminal), the devices row (a submenu), the
 // agents' messages checkbox once a Mac is linked, the update row, Restart, Quit. The rows' words are lib/menubar.js; this draws them and hands each click to main.
 // The menu is set again only when its words moved (refresh rides main's state push).
 // A Mac with a window passes its own rows (model: lib/menubar.js fullMenuModel) and the words beside the icon (title:
@@ -23,7 +23,7 @@ function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, 
     sig = next;
     const item = (r) => (r.sep ? { type: "separator" }
       : Array.isArray(r.submenu) ? { label: r.label, enabled: r.enabled, submenu: r.submenu.map(item) }
-      : { label: r.label, enabled: r.enabled, ...(typeof r.checked === "boolean" ? { type: "checkbox", checked: r.checked } : {}), click: () => { try { onClick(r.id, r); } catch (e) { console.error("menu bar:", e && e.message); } } });
+      : { label: r.label, ...(r.sublabel ? { sublabel: r.sublabel } : {}), enabled: r.enabled, ...(typeof r.checked === "boolean" ? { type: "checkbox", checked: r.checked } : {}), click: () => { try { onClick(r.id, r); } catch (e) { console.error("menu bar:", e && e.message); } } });
     tray.setContextMenu(Menu.buildFromTemplate(rows.map(item)));
   }
 

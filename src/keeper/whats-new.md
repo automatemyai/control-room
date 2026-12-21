@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.103
+- [addon:link] On a Mac with no window, the menu bar menu lists each agent with its state; click one to open its Terminal window, or bring forward the one already open. The icon shows how many wait on you.
+- [everyone] "Open in Terminal" brings forward a Terminal already showing that agent instead of opening a second one.
+
 ## 0.1.102
 - [everyone] Update: an agent held only by its background tasks is asked to pause them; once it answers READY TO RESTART it restarts and is told to set them going again.
 - [phone] A PDF in chat opens as its pages, top to bottom, instead of "Tap Share".

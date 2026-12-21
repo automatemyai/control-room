@@ -250,3 +250,26 @@ test("a path with a space left unquoted is flagged at prepare and never starts; 
     assert.equal("spaced" in (await t.call("cr:run-prepare", t.app, "E", JSON.stringify(script))), false, "quoted: no flag");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// The menu bar's agent rows (SPEC "Menu bar icon" › Agents): a Terminal already on that lane comes forward.
+test("laneOpen brings forward a Terminal already showing that lane, else opens one", async () => {
+  const { laneClientTty, focusTtyScript, LANE_CLIENTS_FMT } = require("../src/main/runner");
+  const out = "/dev/ttys004\tcc-9\tcc\tB\n/dev/ttys007\tcc\tcc\tE\n/dev/ttys009\tother\t\tE\n";
+  assert.equal(laneClientTty(out, "cc", "E"), "/dev/ttys007");
+  assert.equal(laneClientTty(out, "cc", "B"), "/dev/ttys004", "a grouped view counts");
+  assert.equal(laneClientTty(out, "cc", "A"), null);
+  assert.equal(laneClientTty("bad\tcc\tcc\tE", "cc", "E"), null, "a tty that is not a ttys path is never used");
+  assert.throws(() => focusTtyScript('/dev/ttys1"; do shell script "x'), /Bad tty/);
+  const handlers = {}, scripts = [], asked = [];
+  const make = (found) => registerRunActions({
+    ipc: { handle: (ch, fn) => { handlers[ch] = fn; } }, runner: {}, fromApp: () => true, validKey: (k) => k === "E", session: "cc", tmuxBin: "/opt/homebrew/bin/tmux",
+    tmux: async (a) => { asked.push(a); return out; }, osascript: async (a) => { scripts.push(a.join(" ")); return a.join(" ").includes("tty of t") ? (found ? "found\n" : "none\n") : ""; },
+  });
+  assert.deepEqual(await make(true).api.laneOpen("E"), { ok: true, reused: true });
+  assert.deepEqual(asked[0], ["list-clients", "-F", LANE_CLIENTS_FMT]);
+  assert.equal(scripts.length, 1, "no second window");
+  scripts.length = 0;
+  assert.deepEqual(await make(false).api.laneOpen("E"), { ok: true });
+  assert.equal(scripts.length, 2);
+  assert.match(scripts[1], /new-session -t '=cc'/);
+});

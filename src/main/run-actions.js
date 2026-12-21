@@ -19,7 +19,7 @@ const { riskOf, blanksOf, spacedPathsOf } = require("../lib/shellcmd");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { Runner, terminalScript, laneTerminalScript } = require("./runner");
+const { Runner, terminalScript, laneTerminalScript, LANE_CLIENTS_FMT, laneClientTty, focusTtyScript } = require("./runner");
 const { MAX_STEPS } = require("../lib/runcard");
 const { createRunNotes } = require("./runnotes");
 
@@ -29,11 +29,11 @@ const MAX_COMMAND = 100000;
 const NOT_APP = Object.freeze({ ok: false, error: "Not from the app window." });
 const MAINTAIN_MS = 60 * 1000;
 
-// deps: { runner, session? (the lanes' tmux session, for laneOpen), notes? (runnotes.js: tells the lane when a run ends), fromApp(event), validKey, cwdOf(key), paneOf?(key) (the lane's pane on cc), nameOf(key), tmuxBin, clipboard, ipc?, osascript?,
+// deps: { runner, session? (the lanes' tmux session, for laneOpen), notes? (runnotes.js: tells the lane when a run ends), fromApp(event), validKey, cwdOf(key), paneOf?(key) (the lane's pane on cc), nameOf(key), tmuxBin, clipboard, ipc?, osascript?, tmux?(args) (tmux's output, for laneOpen's reuse),
 //         phoneAuth?() (phone/auth.js, or null while the phone door is not set up), dbWords?() (config dbWriteWords, for the risk flag) }
 function registerRunActions(deps) {
   const ipc = deps.ipc || require("electron").ipcMain;
-  const osascript = deps.osascript || ((a) => new Promise((res, rej) => execFile("/usr/bin/osascript", a, { timeout: 10000 }, (err) => (err ? rej(err) : res()))));
+  const osascript = deps.osascript || ((a) => new Promise((res, rej) => execFile("/usr/bin/osascript", a, { timeout: 10000 }, (err, out) => (err ? rej(err) : res(out)))));
   const pending = new Map(); // token -> { key, command, cwd, at, door: "mac" | "phone" | "link" }
 
   const wrap = (fn) => async (...args) => {
@@ -124,8 +124,11 @@ function registerRunActions(deps) {
       return {};
     }),
     // A lane's own window in Terminal (a prompt Control Room can't read: its card's "Open in Terminal"). Mac only.
+    // A Terminal already showing that lane comes to the front instead of a second one (SPEC "Menu bar icon" › Agents).
     laneOpen: wrap(async (key) => {
       if (!deps.validKey(key) || !deps.session) throw new Error("Unknown agent.");
+      const tty = deps.tmux ? laneClientTty(await deps.tmux(["list-clients", "-F", LANE_CLIENTS_FMT]).catch(() => ""), deps.session, String(key)) : null;
+      if (tty && String(await osascript(focusTtyScript(tty)).catch(() => "")).trim() === "found") return { reused: true };
       await osascript(laneTerminalScript(deps.session, String(key), deps.tmuxBin));
       return {};
     }),
@@ -158,7 +161,7 @@ function startRuns({ run, timers = globalThis, log = (m) => console.error("runs:
   const every = timers.setInterval(maintain, MAINTAIN_MS);
   const notes = note ? createRunNotes({ runner, ...note, timers, ...(now ? { now } : {}) }) : null;
   if (notes) notes.start();
-  return { runner, notes, api: registerRunActions({ ...deps, runner, notes }).api, stop: () => { timers.clearInterval(every); if (notes) notes.stop(); } };
+  return { runner, notes, api: registerRunActions({ ...deps, tmux: run, runner, notes }).api, stop: () => { timers.clearInterval(every); if (notes) notes.stop(); } };
 }
 
 module.exports = { registerRunActions, startRuns, TOKEN_TTL, PHONE_TOKEN_TTL, MAINTAIN_MS };

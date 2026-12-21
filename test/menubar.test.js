@@ -244,3 +244,27 @@ test("main hands each Devices click on: the panel by kind, and a removal only af
   assert.match(src, /if \(r && r\.response === 0\) go\(\);/);
   assert.match(src, /phone\.auth\.onPhones\(\(\) => bar\.refresh\(\{ phones: phonesNow\(\) \}\)\)/);
 });
+
+// Agents in the menu (ruled 2026-12-21): a row per agent, its state under its name, a click opens its Terminal.
+test("agent rows: roster order, state words, only this Mac's live panes can open", () => {
+  const names = { A: "Graphics", B: "B Books", C: "Notes" };
+  const agents = { A: { status: "working" }, B: { status: "needs" }, C: { status: "read", running: false } };
+  const rows = M.agentRows({ agents, names, local: ["A", "B", "C"] });
+  assert.deepEqual(rows.map((r) => [r.key, r.label, r.sublabel, r.enabled]),
+    [["A", "Graphics", "Working", true], ["B", "B Books", "Waiting on you", true], ["C", "Notes", "Offline", false]]);
+  assert.equal(M.agentRows({ agents, names, local: ["B"] })[0].enabled, false, "no pane here: listed, not openable");
+  assert.equal(M.agentState({ status: "done" }), "Idle");
+  const ids = M.menuModel({ agents, names, local: ["A"] }).map((r) => (r.sep ? "-" : r.id));
+  assert.deepEqual(ids.slice(0, 6), ["status", "-", "agent", "agent", "agent", "-"]);
+  assert.ok(!M.menuModel({}).some((r) => r.id === "agent"), "no agents: no rows and no extra line");
+});
+
+test("tray draws an agent's state as the row's sublabel", () => {
+  let tpl = null;
+  const bar = createMenuBar({ Tray: class { setToolTip() {} setContextMenu() {} setTitle() {} }, Menu: { buildFromTemplate: (t) => { tpl = t; return t; } },
+    nativeImage: { createFromPath: () => ({ isEmpty: () => false, setTemplateImage() {} }) }, iconFile: "x" });
+  bar.start({ agents: { A: { status: "working" } }, names: { A: "Graphics" }, local: ["A"] });
+  const row = tpl.find((i) => i.label === "Graphics");
+  assert.equal(row.sublabel, "Working");
+  assert.equal(row.enabled, true);
+});

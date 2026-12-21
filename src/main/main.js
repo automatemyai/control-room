@@ -1161,7 +1161,7 @@ function setRestarter(value) {
 function schedulePush() {
   dirty = false;
   if (pushTimer) return;
-  pushTimer = setTimeout(() => { pushTimer = null; const s = snapshot(); send("cr:state", s); setBadge(s.agents); if (menuBar) menuBar.refresh({ agents: s.agents, link: s.link, update: s.update }); }, 80);
+  pushTimer = setTimeout(() => { pushTimer = null; const s = snapshot(); send("cr:state", s); setBadge(s.agents); if (menuBar) menuBar.refresh({ agents: s.agents, ...menuAgents(), link: s.link, update: s.update }); }, 80);
 }
 
 // Dock badge: how many agents wait on the user (needs-you only); no badge at zero. No notifications.
@@ -1174,6 +1174,12 @@ function setBadge(agents) {
 }
 
 function validKey(k) { return typeof k === "string" && KEYS.has(k); }
+// The menu bar's agent rows (lib/menubar.js agentRows): shown names in roster order, remote agents left out, and the
+// keys with a pane on this Mac (only those open in Terminal).
+function menuAgents() {
+  const list = AGENTS.filter((a) => !(remote && remote.remoteKeys.has(a.key)));
+  return { names: Object.fromEntries(list.map((a) => [a.key, agentName(a.key)])), local: list.filter((a) => (tmuxAgents.get(a.key) || {}).paneId).map((a) => a.key) };
+}
 function agentName(key) { const a = AGENTS.find((x) => x.key === key); return a ? (a.letter ? `${a.letter} ${a.name}` : a.name) : key; }
 
 // The window.cr state calls (state-api.js): one function each, for the window's IPC door and the phone's.
@@ -2235,8 +2241,11 @@ app.whenReady().then(async () => {
       }, () => { asking = false; });
     };
     const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
+      title: MBW.waitingTitle, // how many agents wait on the user, beside the icon (nothing at zero)
       onClick: (id, row) => {
-        if (id === "pair") pairPanel.show("mac");
+        // An agent's row: Terminal on its tmux window, or the one already showing it brought forward (run-actions laneOpen).
+        if (id === "agent") Promise.resolve(runs.api.laneOpen(row.key)).then((r) => { if (!r || r.ok !== true) say({ message: `Couldn't open ${row.label}`, detail: (r && r.error) || "" }); });
+        else if (id === "pair") pairPanel.show("mac");
         else if (id === "pairPhone") pairPanel.show("phone");
         else if (id === "unlink") unlinkMac(row.name);
         else if (id === "forgetPhone") removePhone(row);
@@ -2255,7 +2264,7 @@ app.whenReady().then(async () => {
         }
       } });
     const s = snapshot();
-    if (bar.start({ agents: s.agents, link: s.link, update: s.update, phones: phonesNow() })) menuBar = bar;
+    if (bar.start({ agents: s.agents, ...menuAgents(), link: s.link, update: s.update, phones: phonesNow() })) menuBar = bar;
     if (phone && phone.auth) phone.auth.onPhones(() => bar.refresh({ phones: phonesNow() })); // a phone paired or removed: the list follows
     app.on("will-quit", () => { pairPanel.close(); bar.stop(); });
     // Set up from the first-open page ("This Mac only runs agents"): its last step is the code, shown once.

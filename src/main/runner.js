@@ -134,6 +134,25 @@ function laneTerminalScript(session, key, tmuxBin) {
     "-e", "activate", "-e", "end tell"];
 }
 
+// Reuse a Terminal already showing that lane (SPEC "Menu bar icon" › Agents): tmux's clients, one per line as
+// LANE_CLIENTS_FMT prints them, → the tty of one whose session is the lanes' session or one grouped with it and whose
+// current window is that lane's, else null.
+const LANE_CLIENTS_FMT = "#{client_tty}\t#{session_name}\t#{session_group}\t#{window_name}";
+function laneClientTty(out, session, key) {
+  for (const line of String(out || "").split("\n")) {
+    const [tty, name, group, win] = line.split("\t");
+    if (/^\/dev\/ttys\d{1,4}$/.test(tty || "") && (name === session || group === session) && win === key) return tty;
+  }
+  return null;
+}
+// Brings the Terminal tab on that tty to the front; prints "found", or "none" when no Terminal tab has it (another app's).
+function focusTtyScript(tty) {
+  if (!/^\/dev\/ttys\d{1,4}$/.test(String(tty))) throw new Error("Bad tty.");
+  return ["-e", 'tell application "Terminal"', "-e", "repeat with w in windows", "-e", "repeat with t in tabs of w",
+    "-e", `if tty of t is "${tty}" then`, "-e", "set selected of t to true", "-e", "set index of w to 1", "-e", "activate",
+    "-e", 'return "found"', "-e", "end if", "-e", "end repeat", "-e", "end repeat", "-e", 'return "none"', "-e", "end tell"];
+}
+
 // A saved record, or null when anything is off. endedAt / seenAttachedAt (cleanup's clock) only when saved.
 function parseRecord(text) {
   let r;
@@ -442,5 +461,5 @@ class Runner {
   }
 }
 
-module.exports = { Runner, WRAPPER, batchScript, windowArgs, laneMarks, pipeArgs, terminalScript, laneTerminalScript, parseRecord, parseExit, files, validId, target, stripAnsi, shq,
+module.exports = { Runner, WRAPPER, batchScript, windowArgs, laneMarks, pipeArgs, terminalScript, laneTerminalScript, LANE_CLIENTS_FMT, laneClientTty, focusTtyScript, parseRecord, parseExit, files, validId, target, stripAnsi, shq,
   waitingForInput, secretPrompt, hiddenPrompt, echoOff, cleanupDue, pruneSelect, replyArgs, WAIT_MS, KEEP_MS, MAX_REPLY };
