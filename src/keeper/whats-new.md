@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.100
+- [everyone] Opening a file from a chat in the mail sidebar shows the file with its close button, instead of an empty box with no way out.
+
 ## 0.1.99
 - [everyone] An agent whose Claude Code restart hit background work Control Room couldn't see stays queued and tries again every 5 minutes, instead of waiting for another Restart tap.
 

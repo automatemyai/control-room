@@ -709,3 +709,12 @@ test("Settings: this add-on words its parts of the shared page (core names neith
   assert.match(rd("page-aquarium.js"), /settingsSection\(\{ id: "sidetank", label: "Missive Aquarium", page: "Missive", head: "Aquarium",/);
   assert.deepEqual([S.pageOf("mailsidebar"), S.pageOf("sidetank")], ["mail", "mail"]);
 });
+
+// His 12-21 report: a file card in the sidebar opened an empty viewer with no way out. files.js drew its close button
+// with util.js's ICON, which this page never loads, so the draw threw before the head and buttons. files.js must stand
+// on the scripts this page does load: no bare util.js ICON.
+test("Missive sidebar: the file viewer uses no util.js icon (the page has no util.js)", () => {
+  const files = fs.readFileSync(path.join(__dirname, "../../../renderer/files.js"), "utf8").replace(/\/\/.*$/gm, "");
+  assert.ok(!/(^|[^A-Za-z0-9_$])ICON\./.test(files), "files.js reaches for util.js ICON");
+  assert.match(files, /data-fv-close aria-label="Close" title="Close \(Esc\)">\$\{FC_ICON\.close\}/);
+});

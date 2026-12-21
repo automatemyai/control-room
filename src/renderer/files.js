@@ -47,6 +47,9 @@ const FC_ICON = {
   open: fcSvg('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', 16),
   prev: fcSvg('<path d="m15 5-7 7 7 7"/>', 18),
   next: fcSvg('<path d="m9 5 7 7-7 7"/>', 18),
+  // Its own copy of util.js ICON.close: the mail sidebar's page loads files.js without util.js, and a missing icon there
+  // threw mid-draw, leaving an empty viewer with no way out (his 12-21 report).
+  close: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
 };
 const fcKindIcon = (i) => `<span class="fc-ic fc-k-${esc(i.kind)}">${FC_ICON[i.kind] || FC_ICON.other}</span>`;
 const fcMeta = (i, where) => [i.ext ? String(i.ext).toUpperCase() : "File", FC.fmtSize(i.size), where ? i.where : ""].filter(Boolean).join(" · ");
@@ -333,7 +336,7 @@ function fvShow(idx, code) {
   v.el.querySelector("[data-fv-head]").innerHTML = `<span class="fv-grab" aria-hidden="true"></span>${fcKindIcon(i)}` +
     `<span class="fv-h"><span class="fv-name" title="${esc(i.name)}">${esc(FC.midName(i.name, 60))}</span>` +
     `<span class="fv-meta">${esc(fcMeta(i, true))}</span></span>${typeof pnHeadHtml === "function" ? pnHeadHtml(v, id, notable) : ""}${seg}${count}` +
-    `<button type="button" class="fv-x" data-fv-close aria-label="Close" title="Close (Esc)">${ICON.close}</button>`;
+    `<button type="button" class="fv-x" data-fv-close aria-label="Close" title="Close (Esc)">${FC_ICON.close}</button>`;
   const body = v.el.querySelector("[data-fv-body]");
   body.style.transition = ""; body.style.transform = "";
   body.innerHTML = fvBodyHtml(id, i, paged);
