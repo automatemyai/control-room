@@ -210,6 +210,9 @@ function createStateApi(d) {
     selfCheckRun: async () => (d.selfCheck ? { ok: true, result: await d.selfCheck.run("manual") } : { ok: false, error: "The self-check is off." }),
     // The "Claude Code up to date" card's button, either door: "update" | "switch" | "restart" (the folder card's are the app window's) → { ok, note }.
     claudeAct: async (act) => (d.claudeAct ? d.claudeAct(String(act || "").slice(0, 10)) : { ok: false, error: "The self-check is off." }),
+    // Settings › Claude Code updates (the Mac's window only): → { ok, pick: "off" | "stable" | "latest", unset } / set → { ok, pick }.
+    claudeUpdatesGet: async () => (d.claudeUpdatesGet ? d.claudeUpdatesGet() : { ok: false, error: "Not available here." }),
+    claudeUpdatesSet: async (pick) => (d.claudeUpdatesSet ? d.claudeUpdatesSet(String(pick || "").slice(0, 10)) : { ok: false, error: "Not available here." }),
     selfCheckDismiss(runId) { if (d.selfCheck && Number.isFinite(runId)) d.selfCheck.dismiss(runId); },
     // Robots (SPEC "Robots"): the user's Mac automations, read only, both doors; asked when the panel opens.
     robots: async () => (d.robots ? d.robots.list() : { at: Date.now(), robots: [] }),
@@ -638,6 +641,8 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:selfcheck-keeper", (e, id) => (app(e) ? api.selfCheckKeeper(id) : NOT_APP));
   ipc.handle("cr:selfcheck-reviewed", (e, id) => (app(e) ? api.selfCheckReviewed(id) : NOT_APP));
   ipc.handle("cr:claude-act", (e, act) => (app(e) ? api.claudeAct(act) : NOT_APP));
+  ipc.handle("cr:claude-updates", (e) => (app(e) ? api.claudeUpdatesGet() : NOT_APP));
+  ipc.handle("cr:claude-updates-set", (e, pick) => (app(e) ? api.claudeUpdatesSet(pick) : NOT_APP));
   ipc.on("cr:selfcheck-dismiss", (_e, runId) => api.selfCheckDismiss(runId));
   ipc.on("cr:focus", (_e, key) => api.focus(key));
   ipc.on("cr:activity", () => api.activity());

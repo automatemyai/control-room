@@ -881,6 +881,9 @@
     selfCheckKeeper: (id) => call("selfCheckKeeper", [id]), // "Send to <keeper>": a lane send, like the phone's own
     selfCheckReviewed: notHere,
     claudeAct: (act) => call("claudeAct", [act]), // the Claude Code card: update / switch / restart, fixed commands on the Mac
+    // Settings › Claude Code updates (Off / Stable / Latest) is the Mac's Settings only.
+    claudeUpdates: notHere,
+    claudeUpdatesSet: notHere,
     selfCheckDismiss: (runId) => fire("selfCheckDismiss", [runId]),
     // Updates (update.js): the user's tap on "Update" when the Mac's main is newer asks the Mac to relaunch (the same
     // function as the Mac's button); a page-only update is this page's own reload. The × is kept on the phone.

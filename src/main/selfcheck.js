@@ -56,9 +56,15 @@ function claudeVersion(bins = require("./claudebin").claudeBins(), env = process
   });
 }
 
-// The newest stable Claude Code (a public URL; nothing about this Mac is sent). null when offline or odd.
+// The newest Claude Code on the channel Settings › Claude Code updates chose (lib/claudeupdates.js: Off and Stable read
+// stable, Latest reads latest; a public URL, nothing about this Mac is sent). null when offline or odd.
 const NEWEST_URL = "https://downloads.claude.ai/claude-code-releases/stable";
-async function newestVersion(url = NEWEST_URL) {
+function chosenChannel(home = os.homedir()) {
+  let s = null;
+  try { s = JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8")); } catch { s = null; }
+  return require("../lib/claudeupdates").channelOf(require("../lib/claudeupdates").updatesPick(s));
+}
+async function newestVersion(url = require("../lib/claudeupdates").CHANNEL_URL[chosenChannel()] || NEWEST_URL) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
     return r.ok ? SC.parseVersion((await r.text()).slice(0, 200)) : null;
@@ -136,7 +142,8 @@ function createSelfCheck(d) {
     // 1. version
     const version = await installedVersion();
     checks.push(SC.versionCheck(version, sessions.map((s) => s && s.version), w));
-    const newest = await (d.newest ? d.newest() : newestVersion());
+    const channel = d.newest ? "stable" : chosenChannel(home);
+    const newest = await (d.newest ? d.newest() : newestVersion(require("../lib/claudeupdates").CHANNEL_URL[channel]));
     // The pids the update queue holds (lib/updatequeue.js markers): those agents are already set to restart.
     let queuedPids = new Set();
     try {
@@ -144,7 +151,7 @@ function createSelfCheck(d) {
       const ms = await Promise.all((await fs.promises.readdir(dir)).filter((n) => /^\d+\.json$/.test(n)).map((n) => readJson(path.join(dir, n))));
       queuedPids = new Set(ms.map((m) => UQ.readMarker(m)).filter(Boolean).map((m) => m.pid));
     } catch { queuedPids = new Set(); }
-    checks.push(SC.currentCheck(version, newest, sessions.map((s) => s && s.version), w, installOf(), lanes.map((l) => queuedPids.has(l.pid))));
+    checks.push(SC.currentCheck(version, newest, sessions.map((s) => s && s.version), w, installOf(), lanes.map((l) => queuedPids.has(l.pid)), channel));
     // The field report's evidence logs (main.js): counts only, never the saved screens.
     // A "Mark reviewed" time (reviewed-through.json) later than 24 h ago starts that check's count instead.
     const daySince = start - SC.EVENTS_WINDOW_MS, rev = SC.reviewedTimes(await readJson(path.join(home, ".control-room", SC.REVIEWED_FILE)));
@@ -358,4 +365,4 @@ function createSelfCheck(d) {
   };
 }
 
-module.exports = { createSelfCheck, claudeVersion, newestVersion, toolsNow, LAUNCH_DELAY_MS };
+module.exports = { createSelfCheck, claudeVersion, newestVersion, chosenChannel, toolsNow, LAUNCH_DELAY_MS };

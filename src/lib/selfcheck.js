@@ -117,7 +117,9 @@ function compareVersions(a, b) {
 // when lanes still run an older binary (idle ones restart on the click). Updates turned off: no button (a setting).
 // queued[i]: lane i is already in the update queue (lib/updatequeue.js): while every older lane is, the card says so
 // and offers no button.
-function currentCheck(version, newest, laneVersions = [], w = null, inst = null, queued = []) {
+// channel: "stable" | "latest", the one Settings › Claude Code updates chose (lib/claudeupdates.js channelOf); newest is
+// that channel's version.
+function currentCheck(version, newest, laneVersions = [], w = null, inst = null, queued = [], channel = "stable") {
   const name = "Claude Code up to date";
   if (!version || !newest) return check("version-current", name, "unknown", !version ? "no installed version" : "the newest version could not be fetched");
   // An npm install can run ahead of the stable channel (12-08: installed 2.1.337, stable 2.1.332), and the card then
@@ -129,7 +131,7 @@ function currentCheck(version, newest, laneVersions = [], w = null, inst = null,
   const lanes = older ? `; ${plural(older, wordsOf(w).one, wordsOf(w).many)} on an older version: restart when idle` : "";
   const how = inst && !inst.ok && inst.why ? `; install: ${inst.why}` : "";
   const stale = compareVersions(version, newest) < 0;
-  const head = ahead ? `installed ${version} (newer than stable ${newest})` : `installed ${version} · newest ${newest}`;
+  const head = ahead ? `installed ${version} (newer than ${channel === "latest" ? "latest" : "stable"} ${newest})` : `installed ${version} · newest ${newest}`;
   if (!stale && !older) return check("version-current", name, "pass", `${head}${how}`);
   // Field report 2026-12-20: "1 thing needs a look" with nothing for anyone to do — the installed copy is current and
   // every older lane is already queued to restart. That passes; the queue shows only in its Details.

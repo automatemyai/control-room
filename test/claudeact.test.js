@@ -168,3 +168,52 @@ test("every action a card can ask for is one main accepts: the check's, main's b
   assert.match(body.slice(0, 400), /if \(!CA\.ACTS\.includes\(act\)\) return \{ ok: false, error: "Unknown action\." \};/);
   assert.doesNotMatch(body.slice(0, 400), /\]\.includes\(act\)/);
 });
+
+// The switch's second half (field report 2026-12-15): a launcher still running npm's copy is pointed at the native one.
+function fakeFs(links) {
+  const calls = [];
+  const d = {
+    home: "/H", env: { PATH: "/usr/bin" },
+    launchers: ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/H/.local/bin/claude"],
+    realpath: (p) => { if (!(p in links)) throw new Error("ENOENT"); return links[p]; },
+    isFile: (p) => p === "/opt/homebrew/bin/npm",
+    symlink: (target, p) => { calls.push(["ln", target, p]); links[p] = links[target]; },
+    run: async (bin, args) => { calls.push([bin, ...args]); return ""; },
+    install: () => ({ bin: "/opt/homebrew/bin/claude", ok: true }),
+  };
+  return { d, calls };
+}
+const NATIVE = "/H/.local/share/claude/versions/2.1.356";
+const NPM = "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe";
+
+test("repointLaunchers: npm's launcher is uninstalled, then linked to the native copy and read back", async () => {
+  const { d, calls } = fakeFs({ "/opt/homebrew/bin/claude": NPM, "/H/.local/bin/claude": NATIVE });
+  const r = await CA.repointLaunchers(d);
+  assert.deepEqual(r, { ok: true, moved: ["/opt/homebrew/bin/claude"] });
+  assert.deepEqual(calls, [["/opt/homebrew/bin/npm", "uninstall", "-g", "@anthropic-ai/claude-code"], ["ln", "/H/.local/bin/claude", "/opt/homebrew/bin/claude"]]);
+});
+
+test("repointLaunchers: no native copy → refused, nothing touched; a non-npm launcher is left alone", async () => {
+  const a = fakeFs({ "/opt/homebrew/bin/claude": NPM });
+  assert.equal((await CA.repointLaunchers(a.d)).ok, false);
+  assert.deepEqual(a.calls, []);
+  const b = fakeFs({ "/opt/homebrew/bin/claude": "/opt/homebrew/Caskroom/claude-code/claude", "/H/.local/bin/claude": NATIVE });
+  assert.deepEqual(await CA.repointLaunchers(b.d), { ok: true, moved: [] });
+  assert.deepEqual(b.calls, []);
+});
+
+test("repointLaunchers: a link that doesn't read back as the native copy is an error", async () => {
+  const { d } = fakeFs({ "/opt/homebrew/bin/claude": NPM, "/H/.local/bin/claude": NATIVE });
+  d.symlink = () => {};
+  const r = await CA.repointLaunchers(d);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /still doesn't run the self-updating copy/);
+});
+
+test("switchInstall runs the installer, then the launchers, then checks", async () => {
+  const { d, calls } = fakeFs({ "/opt/homebrew/bin/claude": NPM, "/H/.local/bin/claude": NATIVE });
+  const r = await CA.switchInstall(d, "curl x | bash -s stable");
+  assert.equal(r.ok, true);
+  assert.deepEqual(calls[0], ["/bin/bash", "-c", "curl x | bash -s stable"]);
+  assert.equal(calls.length, 3);
+});

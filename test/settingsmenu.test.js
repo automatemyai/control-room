@@ -8,11 +8,11 @@ const fs = require("fs");
 const path = require("path");
 const S = require("../src/lib/settingsmenu");
 
-const ALL = ["account", "agents", "claudeapp", "usage", "alerts", "appearance", "appicon", "shortcuts", "lanepower", "updates", "about", "folders", "devices", "mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
+const ALL = ["account", "agents", "claudeapp", "claudeupdates", "usage", "alerts", "appearance", "appicon", "shortcuts", "lanepower", "updates", "about", "folders", "devices", "mac", "devservers", "browsers", "desk", "mailsidebar", "sidetank", "phone", "laptop", "selfcheck"];
 
 test("layout: most-used first, in groups; what this door lacks is left out and an empty group dropped", () => {
   assert.deepEqual(S.layout(ALL), [
-    { label: "Claude", ids: ["account", "agents", "claudeapp", "usage"] },
+    { label: "Claude", ids: ["account", "agents", "claudeapp", "claudeupdates", "usage"] },
     { label: "General", ids: ["appearance", "alerts", "shortcuts", "lanepower", "updates", "about"] },
     { label: "Your Mac", ids: ["mac", "devservers", "browsers", "folders", "selfcheck"] },
     { label: "Devices", ids: ["devices", "laptop"] },
@@ -451,4 +451,14 @@ test("a page named by its sections: the name is the first part's `page`, each he
   ctx.settingsSections = { appearance: sec("appearance"), appicon: sec("appicon", { head: "Ignored", page: "Ignored too" }) };
   p = ctx.smPage("appicon");
   assert.deepEqual([p.id, p.label, p.heads.appicon], ["appearance", "APPEARANCE", "App icon"], "a core page is worded by core alone");
+});
+
+test("Claude Code updates: the Mac's page, Off / Stable / Latest, and the switch offered only where a channel can't reach", () => {
+  const menu = fs.readFileSync(path.join(__dirname, "../src/renderer/settings-menu.js"), "utf8");
+  assert.match(menu, /id: "claudeupdates", label: "Claude Code updates",/);
+  assert.match(menu, /function cuHtml\(\) \{\n  if \(window\.CR_PHONE \|\| typeof window\.cr\.claudeUpdates !== "function"\) return "";/, "the Mac's alone");
+  assert.match(menu, /\["off", "Off", [\s\S]*?\["stable", "Stable", [^\n]*Recommended\.[\s\S]*?\["latest", "Latest", /, "three picks, Stable recommended");
+  assert.match(menu, /const stuck = cuState\.pick !== "off" && \(cuState\.why === "npm" \|\| cuState\.why === "other"\);/, "Off never offers the switch");
+  assert.match(menu, /window\.cr\.claudeAct\("switch"\)/, "the self-check's own switch");
+  assert.match(menu, /claudeupdates: '<path/, "its icon");
 });

@@ -56,6 +56,7 @@ const SM_ICON = {
   folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   mail: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
   claudeapp: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M10.5 9.5a2.2 2.2 0 0 1 3 0M8.8 7.6a4.6 4.6 0 0 1 6.4 0M12 12h.01"/>',
+  claudeupdates: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>',
   selfcheck: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   updates: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
   shortcuts: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
@@ -573,6 +574,73 @@ settingsSection({
     return true;
   },
   click: (e, el) => rcClick(e, el) || undefined,
+});
+
+// ---------- Claude Code updates (SPEC "Settings menu" › Claude Code updates; the Mac only) ----------
+// Off / Stable / Latest: Claude Code's own channel keys in ~/.claude/settings.json (main/claudeupdates.js). Stable is
+// Control Room's default (his ruling 2026-12-22). A channel chosen on a copy that can't update itself (installed with
+// npm, or put there by hand) offers the switch to the self-updating version first: the self-check's own claudeAct.
+const CU_PICKS = [
+  ["off", "Off", "Stays on the version it has."],
+  ["stable", "Stable", "About a week behind, skips versions with major problems. Recommended."],
+  ["latest", "Latest", "Every new version as soon as it ships."],
+];
+let cuState = null, cuNote = "", cuBusy = false;
+const cuWord = (pick) => (CU_PICKS.find(([v]) => v === pick) || [])[1] || "";
+function cuHtml() {
+  if (window.CR_PHONE || typeof window.cr.claudeUpdates !== "function") return "";
+  if (!cuState) return smCard("", `<div class="sm-note">Reading…</div>`);
+  if (!cuState.ok) return smCard("", `<div class="sm-note">${esc(cuState.error || "Couldn't read the setting.")}</div>`);
+  const rows = CU_PICKS.map(([v, label, why]) => smRow(`data-cu="${v}"`, label, smCheck(cuState.pick === v), why)).join("");
+  const stuck = cuState.pick !== "off" && (cuState.why === "npm" || cuState.why === "other");
+  const sw = stuck ? smCard("", smAct(`data-cu-switch${cuBusy ? " disabled" : ""}`, "This copy of Claude Code can't update itself",
+    cuBusy ? "Switching…" : "Switch to the self-updating version")) : "";
+  return smCard("", rows) + sw + (cuNote ? `<div class="sm-note">${esc(cuNote)}</div>` : "");
+}
+function cuRedraw(el) {
+  const sec = el && el.querySelector('[data-sec="claudeupdates"]');
+  if (sec) sec.innerHTML = cuHtml();
+  const v = el && el.querySelector(".sm-phead .sm-v");
+  if (v && el.dataset.page === "claudeupdates") v.textContent = cuWord(cuState && cuState.pick);
+}
+async function cuLoad(el) {
+  let r = null;
+  try { r = await window.cr.claudeUpdates(); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  cuState = r || { ok: false, error: "The Mac did not answer." };
+  cuRedraw(el);
+}
+
+settingsSection({
+  id: "claudeupdates", label: "Claude Code updates",
+  value: () => (window.CR_PHONE ? "" : cuWord(cuState && cuState.ok && cuState.pick)),
+  html: () => cuHtml(),
+  fill(el) { if (!window.CR_PHONE && typeof window.cr.claudeUpdates === "function") cuLoad(el); },
+  click(e, el) {
+    if (e.target.closest("[data-cu-switch]")) {
+      if (cuBusy) return "keep";
+      cuBusy = true; cuNote = ""; cuRedraw(el);
+      (async () => {
+        let r = null;
+        try { r = await window.cr.claudeAct("switch"); } catch (err) { r = { ok: false, error: String(err && err.message || err) }; }
+        cuBusy = false; cuNote = (r && (r.note || r.error)) || "The Mac did not answer.";
+        await cuLoad(el);
+      })();
+      return "keep";
+    }
+    const b = e.target.closest("[data-cu]");
+    if (!b || !cuState || !cuState.ok) return "keep";
+    const pick = b.dataset.cu;
+    if (pick === cuState.pick) return "keep";
+    const was = cuState.pick;
+    cuState = { ...cuState, pick }; cuNote = ""; cuRedraw(el);
+    (async () => {
+      let r = null;
+      try { r = await window.cr.claudeUpdatesSet(pick); } catch (err) { r = { ok: false, error: String(err && err.message || err) }; }
+      if (!r || !r.ok) { cuState = { ...cuState, pick: was }; cuNote = `Not changed: ${(r && r.error) || "the Mac did not answer."}`; cuRedraw(el); return; }
+      await cuLoad(el);
+    })();
+    return "keep";
+  },
 });
 
 // Open at login (SPEC "Quit and restart" › Open at login; the Mac only): one switch, first on the page. Main runs the

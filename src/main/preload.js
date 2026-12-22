@@ -301,6 +301,9 @@ contextBridge.exposeInMainWorld("cr", {
   selfCheckDismiss: (runId) => ipcRenderer.send("cr:selfcheck-dismiss", runId),
   // The "Claude Code up to date" card's button: "switch" (the installer, up to 10 min) | "restart" (idle lanes) → { ok, note }.
   claudeAct: (act) => ipcRenderer.invoke("cr:claude-act", act),
+  // Settings › Claude Code updates: → { ok, pick: "off" | "stable" | "latest" }; set(pick) writes Claude Code's own keys.
+  claudeUpdates: () => ipcRenderer.invoke("cr:claude-updates"),
+  claudeUpdatesSet: (pick) => ipcRenderer.invoke("cr:claude-updates-set", pick),
   // Updates (SPEC "Updates"): the rail pill's "Update" click (main reloads the window or relaunches the app, as needed)
   // and its × for that build (id).
   updateApply: () => ipcRenderer.invoke("cr:update-apply"),

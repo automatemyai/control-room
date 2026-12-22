@@ -279,6 +279,7 @@ let freshRestart = null;            // Start yourself over (lib/freshrestart.js)
 let updateQueue = null;             // Restart at next idle (lib/updatequeue.js): { add(lanes, version), tick() } (whenReady)
 let selfSwitch = null;              // no lanes watchdog: the model switch's own restarter { tick(), result(key) } (whenReady)
 let claudeAct = null;               // the self-check card's Switch / Restart idle buttons (claudeact.js), set at whenReady
+let claudeUpdates = null;           // Settings › Claude Code updates (claudeupdates.js): { get(), set(pick), ensureDefault() }, set at whenReady (Mac only)
 let workflows = null;               // the workflows add-on (src/addons/workflows/main.js): open runs read from their folders; null when off
 let robots = null;                  // The user's Mac automations, read only (robots.js)
 let outside = null;                 // outside messages: partners' message services sorted to agents, read only (addons/messages)
@@ -1238,6 +1239,22 @@ const stateApi = createStateApi({
     return { version, news: require("../lib/whatsnew").news(text, { version, addons: [...ADDON_ON], phone: !!CONFIG.phoneHost() }) };
   },
   claudeAct: (act) => (claudeAct ? claudeAct(act) : { ok: false, error: "Control Room is still starting." }),
+  // why: the found copy's install state (claudebin.install(): null = keeps itself up to date, "npm" / "other" / "off" /
+  // "missing"); the row offers the switch when a channel is chosen and the copy can't update itself.
+  claudeUpdatesGet: () => {
+    if (!claudeUpdates) return { ok: false, error: "Control Room is still starting." };
+    const g = claudeUpdates.get();
+    if (!g.ok) return g;
+    let why = null;
+    try { why = require("./claudebin").install().why; } catch { why = null; }
+    return { ...g, why };
+  },
+  claudeUpdatesSet: async (pick) => {
+    if (!claudeUpdates) return { ok: false, error: "Control Room is still starting." };
+    const r = await claudeUpdates.set(pick);
+    if (r.ok && selfCheck) selfCheck.run("manual").catch(() => {}); // the up-to-date card compares against the chosen channel
+    return r;
+  },
   get robots() { return robots; },
   get outside() { return outside; },
   fed, notes,
@@ -1662,6 +1679,14 @@ app.whenReady().then(async () => {
       },
     };
   }
+  // Settings › Claude Code updates (SPEC "Settings menu"): Claude Code's own channel keys in ~/.claude/settings.json.
+  // A Mac where nobody chose yet gets Control Room's default, Stable, once (his ruling 2026-12-22 4:55 PM).
+  if (!devSnapshot.snapshotMode() && !DEVICE_ONLY) {
+    claudeUpdates = require("./claudeupdates").createClaudeUpdates({ home: os.homedir(), files: require("./account-io").files,
+      exists: (p) => fs.existsSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
+      version: () => Promise.resolve(require("./selfcheck").claudeVersion()).catch(() => null) });
+    claudeUpdates.ensureDefault().catch(() => {});
+  }
   // The "Claude Code up to date" card's buttons (claudeact.js), the user's click only; the self-check runs again after.
   let acting = false;
   claudeAct = async (act) => {
@@ -1684,9 +1709,15 @@ app.whenReady().then(async () => {
         return { ok: r.ok, note: r.ok ? `Updated to ${r.version}.` : r.error };
       }
       if (act === "switch") {
-        const r = await CA.switchInstall({ install: () => CB.install(),
-          run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20 },
-            (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))) }, require("./onboard").INSTALL_CMD);
+        // The installer's TARGET is the chosen channel (stable / latest); then every usual launcher still running npm's
+        // copy is pointed at the self-updating one (claudeact.js repointLaunchers).
+        const channel = require("./selfcheck").chosenChannel();
+        const r = await CA.switchInstall({ install: () => CB.install(), home: os.homedir(), env: process.env,
+          launchers: require("../lib/onboard").claudeBins(os.homedir(), {}),
+          realpath: (p) => fs.realpathSync(p), isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
+          symlink: (target, p) => { try { fs.unlinkSync(p); } catch (e) { if (e.code !== "ENOENT") throw e; } fs.symlinkSync(target, p); },
+          run: (bin, args, opts) => new Promise((resolve, reject) => execFile(bin, args, { timeout: opts.timeout, maxBuffer: 8 << 20, env: opts.env },
+            (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)))) }, `${require("./onboard").INSTALL_CMD} -s ${channel}`);
         return { ok: r.ok, note: r.ok ? "Switched: Claude Code now keeps itself up to date." : r.error };
       }
       // A lane restarts onto what is installed, which can run ahead of stable (npm: 2.1.337 vs 2.1.332, 12-08): the newer.

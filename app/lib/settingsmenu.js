@@ -7,7 +7,7 @@
 // id, or a PAGES key that draws several sections as one page. A page with nothing on this door is left out, and a
 // group left empty is dropped.
 const GROUPS = [
-  { label: "Claude", ids: ["account", "agents", "claudeapp", "usage"] },
+  { label: "Claude", ids: ["account", "agents", "claudeapp", "claudeupdates", "usage"] },
   { label: "General", ids: ["appearance", "alerts", "shortcuts", "lanepower", "updates", "about"] },
   { label: "Your Mac", ids: ["mac", "devservers", "browsers", "folders", "selfcheck"] },
   { label: "Devices", ids: ["devices", "macs", "laptop"] },

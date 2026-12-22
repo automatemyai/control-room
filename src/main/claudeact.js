@@ -2,7 +2,8 @@
 // The self-check's "Claude Code up to date" card buttons (SPEC "Self-check"; field report 2026-12-08), each on the
 // user's click only:
 // - switch: Anthropic's installer (the first-open page's same command), so a copy that never updates itself is replaced
-//   by the self-updating one; the old copy is left where it is.
+//   by the self-updating one, on the channel Settings › Claude Code updates chose; a launcher still running an npm copy
+//   is then pointed at it (repointLaunchers).
 // - restart: the card's click only queues (lib/updatequeue.js, main.js updateQueue); each queued lane, once idle, goes
 //   through restartOne below: exits and resumes ITS OWN session (`--resume <id>`, never --continue: many lanes share one
 //   folder) on the newest binary.
@@ -24,15 +25,55 @@ const EXIT_DIALOG = /Exit and stop tasks/;
 const BG_WORK = "background work running";
 const tail = (s, n = 6) => String(s || "").trim().split("\n").slice(-n).join("\n");
 
-// deps: { run(bin, args, opts) → Promise<stdout> (rejects with .stdout/.stderr), install() → { bin, ok, why } }
+// deps: { run(bin, args, opts) → Promise<stdout> (rejects with .stdout/.stderr), install() → { bin, ok, why } }, and for
+// the launchers (optional: without them the installer alone runs): home, launchers [paths], realpath(p), isFile(p),
+// symlink(target, p) (replaces p), env.
+// Field report 2026-12-15 (and this Mac 12-22): the installer alone fixed nothing, because /opt/homebrew/bin/claude, the
+// copy every shell and launcher finds first, still ran npm's copy. So after it, each such launcher is pointed at the
+// self-updating one (repointLaunchers).
 async function switchInstall(d, cmd) {
   let out = "";
   try { out = await d.run("/bin/bash", ["-c", cmd], { timeout: INSTALL_TIMEOUT_MS }); }
   catch (e) { return { ok: false, error: "The installer didn't finish.", out: tail(e && (e.stderr || e.stdout || e.message)) }; }
+  if (d.launchers) {
+    const p = await repointLaunchers(d);
+    if (!p.ok) return { ok: false, error: p.error, out: tail(out) };
+  }
   const inst = d.install();
   if (!inst.bin) return { ok: false, error: "The installer ran, but Claude Code still isn't found.", out: tail(out) };
   if (!inst.ok) return { ok: false, error: inst.why === "off" ? "Installed, but Claude Code's updates are turned off on this Mac." : "The installer ran, but this Mac still runs a copy that doesn't update itself.", out: tail(out) };
   return { ok: true, out: tail(out) };
+}
+
+// Each launcher that runs an npm copy: npm's own uninstall first (so a later `npm update -g` can't put it back), then the
+// launcher becomes a link to ~/.local/bin/claude, read back. A launcher that isn't there, or isn't npm's, is left alone.
+// → { ok, moved: [paths] } | { ok: false, error }
+const NPM_REAL = /^(\/.+)\/lib\/node_modules\/@anthropic-ai\/claude-code\//;
+async function repointLaunchers(d) {
+  const native = `${d.home}/.local/bin/claude`;
+  let nativeReal = null;
+  try { nativeReal = d.realpath(native); } catch { nativeReal = null; }
+  if (!nativeReal || !nativeReal.startsWith(`${d.home}/.local/share/claude/`)) return { ok: false, error: "The installer ran, but the self-updating copy isn't in ~/.local/bin." };
+  const moved = [];
+  for (const p of d.launchers) {
+    if (p === native) continue;
+    let real = null;
+    try { real = d.realpath(p); } catch { continue; }
+    const m = NPM_REAL.exec(String(real || ""));
+    if (!m) continue;
+    const bin = `${m[1]}/bin`, npm = `${bin}/npm`;
+    if (d.isFile(npm)) {
+      const env = d.env || {};
+      try { await d.run(npm, ["uninstall", "-g", NPM_PKG], { timeout: INSTALL_TIMEOUT_MS, env: { ...env, PATH: `${bin}:${env.PATH || "/usr/bin:/bin"}` } }); }
+      catch { /* the link below still moves the launcher; npm's files stay */ }
+    }
+    try { d.symlink(native, p); } catch (e) { return { ok: false, error: `Couldn't point ${p} at the self-updating copy (${String(e && e.message || e).slice(0, 120)}).` }; }
+    let after = null;
+    try { after = d.realpath(p); } catch { after = null; }
+    if (after !== nativeReal) return { ok: false, error: `${p} still doesn't run the self-updating copy.` };
+    moved.push(p);
+  }
+  return { ok: true, moved };
 }
 
 // An npm copy, updated where it is: `<its prefix>/bin/npm install -g @anthropic-ai/claude-code@<newest stable>`, the
@@ -114,4 +155,4 @@ async function restartOne(l, claude, d, extra = []) {
   await d.tmux(["send-keys", "-t", l.pane, "Enter"]);
 }
 
-module.exports = { ACTS, boxClear, switchInstall, updateNpm, restartOne, INSTALL_TIMEOUT_MS };
+module.exports = { ACTS, boxClear, switchInstall, repointLaunchers, updateNpm, restartOne, INSTALL_TIMEOUT_MS };

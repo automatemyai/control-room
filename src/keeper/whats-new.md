@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.109
+- [settings] Settings › Claude Code updates: Off, Stable or Latest. Stable is the default (about a week behind, skipping versions with major problems). Self-check's up-to-date card follows your choice, and a copy that can't update itself offers the switch to the self-updating version.
+
 ## 0.1.108
 - [everyone] When an agent starts running a Claude model you haven't reviewed, Self-check shows "New model to review"; Send to your keeper and it explains the model, asks what you want, and suggests a choice per agent.
 
