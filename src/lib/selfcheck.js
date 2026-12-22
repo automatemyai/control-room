@@ -562,6 +562,31 @@ function setupStepsCheck(cfg) {
   return check("setup-steps", name, "fail", "not done yet: " + owed.map((s) => `${s.guide} (${s.what})`).join("; "));
 }
 
+// A model no one here has reviewed (SPEC § Model switch › New model review; his yes 2026-12-22 to § Proposals (n)). Claude
+// Code moves a family alias ("opus") to its newest version on an update, so a lane can start running a model the user
+// never weighed. Known = every version in the picker's list (CRUi.MODEL_PICKS) plus config modelsReviewed (the keeper
+// writes each base it reviewed with the user, "opus-5-7", models.md step 6). lanes: [{ name, model }] (the lane's
+// resolved model: status line id, else the transcript). No keeper, or config modelReview false → null (no one to run
+// the review). A bare alias (no version in it) proves nothing and is skipped. Reason: model ids and lane names only.
+function modelReviewCheck(cfg, lanes) {
+  if (!cfg || typeof cfg !== "object" || !cfg.keeper || cfg.modelReview === false) return null;
+  const UI = require("./ui"), name = "New model to review";
+  const known = new Set([...UI.MODEL_PICKS.filter((m) => m.alias !== m.family).map((m) => UI.modelBase(m.alias)),
+    ...(Array.isArray(cfg.modelsReviewed) ? cfg.modelsReviewed.map((b) => UI.modelBase(b)) : [])].filter(Boolean));
+  const fresh = new Map(); // base → { id, names }
+  for (const l of Array.isArray(lanes) ? lanes : []) {
+    const base = l && UI.modelBase(l.model);
+    if (!base || !/\d/.test(base) || known.has(base)) continue;
+    const e = fresh.get(base) || { id: String(l.model).replace(/[^\w.\[\]-]/g, "").slice(0, 60), names: [] };
+    if (l.name) e.names.push(String(l.name).slice(0, 40));
+    fresh.set(base, e);
+  }
+  if (!fresh.size) return check("model-review", name, "pass", `${plural(known.size, "version")} known; every running model is one of them`);
+  const label = (b) => b.replace(/^(\w)(\w*)-(\d+)(?:-(\d+))?$/, (_, a, r, x, y) => `${a.toUpperCase()}${r} ${x}${y ? "." + y : ""}`);
+  const list = [...fresh].map(([b, e]) => `${label(b)} (${e.id}) on ${e.names.join(", ") || "an agent"}`);
+  return { ...check("model-review", name, "fail", list.join("; ")), say: `Not reviewed yet: ${[...fresh.keys()].map(label).join(", ")}.` };
+}
+
 // The answer the user's last folder click stored (lib/folders.js; { at, folders } | null). Judged from that store only:
 // the self-check never reads a folder itself, since an unattended read raises the very ask this guards against.
 // act "folders" (ask now) or "fsettings" (open System Settings): the card's own button.
@@ -593,5 +618,5 @@ function noticeText(view) {
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
   nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, agentsWiringCheck, listenWiringCheck, clearWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, phoneDirectCheck, TOOLS, toolsCheck, SETUP_STEPS, setupStepsCheck, summarize, noticeText,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, phoneDirectCheck, TOOLS, toolsCheck, SETUP_STEPS, setupStepsCheck, modelReviewCheck, summarize, noticeText,
 };

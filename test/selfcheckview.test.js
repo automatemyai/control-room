@@ -40,8 +40,8 @@ test("order: problems first, each group keeping its own order", () => {
 test("every check the app produces has a plain name and a meaning in the one table", () => {
   const ids = [SC.versionCheck(null), SC.hookWiringCheck(null), SC.listenWiringCheck(null), SC.agentsWiringCheck(null), SC.clearWiringCheck(null, true), SC.hookActivityCheck([], []), SC.eventShapeCheck([]),
     ...SC.transcriptChecks(SC.newScan()), SC.sessionStatusCheck([]), SG.checkRow(null, false),
-    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0), SC.setupStepsCheck({ keeper: "K" }), SC.tailnetCheck({ backend: "Running" }), SC.phoneDirectCheck("phoneDirect is set, but the link add-on is off, so it is ignored."), SC.toolsCheck({ installed: "git 1.0\n", outdated: '{"formulae":[]}', listAt: 0, now: 0 }), SC.startCapsCheck({ startCaps: { files: [{ path: "a", cap: 1 }] } }, () => 0)].map((c) => c.id);
-  assert.equal(ids.length, 26);
+    SC.currentCheck(null, null), SC.heldSendsCheck(0), SC.cantReadCheck(0), SC.folderAccessCheck(null), SC.startReadCheck([], 0), SC.setupStepsCheck({ keeper: "K" }), SC.tailnetCheck({ backend: "Running" }), SC.phoneDirectCheck("phoneDirect is set, but the link add-on is off, so it is ignored."), SC.toolsCheck({ installed: "git 1.0\n", outdated: '{"formulae":[]}', listAt: 0, now: 0 }), SC.startCapsCheck({ startCaps: { files: [{ path: "a", cap: 1 }] } }, () => 0), SC.modelReviewCheck({ keeper: "K" }, [])].map((c) => c.id);
+  assert.equal(ids.length, 27);
   for (const id of ids) {
     const p = V.PLAIN[id];
     assert.ok(p && p.name && p.bad, `plain words for ${id}`);
@@ -240,4 +240,12 @@ test("a card's own line (say) replaces the general one; a note from a step that 
   assert.match(ok, /class="sk-note sk-note-ok">Updated to 2\.1\.350\./);
   const bad = V.bodyHtml(m, { note: { "version-current": "Not sent: x" } });
   assert.match(bad, /class="sk-note">Not sent: x/);
+});
+
+test("a new model's card asks the keeper for a review, not a fix", () => {
+  const c = SC.modelReviewCheck({ keeper: "K" }, [{ name: "B", model: "claude-opus-5-7[1m]" }]);
+  const ask = V.keeperAsk(c, "2.1.360");
+  assert.match(ask, /review it with me, following your guide models\.md/);
+  assert.match(ask, /Opus 5\.7 \(claude-opus-5-7\[1m\]\) on B/);
+  assert.doesNotMatch(ask, /find the cause/);
 });

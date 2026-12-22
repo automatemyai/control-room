@@ -102,6 +102,8 @@ Traps Control Room can't fix from inside the app. Run each; tell the user only w
 
 ## One part at a time, when they ask
 
+- `models.md`: a new Claude model one of their agents runs (Self-check's "New model to review" card sends it): research
+  it, explain it plainly, ask their default, suggest a choice per agent and a trial on one, then record the review.
 - `accounts.md`: the Claude sign-in Control Room shows, and a second account to switch to (read its limit first:
   the switch does not restart an agent).
 - `git-accounts.md`: a different GitHub account per project folder, so each push goes out as the right account

@@ -1570,6 +1570,7 @@ app.whenReady().then(async () => {
     tailnet: () => tailnetNow(),
     phoneDirect: () => phoneDirectWhy,
     tools: () => require("./selfcheck").toolsNow(),
+    models: () => AGENTS.filter((a) => isRunning(a.key)).map((a) => ({ name: a.letter || a.name || a.key, model: laneModel(a.key) })),
     startReads: () => { const all = store.get("startReads") || {}; return AGENTS.map((a) => ({ name: a.letter || a.name || a.key, list: all[a.key] || [] })); },
     keeper: () => { const k = CONFIG.keeper(); return k && AGENTS.some((a) => a.key === k) ? k : null; } });
   // Robots: launchd's agents under config robots.prefix plus the self-check, read every minute (list, print, plist and log mtimes only).

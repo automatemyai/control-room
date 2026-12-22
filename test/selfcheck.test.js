@@ -637,3 +637,19 @@ test("Phone opens each Mac directly: a row only when config phoneDirect is set a
   assert.ok(!(await ids({ phoneDirect: () => "" })).includes("phone-direct"));
   assert.ok(!(await ids({})).includes("phone-direct"));
 });
+
+// ---------- new model review (SPEC § Model switch › New model review) ----------
+test("a model no one reviewed fails, naming it and its agents; a listed or reviewed one passes", () => {
+  const cfg = { keeper: "K" };
+  assert.equal(SC.modelReviewCheck({}, [{ name: "B", model: "claude-opus-5-7" }]), null, "no keeper: no row");
+  assert.equal(SC.modelReviewCheck({ keeper: "K", modelReview: false }, [{ name: "B", model: "claude-opus-5-7" }]), null, "turned off: no row");
+  assert.equal(SC.modelReviewCheck(cfg, [{ name: "A", model: "claude-opus-5-6[1m]" }, { name: "C", model: "claude-fable-5-2" }, { name: "D", model: "opus" }, { name: "E", model: null }]).result, "pass",
+    "versions in the picker's list, a bare alias and an unknown model pass");
+  const c = SC.modelReviewCheck(cfg, [{ name: "A", model: "claude-opus-5-7[1m]" }, { name: "B", model: "claude-opus-5-7" }, { name: "C", model: "claude-sonnet-5-6" }]);
+  assert.equal(c.id, "model-review");
+  assert.equal(c.result, "fail");
+  assert.equal(c.reason, "Opus 5.7 (claude-opus-5-7[1m]) on A, B");
+  assert.equal(c.say, "Not reviewed yet: Opus 5.7.");
+  assert.equal(SC.modelReviewCheck({ ...cfg, modelsReviewed: ["opus-5-7"] }, [{ name: "A", model: "claude-opus-5-7[1m]" }]).result, "pass", "reviewed with the user: passes");
+  assert.equal(SC.modelReviewCheck({ ...cfg, modelsReviewed: ["claude-opus-5-7"] }, [{ name: "A", model: "claude-opus-5-7" }]).result, "pass", "a full id in the list counts too");
+});

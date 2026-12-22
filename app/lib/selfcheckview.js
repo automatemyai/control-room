@@ -39,6 +39,9 @@ const PLAIN = {
   tailnet: { name: "Tailscale is on for your phone", bad: "Your phone can't reach this Mac.", fixRobot: null }, // the user's own switch
   "phone-direct": { name: "Phone opens each Mac directly", bad: "The phone's direct switch is set but ignored." },
   tools: { name: "Tools up to date", bad: "A tool your {s} use is behind its newest version." },
+  // Not a break: a review the keeper leads (keeper models.md). Its ask is its own, never "find the cause, fix it".
+  "model-review": { name: "New model to review", bad: "{A} runs a model you haven't reviewed yet.",
+    ask: "Claude Code has a model I haven't reviewed yet: {reason}. Please review it with me, following your guide models.md." },
   "start-read": { name: "Fresh starts stay light", bad: "Starts are bigger than earlier this week." },
 };
 const UNKNOWN_WORDS = "Nothing to check yet";
@@ -67,7 +70,8 @@ const plainOf = (c, w) => {
 // "Send to <keeper>" (his 2026-12-08 4:09 PM CST): what the keeper reads about one failing check. Plain name and meaning,
 // the check's raw line, the Claude Code version. Never message text: a check's reason holds names and counts only.
 function scvKeeperAsk(c, version, w) {
-  const p = plainOf(c, w);
+  const p = plainOf(c, w), own = PLAIN[c && c.id] && PLAIN[c.id].ask;
+  if (own) return own.replace("{reason}", String((c && c.reason) || "none"));
   return `Control Room's self-check found a problem: ${p.name}${version ? ` (Claude Code ${version})` : ""}. ${p.bad}\n` +
     `Details: ${String((c && c.reason) || "none")}\nPlease find the cause, fix it, and tell me what happened. ` +
     `Fixed, or already fine? Run \`touch ~/.control-room/selfcheck-recheck\`: the self-check measures again within a minute and the card clears if it passes.`;

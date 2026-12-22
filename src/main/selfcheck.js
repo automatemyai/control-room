@@ -110,7 +110,8 @@ const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o
 //         startReads?() → [{ name, list }] (lib/startread.js, per agent),
 //         tailnet?() → Promise of lib/selfcheck.js tailnetCheck's input, or null (no phone door),
 //         phoneDirect?() → the words when config phoneDirect is set and ignored, else "" (phone/direct.js mode, read at start),
-//         tools?() → Promise of lib/selfcheck.js toolsCheck's input, or null (no Homebrew; toolsNow) }
+//         tools?() → Promise of lib/selfcheck.js toolsCheck's input, or null (no Homebrew; toolsNow),
+//         models?() → [{ name, model }] each running agent's resolved model (lib/selfcheck.js modelReviewCheck) }
 function createSelfCheck(d) {
   const now = d.now || Date.now;
   const log = d.log || ((m) => console.log("selfcheck: " + m));
@@ -217,6 +218,9 @@ function createSelfCheck(d) {
     // 10b. the phone's direct switch, set and ignored (the reason main.js read at start; no row otherwise)
     if (d.phoneDirect) { const c = SC.phoneDirectCheck(d.phoneDirect()); if (c) checks.push(c); }
 
+    // 10c. a model no one here has reviewed (config keys and the lanes' resolved models; no read of its own)
+    if (d.setupConfig && d.models) { const c = SC.modelReviewCheck(d.setupConfig(), d.models()); if (c) checks.push(c); }
+
     // 11. the command-line tools Homebrew installed (two reads of Homebrew, nothing fetched, nothing installed)
     if (d.tools) { const c = SC.toolsCheck(await d.tools().catch(() => null)); if (c) checks.push(c); }
 
@@ -258,9 +262,20 @@ function createSelfCheck(d) {
     return !inflight && t > ((last && last.at) || 0);
   }
 
+  // A lane now runs a model no one reviewed, and the last run did not say so (an update moved an alias, or a pick): run
+  // now, so the card shows within a minute, not next Monday. Config and lanes' models only, no file read.
+  function modelAsked() {
+    if (inflight || !d.setupConfig || !d.models) return false;
+    const c = SC.modelReviewCheck(d.setupConfig(), d.models());
+    if (!c || c.result !== "fail") return false;
+    const last = d.store.get("selfcheck"), was = last && (last.checks || []).find((x) => x && x.id === "model-review");
+    return !was || was.result !== "fail" || was.reason !== c.reason;
+  }
+
   // The weekly run, due-based (a timer of a week would drift over sleep).
   function tick() {
     if (recheckAsked()) { run("recheck"); return true; }
+    if (modelAsked()) { run("model"); return true; }
     if (now() < due) return false;
     due = SC.nextRun(now());
     run("weekly");
