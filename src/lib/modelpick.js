@@ -6,7 +6,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { MODEL_PICKS, modelFamily } = require("./ui");
+const { MODEL_PICKS, modelMatches, modelPickLabel } = require("./ui");
 
 const OK_WAIT_MS = 5 * 60000;   // after ok, the lane's own report has this long to show the new model
 const ERR_SHOW_MS = 2 * 60000;  // a failure stays on the label this long
@@ -35,7 +35,7 @@ function readResult(dir, file) {
 function settle(pick, result, laneModel, now) {
   if (!pick) return null;
   if (pick.result) {
-    if (pick.result.ok) return modelFamily(laneModel) === pick.want || now - pick.result.at > OK_WAIT_MS ? null : pick;
+    if (pick.result.ok) return modelMatches(pick.want, laneModel) || now - pick.result.at > OK_WAIT_MS ? null : pick;
     return now - pick.result.at > ERR_SHOW_MS ? null : pick;
   }
   const at = result ? Date.parse(result.at) : NaN;
@@ -57,7 +57,8 @@ function wantsNudge(picks, now) {
 // for the lane is added once (by its time). A switch keeps the conversation (--resume), so no new transcript and no
 // divider: the chat shows each as a note line at its time, "Switched to Fable" (ruled 2:05 PM CST 2026-12-07).
 const MAX_SWITCH_LOG = 20;
-const LABEL = { opus: "Opus", fable: "Fable", sonnet: "Sonnet", haiku: "Haiku" };
+const LABEL = { haiku: "Haiku" }; // plus every pick (ui.js MODEL_PICKS): "Opus", "Opus 5.5" …
+for (const m of MODEL_PICKS) LABEL[m.alias] = modelPickLabel(m.alias);
 function logSwitch(list, result) {
   const log = Array.isArray(list) ? list : [];
   const at = result ? Date.parse(result.at) : NaN;

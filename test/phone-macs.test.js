@@ -166,9 +166,9 @@ test("drafts and held messages are kept under the Mac in view's own keys", () =>
 test("files and screenshots come from the Mac in view, with its session", () => {
   const f = src("renderer/files.js"), sh = src("renderer/shots.js");
   assert.match(f, /`\$\{fcBase\(\)\}\/api\/file\/\$\{id\}`/);
-  assert.match(f, /fetch\(fcUrl\(id\), \{ credentials: fcCred\(\)/);
+  assert.match(f, /\(window\.crGet \|\| fetch\)\(fcUrl\(id\), \{ credentials: fcCred\(\)/); // the neutral page: crGet adds the token
   assert.equal((sh.match(/CRShots\.shotUrl\(/g) || []).length, 1, "every use goes through shUrl");
-  assert.match(sh, /fetch\(shUrl\(i, "full"\), \{ credentials: shBase\(\) \? "include" : "same-origin"/);
+  assert.match(sh, /\(window\.crGet \|\| fetch\)\(shUrl\(i, "full"\), \{ credentials: shBase\(\) \? "include" : "same-origin"/);
 });
 
 test("the signed-in page asks the worker to keep it once per build, only in direct mode; a forgotten phone asks again", () => {
@@ -182,7 +182,7 @@ test("the signed-in page asks the worker to keep it once per build, only in dire
 
 // ---------- the phone's screens (phone/macs.js), run with a stand-in page ----------
 const vm = require("node:vm");
-function loadScreens({ view = "", list = macs, answer = "ok", direct = true, link = null, offline = false, old = {}, askAnswer = "ok", reads = {}, kept = {} } = {}) {
+function loadScreens({ view = "", list = macs, answer = "ok", direct = true, link = null, offline = false, old = {}, askAnswer = "ok", reads = {}, kept = {}, devices = true, timers = null } = {}) {
   const calls = [], sections = {}, listeners = {}, els = {};
   const el = (id) => ({ id, dataset: {}, classList: { add() {}, remove() {} }, setAttribute() {}, remove() { delete els[this.id]; }, innerHTML: "", textContent: "",
     parentNode: { insertBefore(n) { els[n.id] = n; } } });
@@ -193,14 +193,17 @@ function loadScreens({ view = "", list = macs, answer = "ok", direct = true, lin
     show: async (h) => { calls.push("show " + h); return answer; }, showHome: () => calls.push("home"), add: (m) => calls.push("add " + m.host), remove: (h) => calls.push("remove " + h) };
   const win = { CR_PHONE: true, crMac, crConn: { offline: () => offline }, addEventListener: (n, f) => { listeners[n] = f; }, crAwayHome: (q, h) => calls.push("away " + q + " " + h) };
   const store = { ...kept };
-  const ctx = vm.createContext({ window: win, CRPhoneMacs: M, CRLinkDevices: require("../src/addons/link/lib-devices"), crAddonSnap: link ? { link } : null, linkView: null,
+  const ctx = vm.createContext({ window: win, CRPhoneMacs: M, crAddonSnap: link ? { link } : null, linkView: null,
+    addonLoad: (n) => calls.push("addon " + n),
     CRState: S, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
-    lkHereQuiet: () => 0, lkPick: (n) => calls.push("link " + n), esc: (t) => String(t), setTimeout: () => 0, clearTimeout() {}, module: { exports: {} },
+    lkHereQuiet: () => 0, lkPick: (n) => calls.push("link " + n), esc: (t) => String(t), setTimeout: (f, ms) => { if (timers) timers.push(ms); return 0; }, clearTimeout() {}, module: { exports: {} },
     document: { getElementById: (id) => els[id] || null, createElement: () => el(""), addEventListener() {}, body: { appendChild(n) { els[n.id] = n; } },
       documentElement: { classList: { add: (c) => rootCls.add(c), remove: (c) => rootCls.delete(c) } } },
     settingsSection: (s) => { sections[s.id] = s; }, smAct: (attrs, label, btn) => `[${label}|${btn}|${attrs}]`, smRow: (attrs, label) => `[${label}|${attrs}]` });
+  if (devices) ctx.CRLinkDevices = require("../src/addons/link/lib-devices");
   vm.runInContext(src("phone/macs.js"), ctx);
-  return { pm: ctx.module.exports, calls, sections, listeners, els, rootCls };
+  const loaded = calls.splice(0).filter((c) => c.startsWith("addon "));
+  return { pm: ctx.module.exports, calls, sections, listeners, els, rootCls, loaded, ctx };
 }
 const LINK = { me: "Desk", peers: [{ name: "Laptop", host: LAP, online: true }, { name: "Mini", host: MINI, online: true }] };
 
@@ -266,6 +269,20 @@ test("the Mac in view never answered and is offline: its kept rows greyed, a tap
   await on.pm.pmxPoll();
   assert.equal(on.els.pmxh, undefined, "the Mac in view online: its live rows alone, no other Mac's rows");
   assert.deepEqual(on.pm.pmPickRows().map((r) => [r.name, r.dot, r.line]), [["Desk", "on", ""], ["Laptop", "off", "Offline"]]);
+});
+
+test("the picker loads at start in direct mode, so a Mac in view that never answers still offers the others (his 12-22 report)", async () => {
+  assert.deepEqual(loadScreens({ view: LAP, offline: true, devices: false }).loaded, ["addon link"], "no snapshot needed: the link add-on loads at once");
+  assert.deepEqual(loadScreens({ list: [] }).loaded, [], "no other Mac on this phone: nothing to pick");
+  assert.deepEqual(loadScreens({ direct: false }).loaded, [], "direct mode off: the snapshot loads add-ons, as before");
+  const timers = [];
+  const s = loadScreens({ view: LAP, offline: true, devices: false, timers });
+  timers.length = 0;
+  await s.pm.pmxPoll();
+  assert.deepEqual(timers, [2500], "the picker's words not loaded yet: asked again soon, never dropped");
+  s.ctx.CRLinkDevices = require("../src/addons/link/lib-devices");
+  assert.equal(s.pm.pmOn(), true);
+  assert.deepEqual(s.pm.pmPickRows().map((r) => [r.name, r.on]), [["Desk", false], ["Laptop", true]], "the way to the home Mac is there");
 });
 
 test("Settings › Macs: a row per Mac with Remove, Add a Mac whenever the home Mac is in view (no link needed)", () => {
@@ -414,8 +431,8 @@ test("leaving keeps a picture of this Mac's list and its stylesheets; landing on
 
 test("every way onto another Mac hands the tank over; the page loads flip.js; the phone paints its own theme first", () => {
   const sh = src("phone/shim.js");
-  assert.match(sh, /keep\(M\.K\.mac, host\); flipStash\(\); location\.replace\("\/"\);/);
-  assert.match(sh, /const showHome = \(\) => \{ if \(DIRECT\) keep\(M\.K\.mac, null\); if \(VIEW\) flipStash\(\); location\.replace\("\/"\); \};/);
+  assert.match(sh, /keep\(M\.K\.mac, host\); flipStash\(\); location\.replace\(ROOT\);/);
+  assert.match(sh, /const showHome = \(\) => \{ if \(DIRECT\) keep\(M\.K\.mac, null\); if \(VIEW\) flipStash\(\); location\.replace\(ROOT\); \};/);
   assert.match(sh, /keep\(M\.K\.mac, null\); conn\.stop\(\); flipStash\(\);\n    location\.replace/);
   assert.match(src("phone/index.html"), /<script src="\/phone\/macs\.js"><\/script>\n<script src="\/phone\/flip\.js"><\/script>\n<script src="\/phone\/phone\.js">/);
   const css = src("phone/extras.css");

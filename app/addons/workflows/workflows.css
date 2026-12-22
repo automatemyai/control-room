@@ -1,0 +1,6 @@
+/* Workflows (the workflows add-on's renderer.js): the box that holds one run strip per open run, atop the agents, both
+   doors. The strip itself is core's one layout (styles.css "run strips", lib/ui.js runStrip). */
+
+.wf { flex: none; margin: 0 14px 10px; display: flex; flex-direction: column; gap: 10px; }
+.wf[hidden] { display: none; }
+.phone .wf { margin: 0 16px 16px; gap: 8px; }

@@ -65,7 +65,9 @@ const PastChats = require("../lib/pastchats");
 const LastAsk = require("../lib/lastask");
 const { StatusReader, latestUsage, sessionIdOf } = require("../lib/status");
 const modelPick = require("../lib/modelpick");
-const { modelFamily } = require("../lib/ui");
+const { modelFamily, modelMatches } = require("../lib/ui");
+const modelPin = require("../lib/modelpin");
+const pinOf = (key) => modelPin.readPin((sessionInfo.get(key) || {}).cwd); // the lane's locked model id, or null (SPEC § Model switch › Locked lanes)
 const { Store } = require("./store");
 const { Composer } = require("./composer");
 const { Answerer } = require("./answerer");
@@ -944,11 +946,20 @@ function pollModelPicks() {
 
 // The user's pick (either door): the request file for the watchdog. Refused when the session's name is unknown (the watchdog
 // finds the lane by it) or the lane already runs that model with nothing pending.
+// Lock the lane to the model it runs now, or unlock (his click; lib/modelpin.js). Takes effect at the lane's next start.
+function setModelPin(key, lock) {
+  const cwd = (sessionInfo.get(key) || {}).cwd, now = laneModel(key);
+  if (lock && !now) throw new Error("This lane's model is not known yet. Try again in a minute.");
+  const r = modelPin.writePin(cwd, lock ? String(now) : null);
+  schedulePush();
+  return r;
+}
+
 function requestModel(key, model) {
   if (!MODEL_REQ_DIR && !selfSwitch) throw new Error("Control Room is still starting.");
-  if (!modelPick.isPick(model)) throw new Error("Pick Opus, Fable or Sonnet.");
+  if (!modelPick.isPick(model)) throw new Error("Pick one of the listed models.");
   const info = sessionInfo.get(key) || {}, picks = store.get("modelPicks") || {};
-  if (!picks[key] && modelFamily(laneModel(key)) === model) throw new Error("Already on that model.");
+  if (!picks[key] && modelMatches(model, laneModel(key))) throw new Error("Already on that model.");
   if (!MODEL_REQ_DIR) { // no lanes watchdog: Control Room restarts the lane itself once it is idle (selfSwitch)
     if (!info.sessionId) throw new Error("This lane's session is not known yet. Try again in a minute.");
     picks[key] = { want: model, file: null, requestedAt: Date.now(), self: true };
@@ -1053,6 +1064,7 @@ function snapshot() {
       mode: liveModes[a.key] || screenModes[a.key] || (t && t.mode) || null,
       model: laneModel(a.key),
       modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
+      pin: pinOf(a.key), // the lane's model lock (lib/modelpin.js): the picker shows it and asks before a pick that differs
       modelSwitches: modelPick.switchNotes((store.get("modelSwitches") || {})[a.key]), // note lines in the chat (chat.js logHtml)
       dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, clearHold: actionsApi ? actionsApi.clearHoldOf(a.key) : null, clearSaid: actionsApi ? actionsApi.clearSaidOf(a.key) : null, // Clear: the project's self-clear script, or Control Room's own when selfClear is on (clearlane.js); crNote: the note that runner reads
       live: liveOf(t, rec.status === "working"),
@@ -1957,7 +1969,7 @@ app.whenReady().then(async () => {
     stopped: (key) => { const r = applyStopped(records[key]); if (r !== records[key]) { records[key] = r; store.set("agents", records); schedulePush(); } },
     validKey, records, isRunning, transcripts, store, chatItems, nameOf: (key) => agentName(key),
     setLiveMode: (key, mode) => { liveModes[key] = mode; schedulePush(); },
-    requestModel, modelStop: modelStopOf,
+    requestModel, setModelPin, modelStop: modelStopOf,
     // A Compact or Clear asked over the link (actions.js ringFromLink): the same facts this Mac's own ring reads from its row.
     ring: (key, word) => {
       const a = AGENTS.find((x) => x.key === key);
@@ -2112,7 +2124,7 @@ app.whenReady().then(async () => {
     others: () => (link ? require("./phone/direct").others(CONFIG.phoneHost(), link.peerHosts(), directMode.tailnet) : []) } : null;
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
     off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName(), direct: phoneDirect,
-    homeKey: phoneDirect && link ? (h) => link.alertKeyFrom(h) : null });
+    homeKey: phoneDirect && link ? (h) => link.alertKeyFrom(h) : null, pages: CONFIG.phonePages() });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };
   // The lanes watchdog's signed-out file, or the background restarter's while it is on, read every 5 s (account-io.js
@@ -2186,8 +2198,9 @@ app.whenReady().then(async () => {
   }
   // The phone door's pairing, as the no-window Mac's two doors take it (the pairing panel, the Terminal command): each
   // closes only the code it opened. null: this Mac has no phone door.
-  const phonePairing = () => (phone && phone.auth ? { open: () => phone.auth.openPairing(), holds: phone.auth.pairingHolds, close: phone.auth.closePairing,
-    ids: () => phone.auth.phones().map((p) => p.id), direct: phone.auth.direct } : null);
+  // phonePages: open() also carries the QR as an image (phone/pages.js), and the panel is drawn taller for it.
+  const phonePairing = () => (phone && phone.auth ? { open: () => { const p = phone.auth.openPairing(); return p.qr ? { ...p, qrImage: require("./phone/pages").qrImage(p.qr) } : p; },
+    holds: phone.auth.pairingHolds, close: phone.auth.closePairing, ids: () => phone.auth.phones().map((p) => p.id), direct: phone.auth.direct, pages: phone.auth.pages === true } : null);
   // Device-only: the pairing code is asked for from this Mac's own Terminal (addons/link/pairdoor.js), never an agent's shell.
   if (link && DEVICE_ONLY) {
     try {

@@ -1,0 +1,235 @@
+/* Themes (themer.js): the Settings theme picker and the scene layer a non-color theme draws into.
+   Selected = border + soft tint, like the broadcast cards; no glows, edge strips or gradients. */
+
+/* ---------- Settings (settings-menu.js). The Mac: a centered window over a dimmed app, a left nav of plain line icons
+   and the picked page on the right. The phone: a bottom sheet (phone.css). Theme tokens only, light and dark. */
+.sm-veil { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--bc-veil); }
+.menu.sm-win { position: relative; flex-direction: row; width: 820px; height: 560px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  padding: 0; border-radius: var(--sheet-radius); overflow: hidden; }
+.sm-nav { flex: none; width: 220px; display: flex; flex-direction: column; gap: 1px; padding: 12px 10px; overflow-y: auto;
+  background: var(--side); border-right: 1px solid var(--line); }
+.menu .sm-who { flex: none; justify-content: flex-start; align-items: center; gap: 10px; padding: 6px 8px 12px; margin-bottom: 8px;
+  border-radius: 0; border-bottom: 1px solid var(--line); }
+.menu .sm-who:hover, .menu .sm-who:focus-visible { background: none; color: inherit; }
+.menu .sm-who:hover b { color: var(--blue-ink); }
+.sm-av { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
+.sm-who b { display: block; font-weight: 600; }
+.sm-who small, .sm-why { display: block; font-size: 11.5px; line-height: 15px; color: var(--muted); white-space: normal; }
+.sm-search { flex: none; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; margin-bottom: 6px; border-radius: 7px;
+  background: var(--hover); border: 1px solid var(--line); color: var(--faint-text); }
+.sm-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13px; padding: 0; }
+.sm-search input::-webkit-search-cancel-button { display: none; }
+.sm-search:focus-within { border-color: var(--focus); }
+.sm-nav .sm-glabel { padding: 12px 8px 4px; text-transform: none; letter-spacing: .02em; }
+.menu .sm-nav .sm-top { min-height: 28px; padding: 0 8px; gap: 9px; border-radius: 6px; color: var(--muted); font-size: 13px; }
+.menu .sm-nav .sm-top:hover, .menu .sm-nav .sm-top:focus-visible { background: var(--hover); color: var(--fg); }
+.menu .sm-nav .sm-top.on { background: var(--sel); color: var(--fg); font-weight: 500; }
+.sm-nav .sm-tile { width: 16px; height: 16px; }
+.sm-nav .sm-note { padding: 10px 8px 0; }
+.sm-nomatch { padding: 10px 8px; font-size: 12px; color: var(--faint-text); }
+.sm-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 20px 26px 22px; overflow-y: auto; overscroll-behavior: contain; }
+.sm-phead { flex: none; display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; padding-right: 26px; }
+.menu .sm-x { position: absolute; top: 14px; right: 14px; width: 28px; height: 28px; padding: 0; border-radius: 50%; display: grid; place-content: center; gap: 0; color: var(--muted); }
+.menu .sm-x:hover, .menu .sm-x:focus-visible { background: var(--hover); color: var(--fg); }
+.sm-phead b { font-size: 17px; font-weight: 600; }
+.sm-phead .sm-v { max-width: none; }
+.menu .sm-phead .sm-back { position: static; transform: none; align-self: center; margin-left: -6px; }
+.sm-pane .sm-sec { border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.sm-pane .sm-sec > .sm-note { padding: 8px 10px 4px; font-size: 12px; line-height: 16px; }
+.menu .sm-pane .sm-row { position: relative; min-height: 40px; padding: 6px 10px; gap: 14px; border-radius: 7px; }
+/* A hairline between a card's rows, as the phone's groups have (a note between two rows breaks the run). */
+.sm-pane .sm-row + .sm-row::before { content: ""; position: absolute; top: -.5px; left: 10px; right: 10px; border-top: .5px solid var(--line); pointer-events: none; }
+.menu .sm-pane .sm-row:hover:not(:disabled), .menu .sm-pane .sm-row:focus-visible { background: var(--hover); color: inherit; }
+.menu .sm-pane .sm-row:hover .sm-why { color: var(--muted); }
+
+/* The list (the phone's sheet) and what both doors share. */
+.settings-menu { width: 372px; padding: 4px 8px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.sm-head { position: relative; display: flex; align-items: center; justify-content: center; flex: none; min-height: 32px; padding: 0 70px; }
+.sm-head b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .sm-back { position: absolute; left: 0; top: 50%; transform: translateY(-50%); justify-content: flex-start; align-items: center; gap: 5px;
+  min-height: 26px; padding: 0 8px 0 6px; border-radius: 6px; font-size: 13px; color: var(--blue-ink); }
+.menu .sm-back:hover, .menu .sm-back:focus-visible { background: var(--hover); color: var(--blue-ink); }
+.sm-glabel { flex: none; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); padding: 10px 10px 3px; }
+.sm-grp { display: flex; flex-direction: column; flex: none; }
+.menu .sm-top { position: relative; justify-content: flex-start; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px 0 6px; border-radius: 7px; }
+.menu .sm-top:hover, .menu .sm-top:focus-visible { background: var(--hover); color: inherit; }
+.sm-tile { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--muted); }
+.sm-top.on .sm-tile, .sm-top:hover .sm-tile { color: inherit; }
+.sm-tile svg { width: 16px; height: 16px; }
+.sm-top .sm-l { flex: 1 0 auto; } /* the label never truncates; a long value gives way */
+.sm-v { flex: 0 1 auto; min-width: 0; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.sm-chev { flex: none; color: var(--faint-text); }
+.sm-sec { display: flex; flex-direction: column; flex: none; }
+.sm-sec[hidden] { display: none; }
+/* A dialog drawn inside Settings (run.js openOverlay → settings-menu.js smScreen): it takes the page's place, with no
+   second frame; the header names it and carries its Back. */
+.sm-screen { flex: none; display: flex; flex-direction: column; }
+.sm-screen > .run-dlg { width: auto; max-width: none; max-height: none; background: none; box-shadow: none; border-radius: 0; padding: 0; outline: 0; overflow: visible; }
+.sm-pane .sm-screen { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 12px; }
+.phone .sm-screen { margin: 0 4px; padding: 14px 16px 12px; border-radius: 12px; background: var(--menu); }
+/* The account screen redraws its body: its own "Accounts" title repeats the header, and a lone Close repeats Back. */
+.sm-screen .acct-stack > .run-title, .sm-screen .acct-stack > .confirm-actions:has(> [data-acct-close]:only-child) { display: none; }
+/* A page that is a small form (the mail sidebar's address) and Folder access's lines. */
+.sm-pane:has(> .sm-screen) .sm-phead .sm-v { display: none; }
+.sm-row.sm-act { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 6px 10px; cursor: default; }
+.sm-row.sm-act > .btn { flex: none; }
+.phone .sm-row.sm-act { min-height: 52px; padding: 6px 16px; }
+.sm-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 8px; }
+.sm-pane [data-fa-body] > .sm-note { padding: 8px 10px 4px; font-size: 12px; line-height: 16px; }
+.menu .sm-row { align-items: center; min-height: 30px; padding: 0 10px; gap: 12px; }
+.sm-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sm-t .sm-l { flex: none; }
+.sm-s { flex: none; min-width: 16px; text-align: right; font-size: 12px; color: var(--muted); }
+.sm-tog .sm-s:empty { display: none; }
+.menu .sm-row:hover .sm-s, .menu .sm-row:focus-visible .sm-s { color: inherit; }
+/* A row that cannot be used: its name, state and chevron dim; the line saying why stays readable. */
+.menu .sm-row:disabled { opacity: 1; }
+.sm-row:disabled > .sm-l, .sm-row:disabled .sm-t > .sm-l, .sm-row:disabled > .sm-s, .sm-row:disabled > .sm-chev, .sm-row:disabled > .sm-sw { opacity: .45; }
+.menu .sm-row:disabled:hover { background: none; color: inherit; }
+.sm-note { font-size: 11px; line-height: 15px; color: var(--faint-text); padding: 3px 10px 1px; }
+/* The switch: off = the line color, on = mint, the knob slides. */
+.sm-sw { position: relative; flex: none; width: 32px; height: 18px; border-radius: 99px; background: var(--line-strong, var(--faint)); transition: background .15s; }
+.sm-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--on-blue); /* white; Arctic dark its ink, as its blue buttons */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: left .15s; }
+.sm-tog[aria-checked="true"] .sm-sw { background: var(--mint); }
+.sm-tog[aria-checked="true"] .sm-sw::after { left: 16px; }
+.menu .sm-tog:focus-visible .sm-sw { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sm-sw, .sm-sw::after { transition: none; } }
+
+/* ---------- Settings picker ---------- */
+/* Four across keeps all ten themes in three rows, so the whole menu fits a normal window without scrolling. */
+.th-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; padding: 2px 4px 8px; }
+.menu .th-card { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 6px; padding: 6px 6px 5px; border-radius: 10px;
+  border: .5px solid var(--line-strong); transition: border-color .15s, background-color .15s; }
+.menu .th-card:hover { background: var(--hover); color: inherit; border-color: var(--muted); }
+.menu .th-card:focus-visible { background: var(--hover); color: inherit; outline: 2px solid var(--focus); outline-offset: 1px; }
+.menu .th-card.on { border-color: var(--blue); background: var(--blue-soft); }
+.th-name { font-size: 12px; line-height: 16px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th-card.on .th-name { font-weight: 600; }
+/* App icon tiles (Settings › Appearance › App icon): the picture itself, no frame of its own; the card marks the pick. */
+.ai-img { display: block; width: 56px; height: 56px; margin: 0 auto; pointer-events: none; }
+.ai-card .th-name { text-align: center; }
+
+/* The mini preview paints with ITS theme's tokens (data-skin on .th-prev): sidebar with state dots, then a panel. */
+.th-prev { display: grid; grid-template-columns: 34% minmax(0,1fr); height: 44px; border-radius: 6px; overflow: hidden;
+  background: var(--bg); box-shadow: 0 0 0 .5px var(--line-strong); }
+.th-side { background: var(--side); display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 7px; }
+.th-side i { display: block; width: 6px; height: 6px; border-radius: 50%; }
+.th-side .m { background: var(--mint); }
+.th-side .o { background: var(--orange); }
+.th-side .b { background: var(--blue); }
+.th-side .a { box-shadow: inset 0 0 0 1.5px var(--amber); }
+.th-main { background: var(--panel); border-left: .5px solid var(--line); display: flex; flex-direction: column; gap: 6px; padding: 9px 8px; }
+.th-l { display: block; height: 3px; width: 82%; border-radius: 2px; background: var(--muted); opacity: .55; }
+.th-l.s { width: 56%; }
+.th-bub { display: block; align-self: flex-end; width: 52%; height: 10px; border-radius: 5px; background: var(--bubble); box-shadow: inset 0 0 0 .5px var(--line); }
+
+.th-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 4px 2px 10px; }
+.th-l2 { font-size: 12px; color: var(--muted); }
+.th-row.th-zoom { margin-top: 6px; }
+.th-zoom .th-modes button { font-variant-numeric: tabular-nums; }
+.th-modes { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; border: .5px solid var(--line-strong); }
+.menu .th-modes button { padding: 1px 10px; border-radius: 5px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.menu .th-modes button:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.menu .th-modes button:focus-visible { background: var(--hover); color: var(--fg); outline: 2px solid var(--focus); outline-offset: 1px; }
+.menu .th-modes button.on { background: var(--sel); color: var(--fg); }
+.menu .th-modes button:disabled { opacity: .45; }
+.th-only { font-size: 11px; line-height: 16px; color: var(--faint-text); padding: 2px 10px 2px; text-align: right; }
+.th-only:empty { display: none; }
+
+/* ---------- Scene layer (themes/<id>/scene.js) ----------
+   Behind every row and header of the sidebar, above its glass tint: the rail becomes its own stacking context and
+   the layer sits at z-index -1 in it. The layer never takes clicks. */
+.rail.has-scene { isolation: isolate; }
+.app.has-scene { position: relative; isolation: isolate; }   /* a layer: "window" scene, behind the panes too */
+.theme-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+
+/* Settings › Updates: the app's name and version, one status line, one button. */
+.up-page { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 10px; }
+.up-id b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
+.up-id span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.up-line { font-size: 13px; line-height: 18px; }
+.up-line:empty { display: none; }
+.up-note { font-size: 12px; line-height: 16px; color: var(--muted); margin-top: -4px; }
+.up-page .up-go { height: 28px; padding: 0 16px; border-radius: 14px; line-height: 28px; }
+.menu .up-page .up-check, .menu .up-page .up-go { justify-content: center; text-align: center; width: auto; }
+.phone .up-page { padding: 14px 16px; }
+.phone .up-page .up-check, .phone .up-page .up-go { align-self: stretch; min-height: 44px; border-radius: 10px; font-size: 15px; }
+/* Settings › About: the app's name and version in one card, then a version's lines as plain paragraphs. */
+/* Quiet hours' From and To (settings-menu.js smTimeRow): a row whose state is a time field, drawn as the theme's own
+   small field; the picker's clock glyph is dropped (the field's three parts are the control). */
+.sm-row.sm-time { display: flex; align-items: center; cursor: default; }
+.sm-row.sm-time > .sm-l { flex: 1; min-width: 0; }
+.sm-time input { flex: none; font: inherit; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; color: var(--fg); background: none;
+  border: .5px solid var(--line-strong); border-radius: 7px; padding: 2px 8px; outline: 0; color-scheme: light dark; }
+.sm-time input:focus-visible { border-color: var(--focus); }
+.sm-time input::-webkit-calendar-picker-indicator { display: none; }
+.menu .sm-pane .sm-row.sm-time:hover { background: none; }
+.phone .sm-time input { font-size: 17px; border: 0; padding: 4px 0; color: var(--muted); text-align: right; }
+/* Settings › Agents (the Mac only): the sidebar's list edited in place. A heading and a name are fields that look like
+   their words until pointed at; a row drags by its grip; the bell mutes. */
+.sm-row.sm-agrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 6px; cursor: default; }
+.menu .sm-pane .sm-row.sm-agrow:hover { background: none; }
+.sm-agrow.sm-dragging { background: var(--hover); border-radius: 7px; }
+.sm-grip { flex: none; display: grid; place-items: center; width: 18px; height: 28px; color: var(--faint-text); cursor: grab; touch-action: none; }
+.sm-dragging .sm-grip { cursor: grabbing; color: var(--fg); }
+.sm-agl { flex: none; min-width: 18px; text-align: center; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--muted); }
+.sm-agname, .sm-aghead input { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 0; outline: none; }
+.sm-agname { flex: 1; font-size: 13px; line-height: 18px; color: var(--fg); }
+.sm-aghead input { width: 16em; max-width: 100%; margin-left: -7px; letter-spacing: inherit; }
+.sm-agname:hover, .sm-aghead input:hover { border-color: var(--line); }
+.sm-agname:focus-visible, .sm-aghead input:focus-visible { border-color: var(--focus); color: var(--fg); }
+.menu .sm-agmute { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--fg); }
+.menu .sm-agmute[aria-pressed="true"] { color: var(--faint-text); }
+.menu .sm-agmute:hover, .menu .sm-agmute:focus-visible { background: var(--hover); }
+.sm-card + .sm-card { margin-top: 12px; } /* two cards with no heading between them */
+/* Keyboard shortcuts: rows to read (not buttons, so no hover), the keys as caps at the right. */
+.sm-row.sm-keyrow { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 6px 10px; cursor: default; }
+.menu .sm-pane .sm-row.sm-keyrow:hover { background: none; }
+.sm-keys { flex: none; display: flex; gap: 4px; }
+.sm-keys kbd { box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 7px; display: grid; place-items: center; border: .5px solid var(--line-strong);
+  border-radius: 6px; background: var(--hover); font-family: var(--sans); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--fg); }
+.ab-id { padding: 6px 10px; }
+.menu .ab-line { position: relative; display: flex; align-items: flex-start; gap: 10px; justify-content: flex-start; width: 100%; box-sizing: border-box; padding: 9px 10px; margin: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; text-align: left; overflow-wrap: anywhere; }
+.ab-line + .ab-line::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; border-top: .5px solid var(--line); }
+button.ab-line { cursor: pointer; }
+.ab-t { flex: 1; min-width: 0; display: block; }
+.ab-lead, .ab-more { display: block; }
+.ab-line[aria-expanded="false"] .ab-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.menu .ab-flat { pointer-events: none; cursor: default; }
+.ab-more { margin-top: 4px; font-size: 12px; line-height: 17px; color: var(--faint-text); }
+.ab-more[hidden] { display: none; }
+.ab-chev { flex: none; margin-top: 5px; color: var(--faint-text); transition: transform .16s ease; }
+.ab-line[aria-expanded="true"] .ab-chev { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ab-chev { transition: none; } }
+.ab-line code { font-family: var(--mono); font-size: 12px; background: var(--hover); border: .5px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.phone .ab-id { padding: 12px 16px; }
+.phone .ab-id b { font-size: 17px; line-height: 22px; }
+.phone .ab-id span { font-size: 15px; line-height: 20px; }
+.phone .menu .ab-line { padding: 12px 16px; font-size: 16px; line-height: 21px; }
+.phone .ab-line + .ab-line::before { left: 16px; right: 0; }
+.phone .ab-more { margin-top: 5px; font-size: 14px; line-height: 19px; }
+.phone .ab-chev { margin-top: 7px; }
+.phone .ab-line code { font-size: 13px; }
+/* A page of several sections (lib/settingsmenu.js PAGES): each its own group under a small heading. */
+.sm-pane .sm-parth { padding: 16px 4px 6px; text-transform: none; letter-spacing: .02em; }
+.sm-pane .sm-phead + .sm-parth { padding-top: 0; }
+.sm-pane .sm-sec + .sm-sec { margin-top: 12px; }
+.sm-parth[hidden] { display: none; }
+/* One card style on every page of the Mac's window: a small title-case heading outside, a bordered card of rows.
+   A section made of several cards (.sm-card, settings-menu.js smCard; the Robots list's groups; a robot's page) draws
+   no card of its own. */
+.sm-card { display: flex; flex-direction: column; flex: none; }
+.sm-pane .sm-card, .sm-pane .rb-grp { border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.sm-pane .sm-sec:has(> .sm-card), .sm-pane .sm-sec[data-sec="mac"] { border: 0; padding: 0; }
+.sm-pane .sm-sec > .sm-parth:first-child, .sm-pane .rb-inpage [data-rb-body] > .rb-glabel:first-child { padding-top: 0; }
+.sm-pane .rb-glabel, .sm-pane .rb-page .rb-glabel { padding: 16px 4px 6px; text-transform: none; letter-spacing: .02em; }
+.sm-pane .rb-grp > .rb-item { position: relative; }
+.sm-pane .rb-grp > .rb-item + .rb-item::before { content: ""; position: absolute; top: -.5px; left: 10px; right: 10px; border-top: .5px solid var(--line); pointer-events: none; }
+.sm-pane .rb-ig { background: none; box-shadow: none; border: 1px solid var(--line); }
+.sm-pane .sk-grp { border-width: 1px; }
+.sm-pane .rb-inpage .today-note { padding: 12px 4px 4px; }
+.sm-pane .rb-server { margin: 0 4px; }
+.phone .sm-sec:has(> .sm-card) { background: none; border-radius: 0; overflow: visible; }
+.phone .sm-card { background: var(--menu); border-radius: 12px; overflow: hidden; }

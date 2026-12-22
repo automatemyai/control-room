@@ -65,7 +65,7 @@ test("every phone API call the shim makes is a route the server serves", () => {
   const src = read("phone/shim.js");
   // call()/fire(), plus the update wait's own probe (a bare fetch: no sign-in sheet, a 2.5 s timeout), plus the routes
   // Run's two helpers are handed by name (runPrepareBy: the prepare; runStartBy: the start and its cancel).
-  const used = new Set([...src.matchAll(/\b(?:call|fire)\("(\w+)"|\bfetch\((?:BASE \+ )?"\/api\/(\w+)"/g)].map((m) => m[1] || m[2]));
+  const used = new Set([...src.matchAll(/\b(?:call|fire)\("(\w+)"|\bnet\(VIEW, "\/api\/(\w+)", \{ method: "POST"/g)].map((m) => m[1] || m[2]));
   for (const m of src.matchAll(/\brun(?:Prepare|Start)By\("(\w+)"(?:, "(\w+)")?/g)) { used.add(m[1]); if (m[2]) used.add(m[2]); }
   assert.ok(used.size >= 10);
   for (const name of used) assert.ok(name in ROUTES, name);
@@ -188,16 +188,19 @@ test("the phone page loads the shim first and every renderer script the desktop 
   const p = srcs(phone), d = srcs(desk);
   assert.equal(p[0], "lib/conn.js"); // the connection state the shim keeps (SPEC "When the Mac goes away")
   assert.equal(p[1], "lib/phonemacs.js"); // the phone's own list of Macs: the shim reads the Mac in view from it
-  assert.equal(p[2], "phone/shim.js");
+  assert.equal(p[2], "phone/sse.js"); // the neutral page's event reader (phonePages): the shim's connect() uses it
+  assert.equal(p[3], "phone/shim.js");
   assert.equal(p[p.length - 1], "phone/phone.js");
   // The phone's own parts load after every desktop script, just before phone.js; the passkey library comes with
   // them (the in-place Face ID sheet, phone/resign.js).
   const VENDOR = "vendor/simplewebauthn-browser.umd.min.js";
-  const mid = p.slice(3, -1), firstOwn = mid.findIndex((s) => s.startsWith("phone/") || s === VENDOR);
-  const own = mid.slice(firstOwn).filter((s) => s !== VENDOR);
+  const mid = p.slice(4, -1), firstOwn = mid.findIndex((s) => s.startsWith("phone/") || s === VENDOR);
+  const QR = "vendor/jsQR.js"; // the neutral page's camera reads a Mac's pairing code with it (phone/pair.js)
+  const own = mid.slice(firstOwn).filter((s) => s !== VENDOR && s !== QR);
   assert.ok(own.every((s) => s.startsWith("phone/")), own.join(" "));
   for (const f of ["phone/viewport.js", "phone/swipeback.js", "phone/resign.js", "phone/drafts.js", "phone/paging.js",
-    "phone/presence.js", "phone/swipe.js", "phone/alerts.js"]) assert.ok(own.includes(f), f);
+    "phone/presence.js", "phone/swipe.js", "phone/alerts.js", "phone/pair.js"]) assert.ok(own.includes(f), f);
+  assert.ok(mid.indexOf(QR) > mid.indexOf("phone/resign.js") && mid.indexOf(QR) < mid.indexOf("phone/pair.js"));
   assert.ok(mid.indexOf(VENDOR) >= firstOwn && mid.indexOf(VENDOR) < mid.indexOf("phone/resign.js"));
   // The Mac also loads the phone's drafts.js (drafts survive a restart there too); the phone loads it with its own parts.
   // The first-open page (onboard.js) is the Mac's own: a first open has no paired phone. lanedrop.js too: the phone has no rail. panedrag.js: the phone shows one chat.
@@ -505,3 +508,39 @@ test("a pushed state while offline puts the page back online", async () => {
   assert.equal(ctx.crConn.offline(), false, "the push proves the Mac answers");
   down = false;
 });
+
+// PAGES (the neutral page, SPEC "Phone pairing redesign"): no home Mac, no cookie, each Mac's own token.
+const MINI = "mini.tail1234.ts.net", TOK = "a".repeat(64);
+test("pages: calls go to the Mac in view with its token and never a cookie", async () => {
+  const prefs = { "cr.phone.tailnet": "tail1234.ts.net", "cr.phone.macs": JSON.stringify([{ name: "Mini", host: MINI }, { name: "Evil", host: "x.example.ts.net" }]), ["cr.phone.token." + MINI]: TOK };
+  // phonemacs must be in the context before the shim: load it through a pre-made context.
+  const fs = require("node:fs"), path = require("node:path");
+  const pm = fs.readFileSync(path.join(__dirname, "..", "src", "lib", "phonemacs.js"), "utf8");
+  const { cr, ctx, fetches } = loadPagesWith(pm, prefs);
+  assert.equal(ctx.crMac.pages, true);
+  assert.equal(ctx.crMac.view, MINI, "no home: the first Mac paired is in view");
+  assert.equal(JSON.stringify(ctx.crMac.macs().map((m) => m.host)), JSON.stringify([MINI]), "a Mac of another tailnet is never listed");
+  await cr.send("A", "hi");
+  const f = fetches.find((x) => x.url.endsWith("/api/send"));
+  assert.equal(f.url, "https://" + MINI + "/api/send");
+  assert.equal(f.opts.credentials, "omit");
+  assert.equal(f.opts.headers.Authorization, "Bearer " + TOK);
+});
+test("pages: with no Mac paired nothing is called", async () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const pm = fs.readFileSync(path.join(__dirname, "..", "src", "lib", "phonemacs.js"), "utf8");
+  const { cr, ctx, fetches } = loadPagesWith(pm, {});
+  assert.equal(ctx.crMac.view, "");
+  const r = await cr.send("A", "hi");
+  assert.equal(r.ok, false);
+  assert.equal(fetches.length, 0);
+});
+function loadPagesWith(pmSrc, prefs) {
+  // The page loads lib/phonemacs.js before the shim: give the shim's context CRPhoneMacs the same way.
+  const vmc = require("node:vm"), holder = {};
+  vmc.createContext(holder); vmc.runInContext(pmSrc, holder);
+  const metas = { "cr-pages": "1", "cr-phone-api": "abc123" };
+  const doc = { addEventListener() {}, documentElement: { classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } }, visibilityState: "visible",
+    querySelector: (sel) => { const m = /name="([\w-]+)"/.exec(sel); return m && m[1] in metas ? { content: metas[m[1]] } : null; } };
+  return loadShim({ prefs, extra: { document: doc, CRPhoneMacs: holder.CRPhoneMacs, location: { hostname: "automatemyai.github.io", hash: "", search: "", replace() {} }, URLSearchParams } });
+}

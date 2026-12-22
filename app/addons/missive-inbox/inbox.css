@@ -1,0 +1,67 @@
+/* The missive-inbox add-on's Inbox (page-inbox.js): the entry and phone card (copied from desk's desk.css: the two never run together), the pane's list. */
+.inbox-entry { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; margin: 2px 0 0; border-radius: 8px; text-align: left; }
+.inbox-entry:hover { background: var(--hover); }
+.inbox-entry.focused { background: var(--sel); }
+.inbox-entry.split::after { content: ""; position: absolute; left: 3px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--faint); }
+.ib-icon { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--blue-ink); background: var(--blue-soft); }
+.ib-icon svg { width: 16px; height: 16px; }
+.ib-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ib-t b { font-size: 13px; line-height: 18px; font-weight: 600; }
+.ib-s { font-size: 11.5px; line-height: 16px; letter-spacing: .01em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib-n { flex: none; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--blue); color: var(--on-blue); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Inbox zero (and no reading yet): quiet. No badge, a grey icon, the name at the rows' weight. */
+:is(.inbox-entry, .inbox-card).quiet .ib-icon { color: var(--muted); background: var(--hover); }
+:is(.inbox-entry, .inbox-card).quiet .ib-t b { font-weight: 500; }
+.pane-title .ib-icon.sm { width: 20px; height: 20px; border-radius: 6px; align-self: center; overflow: visible; color: var(--blue-ink); }
+.ib-icon.sm svg { width: 13px; height: 13px; }
+
+/* The Inbox pane without a saved link: one quiet line. */
+.desk-msg { padding: 24px; font-size: 13px; color: var(--muted); }
+.inbox-card { display: flex; align-items: center; gap: 14px; width: calc(100% - 24px); margin: 2px 12px 8px; padding: 14px; border-radius: 16px;
+  text-align: left; background: var(--panel); box-shadow: 0 0 0 .5px var(--line-strong); }
+.inbox-card:active { background: var(--hover); }
+.inbox-card .ib-icon { width: 44px; height: 44px; border-radius: 12px; }
+.inbox-card .ib-icon svg { width: 22px; height: 22px; }
+.inbox-card .ib-t { gap: 2px; }
+.inbox-card .ib-t b { font-size: 17px; line-height: 22px; }
+.inbox-card .ib-s { font-size: 14px; line-height: 19px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.inbox-card .ib-n { min-width: 30px; height: 26px; padding: 0 9px; border-radius: 13px; font-size: 14px; }
+.phead .ib-icon.sm { width: 34px; height: 34px; border-radius: 10px; }
+.phead .ib-icon.sm svg { width: 18px; height: 18px; }
+/* The list: one row per conversation; subject over author, the age right. */
+.inbox-pane .mi-body { flex: 1; min-height: 0; overflow-y: auto; }
+.mi-list { list-style: none; margin: 0; padding: 6px 8px; }
+.mi-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left; color: inherit; text-decoration: none; }
+.mi-row:hover { background: var(--hover); }
+.mi-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mi-s { font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi-s.quiet { color: var(--faint-text); font-weight: 400; }
+.mi-a { font-size: 11.5px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi-at { flex: none; font-size: 11.5px; line-height: 18px; color: var(--faint-text); font-variant-numeric: tabular-nums; }
+.mi-more { padding: 4px 18px 16px; font-size: 12px; color: var(--muted); }
+.phead ~ .mi-body .mi-row { padding: 12px; }
+.phead ~ .mi-body .mi-s { font-size: 16px; line-height: 21px; }
+.phead ~ .mi-body .mi-a, .phead ~ .mi-body .mi-at { font-size: 14px; line-height: 19px; }
+/* The pane's tabs (Inbox · Drafts), in its head on both doors (copied from desk's desk.css: the two never run together). */
+.ib-tabs { flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--hover); -webkit-app-region: no-drag; }
+.ib-tabs[hidden] { display: none; }
+.pane-head > .ib-tabs { margin-left: auto; }
+.pane-head > .ib-tabs:not([hidden]) ~ [data-close] { margin-left: 0; }
+.ib-tabs button { height: 22px; padding: 0 9px; border-radius: 5px; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ib-tabs button:hover { color: var(--fg); }
+.ib-tabs button.on { background: var(--panel); color: var(--fg); box-shadow: 0 0 0 .5px var(--line-strong); }
+.phead .ib-tabs { margin-right: 4px; border-radius: 9px; }
+.phead .ib-tabs button { height: 32px; padding: 0 11px; border-radius: 7px; font-size: 14px; }
+/* Step (6): Clear and Snooze on an Inbox row */
+.mi-li { display: flex; align-items: center; gap: 6px; }
+.mi-li > .mi-row { flex: 1; min-width: 0; }
+.mi-acts { flex: none; display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.mi-busy { font-size: 11.5px; color: var(--faint-text); }
+.mi-snooze { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.phead ~ .mi-body .mi-li { flex-wrap: wrap; }
+.phead ~ .mi-body .mi-acts { padding: 0 12px 8px; }
+.mi-acts .btn { padding: 3px 9px; font-size: 12px; }
+.mi-rule { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border, rgba(127,127,127,.2)); }
+.mi-rule-t { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.mi-rule .desk-input { flex: 0 1 180px; margin: 0; }

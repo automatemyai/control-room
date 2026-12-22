@@ -12,7 +12,10 @@
 // the page a LINKED Mac of the same tailnet served may call /api and the two ceremonies here itself (CORS with
 // credentials for those origins only, read live from the peer store). Never a page, a script or a style to another
 // origin. With it off none of that exists and every answer is as before.
-// Never logs a request body, a cookie, a code or transcript text.
+// The neutral page (auth.pages; config phonePages; pages.js): https://automatemyai.github.io may call the same callable
+// paths with CORS (no credentials) and a token in `Authorization: Bearer`, read from that origin only; its ceremonies
+// answer the token in the body, never a cookie. Off: none of that exists.
+// Never logs a request body, a cookie, a code, a token or transcript text.
 
 const http = require("http");
 const crypto = require("crypto");
@@ -23,6 +26,7 @@ const { SHELL } = require("../../phone/sw.js");
 const CENTRAL = require("../../lib/central.js");
 const AppIcons = require("../../lib/appicons.js");
 const Direct = require("./direct");
+const Pages = require("./pages");
 
 const PORT = 4180;
 const HOST = "127.0.0.1";
@@ -88,7 +92,7 @@ function noteSignin(file, line) {
   } catch { /* best effort: the log never breaks a sign-in */ }
 }
 
-function createPhoneServer({ api, auth, build = () => null, mailDoor = null, linkDoor = null, files = null, shots = null, direct = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null, probe = null }) {
+function createPhoneServer({ api, auth, build = () => null, mailDoor = null, linkDoor = null, files = null, shots = null, direct = null, port = PORT, host = HOST, log = (m) => console.log("phone: " + m), signinLog = null, chatLog = null, macName = "", appIcon = () => null }) {
   const note = (line) => noteSignin(signinLog, line);
   const noteChat = (line) => noteSignin(chatLog, line);
   const clients = new Set(); // { res, sid, ping }
@@ -105,7 +109,10 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   function json(res, status, body, extra) { base(res, status, "application/json", extra); res.end(JSON.stringify(body ?? null)); }
   const fail = (res, status, error) => json(res, status, { ok: false, error });
 
+  // The neutral page (auth.pages on): its origin, and only its, carries a token instead of a cookie.
+  const neutral = (req) => auth.pages === true && req.headers.origin === Pages.ORIGIN;
   function sid(req) {
+    if (neutral(req)) return Pages.bearer(req);
     for (const part of String(req.headers.cookie || "").split(";")) {
       const i = part.indexOf("=");
       if (i > 0 && part.slice(0, i).trim() === COOKIE) return part.slice(i + 1).trim();
@@ -116,7 +123,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   // Writes come from the phone page only: the browser sets Origin, and only a script of ours adds X-CR.
   // In direct mode a linked Mac's page counts too (crossOf).
   const crossOf = (req) => { const o = req.headers.origin; return !!direct && typeof o === "string" && o !== auth.origin && others().includes(o); };
-  const fromPage = (req) => (req.headers.origin === auth.origin || crossOf(req)) && req.headers["x-cr"] === "1";
+  const fromPage = (req) => (req.headers.origin === auth.origin || crossOf(req) || neutral(req)) && req.headers["x-cr"] === "1";
   // A pairing asked by the page of another Mac of this tailnet, only while the pairing the user's click opened here is
   // live, and only on /auth/register: the code typed on the phone is what makes it the user's.
   const pairFrom = (req) => { const o = req.headers.origin; return !!direct && typeof o === "string" && o !== auth.origin && /^https:\/\//.test(o)
@@ -238,7 +245,9 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     // Direct mode: the page of a linked Mac draws this Mac's pictures (an <img> to another origin), which "same-origin"
     // refuses (audit 2026-12-12; a field report 2026-12-14). Both Macs' names sit under the one tailnet, so "same-site"
     // lets that page load it and still refuses every other site. The session cookie and the id are still required.
-    res.writeHead(200, direct ? { ...s.headers, "Cross-Origin-Resource-Policy": "same-site" } : s.headers);
+    // The neutral page draws it from a blob it fetched with its token (CORS); "cross-origin" lets that read finish.
+    const corp = neutral(req) ? "cross-origin" : direct ? "same-site" : null;
+    res.writeHead(200, corp ? { ...s.headers, "Cross-Origin-Resource-Policy": corp } : s.headers);
     if (s.body) { res.end(s.body); return; } // a Page view with its comments helper (main/chatfiles.js serve)
     const stream = fs.createReadStream(null, { fd: s.fd, autoClose: true });
     stream.on("error", () => res.destroy());
@@ -309,17 +318,21 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
       if (last) note("phone-reported " + last);
       json(res, 200, { ok: true }); return;
     }
-    if (kind === "register" && step === "options") { json(res, 200, await auth.registerOptions(body)); return; }
+    if (kind === "register" && step === "options") { json(res, 200, await (neutral(req) ? auth.registerOptions(body, { pages: true }) : auth.registerOptions(body))); return; }
     if (kind === "login" && step === "options") {
       const last = lastTry(body && body.last);
       if (last) note("phone-reported " + last);
-      json(res, 200, await auth.loginOptions(direct ? { scope: body && body.scope, cross: crossOf(req) } : undefined)); return;
+      json(res, 200, await auth.loginOptions(neutral(req) ? { pages: true } : direct ? { scope: body && body.scope, cross: crossOf(req) } : undefined)); return;
     }
     if (step !== "verify") { fail(res, 400, "Unknown step."); return; }
     let s;
-    try { s = kind === "register" ? await auth.registerVerify(body, { device: require("./auth").deviceWord(req.headers["user-agent"]), from: crossOf(req) || pairFrom(req) ? req.headers.origin : null }) : await auth.loginVerify(body, direct ? { cross: crossOf(req) } : undefined); }
+    const viaPages = neutral(req);
+    try { s = kind === "register" ? await auth.registerVerify(body, { device: require("./auth").deviceWord(req.headers["user-agent"]), from: crossOf(req) || pairFrom(req) ? req.headers.origin : null, ...(viaPages ? { pages: true } : {}) })
+      : await auth.loginVerify(body, viaPages ? { pages: true } : direct ? { cross: crossOf(req) } : undefined); }
     catch (e) { note(`${kind} verify refused ${e && e.status || "error"}`); throw e; }
-    note(`${kind} verify ok`);
+    note(`${kind} verify ok${viaPages ? " (app page)" : ""}`);
+    // The neutral page keeps the token for this Mac and sends it with each call (iOS would drop a cookie from here).
+    if (viaPages) { json(res, 200, { ok: true, exp: s.exp, token: s.id }); return; }
     json(res, 200, { ok: true, exp: s.exp }, { "Set-Cookie": cookie(s) });
   }
 
@@ -330,7 +343,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     const body = await readJson(req, route.maxBody || MAX_JSON);
     const args = route.args(Array.isArray(body && body.args) ? body.args : []);
     if (!args) { fail(res, 400, "Not allowed from the phone."); return; }
-    let result = await (direct ? auth.during(id, () => api[name](...args)) : api[name](...args));
+    let result = await (direct || auth.pages ? auth.during(id, () => api[name](...args)) : api[name](...args));
     if (direct && name === "snapshot" && result && typeof result === "object") result = { ...result, phoneApi: PHONE_API };
     if (name === "transcriptItems") noteChat(`answer transcriptItems key=${keyWord(args[0])} ${chatSummary(result)}`);
     if (name === "transcriptPage") noteChat(`answer transcriptPage key=${keyWord(args[0])} before=${Number.isFinite(args[1]) ? args[1] : "newest"} ${chatSummary(result && result.items)} more=${result && result.more ? "yes" : "no"}`);
@@ -343,15 +356,18 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     const p = String(req.url || "/").split("?")[0];
     // The user's own mail sidebar (the mail add-on): its key opens the mail sidebar's page only; nothing below ever reads it.
     // Its probe page (no data, no powers, no session) is the only framable route.
-    // THROWAWAY pairing-redesign probe (probe.js): /probe/ from the neutral page only, while armed; else not handled.
-    if (probe && probe(req, res)) return;
     if (mailDoor && mailDoor(req, res)) return;
     // Another of the user's Macs (the link add-on): its pair key opens /link/ only (reads and the user's message); nothing below ever reads it.
     if (linkDoor && linkDoor(req, res)) return;
     const get = req.method === "GET", post = req.method === "POST";
     // Direct mode: a linked Mac's page. Its answers carry the CORS headers on the callable paths; anything else it
     // asks for (a page, a script, a style) does not exist to it.
-    if (crossOf(req) || (pairFrom(req) && p === "/auth/register")) {
+    // The neutral page (phonePages): the callable paths only, CORS without credentials; a page, script or style does not exist to it.
+    if (neutral(req)) {
+      if (!Direct.callable(p)) { fail(res, 404, "Not found."); return; }
+      if (req.method === "OPTIONS") { res.writeHead(204, Pages.preflight()); res.end(); return; }
+      for (const [k, v] of Object.entries({ ...Pages.cors(), "Cross-Origin-Resource-Policy": "cross-origin" })) res.setHeader(k, v);
+    } else if (crossOf(req) || (pairFrom(req) && p === "/auth/register")) {
       if (!Direct.callable(p)) { fail(res, 404, "Not found."); return; }
       if (req.method === "OPTIONS") { res.writeHead(204, Direct.preflight(req.headers.origin)); res.end(); return; }
       for (const [k, v] of Object.entries(Direct.cors(req.headers.origin))) res.setHeader(k, v);

@@ -356,7 +356,7 @@ document.addEventListener("click", (e) => {
 // The list beside the page (below it on the phone): each note's number, words and picture; the whole-page note last.
 function pnListHtml(rev) {
   const rows = rev.notes.map((x) => `<button type="button" class="pn-row" data-pn-go="${x.n}"><span class="pn-num">${x.n}</span>` +
-    `<span class="pn-row-t">${esc(x.text)}${x.picId ? `<img src="${fcUrl(x.picId)}" alt="" decoding="async" draggable="false">` : ""}</span></button>`).join("");
+    `<span class="pn-row-t">${esc(x.text)}${x.picId ? `<img src="${fcImg(fcUrl(x.picId))}" alt="" decoding="async" draggable="false">` : ""}</span></button>`).join("");
   const whole = rev.whole ? `<div class="pn-row pn-row-whole"><span class="pn-row-h">On the whole page</span><span class="pn-row-t">${esc(rev.whole)}</span></div>` : "";
   return `<aside class="pn-list" aria-label="Comments sent">${rows}${whole}</aside>`;
 }

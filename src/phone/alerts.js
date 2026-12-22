@@ -24,17 +24,29 @@
   // This phone's direct Macs (not home), and the subscription handed to each it reaches (best effort: one that is off
   // or signed out gets it at its next page start).
   const direct = () => (window.crMac && window.crMac.direct ? window.crMac.macs().map((m) => m.host).filter((h) => h && h !== window.crMac.home) : []);
-  const toDirect = (sub) => Promise.all(direct().map((h) => window.crPush.at(h, "pushSubscribe", [sub.toJSON(), window.crMac.home]))).catch(() => {});
+  // The neutral page (crMac.pages): no home Mac, so the app signs its alerts with a key pair of its own (made once,
+  // kept on this phone) and hands it to every Mac with the subscription (push.js `key`). Its worst use: notifications.
+  const PAGES = !!(window.crMac && window.crMac.pages);
+  const KEY = "cr.phone.vapid";
+  const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  async function pageKey() {
+    try { const k = JSON.parse(localStorage.getItem(KEY) || "null"); if (k && k.publicKey && k.privateKey) return k; } catch { /* made anew */ }
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const k = { publicKey: b64u(await crypto.subtle.exportKey("raw", kp.publicKey)), privateKey: (await crypto.subtle.exportKey("jwk", kp.privateKey)).d };
+    localStorage.setItem(KEY, JSON.stringify(k));
+    return k;
+  }
+  const subArgs = async (sub) => (PAGES ? [sub.toJSON(), null, await pageKey()] : [sub.toJSON(), window.crMac.home]);
+  const toDirect = async (sub) => { const a = await subArgs(sub); await Promise.all(direct().map((h) => window.crPush.at(h, "pushSubscribe", a))).catch(() => {}); };
   // A direct Mac in view lacks this phone's subscription while alerts are on at home: hand it over (never a prompt).
   async function catchUp() {
     const view = window.crMac && window.crMac.direct ? window.crMac.view : "";
     if (!view || !supported() || Notification.permission !== "granted") return;
     const sub = await subOf();
     if (!sub) return;
-    const home = await window.crPush.key(sub.endpoint);
-    if (!home || !home.ok || !home.on) return;
+    if (!PAGES) { const home = await window.crPush.key(sub.endpoint); if (!home || !home.ok || !home.on) return; }
     const here = await window.crPush.at(view, "pushKey", [sub.endpoint]);
-    if (here && here.ok && !here.on) await window.crPush.at(view, "pushSubscribe", [sub.toJSON(), window.crMac.home]);
+    if (here && here.ok && !here.on) await window.crPush.at(view, "pushSubscribe", await subArgs(sub));
   }
 
   // "On" only when this phone has a subscription AND the Mac still holds it (a sign-out or Forget phones drops it).
@@ -44,7 +56,7 @@
     const sub = await subOf();
     const r = await window.crPush.key(sub ? sub.endpoint : "");
     if (!r || !r.ok) return { label: (r && r.error) || "Off", can: false };
-    vapid = r.key;
+    vapid = PAGES ? (await pageKey()).publicKey : r.key;
     return { label: r.on ? "On" : "Off", on: !!r.on, can: true };
   }
 
@@ -53,7 +65,7 @@
     if (!supported()) { showToast("Alerts need the Home Screen app (iOS 16.4 or later).", null, 5000); return; }
     if (on) {
       const sub = await subOf();
-      if (sub) { await window.crPush.unsubscribe(sub.endpoint); await Promise.all(direct().map((h) => window.crPush.at(h, "pushUnsubscribe", [sub.endpoint]))); await sub.unsubscribe().catch(() => {}); }
+      if (sub) { if (!PAGES) await window.crPush.unsubscribe(sub.endpoint); await Promise.all(direct().map((h) => window.crPush.at(h, "pushUnsubscribe", [sub.endpoint]))); await sub.unsubscribe().catch(() => {}); }
       showToast("Lock-screen alerts off", null, 3000);
       return;
     }
@@ -61,13 +73,19 @@
     if (perm !== "granted") { showToast("Alerts were not allowed.", null, 4000); return; }
     try {
       const r = await reg;
-      const k = vapid ? { ok: true, key: vapid } : await window.crPush.key();
+      const k = vapid ? { ok: true, key: vapid } : PAGES ? { ok: true, key: (await pageKey()).publicKey } : await window.crPush.key();
       if (!r || !k || !k.ok) throw new Error((k && k.error) || "The Mac did not answer.");
       const sub = (await r.pushManager.getSubscription()) ||
         (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) }));
-      const s = await window.crPush.subscribe(sub.toJSON());
-      if (!s || !s.ok) throw new Error((s && s.error) || "The Mac did not keep it.");
-      await toDirect(sub);
+      if (PAGES) {
+        const a = await subArgs(sub);
+        const got = await Promise.all(direct().map((h) => window.crPush.at(h, "pushSubscribe", a)));
+        if (!got.some((s) => s && s.ok)) throw new Error((got.find((s) => s && s.error) || {}).error || "No Mac kept it.");
+      } else {
+        const s = await window.crPush.subscribe(sub.toJSON());
+        if (!s || !s.ok) throw new Error((s && s.error) || "The Mac did not keep it.");
+        await toDirect(sub);
+      }
       showToast("Alerts on · when away from the Mac", null, 4000);
     } catch (e) { showToast("Alerts not turned on: " + (e && e.message || e), null, 6000); }
   }
@@ -108,7 +126,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const q = new URLSearchParams(location.search).get("open");
-    if (q) { history.replaceState(history.state, "", "/"); openTarget(q); }
+    if (q) { history.replaceState(history.state, "", PAGES ? "./" : "/"); openTarget(q); }
     setTimeout(() => { catchUp().catch(() => {}); }, 3000); // after the first state, never in its way
   });
 })();

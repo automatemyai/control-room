@@ -26,5 +26,5 @@ test("shim: a stream error goes through streamRetry and closes the stream while 
   const onerr = src.slice(src.indexOf("es.onerror"), src.indexOf("es.onerror") + 500);
   assert.match(onerr, /C\.streamRetry\(quickDrops, openedAt, Date\.now\(\)\)/);
   assert.match(onerr, /es\.close\(\);\s*dropTimer = setTimeout/);
-  assert.match(src, /openedAt = Date\.now\(\);\s*es = new EventSource/);
+  assert.match(src, /openedAt = Date\.now\(\);[\s\S]{0,200}es = PAGES \? window\.CRSse\.open\([\s\S]{0,200}: new EventSource/); // the neutral page reads the stream over fetch (phone/sse.js)
 });

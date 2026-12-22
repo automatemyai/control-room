@@ -29,3 +29,6 @@ button { font: inherit; color: inherit; cursor: default; }
 .tick svg { width: 22px; height: 22px; fill: none; stroke: var(--mint-ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .foot.end { justify-content: flex-end; }
 .err { margin-top: 12px; color: var(--red-ink); font-size: 12px; line-height: 17px; }
+/* The pairing QR (phone, neutral page on): black on white whatever the theme (the SVG paints its own white), so any camera reads it. */
+.qr { display: block; width: 176px; height: 176px; margin: 12px auto 4px; border-radius: 8px; image-rendering: pixelated; }
+.qr.gone { opacity: 0.15; }

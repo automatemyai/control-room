@@ -279,6 +279,12 @@ function registerActions(deps) {
       return deps.requestModel(key, model);
     }),
 
+    // Lock the lane to the model it runs now, or unlock (his click; main.js setModelPin).
+    setModelPin: wrap(async (key, lock) => {
+      check(key);
+      return deps.setModelPin(key, !!lock);
+    }),
+
     // ---------- attachments ----------
     // Each answer carries the copy's file id too (chatfiles.js idFor), so his bubble can draw it before the transcript has it.
     pickFiles: wrap(async () => {
@@ -349,6 +355,7 @@ function registerActions(deps) {
   });
   ipc.handle("cr:set-mode", (_e, ...a) => api.setMode(...a));
   ipc.handle("cr:set-model", (_e, ...a) => api.setModel(...a));
+  ipc.handle("cr:set-model-pin", (_e, ...a) => api.setModelPin(...a));
   ipc.handle("cr:pick-files", () => api.pickFiles());
   ipc.handle("cr:attach-path", (_e, ...a) => api.attachPath(...a));
   ipc.handle("cr:attach-blob", (_e, ...a) => api.attachBlob(...a));

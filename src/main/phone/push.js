@@ -8,6 +8,9 @@
 // - A direct Mac (SPEC "One phone, every Mac directly" › "Each Mac sends its own alerts"): the phone's one subscription
 //   was made with its HOME Mac's key, so a subscription saved here with `home` is signed with that Mac's pair, fetched
 //   once over the link (homes.fetchKey) and kept in push-vapid-homes.json (0600) by host. Never sent to a page.
+// - The neutral page (config phonePages, pages.js): the app makes ONE subscription with a key pair of its own and hands
+//   the pair to each Mac it pairs with, so any paired Mac alerts with the others off. Kept with that subscription
+//   (`key`, in push-subs.json, 0600), used to sign its alerts only. The worst a stolen pair does: send him notifications.
 // - Every payload carries `mac` (this Mac's host), and its tag (so the push topic) starts with the host's first label:
 //   one agent key on two Macs never replaces the other's alert.
 // Nothing here logs an endpoint, a key or a payload.
@@ -78,19 +81,23 @@ function createPush({ dir, subject, webpush, homes = null, log = (m) => console.
     return vapid;
   }
 
-  const subs = () => { const l = readJson(subFile); return Array.isArray(l) ? l.filter(cleanSub).map((x) => (typeof x.home === "string" && HOST_RE.test(x.home) ? x : (({ home, ...rest }) => rest)(x))) : []; };
+  const subs = () => { const l = readJson(subFile); return Array.isArray(l) ? l.filter(cleanSub)
+    .map((x) => (typeof x.home === "string" && HOST_RE.test(x.home) ? x : (({ home, ...rest }) => rest)(x)))
+    .map((x) => (x.key === undefined || pairOf(x.key) ? x : (({ key, ...rest }) => rest)(x))) : []; };
   const saveSubs = (list) => writeSecret(subFile, list);
 
   // cred: the passkey of the phone that asked (door.js), so removing that one phone drops its alerts.
   // home: the host of the Mac whose key made this subscription (a direct Mac's phone), or none (this Mac's own).
-  function save(s, cred, home) {
-    const list = [{ ...s, addedAt: now(), ...(typeof cred === "string" && cred ? { cred } : {}), ...(home ? { home } : {}) }, ...subs().filter((x) => x.endpoint !== s.endpoint)].slice(0, MAX_SUBS);
+  function save(s, cred, home, key = null) {
+    const list = [{ ...s, addedAt: now(), ...(typeof cred === "string" && cred ? { cred } : {}), ...(home ? { home } : {}), ...(key ? { key } : {}) }, ...subs().filter((x) => x.endpoint !== s.endpoint)].slice(0, MAX_SUBS);
     saveSubs(list);
     return { ok: true, count: list.length };
   }
-  function subscribe(raw, cred = null, home = null) {
+  // key: the neutral page's own pair (door.js passes it only with phonePages on); given, it signs this subscription's alerts.
+  function subscribe(raw, cred = null, home = null, key = null) {
     const s = cleanSub(raw);
     if (!s) return { ok: false, error: "That alert subscription was not accepted." };
+    if (key !== null && key !== undefined) { const k = pairOf(key); return k ? save(s, cred, "", k) : { ok: false, error: "That alert key was not accepted." }; }
     const h = typeof home === "string" ? home.toLowerCase() : "";
     if (!h || h === me) return save(s, cred, "");
     if (!HOST_RE.test(h) || !homes || typeof homes.trusted !== "function" || !homes.trusted(h)) return { ok: false, error: "This Mac isn't linked to the phone's home Mac." };
@@ -119,7 +126,7 @@ function createPush({ dir, subject, webpush, homes = null, log = (m) => console.
     const gone = new Set();
     await Promise.all(list.map(async (s) => {
       try {
-        const k = s.home ? await homeKey(s.home) : keys();
+        const k = s.key ? pairOf(s.key) : s.home ? await homeKey(s.home) : keys();
         if (!k) { log("an alert was not sent (no key from the phone's home Mac)"); return; }
         await wp.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body,
           { vapidDetails: { subject, publicKey: k.publicKey, privateKey: k.privateKey }, TTL: TTL_S, urgency: "high", topic: topicOf(tag) });

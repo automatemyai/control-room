@@ -2,7 +2,8 @@
 // Refreshes the public source repo with the shared copy, so the code people can read matches the download
 // (each release re-copies core into the shared repo through the leak gates).
 //   node scripts/publish-source.mjs --repo <https url of the shared repo> --author "Name <email>" [--no-push] [--keep]
-// Makes a fresh shared copy (scripts/shared-copy.mjs: word scan + gitleaks; any hit stops here), clones the repo,
+// Makes a fresh shared copy (scripts/shared-copy.mjs: word scan + gitleaks; any hit stops here), builds the phone app's
+// neutral page into its app/ (scripts/build-pages-app.mjs), clones the repo,
 // makes its files exactly the copy's (.git kept), commits "Control Room <package.json version>" as --author (also the
 // committer, so this Mac's git identity never lands in a public repo) and pushes to the repo's default branch.
 // Nothing changed → no commit, exit 0. --no-push: commit locally only and keep the folder (its path is printed).
@@ -31,6 +32,10 @@ export function publishSource({ repo, author, push = true, keep = false, log = c
   const kept = keep || !push;
   try {
     execFileSync(process.execPath, [path.join(root, "scripts/shared-copy.mjs"), "--out", copy], { stdio: "inherit" });
+    // The phone app's neutral page, built from the scanned copy into app/ (Pages serves the repo's root:
+    // https://automatemyai.github.io/control-room/app/). Never committed here; a failed build stops the publish.
+    execFileSync(process.execPath, [path.join(root, "scripts/build-pages-app.mjs"), "--src", path.join(copy, "src"),
+      "--out", path.join(copy, "app"), "--version", version], { stdio: "inherit" });
     execFileSync("git", [...cred, "clone", "--quiet", repo, clone], { env, stdio: "inherit" });
     for (const f of fs.readdirSync(clone)) if (f !== ".git") fs.rmSync(path.join(clone, f), { recursive: true, force: true });
     fs.cpSync(copy, clone, { recursive: true });

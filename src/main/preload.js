@@ -148,6 +148,7 @@ contextBridge.exposeInMainWorld("cr", {
   reconnectTools: (key, only) => ipcRenderer.invoke("cr:reconnect-tools", key, only),
   setMode: (key, mode) => ipcRenderer.invoke("cr:set-mode", key, mode),
   setModel: (key, model) => ipcRenderer.invoke("cr:set-model", key, model),
+  setModelPin: (key, lock) => ipcRenderer.invoke("cr:set-model-pin", key, lock),
   // A click on a dialog card: { option: n } or { answers: [...] }, checked in main against the screen (fp).
   answer: (key, fp, answer) => ipcRenderer.invoke("cr:answer", key, fp, answer),
   // Run and Copy: prepare returns { token, command, cwd, lane, risks } for the confirm; start takes only

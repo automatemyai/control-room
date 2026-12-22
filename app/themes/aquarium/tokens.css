@@ -1,0 +1,32 @@
+/* Aquarium: a clear lagoon in light mode, deep teal-navy water in dark. The sidebar's water, sand and fish are
+   drawn by scene.js (palette in src/lib/aquarium.js, checked against these inks by test/aquarium.test.js). */
+[data-skin="aquarium"]:not(#_) {
+  --bg: #eef8f8; --side: #cfeeee; --side-glass: rgba(207,238,238,0.82); --panel: #fafdfd; --menu: #f8fcfc; --line: #cde3e4; --line-strong: #b2d2d4;
+  --fg: #0b2730; --muted: #234650; --faint-text: #2b4d57; --faint: #93bbbf; --ring-quiet: #747474;
+  --mint: #15a37a; --mint-ink: #054d37; --mint-soft: rgba(21,163,122,0.24); --on-mint: #06140f;
+  --blue: #2a66d4; --blue-ink: #173f88; --blue-soft: rgba(42,102,212,0.12); --on-blue: #ffffff; --badge-fg: #ffffff;
+  --orange: #d9620c; --orange-ink: #7a3404; --orange-soft: rgba(217,98,12,0.1);
+  --red: #cc3d3d; --red-ink: #8c2020; --red-soft: rgba(204,61,61,0.1); --on-red: #ffffff;
+  --amber: #b88200; --amber-ink: #5c4000; --amber-soft: rgba(184,130,0,0.12);
+  --hover: rgba(10,70,80,.06); --sel: rgba(10,90,110,.11); --bubble: rgba(20,120,140,.10);
+  --shadow: 0 12px 32px rgba(0,30,40,.14), 0 0 0 .5px rgba(0,30,40,.12); --focus: rgba(27,74,158,0.7);
+  --bc-veil: rgba(10,30,36,.16); --bc-shadow: 0 24px 64px rgba(0,30,40,.18), 0 0 0 .5px rgba(0,30,40,.12);
+  /* Aquarium only (theme.css): frosted glass over the tank, and the plates under chat text. */
+  --aq-glass-side: rgba(214,240,240,0.34); --aq-glass-pane: rgba(236,248,248,0.22); --aq-glass-focus: rgba(242,251,251,0.30);
+  --aq-plate: rgba(250,253,253,0.58); --aq-bubble-me: rgba(212,237,239,0.68); --aq-note: rgba(255,247,209,0.58);
+}
+@media (prefers-color-scheme: dark) { [data-skin="aquarium"]:not(#_) {
+  --bg: #0a1c24; --side: #0c2531; --side-glass: rgba(12,37,49,0.86); --panel: #0c1e27; --menu: #11303c; --line: #163441; --line-strong: #214657;
+  --fg: #dff1f3; --muted: #aecfd5; --faint-text: #9cc0c7; --faint: #3a5c68; --ring-quiet: #818181;
+  --mint: #34dca0; --mint-ink: #55e8b3; --mint-soft: rgba(52,220,160,0.2); --on-mint: #06140f;
+  --blue: #2f6be8; --blue-ink: #95baff; --blue-soft: rgba(47,107,232,0.18); --on-blue: #ffffff; --badge-fg: #ffffff;
+  --orange: #ff9447; --orange-ink: #ffa964; --orange-soft: rgba(255,148,71,0.09);
+  --red: #d03a3a; --red-ink: #ffa0a0; --red-soft: rgba(208,58,58,0.14); --on-red: #ffffff;
+  --amber: #e8b23c; --amber-ink: #f0c25a; --amber-soft: rgba(232,178,60,0.12);
+  --hover: rgba(160,240,255,.05); --sel: rgba(120,220,240,.10); --bubble: rgba(120,220,240,.10);
+  --shadow: 0 12px 32px rgba(0,0,0,.5), 0 0 0 .5px rgba(160,240,255,.12); --focus: rgba(149,186,255,0.75);
+  --bc-veil: rgba(4,14,18,.45); --bc-shadow: 0 24px 64px rgba(0,0,0,.55), 0 0 0 .5px rgba(160,240,255,.14);
+  --aq-glass-side: rgba(12,37,49,0.36); --aq-glass-pane: rgba(9,27,35,0.22); --aq-glass-focus: rgba(11,31,40,0.30);
+  --aq-plate: rgba(11,29,38,0.58); --aq-bubble-me: rgba(22,56,70,0.68); --aq-note: rgba(43,39,22,0.58);
+  color-scheme: dark;
+} }

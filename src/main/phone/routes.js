@@ -199,7 +199,9 @@ const ROUTES = {
   selfCheckKeeper: { channel: "cr:selfcheck-keeper", args: (l) => (str(l[0], 40) ? [l[0]] : null) },
   selfCheckDismiss: { channel: "cr:selfcheck-dismiss", oneWay: true, args: (l) => (Number.isFinite(l[0]) ? [l[0]] : null) },
   pushKey: { phoneOnly: true, args: (l) => (l.length === 0 ? [] : typeof l[0] === "string" ? [l[0]] : null) },
-  pushSubscribe: { phoneOnly: true, maxBody: 8 << 10, args: (l) => (l[0] && typeof l[0] === "object" ? (typeof l[1] === "string" ? [l[0], l[1]] : [l[0]]) : null) },
+  // A third arg: the neutral page's own alert key pair (phonePages), { publicKey, privateKey }.
+  pushSubscribe: { phoneOnly: true, maxBody: 8 << 10, args: (l) => (l[0] && typeof l[0] === "object"
+    ? (l[2] && typeof l[2] === "object" ? [l[0], typeof l[1] === "string" ? l[1] : "", l[2]] : typeof l[1] === "string" ? [l[0], l[1]] : [l[0]]) : null) },
   pushUnsubscribe: { phoneOnly: true, args: (l) => (typeof l[0] === "string" ? [l[0]] : null) },
   commands: { channel: "cr:commands", args: any },
   // Run (SPEC "Run and Copy"): the confirm's prepare and its Face ID'd start are the phone's own; listing, output
@@ -251,7 +253,8 @@ const ROUTES = {
   reconnectTools: { channel: "cr:reconnect-tools", args: (l) => (typeof l[0] !== "string" ? null : l[1] === undefined ? [l[0]]
     : Array.isArray(l[1]) && l[1].length <= 20 && l[1].every((s) => typeof s === "string" && /^[\w.-]{1,80}$/.test(s)) ? [l[0], l[1]] : null) },
   setMode: { channel: "cr:set-mode", args: any },
-  setModel: { channel: "cr:set-model", args: (l) => (str(l[0], 80) && str(l[1], 20) ? [l[0], l[1]] : null) },
+  setModel: { channel: "cr:set-model", args: (l) => (str(l[0], 80) && str(l[1], 40) ? [l[0], l[1]] : null) },
+  setModelPin: { channel: "cr:set-model-pin", args: (l) => (str(l[0], 80) && typeof l[1] === "boolean" ? [l[0], l[1]] : null) },
   answer: { channel: "cr:answer", args: any },
   broadcast: { channel: "cr:broadcast", args: any },
   broadcasts: { channel: "cr:broadcasts", passive: true, args: () => [] },

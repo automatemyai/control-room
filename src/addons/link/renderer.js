@@ -19,7 +19,8 @@ let lkPairing = null; // while "Link a Mac…" shows its code: { before: the lin
   lib.src = lkBase + "lib-devices.js";
   lib.onerror = () => console.error("link: could not load lib-devices.js");
   // Loaded after the first draw: the picker shows at once (the phone's list has no other reason to draw again).
-  lib.onload = () => { if (typeof renderRail === "function" && lkLink()) renderRail(); };
+  // No snapshot yet (the phone loads this at start in direct mode, phone/macs.js): the picker alone.
+  lib.onload = () => { if (typeof renderRail === "function" && lkLink()) renderRail(); else if (typeof pmOn === "function" && pmOn()) lkRailDraw(); };
   document.head.appendChild(lib);
 }
 

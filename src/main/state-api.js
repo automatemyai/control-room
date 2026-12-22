@@ -95,7 +95,7 @@ function createStateApi(d) {
       catch { return { ok: false, error: "Alerts could not start on the Mac." }; }
     },
     // home: the phone's home Mac's host when this is a direct Mac (push.js signs with that Mac's key); none: this Mac's own.
-    pushSubscribe: (sub, home) => (d.push ? d.push.subscribe(sub, typeof home === "string" ? home.slice(0, 253) : null) : { ok: false, error: "Alerts are off on the Mac." }),
+    pushSubscribe: (sub, home, key) => (d.push ? d.push.subscribe(sub, typeof home === "string" ? home.slice(0, 253) : null, ...(key && typeof key === "object" ? [key] : [])) : { ok: false, error: "Alerts are off on the Mac." }),
     pushUnsubscribe: (endpoint) => (d.push ? d.push.unsubscribe(String(endpoint ?? "")) : { ok: true, count: 0 }),
     // The user's desk's saved sidebar link (desk.js). Settings, either door: the link in once (deskSetLink), seen as dots
     // (deskStatus, from the file's presence), removed (deskClear). The token never goes back out to a page.

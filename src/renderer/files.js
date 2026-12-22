@@ -28,6 +28,8 @@ const fcApi = { info: (id) => window.cr.fileInfo(id), text: (id) => window.cr.fi
 // a fetch of it carries the session there (fcCred).
 const fcBase = () => (window.CR_PHONE && window.crMac && window.crMac.base) || "";
 const fcCred = () => (fcBase() ? "include" : "same-origin");
+// A picture's src: on the neutral page a blank one holding the address, read with the token (phone/shim.js crImgSrc).
+const fcImg = (u) => (window.crImgSrc ? window.crImgSrc(u) : u);
 let fcUrl = (id, dl, page, thumb) => (window.CR_PHONE ? `${fcBase()}/api/file/${id}` : `crfile://f/${id}`) + (dl ? "?dl=1" : page ? "?page=1" : thumb ? "?thumb=1" : "");
 const fcSvg = (inner, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const FC_PAGE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
@@ -80,7 +82,7 @@ function fcCardHtml(id) {
   if (!i.ok) return `<div class="fc-card fc-off" data-fc="${id}" role="note">${fcOffInner(i)}</div>`;
   const img = fcOkImage(i);
   const thumb = img ? `<button type="button" class="fc-thumbbtn" data-fc-open="${id}" tabindex="-1" aria-hidden="true">` +
-    `<img class="fc-thumb" data-fc-thumb="${id}" src="${fcUrl(id)}" alt="" decoding="async" draggable="false"></button>` : "";
+    `<img class="fc-thumb" data-fc-thumb="${id}" src="${fcImg(fcUrl(id))}" alt="" decoding="async" draggable="false"></button>` : "";
   return `<div class="fc-card fc-one${img ? " fc-img" : ""}" data-fc="${id}">${thumb}<div class="fc-row1">` +
     `<button type="button" class="fc-main" data-fc-open="${id}" title="${esc(i.name)}" aria-label="Open ${esc(i.name)}">${img ? "" : fcKindIcon(i)}` +
     `<span class="fc-txt"><span class="fc-name">${esc(FC.midName(i.name, 40))}</span><span class="fc-meta">${esc(fcMeta(i, true))}</span></span></button>` +
@@ -106,7 +108,7 @@ function fcGroupHtml(ids) {
   const tile = (id, n) => {
     const plus = n === 3 && pics.length > 4, name = fcInfo[id].name;
     return `<button type="button" class="fc-tile" data-fc-open="${id}" title="${esc(name)}" aria-label="${plus ? `Open ${more} more images` : `Open ${esc(name)}`}">` +
-      `<img class="fc-thumb" data-fc-thumb="${id}" src="${fcUrl(id)}" alt="" decoding="async" draggable="false">${plus ? `<span class="fc-more">+${more}</span>` : ""}</button>`;
+      `<img class="fc-thumb" data-fc-thumb="${id}" src="${fcImg(fcUrl(id))}" alt="" decoding="async" draggable="false">${plus ? `<span class="fc-more">+${more}</span>` : ""}</button>`;
   };
   const grid = shown.length ? `<div class="fc-grid fc-n${shown.length}">${shown.map(tile).join("")}</div>` : "";
   const rows = ids.filter((id) => !pics.includes(id)).map(fcRowHtml).join("");
@@ -140,7 +142,7 @@ async function fcCardAct(card, kind) {
 
 // The file's bytes as a File, for the phone's share sheet.
 async function fcFetchFile(id) {
-  const r = await fetch(fcUrl(id), { credentials: fcCred(), cache: "no-store" });
+  const r = await (window.crGet || fetch)(fcUrl(id), { credentials: fcCred(), cache: "no-store" });
   if (!r.ok) throw new Error("not ok");
   const blob = await r.blob();
   const type = (r.headers.get("content-type") || "").split(";")[0] || "application/octet-stream";
@@ -232,8 +234,8 @@ function fcHisTile(id) {
   if (!i) { fcAsk(id); return `<span class="mf-t mf-wait" data-mf="${id}"><span class="spin" aria-hidden="true"></span></span>`; }
   if (!i.ok) return `<span class="mf-t mf-off" data-mf="${id}" role="note" title="${esc(FC.reasonWords(i.reason))}">${FC_ICON.lock}</span>`;
   const open = `data-mf="${id}" data-fc-open="${id}" title="${esc(i.name)}" aria-label="Open ${esc(i.name)}"`;
-  if (fcOkImage(i)) return `<button type="button" class="mf-t mf-img" ${open}><img data-fc-thumb="${id}" src="${fcUrl(id)}" alt="" decoding="async" draggable="false"></button>`;
-  if (fcOkDocThumb(i)) return `<button type="button" class="mf-t mf-doc" ${open}><span class="mf-pv"><img data-fc-thumb="${id}" src="${fcUrl(id, false, false, true)}" alt="" decoding="async" draggable="false"></span><span class="mf-cap">${FC_ICON[i.kind] || FC_ICON.other}<span class="mf-name">${esc(FC.midName(i.name, 22))}</span></span></button>`;
+  if (fcOkImage(i)) return `<button type="button" class="mf-t mf-img" ${open}><img data-fc-thumb="${id}" src="${fcImg(fcUrl(id))}" alt="" decoding="async" draggable="false"></button>`;
+  if (fcOkDocThumb(i)) return `<button type="button" class="mf-t mf-doc" ${open}><span class="mf-pv"><img data-fc-thumb="${id}" src="${fcImg(fcUrl(id, false, false, true))}" alt="" decoding="async" draggable="false"></span><span class="mf-cap">${FC_ICON[i.kind] || FC_ICON.other}<span class="mf-name">${esc(FC.midName(i.name, 22))}</span></span></button>`;
   return `<button type="button" class="mf-t mf-file" ${open}>${FC_ICON[i.kind] || FC_ICON.other}<span class="mf-name">${esc(FC.midName(i.name, 24))}</span></button>`;
 }
 // His bubble's inside: the tiles first, then his words in their own bubble (.me-text); no files: his words alone.
@@ -369,8 +371,10 @@ function fcClose(fromPop) {
 
 function fvBodyHtml(id, i, paged) {
   // 🚨 The frame's sandbox is half the seal: an opaque origin always, its own scripts, no other power.
+  // The neutral page: a frame cannot carry the token, so an HTML file reads on the Mac (phone pairing step 3).
+  if (paged && window.crMac && window.crMac.pages) return `<div class="fv-none">${fcKindIcon(i)}<span class="fv-none-n">${esc(FC.midName(i.name, 60))}</span><span class="fv-none-w">Open it on the Mac to view.</span></div>`;
   if (paged) return `<iframe class="fv-page" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}"></iframe>`;
-  if (i.preview === "image") return `<div class="fv-img"><img src="${fcUrl(id)}" alt="${esc(i.name)}" draggable="false"></div>`;
+  if (i.preview === "image") return `<div class="fv-img"><img src="${fcImg(fcUrl(id))}" alt="${esc(i.name)}" draggable="false"></div>`;
   if (i.preview === "pdf" && !window.CR_PHONE) return `<iframe class="fv-pdf" src="${fcUrl(id)}" title="${esc(i.name)}"></iframe>`;
   if (["text", "markdown", "csv", "html"].includes(i.preview)) return `<div class="fv-wait"><span class="spin" aria-hidden="true"></span>Loading…</div>`;
   const why = i.preview === "pdf" ? (fvCanShare() ? "Tap Share to view." : "Download it to read it.")

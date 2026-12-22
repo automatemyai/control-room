@@ -14,7 +14,7 @@
 {
 const HOST_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$/u;
-const K = { macs: "cr.phone.macs", mac: "cr.phone.mac", home: "cr.phone.home", old: "cr.phone.old", scope: "cr.phone.scope" };
+const K = { macs: "cr.phone.macs", mac: "cr.phone.mac", home: "cr.phone.home", old: "cr.phone.old", scope: "cr.phone.scope", tailnet: "cr.phone.tailnet" };
 
 // As main/phone/direct.js: the host minus its first label, for a host of four or more labels ending ".ts.net".
 function tailnetOf(host) {
@@ -29,14 +29,39 @@ function allowed(host, homeHost) {
   return !!t && typeof host === "string" && host !== homeHost && tailnetOf(host) === t;
 }
 
+// PAGES mode (the neutral page, SPEC "Phone pairing redesign"): no home Mac. The tailnet of the first Mac paired is
+// kept (cr.phone.tailnet); every later Mac must be of that same tailnet. Each Mac's sign-in token is kept under its
+// own key, never in the list.
+function pagesAllowed(host, tailnet) {
+  return typeof tailnet === "string" && !!tailnet && tailnetOf(host) === tailnet.toLowerCase();
+}
+const tokenKey = (host) => "cr.phone.token." + String(host || "").toLowerCase();
+const TOKEN_RE = /^[0-9a-f]{64}$/;
+// A pairing QR's fragment ("#pair=<base64url JSON {h, c}>", main/phone/pages.js pairUrl) → { host, code } | null.
+// The host must be a Mac's phone address (4+ labels, .ts.net); the code as auth.js openPairing makes it.
+const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4,16}$/;
+function parsePair(hash) {
+  const m = /(?:^|[#&])pair=([A-Za-z0-9_-]{8,400})(?:&|$)/.exec(String(hash || ""));
+  if (!m) return null;
+  let o = null;
+  try {
+    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const text = typeof atob === "function" ? decodeURIComponent(escape(atob(b64))) : Buffer.from(m[1], "base64url").toString("utf8");
+    o = JSON.parse(text);
+  } catch { return null; }
+  const host = o && typeof o.h === "string" ? o.h.toLowerCase() : "", code = o && typeof o.c === "string" ? o.c.toUpperCase() : "";
+  return tailnetOf(host) && CODE_RE.test(code) ? { host, code } : null;
+}
+
 // The stored list, cleaned: each Mac once, each allowed, each with a name.
-function parseMacs(text, homeHost) {
+// ok: who may be listed (default: allowed(host, homeHost)); pages mode passes its own.
+function parseMacs(text, homeHost, ok = (h) => allowed(h, homeHost)) {
   let list;
   try { list = JSON.parse(text || "[]"); } catch { list = []; }
   const out = [];
   for (const m of Array.isArray(list) ? list : []) {
     const host = m && typeof m.host === "string" ? m.host.toLowerCase() : "", name = m && typeof m.name === "string" ? m.name.trim() : "";
-    if (!allowed(host, homeHost) || !NAME_RE.test(name) || out.some((x) => x.host === host)) continue;
+    if (!ok(host) || !NAME_RE.test(name) || out.some((x) => x.host === host)) continue;
     out.push({ name, host });
   }
   return out;
@@ -144,7 +169,7 @@ function flipTaken(raw, now) {
   return { scene: o.scene && typeof o.scene === "object" ? o.scene : null };
 }
 
-const api = { K, tailnetOf, allowed, parseMacs, withMac, withoutMac, viewOf, baseOf, keyFor, scopeKey, parseOld, sameApi, addChoices, pickerRows, others, sectionRows, keptRows, flipTaken, FLIP_MS, NAME_RE };
+const api = { K, tailnetOf, allowed, pagesAllowed, tokenKey, TOKEN_RE, parsePair, parseMacs, withMac, withoutMac, viewOf, baseOf, keyFor, scopeKey, parseOld, sameApi, addChoices, pickerRows, others, sectionRows, keptRows, flipTaken, FLIP_MS, NAME_RE };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRPhoneMacs = api;
 }

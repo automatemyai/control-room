@@ -10,7 +10,7 @@ let timer = null, primary = null;
 // The words of each kind. sub(r): the one line saying where the code is typed.
 const WORDS = {
   mac: { title: "Link a Mac", sub: () => "On your other Mac: Settings › Devices › Enter a code…", label: "Linking code", fail: "Couldn't open linking.", code: (c) => D.shownCode(c) },
-  phone: { title: "Pair a Phone", sub: (r) => (r.direct ? "On your phone, in Control Room: Settings › Macs › Add a Mac…" : "On your phone, open this address in Safari, then tap Pair this phone."),
+  phone: { title: "Pair a Phone", sub: (r) => (r.qrImage ? "Scan with your iPhone camera, or in Control Room: Settings › Macs › Pair a Mac…" : r.direct ? "On your phone, in Control Room: Settings › Macs › Add a Mac…" : "On your phone, open this address in Safari, then tap Pair this phone."),
     label: "Pairing code", fail: "Couldn't open pairing.", code: (c) => { const s = String(c ?? ""); return s.length > 4 ? `${s.slice(0, 4)} ${s.slice(4)}` : s; } },
 };
 
@@ -26,6 +26,7 @@ function ended(why) {
   const code = root.querySelector(".code"), left = root.querySelector(".left"), btn = root.querySelector("[data-act]");
   if (!code || !left || !btn) return;
   code.classList.add("gone");
+  const qr = root.querySelector(".qr"); if (qr) qr.classList.add("gone");
   left.textContent = why;
   btn.textContent = "New Code"; btn.dataset.act = "again"; btn.classList.add("primary");
 }
@@ -39,6 +40,7 @@ async function open() {
     return;
   }
   draw(`<h1>${W.title}</h1><p class="sub">${esc(W.sub(r))}</p>
+    ${r.qrImage && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(r.qrImage) ? `<img class="qr" alt="Pairing QR code" src="${r.qrImage}">` : ""}
     <div class="label">This Mac's address</div><div class="host">${esc(r.host || "")}</div>
     <div class="code" aria-label="${W.label}">${esc(W.code(r.code))}</div>
     <div class="foot"><span class="left" aria-live="polite"></span><button class="btn" data-act="close" data-primary>Done</button></div>`);

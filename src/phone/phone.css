@@ -505,6 +505,7 @@ body.phone:has(> .menu.settings-menu) > .app { pointer-events: none; }
 .phone .menu button.pm-shot { min-height: 0; padding: 4px; }
 .phone .pm-when { font-size: 12px; }
 .phone .menu .psi { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; min-height: 52px; padding: 8px 12px; }
+.phone .menu .psi.psi-sub { padding-left: 28px; }
 .psi-n { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
 .psi-d { font-size: 13px; line-height: 18px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
 .phone .menu .psi:hover .psi-d, .phone .menu .psi:focus-visible .psi-d { color: inherit; }

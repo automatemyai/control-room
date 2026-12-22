@@ -4,7 +4,8 @@
 //   - The picker's rows and taps (the link add-on's picker draws them: addons/link/renderer.js lkPickRows, lkShowMenu).
 //   - Each other Mac read in the background for the picker's dots and counts; the Mac in view that never answered
 //     shows the rows last read from it, greyed.
-//   - Settings › Macs: each Mac this phone paired with itself (Remove…), and Add a Mac… while the home Mac is in view.
+//   - Settings › Macs: each Mac this phone paired with itself (Remove…), and Add a Mac… while the home Mac is in view
+//     (the neutral page: Pair a Mac…, phone/pair.js's camera).
 // Names here start with `pm` (the page's scripts share one scope).
 
 const pmMac = () => (window.CR_PHONE && window.crMac && window.crMac.direct ? window.crMac : null);
@@ -118,7 +119,9 @@ function pmxDraw() {
 async function pmxPoll() {
   clearTimeout(pmxTimer);
   const m = pmMac();
-  if (!m || !pmOn() || typeof m.read !== "function") return;
+  if (!m || typeof m.read !== "function") return;
+  // The picker's words (the link add-on's lib-devices.js) not loaded yet: ask again later, never give up.
+  if (!pmOn()) { pmxTimer = setTimeout(pmxPoll, PMX_FIRST_MS); return; }
   if (!pmxBusy && !(document.visibilityState && document.visibilityState !== "visible")) {
     pmxBusy = true;
     // The Mac in view's rows, kept for when it does not answer.
@@ -150,6 +153,9 @@ if (typeof document.addEventListener === "function") {
   }, true);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pmxPoll(); });
 }
+// The picker lives in the link add-on, which a snapshot loads: a Mac in view that never answers sends none, so it
+// loads here at start (his 2026-12-22 report: an empty page, no lanes and no way to another Mac).
+if (pmMac() && pmMac().macs().length && typeof addonLoad === "function") addonLoad("link");
 if (pmMac()) setTimeout(pmxPoll, PMX_FIRST_MS);
 
 // ---------- Settings › Macs ----------
@@ -164,12 +170,13 @@ if (typeof settingsSection === "function") settingsSection({ id: "macs", label: 
     const m = pmMac();
     if (!m) return "";
     return m.macs().map((x) => smAct(`data-pm-remove="${esc(x.host)}"`, x.name, "Remove…")).join("") +
-      (!m.view ? smRow('data-pm="add"', "Add a Mac…") : "");
+      (m.pages ? smRow('data-pm="pair"', "Pair a Mac…") : !m.view ? smRow('data-pm="add"', "Add a Mac…") : "");
   },
   click(e) { // each opens a screen inside Settings
     const rm = e.target.closest("[data-pm-remove]");
     if (rm) pmShowRemove(rm.dataset.pmRemove);
     else if (e.target.closest('[data-pm="add"]')) pmShowAdd();
+    else if (e.target.closest('[data-pm="pair"]') && typeof window.crPairScan === "function") { if (typeof closeOverlay === "function") closeOverlay(); window.crPairScan(); }
     return "keep";
   },
 });

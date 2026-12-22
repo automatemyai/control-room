@@ -1,0 +1,75 @@
+/* Settings › Macs (the link add-on): the two boxes of "Enter a code…" and this Mac's address beside its code. */
+.lk-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 12px; line-height: 17px; color: var(--muted); }
+.lk-in { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: .5px solid var(--line-strong); background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+.lk-in.lk-code { font-family: var(--mono); letter-spacing: .12em; }
+.lk-host { margin: 2px 0 0; font-family: var(--mono); font-size: 12px; line-height: 17px; color: var(--fg); user-select: text; word-break: break-all; }
+
+/* The Mac picker atop the sidebar, and a linked Mac's view (renderer.js lkRailDraw; SPEC "Stage 2 piece C"). */
+.lkpick { flex: none; padding: 0 8px 2px; }
+.lk-btn { width: 100%; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 7px; font: inherit; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--fg); }
+.lk-btn:hover, .lk-btn:focus-visible { background: var(--hover); outline: none; }
+.lk-btn.off .lk-name { color: var(--faint-text); }
+.lk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.lk-chev { flex: none; color: var(--faint-text); }
+/* A Mac's dot (green = online, grey = offline) and the closed button's "View only" tag while another Mac is in view. */
+.lk-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.lk-dot.on { background: var(--mint); }
+.lk-tag { flex: none; height: 16px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; line-height: 16px; font-weight: 500; letter-spacing: .01em; white-space: nowrap; color: var(--muted); background: var(--hover); }
+.lk-btn:hover .lk-tag, .lk-btn:focus-visible .lk-tag { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.lk-n { flex: none; margin-left: auto; min-width: 16px; height: 16px; padding: 0 5px; box-sizing: border-box; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; color: var(--orange-ink); background: var(--orange-soft); }
+.lk-btn .lk-n { margin-left: 0; }
+.menu.lk-menu button.lk-opt { align-items: center; gap: 10px; justify-content: flex-start; }
+.lk-o { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lk-oline { font-size: 11px; line-height: 15px; color: var(--muted); }
+.lk-opt.off .lk-oname { color: var(--faint-text); }
+.lk-check { flex: none; width: 12px; }
+.rows.lk-off .row, .rows.lk-off .ag { opacity: .55; }
+.lk-foot { flex: none; padding: 10px 16px 14px; text-align: center; font-size: 12px; line-height: 18px; color: var(--faint-text); }
+/* A linked chat's box (renderer.js lkFootInner): the chat composer itself, "On <Mac>" beside its Send, never Stop. */
+.lk-slot { display: contents; }
+.lk-comp .send { margin-left: 0; }
+.lk-on { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; font-size: 12px; line-height: 16px; color: var(--faint-text); }
+.app.lk-away .bcbtn { visibility: hidden; }
+.app.lk-away .bcpill { display: none; }
+
+/* The phone (SPEC "Stage 2 piece D"): the picker is a 44px row atop the Agents list, its menu the phone's own. */
+.app.lk-away .pfab { visibility: hidden; }
+.phone .lkpick { padding: 0 8px 6px; }
+.phone .lk-btn { height: 44px; border-radius: 10px; font-size: 17px; line-height: 22px; }
+.phone .lk-n { min-width: 20px; height: 20px; border-radius: 10px; font-size: 13px; line-height: 20px; }
+.phone .menu.lk-menu button.lk-opt { padding: 6px 12px; }
+.phone .lk-oline { font-size: 13px; line-height: 17px; }
+.phone .lk-dot { width: 9px; height: 9px; }
+.phone .lk-tag { height: 20px; padding: 0 8px; border-radius: 10px; font-size: 12px; line-height: 20px; }
+.phone .lk-foot { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); font-size: 13px; }
+.phone .lk-comp .lk-on { display: none; }
+.lk-none { padding: 32px 16px; text-align: center; font-size: 15px; line-height: 20px; color: var(--muted); }
+
+/* Update a linked Mac from here (renderer.js). The row under the picker borrows the update bar's .ub (panels.css). */
+.lkupd { flex: none; padding: 2px 10px 4px 16px; }
+.lkupd[hidden] { display: none; }
+/* Settings › Updates › Your other Macs: a quiet heading, then one row a Mac: name and line left, its version, Update. */
+.lk-upds:empty { display: none; }
+.lk-uh { margin: 14px 10px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.lk-uv { flex: none; margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lk-ual { margin: 6px 10px 0; }
+.lk-uaw { display: flex; justify-content: flex-end; padding: 8px 10px 4px; }
+.phone .lk-uh { margin: 18px 16px 6px; font-size: 13px; }
+.phone .lk-uv { font-size: 15px; }
+.phone .lk-uaw { padding: 10px 16px 6px; }
+/* A row's dot: where that Mac's update stands (lib-devices.js updRows tone). */
+.lk-ud { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .45; }
+.lk-ur > .lk-ud + * { margin-left: -4px; }
+.lk-ud-ok { background: var(--green, #34c759); opacity: 1; }
+.lk-ud-due { background: var(--amber, #ff9f0a); opacity: 1; }
+.lk-ud-bad { background: var(--red, #ff453a); opacity: 1; }
+.lk-ud-busy { background: var(--blue, #0a84ff); opacity: 1; animation: lk-ud-pulse 1.4s ease-in-out infinite; }
+@keyframes lk-ud-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .lk-ud-busy { animation: none; } }
+
+/* The Mac in view's run strips (renderer.js lkStrips): the box only; the strip is core's (styles.css "run strips"). */
+.lkwf { flex: none; margin: 0 14px 10px; display: flex; flex-direction: column; gap: 10px; }
+.lkwf[hidden] { display: none; }
+.phone .lkwf { margin: 0 16px 16px; gap: 8px; }
+/* A linked Mac's robots: plain rows, never buttons (its robot pages are that Mac's). */
+.srobot.lk-bot, .srobot.lk-bot:hover { box-sizing: border-box; cursor: default; background: none; color: var(--muted); }

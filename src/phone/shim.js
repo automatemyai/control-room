@@ -44,17 +44,85 @@
   const keep = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch { /* private mode: not kept */ } };
   let API_ID = "";
   try { const m = document.querySelector('meta[name="cr-phone-api"]'); API_ID = String((m && m.content) || ""); } catch { /* no such meta: off */ }
-  const DIRECT = !!M && !!API_ID;
-  const HOME_HOST = String(location.hostname || "");
-  const macsNow = () => (DIRECT ? M.parseMacs(raw(M.K.macs), HOME_HOST) : []);
+  // PAGES (SPEC "Phone pairing redesign"; the `cr-pages` meta, stamped by scripts/build-pages-app.mjs): this page is the
+  // neutral one at automatemyai.github.io, served by no Mac. No home Mac: every Mac is a direct Mac, each called with
+  // its own token (`Authorization: Bearer`, never a cookie: iOS drops one set by another address), and every Mac must be
+  // of the tailnet of the first one paired (cr.phone.tailnet). No Mac yet: phone/pair.js's start screen, nothing called.
+  let PAGES = false;
+  try { const m = document.querySelector('meta[name="cr-pages"]'); PAGES = !!m && m.content === "1"; } catch { /* not the neutral page */ }
+  const DIRECT = !!M && (PAGES || !!API_ID);
+  const HOME_HOST = PAGES ? "" : String(location.hostname || "");
+  const ROOT = PAGES ? "./" : "/";
+  const okHost = (host) => (PAGES ? M.pagesAllowed(host, String(raw(M.K.tailnet) || "")) : M.allowed(host, HOME_HOST));
+  const macsNow = () => (DIRECT ? M.parseMacs(raw(M.K.macs), HOME_HOST, okHost) : []);
   const oldNow = () => (DIRECT ? M.parseOld(raw(M.K.old)) : {});
   const OPENED = /^#open=/.test(String(location.hash || "")) || /[?&]open=/.test(String(location.search || ""));
   let OPEN_MAC = "";
   try { OPEN_MAC = String(new URLSearchParams(location.search).get("mac") || "").toLowerCase(); } catch { OPEN_MAC = ""; }
-  const VIEW = DIRECT ? M.viewOf({ direct: true, stored: raw(M.K.mac), macs: macsNow(), open: OPENED, mac: OPEN_MAC }) : "";
+  let VIEW = DIRECT ? M.viewOf({ direct: true, stored: raw(M.K.mac), macs: macsNow(), open: OPENED, mac: OPEN_MAC }) : "";
+  if (PAGES && !VIEW) { const l = macsNow(); VIEW = l.length ? l[0].host : ""; } // no home: the first Mac, else none
+  const NONE = PAGES && !VIEW; // the neutral page with no Mac paired: nothing to call
   if (DIRECT && OPENED) keep(M.K.mac, VIEW || null); // the Mac a tapped alert named stays in view
   const BASE = DIRECT ? M.baseOf(VIEW) : "";
-  const CRED = BASE ? "include" : "same-origin";
+  // Every request to a Mac: host "" = this page's own origin (the home Mac). PAGES: no cookie, the host's token. → fetch
+  function net(host, path, init = {}) {
+    const headers = { ...(init.headers || {}) };
+    if (PAGES) {
+      const t = host ? raw(M.tokenKey(host)) : null;
+      if (t && M.TOKEN_RE.test(t)) headers.Authorization = "Bearer " + t;
+      return fetch((host ? "https://" + host : "") + path, { ...init, headers, credentials: "omit" });
+    }
+    return fetch((host ? "https://" + host : "") + path, { ...init, headers, credentials: host ? "include" : "same-origin" });
+  }
+  window.crNet = net;
+  // A file's or screenshot's bytes on the neutral page (PAGES): an <img src> or a link cannot carry the token, so the
+  // page's own builders (files.js fcImg, shots.js) write a blank picture holding the address (crImgSrc); here each is
+  // read with the token (net) and shown from a blob. A download link to a Mac's file is read the same way, then saved.
+  // An address is only ever read from a Mac this phone trusts (okHost) and only under /api/file/ or /api/shot/.
+  const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#cr:";
+  const bytesOf = (url) => { try { const u = new URL(url); return u.protocol === "https:" && okHost(u.hostname) && /^\/api\/(file|shot)\//.test(u.pathname) ? u : null; } catch { return null; } };
+  window.crImgSrc = (url) => (PAGES && bytesOf(url) ? BLANK + encodeURIComponent(url) : url);
+  // fetch for those addresses: the token on the neutral page, today's cookies elsewhere.
+  window.crGet = (url, init = {}) => {
+    const u = PAGES ? bytesOf(String(url).startsWith(BLANK) ? decodeURIComponent(String(url).slice(BLANK.length)) : url) : null;
+    if (!PAGES) return fetch(url, init);
+    if (!u) return Promise.reject(new Error("not a Mac's file"));
+    const { credentials, ...rest } = init; // eslint-disable-line no-unused-vars
+    return net(u.hostname, u.pathname + u.search, rest);
+  };
+  if (PAGES) {
+    const blobs = new Map(); // address → object URL, the newest 200
+    const load = async (img) => {
+      const url = decodeURIComponent(img.getAttribute("src").slice(BLANK.length));
+      let b = blobs.get(url);
+      if (!b) {
+        const r = await window.crGet(url, { cache: "no-store" });
+        if (!r.ok) throw new Error(String(r.status));
+        b = URL.createObjectURL(await r.blob());
+        blobs.set(url, b);
+        while (blobs.size > 200) { const [k, v] = blobs.entries().next().value; URL.revokeObjectURL(v); blobs.delete(k); }
+      }
+      if (img.getAttribute("src") === BLANK + encodeURIComponent(url)) img.src = b;
+    };
+    const scan = (root) => { if (root.querySelectorAll) root.querySelectorAll('img[src^="' + BLANK + '"]').forEach((img) => { load(img).catch(() => {}); }); };
+    if (typeof MutationObserver === "function") new MutationObserver((list) => list.forEach((m) => {
+      if (m.type === "attributes") { if (m.target.tagName === "IMG" && String(m.target.getAttribute("src") || "").startsWith(BLANK)) load(m.target).catch(() => {}); }
+      else m.addedNodes.forEach((n) => { if (n.nodeType !== 1) return; if (n.tagName === "IMG" && String(n.getAttribute("src") || "").startsWith(BLANK)) load(n).catch(() => {}); else scan(n); });
+    })).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+    document.addEventListener("DOMContentLoaded", () => scan(document));
+    // A tapped download link to a Mac's file: read it with the token, then save it from a blob (same name).
+    document.addEventListener("click", (e) => {
+      const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a || a.dataset.crSaved || !bytesOf(a.href)) return;
+      e.preventDefault();
+      window.crGet(a.href, { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); }).then((blob) => {
+        const s = document.createElement("a");
+        s.href = URL.createObjectURL(blob); s.download = a.getAttribute("download") || ""; s.dataset.crSaved = "1"; s.style.display = "none";
+        document.body.appendChild(s); s.click(); s.remove();
+        setTimeout(() => URL.revokeObjectURL(s.href), 60000);
+      }).catch(() => { if (typeof showToast === "function") showToast("That file didn't download. Try again.", null, 4000); });
+    }, true);
+  }
   let ever = false;              // a state was read from the Mac in view since this page loaded
   // A direct Mac answers with its phone API id in its snapshot (only there, never in a pushed state). Another id than
   // this page's: its routes may not be the ones this page calls, so the phone goes back to the home Mac and marks it.
@@ -63,8 +131,15 @@
     if (!BASE) return false;
     if (M.sameApi(API_ID, s && s.phoneApi)) { if (oldNow()[VIEW]) markOld(VIEW, null); return false; }
     markOld(VIEW, s && s.phoneApi);
-    keep(M.K.mac, null);
     conn.stop(); // no probe of that Mac while the page leaves
+    if (PAGES) { // no home to go back to: another Mac of this phone on this page's API, else say so and stay
+      const next = macsNow().find((m) => m.host !== VIEW && !oldNow()[m.host]);
+      if (next) { keep(M.K.mac, next.host); location.replace(ROOT); return true; }
+      const name = (macsNow().find((m) => m.host === VIEW) || {}).name || "that Mac";
+      try { const d = document.createElement("div"); d.className = "pg-old"; d.setAttribute("role", "status"); d.textContent = `Update Control Room on ${name}, then open this app again.`; document.body.appendChild(d); } catch { /* no page yet */ }
+      return true;
+    }
+    keep(M.K.mac, null);
     location.replace("/");
     return true;
   }
@@ -90,7 +165,7 @@
       if (conn.state().mode !== "online" || !connLines.length) return; // the next change to online sends them
       const batch = connLines.splice(0, 40);
       let r;
-      try { r = await fetch(BASE + "/api/phoneScrollNote", { method: "POST", credentials: CRED, cache: "no-store",
+      try { r = await net(VIEW, "/api/phoneScrollNote", { method: "POST", cache: "no-store",
         headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: JSON.stringify({ args: [batch] }) }); } catch { r = null; }
       if (!r || r.status !== 204) connLines.unshift(...batch); // kept for the next change; never starts a probe itself
       else connFlush();
@@ -137,10 +212,11 @@
     let r;
     const headers = { "Content-Type": "application/json", "X-CR": "1" };
     if (auto) headers["X-CR-Auto"] = "1";
-    const base = home ? "" : BASE, away = home && !!BASE;
+    // PAGES: no home Mac; "home" calls (alerts) go to the Mac in view like the rest. No Mac yet: nothing is called.
+    const host = home && !PAGES ? "" : VIEW, away = home && !PAGES && !!BASE;
+    if (NONE) { if (fail === "throw") throw new Error("No Mac paired yet."); return { ok: false, error: "No Mac paired yet." }; }
     try {
-      r = await fetch(base + "/api/" + method, { method: "POST", credentials: base ? "include" : "same-origin", cache: "no-store",
-        headers, body: JSON.stringify({ args }) });
+      r = await net(host, "/api/" + method, { method: "POST", cache: "no-store", headers, body: JSON.stringify({ args }) });
     } catch {
       return away ? { ok: false, error: GONE, offline: true } : unreachable(fail);
     }
@@ -181,6 +257,7 @@
 
   // The first snapshot waits for the Mac: a page with no state has nothing to show.
   async function snapshot() {
+    if (NONE) return new Promise(() => {}); // phone/pair.js draws the start screen
     for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
       let s;
       try { s = await call("snapshot", [], "throw"); } catch { await new Promise((r) => setTimeout(r, wait)); continue; }
@@ -194,9 +271,12 @@
   let openedAt = null, quickDrops = 0, dropTimer = null;
   function connect() {
     if (es) es.close();
+    if (NONE) return;
     if (dropTimer) { clearTimeout(dropTimer); dropTimer = null; }
     openedAt = Date.now();
-    es = new EventSource(...(BASE ? [BASE + "/api/events", { withCredentials: true }] : ["/api/events"])); // the home Mac: the one-argument form, as always
+    // PAGES: EventSource cannot send the token, so phone/sse.js reads the same stream over fetch (never a token in a URL).
+    es = PAGES ? window.CRSse.open((signal) => net(VIEW, "/api/events", { cache: "no-store", signal, headers: { Accept: "text/event-stream" } }))
+      : new EventSource(...(BASE ? [BASE + "/api/events", { withCredentials: true }] : ["/api/events"])); // the home Mac: the one-argument form, as always
     // A pushed state is the Mac answering with fresh state (open chats heal through catchUp): online, whatever a probe
     // said (his 12:17 AM CST 2026-12-19 report: the pill stayed while pushes drew every reply).
     es.addEventListener("state", (e) => {
@@ -256,6 +336,7 @@
 
   // The probe IS the resync: fresh reads redraw the page and the stream reopens. → a lib/conn.js outcome.
   async function probe() {
+    if (NONE) return "ok"; // nothing to reach until a Mac is paired
     const ac = typeof AbortController === "function" ? new AbortController() : null;
     const t = ac ? setTimeout(() => ac.abort(), 6000) : null;
     const t0 = Date.now(), ms = () => Date.now() - t0;
@@ -263,7 +344,7 @@
     probeStep = "snapshot"; probeAt = t0;
     let r;
     try {
-      r = await fetch(BASE + "/api/snapshot", { method: "POST", credentials: CRED, cache: "no-store", signal: ac ? ac.signal : undefined,
+      r = await net(VIEW, "/api/snapshot", { method: "POST", cache: "no-store", signal: ac ? ac.signal : undefined,
         headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: "{\"args\":[]}" });
     } catch (e) { return end(C.classify({ threw: true, phoneOnline: navigator.onLine }), "snapshot " + (e && e.name === "AbortError" ? "timed-out" : "threw") + " phoneOnline=" + navigator.onLine); } finally { if (t) clearTimeout(t); }
     const out = C.classify({ status: r.status });
@@ -458,7 +539,7 @@
     const want = typeof mac === "string" && mac !== HOME_HOST && macsNow().some((m) => m.host === mac) ? mac : "";
     if (want === VIEW) return false;
     keep(M.K.mac, null); conn.stop(); flipStash();
-    location.replace("/" + suffix + (want ? (suffix.includes("?") ? "&" : "?") + "mac=" + encodeURIComponent(want) : ""));
+    location.replace(ROOT + suffix + (want ? (suffix.includes("?") ? "&" : "?") + "mac=" + encodeURIComponent(want) : ""));
     return true;
   };
   // Pull to refresh (phone.js): the same fresh reads as coming back to the page, the stream reopened; no page
@@ -471,7 +552,7 @@
     const ac = typeof AbortController === "function" ? new AbortController() : null;
     const t = ac ? setTimeout(() => ac.abort(), 2500) : null;
     try {
-      const r = await fetch(BASE + "/api/phoneUpdateStatus", { method: "POST", credentials: CRED, cache: "no-store",
+      const r = await net(VIEW, "/api/phoneUpdateStatus", { method: "POST", cache: "no-store",
         headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: "{\"args\":[]}", signal: ac ? ac.signal : undefined });
       if (r.status === 401) return { signedOut: true };
       if (!r.ok) return null; // tailscale's 502 while the Mac app is down
@@ -506,9 +587,9 @@
     // The same at a direct Mac (SPEC "Each Mac sends its own alerts"): its alerts go to this phone's one subscription,
     // made with the home Mac's key, so the subscription carries `home`. → its answer, or null (not reached).
     at: async (host, name, args) => {
-      if (!DIRECT || host === HOME_HOST || !M.allowed(host, HOME_HOST) || !["pushKey", "pushSubscribe", "pushUnsubscribe"].includes(name)) return null;
+      if (!DIRECT || host === HOME_HOST || !okHost(host) || !["pushKey", "pushSubscribe", "pushUnsubscribe"].includes(name)) return null;
       try {
-        const r = await fetch("https://" + host + "/api/" + name, { method: "POST", credentials: "include", cache: "no-store",
+        const r = await net(host, "/api/" + name, { method: "POST", cache: "no-store",
           headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: JSON.stringify({ args }) });
         if (!r.ok) return null;
         const b = await r.json();
@@ -522,11 +603,11 @@
   // the home Mac (this page's own origin) from a direct Mac's page.
   async function readMac(host) {
     const home = host === "";
-    if (!DIRECT || (!home && !M.allowed(host, HOME_HOST))) return { a: "off", snap: null };
+    if (!DIRECT || (home && PAGES) || (!home && !okHost(host))) return { a: "off", snap: null };
     const ac = typeof AbortController === "function" ? new AbortController() : null;
     const t = ac ? setTimeout(() => ac.abort(), 6000) : null;
     try {
-      const r = await fetch((home ? "" : "https://" + host) + "/api/snapshot", { method: "POST", credentials: home ? "same-origin" : "include", cache: "no-store", signal: ac ? ac.signal : undefined,
+      const r = await net(host, "/api/snapshot", { method: "POST", cache: "no-store", signal: ac ? ac.signal : undefined,
         headers: { "Content-Type": "application/json", "X-CR": "1", "X-CR-Auto": "1" }, body: "{\"args\":[]}" });
       if (r.status === 401) return { a: "signedout", snap: null };
       if (!r.ok) return { a: "off", snap: null };
@@ -537,12 +618,12 @@
       return { a: "old", snap: null };
     } catch { return { a: "off", snap: null }; } finally { if (t) clearTimeout(t); }
   }
-  const askMac = async (host) => (DIRECT && M.allowed(host, HOME_HOST) ? (await readMac(host)).a : "off");
+  const askMac = async (host) => (DIRECT && okHost(host) ? (await readMac(host)).a : "off");
   // phone/flip.js: the tank crosses the reload onto another Mac.
   const flipStash = () => { try { if (typeof window.crFlipStash === "function") window.crFlipStash(); } catch { /* the page starts plain */ } };
-  const showHome = () => { if (DIRECT) keep(M.K.mac, null); if (VIEW) flipStash(); location.replace("/"); };
+  const showHome = () => { if (DIRECT) keep(M.K.mac, null); if (VIEW) flipStash(); location.replace(ROOT); };
   window.crMac = {
-    direct: DIRECT, api: API_ID, view: VIEW, base: BASE, home: HOME_HOST,
+    direct: DIRECT, pages: PAGES, api: API_ID, view: VIEW, base: BASE, home: HOME_HOST, okHost,
     macs: macsNow, old: oldNow,
     homeName: () => (DIRECT ? raw(M.K.home) || "" : ""),
     everState: () => ever,
@@ -550,10 +631,10 @@
     read: readMac,
     // Show a direct Mac, even one that does not answer (his 2026-12-18: go straight to either Mac, offline too; its
     // kept rows show greyed). Never one on another phone API: that one opens through the home Mac.
-    show: async (host) => { if (!DIRECT || !M.allowed(host, HOME_HOST)) return "off"; const a = await askMac(host); if (a !== "old") { keep(M.K.mac, host); flipStash(); location.replace("/"); } return a; },
+    show: async (host) => { if (!DIRECT || !okHost(host)) return "off"; const a = await askMac(host); if (a !== "old") { keep(M.K.mac, host); flipStash(); location.replace(ROOT); } return a; },
     showHome,
     add: (mac) => {
-      if (!DIRECT || !mac || !M.allowed(mac.host, HOME_HOST) || !M.NAME_RE.test(String(mac.name || ""))) return false;
+      if (!DIRECT || !mac || !okHost(mac.host) || !M.NAME_RE.test(String(mac.name || ""))) return false;
       keep(M.K.macs, JSON.stringify(M.withMac(macsNow(), mac)));
       return true;
     },
@@ -561,9 +642,10 @@
     // that Mac (best effort, never waited on: an unreachable Mac's session still ends by itself, 2 hours idle, 3 AM).
     remove: (host) => {
       if (!DIRECT) return;
-      if (host !== HOME_HOST && M.allowed(host, HOME_HOST)) {
-        try { fetch(`https://${host}/auth/logout`, { method: "POST", credentials: "include", headers: { "X-CR": "1" }, keepalive: true }).catch(() => {}); } catch { /* no sign-out: it ends by itself */ }
+      if (host !== HOME_HOST && okHost(host)) {
+        try { net(host, "/auth/logout", { method: "POST", headers: { "X-CR": "1" }, keepalive: true }).catch(() => {}); } catch { /* no sign-out: it ends by itself */ }
       }
+      if (PAGES) keep(M.tokenKey(host), null);
       keep(M.K.macs, JSON.stringify(M.withoutMac(macsNow(), host)));
       keep(M.scopeKey(host), null);
       if (oldNow()[host]) markOld(host, null);
@@ -703,6 +785,7 @@
     reconnectTools: (key, only) => call("reconnectTools", only ? [key, only] : [key]),
     setMode: (key, mode) => call("setMode", [key, mode]),
     setModel: (key, model) => call("setModel", [key, model]),
+    setModelPin: (key, lock) => call("setModelPin", [key, !!lock]),
     answer: (key, fp, answer) => call("answer", [key, fp, answer]),
     // Run: the same confirm and panel as the Mac; Open in Terminal stays on the Mac.
     runPrepare, runStart,

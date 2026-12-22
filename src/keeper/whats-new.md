@@ -8,6 +8,11 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.107
+- [phone] Pair your phone by scanning a QR code: Pair a Phone shows a code; scan it with the iPhone Camera, add the page to your Home Screen, then pair each Mac from inside the app. No typing, and no home Mac.
+- [everyone] The model picker lists each model's versions under it, and can lock an agent to one model (Lock / Unlock).
+- [phone] With an offline Mac in view, the Mac picker still loads.
+
 ## 0.1.106
 - [everyone] Fixes only.
 

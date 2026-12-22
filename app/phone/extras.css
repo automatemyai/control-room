@@ -1,0 +1,62 @@
+/* The phone's row swipe actions (swipe.js; the tray's look is styles.css) and the re-sign-in sheet
+   (resign.js). Theme tokens only; touch targets 44px. */
+
+
+/* ---------- Swipe actions ---------- */
+.rail .pscroll { position: relative; }
+#rows [data-ag] { position: relative; z-index: 1; will-change: transform; }
+/* The tray itself (.sw-tray and its three buttons) is shared with the Mac: styles.css. */
+/* The leading tray (a swipe right: Unread / Read) sits at the row's left end, one colour end to end; past the long
+   swipe's mark the button jumps beside the row, as Mail's does: letting go there does it. */
+.sw-tray.sw-lead { justify-content: flex-start; border-radius: 12px 0 0 12px; background: var(--blue); }
+.sw-tray.sw-lead.sw-go { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { #rows [data-ag], .sw-tray { transition: none !important; } }
+
+/* ---------- Signed out: Face ID over the current screen ---------- */
+.rs-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; }
+.rs-veil { position: absolute; inset: 0; background: var(--bc-veil); }
+.rs-sheet { position: relative; width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+  background: var(--menu); color: var(--fg); border-radius: 16px 16px 0 0; box-shadow: var(--bc-shadow); }
+.rs-sheet b { font-size: 17px; }
+.rs-sheet p { margin: 0; font-size: 15px; line-height: 21px; color: var(--muted); }
+.rs-sheet .rs-go { min-height: 48px; font-size: 16px; border-radius: 12px; }
+.rs-msg:empty { display: none; }
+.rs-sheet [hidden] { display: none; }
+/* The Mac in view does not answer (macs.js): the rows last read from it, greyed. */
+.row.pmx-off { opacity: .45; }
+.row.pmx-off .dot { background: var(--faint-text); }
+/* Signed out is not offline: the sheet says what happened, the reconnect banner stays hidden. */
+html.cr-signedout .poffline, html.cr-restarting .poffline { display: none !important; }
+
+/* Add a Mac's code: the phone pairing code (8 letters and digits, as the sign-in page takes it); 16px so iOS does not zoom on focus. */
+.phone .lk-in { font-size: 16px; }
+
+/* A switch to another Mac (phone/flip.js): the frame (header, bottom tabs, Broadcast) stays on screen; the list area
+   shows that Mac's last picture (.pf-ghost) or the tank, and the live list fades in over it once drawn. */
+html.mac-flip .app > :not(.theme-scene):not(.rail):not(.ptabs),
+html.mac-flip .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { opacity: 0; pointer-events: none; }
+html.mac-flip-in .app > :not(.theme-scene):not(.rail):not(.ptabs),
+html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { transition: opacity .4s ease; }
+html.mac-flip .rail > .pscroll:not(.pf-ghost), html.mac-flip-in .rail > .pscroll:not(.pf-ghost) { position: relative; z-index: 1; }
+.rail > .pf-ghost { position: absolute; left: 0; right: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+/* The tap on another Mac answers at once: this Mac's list fades out under its header while the page asks that Mac and
+   reloads (macs.js pmShow); the header stays until the new page's picture takes its place. */
+html.mac-leave .rail > .pscroll > :not(#lkpick) { opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  html.mac-flip-in .app > :not(.theme-scene):not(.rail):not(.ptabs),
+  html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { transition: opacity .15s linear; }
+  html.mac-leave .rail > .pscroll > :not(#lkpick) { transition: none; }
+}
+
+/* Pair a Mac on the neutral page (phone/pair.js) and its "update that Mac" line (shim.js gate). */
+.pr-wrap { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: var(--bg);
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); }
+.pr-sheet { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.pr-sheet b { font-size: 22px; }
+.pr-sheet p { margin: 0; font-size: 15px; line-height: 21px; color: var(--muted); }
+.pr-sheet .pr-go { min-height: 50px; font-size: 16px; border-radius: 12px; }
+.pr-sheet .pr-msg:empty { display: none; }
+.pr-sheet [hidden] { display: none; }
+.pr-cam { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: var(--panel); }
+.pg-old { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 65; padding: 14px 16px;
+  border-radius: 12px; background: var(--panel, var(--bg)); box-shadow: var(--shadow); font-size: 15px; text-align: center; }

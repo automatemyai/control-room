@@ -317,11 +317,15 @@ const modeRow = (k) => plusRow(`data-mode="${esc(k)}"`, shownMode(k).mode === "a
   shownMode(k).switching ? "Switching…" : plusMode(k).mode, false);
 const modelRow = (k) => canSwitchModel(k) ? plusRow(`data-pm-model data-ps-open="model"`, PS_ICON.chip, modelRowText(k), true)
   : plusRow(`data-pm-model data-model-fixed title="${esc(CRUi.MODEL_FIXED)}"`, PS_ICON.chip, modelRowText(k), false);
+// The same rows as the Mac's menu (ui.js modelMenuRows): Latest, then each version; a locked lane asks before a pick
+// that differs (view "modelask", el.dataset.ask holds the pick).
 function modelPickRows(k) {
-  const cur = CRUi.modelFamily(rec(k).model), v = modelShown(k);
-  return CRUi.MODEL_PICKS.map((m) => `<button type="button" class="psi" data-pick-model="${m.alias}"><span class="psi-n">${esc(m.label)}${
-    v.switching && v.want === m.alias ? " · switching" : m.alias === cur ? " ✓" : ""}</span></button>`).join("") +
-    `<div class="pm-none">Restarts ${esc(shortName(k))} when it is idle; held messages wait.</div>`;
+  const v = modelShown(k), pin = rec(k).pin || null;
+  const rows = CRUi.modelMenuRows(rec(k).model, pin).map((m) => `<button type="button" class="psi${m.sub ? " psi-sub" : ""}" data-pick-model="${m.alias}"><span class="psi-n">${esc(m.label)}${
+    v.switching && v.want === m.alias ? " · switching" : m.cur ? " ✓" : m.locked ? " · locked" : ""}</span></button>`).join("");
+  const lock = isLinked(k) || !rec(k).model ? "" : pin ? `<button type="button" class="psi" data-model-lock="0"><span class="psi-n">Unlock ${esc(modelLabel(pin))}</span></button>`
+    : `<button type="button" class="psi" data-model-lock="1"><span class="psi-n">Lock to ${esc(modelLabel(rec(k).model))}</span></button>`;
+  return rows + lock + `<div class="pm-none">Restarts ${esc(shortName(k))} when it is idle; held messages wait.</div>`;
 }
 const itemRow = (it) => cmdGroup(it.group) + `<button type="button" class="psi" ${it.attr}="${esc(it.val)}">${it.cmd ? `<span class="psi-n cmd-n">${cmdName(it.cmd)}</span>` : `<span class="psi-n">${esc(it.name)}</span>`}${it.desc ? `<span class="psi-d">${esc(it.desc)}</span>` : ""}</button>`;
 const itemRows = (items) => (items || []).map(itemRow).join("") || `<div class="pm-none">${plusEmpty(items)}</div>`;
@@ -332,6 +336,13 @@ function drawPlusSheet(k, view) {
   if (view === "root") {
     // The rows are the Mac's too (picker.js plusRoot); Mode and Model are the phone's own.
     el.innerHTML = plusRoot(k).map((r) => plusRow(r.attr, r.icon, r.label, r.more)).join("") + modeRow(k) + modelRow(k) + `<hr><button type="button" class="menu-done">Cancel</button>`;
+    return;
+  }
+  if (view === "modelask") {
+    const want = el.dataset.ask || "";
+    el.innerHTML = `<div class="ps-head"><button type="button" class="pback" data-ps-open="model" aria-label="Back">${P_ICON.back}</button><b>Model</b></div>` +
+      `<div class="ps-list"><div class="pm-none">Locked to ${esc(CRUi.pickBreaksLock(want, rec(k).pin) || "")}. Switch to ${esc(CRUi.modelPickLabel(want))} anyway?</div>` +
+      `<button type="button" class="psi" data-model-go="${esc(want)}"><span class="psi-n">Switch</span></button></div><hr><button type="button" class="menu-done">Cancel</button>`;
     return;
   }
   if (view === "model") {
@@ -386,6 +397,9 @@ showPlusMenu = function (btn, k) {
       return;
     }
     if (b.hasAttribute("data-ps-back")) { drawPlusSheet(k, "root"); return; }
+    if (b.dataset.modelLock) { window.cr.setModelPin(k, b.dataset.modelLock === "1").then((r) => { if (!r.ok) say(k, r.error); }); closeMenu(); return; }
+    if (b.dataset.modelGo) { pickModel(k, b.dataset.modelGo); drawPlusSheet(k, "root"); return; }
+    if (b.dataset.pickModel && !isLinked(k) && CRUi.pickBreaksLock(b.dataset.pickModel, rec(k).pin)) { el.dataset.ask = b.dataset.pickModel; drawPlusSheet(k, "modelask"); return; }
     if (b.dataset.pickModel) { pickModel(k, b.dataset.pickModel); drawPlusSheet(k, "root"); return; } // root shows "Switching to …"
     if (b.hasAttribute("data-model-fixed")) return; // no restarter on this Mac: the row only names the model
     if (b.dataset.mode) return; // toggled by compose.js (which stops the click there); the sheet stays open so the user sees it flip

@@ -140,15 +140,47 @@ function rowModeBadge(shown, labels) {
 // The model picker, both doors (SPEC "Model switch"; ruled 2026-11-12). Main writes a request the lanes watchdog
 // runs when the lane is idle (a restart with --model); the label then follows what the lane itself reports.
 const MODEL_FIXED = "Switchable after Control Room starts."; // snapshot modelSwitch false
-const MODEL_PICKS = [{ alias: "opus", label: "Opus" }, { alias: "fable", label: "Fable" }, { alias: "sonnet", label: "Sonnet" }];
+// A family alias follows Claude Code's newest version ("Latest"); a version id stays put (SPEC § Proposals (m), his yes
+// 2026-12-22). The alias rows come first: the sidebars and "Move N lanes to Opus" pick by alias.
+const MODEL_PICKS = [
+  { alias: "opus", label: "Opus", family: "opus" }, { alias: "fable", label: "Fable", family: "fable" }, { alias: "sonnet", label: "Sonnet", family: "sonnet" },
+  { alias: "claude-opus-5-6", label: "Opus 5.6", family: "opus" }, { alias: "claude-opus-5-5", label: "Opus 5.5", family: "opus" },
+  { alias: "claude-fable-5-2", label: "Fable 5.2", family: "fable" },
+  { alias: "claude-sonnet-5-6", label: "Sonnet 5.6", family: "sonnet" }, { alias: "claude-sonnet-5-5", label: "Sonnet 5.5", family: "sonnet" },
+];
+const isFamilyPick = (m) => MODEL_PICKS.some((x) => x.alias === m && x.alias === x.family);
 // A model id or display name ("claude-fable-5-1", "Opus 5.5") → its family ("fable"), or null.
 const modelFamily = (m) => { const x = String(m || "").toLowerCase().match(/(opus|fable|sonnet|haiku)/); return x ? x[1] : null; };
+// "claude-opus-5-5[1m]", "claude-opus-5-5-20260901", "Opus 5.5" → "opus-5-5"; a bare alias → "opus"; else null.
+function modelBase(m) {
+  const s = String(m || "").toLowerCase().replace(/\[1m\]$/, "");
+  const x = s.match(/(opus|fable|sonnet|haiku)[- ](\d+)(?:[-.](\d{1,2}))?(?![\d])/);
+  return x ? `${x[1]}-${x[2]}${x[3] ? "-" + x[3] : ""}` : modelFamily(s);
+}
+// Does the lane's model answer this pick? An alias: same family. A version: the same version.
+const modelMatches = (want, laneModel) => (!want || !laneModel ? false : isFamilyPick(want) ? modelFamily(laneModel) === want : modelBase(want) === modelBase(laneModel));
+const modelPickLabel = (alias) => (MODEL_PICKS.find((m) => m.alias === alias) || {}).label || alias || "";
+// The menu's rows, both doors: the alias row is "Latest", each version under it; ✓ on the version the lane runs, or on
+// Latest when no listed version matches. pin: the lane's locked id (settings "model") or null. → [{ alias, label, sub,
+// cur, locked }], family order kept.
+function modelMenuRows(laneModel, pin) {
+  const fams = MODEL_PICKS.filter((m) => m.alias === m.family), rows = [];
+  for (const f of fams) {
+    const vers = MODEL_PICKS.filter((m) => m.family === f.family && m.alias !== m.family);
+    const curVer = vers.find((v) => modelMatches(v.alias, laneModel));
+    rows.push({ alias: f.alias, label: `${f.label} · Latest`, sub: false, cur: !curVer && modelFamily(laneModel) === f.family, locked: !!pin && modelBase(pin) === f.family });
+    for (const v of vers) rows.push({ alias: v.alias, label: v.label, sub: true, cur: v === curVer, locked: !!pin && modelBase(pin) === modelBase(v.alias) });
+  }
+  return rows;
+}
+// A pick that differs from the lane's lock asks first (SPEC § Model switch › Locked lanes). → the lock's label or null.
+const pickBreaksLock = (alias, pin) => (pin && modelBase(alias) !== modelBase(pin) ? (MODEL_PICKS.find((m) => modelBase(m.alias) === modelBase(pin)) || {}).label || pin : null);
 // pick: main's { want, result? } for the lane (lib/modelpick.js settle). → { switching, want, label, error }.
 function modelPickShown(pick, laneModel) {
-  const want = pick && pick.want, label = (MODEL_PICKS.find((m) => m.alias === want) || {}).label || want || "";
+  const want = pick && pick.want, label = modelPickLabel(want);
   if (!want) return { switching: false, want: null, label: "", error: null };
   if (pick.result && !pick.result.ok) return { switching: false, want, label, error: pick.result.error || "The switch failed." };
-  if (pick.result && modelFamily(laneModel) === want) return { switching: false, want, label, error: null };
+  if (pick.result && modelMatches(want, laneModel)) return { switching: false, want, label, error: null };
   return { switching: true, want, label, error: null };
 }
 
@@ -311,7 +343,7 @@ function runStrip(o, esc) {
 
 const api = { runBar, runAgo, runStrip, attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
-  nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal, heldStops };
+  nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelBase, modelMatches, modelPickLabel, modelMenuRows, pickBreaksLock, isFamilyPick, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal, heldStops };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRUi = api;
 }

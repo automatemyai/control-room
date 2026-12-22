@@ -18,13 +18,14 @@
 //         macName (config macName: the sign-in page's line under the title; "" → none),
 //         direct (direct mode, SPEC "One phone, every Mac directly": { tailnet, others() → the linked Macs' origins read
 //           live, addonPages() }, or null when it is off: main.js decides with phone/direct.js mode),
+//         pages (config phonePages: the neutral page may pair, sign in with a token and hand its own alert key; pages.js),
 //         homeKey?(host) → Promise<VAPID pair | null> (the link's alertKey from that Mac; with direct mode only: a phone
 //           whose home is that Mac subscribes here with its key, push.js homes) }
-function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, linkDoor = null, files = null, shots = null, host = "", user = "", macName = "", direct = null, homeKey = null }) {
+function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor = null, linkDoor = null, files = null, shots = null, host = "", user = "", macName = "", direct = null, homeKey = null, pages = false }) {
   let server = null, auth = null, alerts = null;
   try {
     if (!host) throw new Error("no phone host (config phoneHost)");
-    auth = require("./auth").createAuth({ store, rpID: host, userName: user, direct, sessionsFile: dir && !off ? require("path").join(dir, "phone-sessions.json") : null });
+    auth = require("./auth").createAuth({ store, rpID: host, userName: user, direct, pages: pages === true, sessionsFile: dir && !off ? require("path").join(dir, "phone-sessions.json") : null });
   } catch (e) { console.error("phone: off:", e.message); }
   // A phone's home may be another Mac only in direct mode, and only a linked Mac of this tailnet (direct.others, read live).
   const homes = direct && typeof homeKey === "function"
@@ -32,7 +33,9 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
   try { if (auth && dir && !off) alerts = require("./push").createPush({ dir, subject: auth.origin, homes }); } catch (e) { console.error("alerts: off:", e.message); }
   if (auth && alerts) {
     const subscribe = alerts.subscribe;
-    alerts.subscribe = (raw, home) => subscribe(raw, auth.currentCred(), home); // each subscription keeps the phone that made it
+    // Each subscription keeps the phone that made it; the neutral page's own alert key is taken only with phonePages on.
+    alerts.subscribe = (raw, home, key) => (key !== undefined && key !== null ? (auth.pages ? subscribe(raw, auth.currentCred(), null, key) : { ok: false, error: "This Mac doesn't take the phone app's alert key yet. Update Control Room." })
+      : subscribe(raw, auth.currentCred(), home));
     auth.onSignOut((one) => { if (typeof one === "string") alerts.dropFor(one); else if (one === undefined) alerts.clear(); }); // false: a session with no passkey kept
   }
 
@@ -42,9 +45,7 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
       const { createPhoneServer } = require("./server");
       const s = createPhoneServer({ api, auth, build, mailDoor, linkDoor, files, shots, macName, direct, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
         signinLog: require("path").join(require("os").homedir(), ".control-room", "phone-signin.log"),
-        chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log"),
-        probe: require("./probe").createProbe({ host, file: require("path").join(require("os").homedir(), ".control-room", "pairing-probe.json"),
-          resultsFile: require("path").join(require("os").homedir(), ".control-room", "pairing-probe-results.json") }) });
+        chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log") });
       server = s;
       s.listen().catch((e) => { console.error("phone: could not start:", e.message); if (server === s) server = null; });
     } catch (e) { console.error("phone: off:", e.message); server = null; }
@@ -59,7 +60,9 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
   ipc.handle("cr:pair-phone", (e) => {
     if (!fromApp(e)) return { ok: false, error: "Not from the app window." };
     if (!auth || !server) return { ok: false, error: "Phone access is off. Turn it on in Settings first." };
-    return { ok: true, ...auth.openPairing() };
+    const p = auth.openPairing();
+    // phonePages: the QR the phone scans (pages.js), drawn here so the window needs no QR code of its own.
+    return { ok: true, ...p, ...(p.qr ? { qrImage: require("./pages").qrImage(p.qr) } : {}) };
   });
   ipc.handle("cr:forget-phones", (e) => {
     if (!fromApp(e)) return { ok: false, error: "Not from the app window." };

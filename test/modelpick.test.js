@@ -13,10 +13,46 @@ test("slug: the session name as a file name", () => {
   assert.equal(M.slug(""), "lane");
 });
 
-test("only the three picks pass; no null, no default", () => {
-  assert.deepEqual(U.MODEL_PICKS.map((m) => m.alias), ["opus", "fable", "sonnet"]);
-  for (const m of ["opus", "fable", "sonnet"]) assert.ok(M.isPick(m));
-  for (const m of [null, "", "default", "haiku", "claude-fable-5-1"]) assert.ok(!M.isPick(m));
+test("only the listed picks pass: three aliases first, then versions; no null, no default", () => {
+  assert.deepEqual(U.MODEL_PICKS.slice(0, 3).map((m) => m.alias), ["opus", "fable", "sonnet"]);
+  for (const m of ["opus", "fable", "sonnet", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6"]) assert.ok(M.isPick(m));
+  for (const m of [null, "", "default", "haiku", "claude-fable-5-1", "claude-opus-5-5[1m]"]) assert.ok(!M.isPick(m));
+});
+
+test("modelMatches: an alias wants the family, a version wants that version", () => {
+  assert.ok(U.modelMatches("opus", "claude-opus-5-5[1m]"));
+  assert.ok(U.modelMatches("claude-opus-5-5", "claude-opus-5-5[1m]"));
+  assert.ok(U.modelMatches("claude-opus-5-5", "claude-opus-5-5-20260901"));
+  assert.ok(!U.modelMatches("claude-opus-5-5", "claude-opus-5-6"));
+  assert.ok(!U.modelMatches("claude-opus-5-6", "claude-opus-5-5"));
+  assert.ok(!U.modelMatches("fable", "claude-opus-5-5"));
+  assert.ok(!U.modelMatches("opus", null));
+});
+
+test("settle: a version pick is over once the lane reports that version, not just the family", () => {
+  const pick = { want: "claude-opus-5-6", file: "x.json", requestedAt: 1000, result: { ok: true, at: 2000 } };
+  assert.equal(M.settle(pick, null, "claude-opus-5-5", 3000), pick);
+  assert.equal(M.settle(pick, null, "claude-opus-5-6", 3000), null);
+});
+
+test("menu rows: Latest then versions; ✓ on the running version, else Latest; the lock marked", () => {
+  const rows = U.modelMenuRows("claude-opus-5-5[1m]", "claude-opus-5-5");
+  const opus = rows.filter((r) => r.alias === "opus" || r.alias.startsWith("claude-opus"));
+  assert.deepEqual(opus.map((r) => [r.label, r.sub, r.cur, r.locked]), [["Opus · Latest", false, false, false], ["Opus 5.6", true, false, false], ["Opus 5.5", true, true, true]]);
+  const odd = U.modelMenuRows("claude-opus-4-8", null).find((r) => r.alias === "opus");
+  assert.ok(odd.cur, "an unlisted version ticks its family's Latest");
+});
+
+test("pickBreaksLock: names the lock only for a pick that differs", () => {
+  assert.equal(U.pickBreaksLock("claude-opus-5-6", "claude-opus-5-5"), "Opus 5.5");
+  assert.equal(U.pickBreaksLock("claude-opus-5-5", "claude-opus-5-5"), null);
+  assert.equal(U.pickBreaksLock("opus", null), null);
+  assert.equal(U.pickBreaksLock("opus", "claude-opus-5-5"), "Opus 5.5");
+});
+
+test("switch notes name the version picked", () => {
+  const log = M.logSwitch([], { model: "claude-opus-5-5", ok: true, at: "2026-12-22T21:00:00Z" });
+  assert.equal(M.switchNotes(log)[0].text, "Switched to Opus 5.5");
 });
 
 test("writeRequest: the watchdog's shape, atomically, under the slugged name", () => {

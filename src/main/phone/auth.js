@@ -20,6 +20,11 @@
 //   it; one saved before keeps this Mac's host name and works on this Mac's own page only. Every check uses the
 //   credential's own rpID; a tailnet passkey's origin may be any trusted one, a host passkey's only this Mac's.
 //   Without deps.direct a tailnet passkey is never offered or accepted.
+//   The neutral page (deps.pages; config phonePages, off until the switch-over; pages.js): a pairing asked by
+//   https://automatemyai.github.io makes its passkey under that name (saved with rp: "pages"), checked against that
+//   origin only, and its sign-in is a token the page keeps (server.js reads it from that origin only). A pages passkey
+//   never signs in from a Mac's own page, nor a Mac's passkey from the neutral page. Off: a pages passkey is never
+//   offered or accepted.
 //   Pairing is the trust (his 2026-12-20 12:28 PM CST: one phone app reaching each Mac directly is the default, no link
 //   between Macs needed): a pairing whose page came from another Mac of this tailnet (`from`, checked by server.js
 //   while the pairing the user's click opened is live) saves that origin on the passkey (`home`), and while that
@@ -31,6 +36,7 @@ const fs = require("fs");
 const path = require("path");
 const { AsyncLocalStorage } = require("async_hooks");
 const Direct = require("./direct");
+const Pages = require("./pages");
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
 const TOUCH_SAVE_MS = 60 * 1000; // last activity is written at most once a minute per session
@@ -107,7 +113,8 @@ function writeSessions(file, map) {
 
 // deps: { store, rpID (the phone door's host, config phoneHost; required), origin? (default https://<rpID>), now?, webauthn? (the @simplewebauthn/server module; tests pass a stub), log?,
 //         sessionsFile? (where the hashed session table lives; none = memory only),
-//         direct? ({ tailnet, others() → the linked Macs' origins, read live }; none = direct mode off) }
+//         direct? ({ tailnet, others() → the linked Macs' origins, read live }; none = direct mode off),
+//         pages? (true: the neutral page may pair and sign in, config phonePages) }
 function createAuth(deps) {
   const rpID = deps.rpID;
   const who = deps.userName || "Control Room"; // the passkey's account name (config userName)
@@ -126,19 +133,23 @@ function createAuth(deps) {
   const MAX_CHALLENGES = 64;
   let pairing = null;           // { code, until, bad }
   const direct = deps.direct && deps.direct.tailnet && typeof deps.direct.others === "function" ? deps.direct : null;
+  const pages = deps.pages === true;
   const asking = new AsyncLocalStorage(); // the session a phone call runs under (during): its passkey picks a Face ID check's rpID
 
   // A credential's own rpID and the origins its assertion may come from.
   const isTail = (c) => !!c && c.rp === "tailnet";
-  const usable = (c) => !isTail(c) || !!direct;
-  const rpOf = (c) => (isTail(c) && direct ? direct.tailnet : rpID);
+  const isPages = (c) => !!c && c.rp === "pages";
+  const kindOf = (c) => (isPages(c) ? "pages" : isTail(c) ? "tailnet" : "host");
+  const usable = (c) => (isPages(c) ? pages : !isTail(c) || !!direct);
+  const rpFor = (scope) => (scope === "pages" ? Pages.RP_ID : scope === "tailnet" && direct ? direct.tailnet : rpID);
+  const rpOf = (c) => rpFor(kindOf(c));
   // The phone apps' own Macs (each tailnet passkey's `home`, same tailnet only): trusted while that passkey stays.
   const homes = () => { const out = []; if (!direct) return out;
     for (const c of creds()) { const h = isTail(c) && typeof c.home === "string" ? c.home : "";
       if (h && h !== origin && Direct.tailnetOf(h.replace(/^https:\/\//, "")) === direct.tailnet && !out.includes(h)) out.push(h); }
     return out; };
   const trusted = () => (direct ? [...new Set([origin, ...direct.others(), ...homes()])] : [origin]);
-  const originsOf = (c) => (isTail(c) && direct ? trusted() : origin);
+  const originsOf = (c) => (isPages(c) ? Pages.ORIGIN : isTail(c) && direct ? trusted() : origin);
 
   const creds = () => (Array.isArray(deps.store.get(STORE_KEY)) ? deps.store.get(STORE_KEY) : []);
   const saveCreds = (list) => deps.store.set(STORE_KEY, list);
@@ -150,7 +161,8 @@ function createAuth(deps) {
     for (let i = 0; i < CODE_LEN; i++) code += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
     pairing = { code, until: now() + PAIR_MS, bad: 0 };
     for (const [c, v] of challenges) if (v.kind === "register") challenges.delete(c); // a new click starts over
-    return { code, url: origin + "/", expiresAt: pairing.until };
+    // qr (the neutral page on): the address the Pair panels draw as a QR, this Mac's host and the code in its #fragment.
+    return { code, url: origin + "/", expiresAt: pairing.until, ...(pages ? { qr: Pages.pairUrl(rpID, code) } : {}) };
   }
   const pairingOpen = () => !!pairing && now() < pairing.until;
   // One opener's own code (the pairing panel, the Terminal command): is it still the open one; close it and no other.
@@ -181,46 +193,54 @@ function createAuth(deps) {
     challenges.set(challenge, { kind, exp, token });
   }
   // Single use: a known, unexpired challenge of this kind, spent on the first look.
-  const spend = (kind) => (challenge) => {
+  // A pairing's challenge also says which page asked (token "pages" or null), so one page's never completes the other's.
+  const spend = (kind, token) => (challenge) => {
     const v = challenges.get(challenge);
     challenges.delete(challenge);
-    return !!v && v.kind === kind && v.exp > now();
+    return !!v && v.kind === kind && v.exp > now() && (token === undefined || v.token === token);
   };
 
   // ---------- registration (pairing only) ----------
 
   // A new pairing's rpID: the tailnet's name in direct mode, else this Mac's host.
   const newRp = () => (direct ? direct.tailnet : rpID);
-  async function registerOptions(body) {
+  // viaPages: the neutral page asked (server.js, from that origin only).
+  async function registerOptions(body, { pages: viaPages = false } = {}) {
+    if (viaPages && !pages) throw new AuthError(403, "This Mac doesn't take the phone app's page yet. Update Control Room.");
     if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
     if (!codeMatches(body && body.code)) throw new AuthError(403, pairing ? "That code is wrong." : "Pairing is closed. Click Pair phone on the Mac first.");
     const opened = pairing; // the await below may see it closed (5 wrong codes, Forget, a paired phone) or replaced (a new click)
     let user = deps.store.get("phoneUserId");
     if (typeof user !== "string" || !user) { user = b64u(crypto.randomBytes(16)); deps.store.set("phoneUserId", user); }
     const opts = await wa.generateRegistrationOptions({
-      rpName: "Control Room", rpID: newRp(), userName: who, userDisplayName: who,
+      rpName: "Control Room", rpID: viaPages ? Pages.RP_ID : newRp(), userName: who, userDisplayName: who,
       userID: Buffer.from(user, "base64url"), attestationType: "none",
       excludeCredentials: creds().map((c) => ({ id: c.id, transports: c.transports })),
       authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
     });
     if (pairing !== opened || !pairingOpen()) throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first.");
-    remember(opts.challenge, "register", Math.min(opened.until, now() + CHALLENGE_MS));
+    remember(opts.challenge, "register", Math.min(opened.until, now() + CHALLENGE_MS), viaPages ? "pages" : null);
     return opts;
   }
 
-  async function registerVerify(body, { device = null, from = null } = {}) {
+  // The neutral page's pairing (viaPages): its own origin and name only, saved rp "pages", no home. The answer's session
+  // id is the page's token for this Mac, and the pairing is its first sign-in (the page never asks for the passkey right
+  // after making it: a passkey just saved to a password manager may not be offered yet, measured 2026-12-22).
+  async function registerVerify(body, { device = null, from = null, pages: viaPages = false } = {}) {
+    if (viaPages && !pages) throw new AuthError(403, "This Mac doesn't take the phone app's page yet. Update Control Room.");
     // from: another Mac of this tailnet whose page asked for this pairing (server.js pairFrom); null = this Mac's page.
-    const fromOk = !!direct && typeof from === "string" && from !== origin && Direct.tailnetOf(from.replace(/^https:\/\//, "")) === direct.tailnet;
+    const fromOk = !viaPages && !!direct && typeof from === "string" && from !== origin && Direct.tailnetOf(from.replace(/^https:\/\//, "")) === direct.tailnet;
     if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
     let v;
     try {
-      v = await wa.verifyRegistrationResponse({ response: body && body.response, expectedChallenge: spend("register"),
-        expectedOrigin: direct ? [...new Set([...trusted(), ...(fromOk ? [from] : [])])] : origin, expectedRPID: newRp(), requireUserVerification: true });
+      v = await wa.verifyRegistrationResponse({ response: body && body.response, expectedChallenge: spend("register", viaPages ? "pages" : null),
+        expectedOrigin: viaPages ? Pages.ORIGIN : direct ? [...new Set([...trusted(), ...(fromOk ? [from] : [])])] : origin,
+        expectedRPID: viaPages ? Pages.RP_ID : newRp(), requireUserVerification: true });
     } catch { v = null; }
     if (!v || !v.verified || !v.registrationInfo) throw new AuthError(403, "The passkey could not be checked. Try again.");
     const c = v.registrationInfo.credential;
     saveCreds([...creds().filter((x) => x.id !== c.id),
-      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now(), ...(direct ? { rp: "tailnet" } : {}), ...(fromOk ? { home: from } : {}),
+      { id: c.id, publicKey: b64u(c.publicKey), counter: c.counter || 0, transports: c.transports || [], addedAt: now(), ...(viaPages ? { rp: "pages" } : direct ? { rp: "tailnet" } : {}), ...(fromOk ? { home: from } : {}),
         ...(typeof device === "string" && device ? { device: device.slice(0, 24) } : {}) }]);
     pairing = null; // one phone per click
     log("a phone was paired");
@@ -231,23 +251,25 @@ function createAuth(deps) {
   // ---------- sign-in ----------
 
   // The passkeys of one kind ("tailnet" | "host"); without direct mode only host ones exist to this door.
-  const ofScope = (scope) => creds().filter((c) => usable(c) && isTail(c) === (scope === "tailnet"));
+  const ofScope = (scope) => creds().filter((c) => usable(c) && kindOf(c) === scope);
+  const mineAll = () => creds().filter((c) => usable(c) && !isPages(c)); // a Mac's own page's passkeys (never a pages one)
   // asked: the page's `scope` ("tailnet" | "host" | none); cross: the request came from another Mac's page (server.js).
   // The answer names the scope used (direct mode only), so the phone can keep it per Mac.
-  async function loginOptions({ scope: asked = null, cross = false } = {}) {
-    const all = creds().filter(usable);
-    const scope = direct ? Direct.scopeOf({ asked, cross, hasHost: all.some((c) => !isTail(c)), hasTailnet: all.some(isTail) }) : "host";
+  // viaPages: the neutral page asks, and only its own passkeys are offered.
+  async function loginOptions({ scope: asked = null, cross = false, pages: viaPages = false } = {}) {
+    const all = mineAll();
+    const scope = viaPages ? "pages" : direct ? Direct.scopeOf({ asked, cross, hasHost: all.some((c) => !isTail(c)), hasTailnet: all.some(isTail) }) : "host";
     const list = ofScope(scope);
     if (!list.length) return { none: true };
-    const opts = await wa.generateAuthenticationOptions({ rpID: scope === "tailnet" ? direct.tailnet : rpID, userVerification: "required",
+    const opts = await wa.generateAuthenticationOptions({ rpID: rpFor(scope), userVerification: "required",
       allowCredentials: list.map((c) => ({ id: c.id, transports: c.transports })) });
     remember(opts.challenge, "login", now() + CHALLENGE_MS);
-    return direct ? { ...opts, scope } : opts;
+    return direct || viaPages ? { ...opts, scope } : opts;
   }
 
-  async function loginVerify(body, { cross = false } = {}) {
+  async function loginVerify(body, { cross = false, pages: viaPages = false } = {}) {
     const response = body && body.response;
-    const cred = creds().find((c) => response && c.id === response.id && usable(c) && (!cross || isTail(c)));
+    const cred = creds().find((c) => response && c.id === response.id && usable(c) && isPages(c) === !!viaPages && (viaPages || !cross || isTail(c)));
     if (!cred) throw new AuthError(403, "This phone's passkey is not known here. Pair it from the Mac.");
     let v;
     try {
@@ -267,11 +289,11 @@ function createAuth(deps) {
     if (typeof token !== "string" || !token) throw new AuthError(400, "No run to confirm.");
     // The passkeys of the kind the calling session signed in with (its page can use no other); no session known → as a sign-in.
     const mine = creds().find((c) => c.id === (asking.getStore() || {}).cred && usable(c));
-    const all = creds().filter(usable);
-    const scope = mine ? (isTail(mine) ? "tailnet" : "host") : direct ? Direct.scopeOf({ hasHost: all.some((c) => !isTail(c)), hasTailnet: all.some(isTail) }) : "host";
+    const all = mineAll();
+    const scope = mine ? kindOf(mine) : direct ? Direct.scopeOf({ hasHost: all.some((c) => !isTail(c)), hasTailnet: all.some(isTail) }) : "host";
     const list = ofScope(scope);
     if (!list.length) throw new AuthError(403, "This phone is no longer paired. Pair it again from the Mac's Settings.");
-    const opts = await wa.generateAuthenticationOptions({ rpID: scope === "tailnet" ? direct.tailnet : rpID, userVerification: "required",
+    const opts = await wa.generateAuthenticationOptions({ rpID: rpFor(scope), userVerification: "required",
       allowCredentials: list.map((c) => ({ id: c.id, transports: c.transports })) });
     remember(opts.challenge, "run", now() + CHALLENGE_MS, token);
     return opts;
@@ -395,7 +417,7 @@ function createAuth(deps) {
   const currentCred = () => (asking.getStore() || {}).cred || null;
 
   return {
-    rpID, origin, trusted, homes, during, direct: !!direct, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
+    rpID, origin, trusted, homes, during, direct: !!direct, pages, openPairing, pairingOpen, registerOptions, registerVerify, loginOptions, loginVerify, runOptions, runVerify, session, touch,
     pairingHolds, closePairing, phones, forget, endSession, currentCred, onPhones: (fn) => { phoneListeners.add(fn); return () => phoneListeners.delete(fn); },
     signOutAll, forgetAll, onSignOut: (fn) => { signOutListeners.add(fn); return () => signOutListeners.delete(fn); }, count: () => creds().length,
   };

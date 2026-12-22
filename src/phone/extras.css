@@ -47,3 +47,16 @@ html.mac-leave .rail > .pscroll > :not(#lkpick) { opacity: 0; transition: opacit
   html.mac-flip-in .rail > :not(.ptop):not(.pf-ghost):not(.pfab-at) { transition: opacity .15s linear; }
   html.mac-leave .rail > .pscroll > :not(#lkpick) { transition: none; }
 }
+
+/* Pair a Mac on the neutral page (phone/pair.js) and its "update that Mac" line (shim.js gate). */
+.pr-wrap { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: var(--bg);
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); }
+.pr-sheet { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.pr-sheet b { font-size: 22px; }
+.pr-sheet p { margin: 0; font-size: 15px; line-height: 21px; color: var(--muted); }
+.pr-sheet .pr-go { min-height: 50px; font-size: 16px; border-radius: 12px; }
+.pr-sheet .pr-msg:empty { display: none; }
+.pr-sheet [hidden] { display: none; }
+.pr-cam { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: var(--panel); }
+.pg-old { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 65; padding: 14px 16px;
+  border-radius: 12px; background: var(--panel, var(--bg)); box-shadow: var(--shadow); font-size: 15px; text-align: center; }

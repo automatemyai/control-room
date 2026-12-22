@@ -89,9 +89,12 @@ function showPairing(r) {
   }
   const code = String(r.code), shown = code.slice(0, 4) + " " + code.slice(4);
   const before = (phList || []).map((p) => p.id);
+  // The neutral page on (config phonePages): main hands the QR as a data: SVG; scanning it needs no typing.
+  const qr = typeof r.qrImage === "string" && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(r.qrImage) ? r.qrImage : "";
   const el = openOverlay(`<div class="run-title">Pair your phone</div><div data-pair-body>
-    <ol class="pair-steps"><li>On your phone, in Control Room: Settings › Macs › Add a Mac…, then <b>${esc(String(r.url).replace(/^https:\/\//, "").split(".")[0])}</b>. No app on the phone yet: open <b>${esc(r.url)}</b> in Safari and tap <b>Pair this phone</b>.</li>
-      <li>Enter this code:</li></ol>
+    ${qr ? `<div class="run-quiet">Scan with your iPhone camera, or in Control Room: Settings › Macs › Pair a Mac…</div>
+    <img class="pair-qr" alt="Pairing QR code" src="${qr}"><div class="run-quiet">Or enter this code:</div>` : `<ol class="pair-steps"><li>On your phone, in Control Room: Settings › Macs › Add a Mac…, then <b>${esc(String(r.url).replace(/^https:\/\//, "").split(".")[0])}</b>. No app on the phone yet: open <b>${esc(r.url)}</b> in Safari and tap <b>Pair this phone</b>.</li>
+      <li>Enter this code:</li></ol>`}
     <div class="pair-code" aria-label="Pairing code">${esc(shown)}</div>
     <div class="run-quiet" data-pair-left></div>
     <div class="confirm-actions"><button class="btn" data-run-cancel>Close</button></div></div>`, () => { phRead().then(phRedraw); }, "Pair phone");
@@ -109,7 +112,7 @@ function showPairing(r) {
     const s = Math.max(0, Math.round((r.expiresAt - Date.now()) / 1000));
     left.textContent = s ? `Expires in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}.`
       : "This code has expired. Click Pair a Phone again.";
-    if (!s) { el.querySelector(".pair-code").classList.add("gone"); clearInterval(t); }
+    if (!s) { el.querySelector(".pair-code").classList.add("gone"); const q = el.querySelector(".pair-qr"); if (q) q.classList.add("gone"); clearInterval(t); }
   };
   const t = setInterval(tick, 1000);
   tick();

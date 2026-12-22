@@ -46,17 +46,43 @@ async function pickModel(k, alias) {
   if (!r.ok) say(k, r.error);
   refreshComposerLabels(k);
 }
+// Rows: each family's "Latest" (the alias) with its versions under it; a locked lane's lock is marked, and a pick that
+// differs asks first (SPEC § Model switch › Locked lanes). Lock / Unlock writes the lane's own settings (this Mac only).
+function modelMenuHtml(k) {
+  const v = modelShown(k), pin = rec(k).pin || null;
+  const rows = CRUi.modelMenuRows(rec(k).model, pin).map((m) => `<button data-pick-model="${m.alias}" role="menuitem"${m.sub ? ' class="menu-sub"' : ""}>${esc(m.label)}${
+    v.switching && v.want === m.alias ? "<kbd>Switching…</kbd>" : m.cur ? "<kbd>✓</kbd>" : m.locked ? "<kbd>Locked</kbd>" : ""}</button>`).join("");
+  const lock = isLinked(k) || !rec(k).model ? "" : pin ? `<button data-model-lock="0" role="menuitem">Unlock ${esc(modelLabel(pin))}</button>`
+    : `<button data-model-lock="1" role="menuitem">Lock to ${esc(modelLabel(rec(k).model))}</button>`;
+  return rows + `<hr>${lock}<div class="menu-note">Restarts when idle.</div>`;
+}
+async function lockModel(k, lock) {
+  const r = await window.cr.setModelPin(k, lock);
+  if (!r.ok) say(k, r.error);
+}
 function showModelMenu(btn, k) {
   closeMenu();
-  const cur = CRUi.modelFamily(rec(k).model), v = modelShown(k);
   menuEl = document.createElement("div"); menuEl.className = "menu"; menuEl.setAttribute("role", "menu"); menuEl.dataset.returnTa = k;
-  menuEl.innerHTML = CRUi.MODEL_PICKS.map((m) => `<button data-pick-model="${m.alias}" role="menuitem">${esc(m.label)}${
-    v.switching && v.want === m.alias ? "<kbd>Switching…</kbd>" : m.alias === cur ? "<kbd>✓</kbd>" : ""}</button>`).join("") +
-    `<hr><div class="menu-note">Restarts when idle.</div>`;
+  menuEl.innerHTML = modelMenuHtml(k);
   const r = btn.getBoundingClientRect();
   placeMenu(r.left, r.top - 8);
-  menuEl.style.top = Math.max(8, r.top - menuEl.getBoundingClientRect().height - 4) + "px";
-  menuEl.onclick = (e) => { const b = e.target.closest("[data-pick-model]"); if (!b) return; closeMenu(); pickModel(k, b.dataset.pickModel); };
+  const place = () => { menuEl.style.top = Math.max(8, r.top - menuEl.getBoundingClientRect().height - 4) + "px"; };
+  place();
+  menuEl.onclick = (e) => {
+    const l = e.target.closest("[data-model-lock]");
+    if (l) { closeMenu(); lockModel(k, l.dataset.modelLock === "1"); return; }
+    const go = e.target.closest("[data-model-go]");
+    if (go) { closeMenu(); pickModel(k, go.dataset.modelGo); return; }
+    if (e.target.closest("[data-model-back]")) { menuEl.innerHTML = modelMenuHtml(k); place(); return; }
+    const b = e.target.closest("[data-pick-model]"); if (!b) return;
+    const lockedTo = CRUi.pickBreaksLock(b.dataset.pickModel, rec(k).pin);
+    if (lockedTo && !isLinked(k)) {
+      menuEl.innerHTML = `<div class="menu-note">Locked to ${esc(lockedTo)}. Switch this session to ${esc(CRUi.modelPickLabel(b.dataset.pickModel))} anyway?</div>` +
+        `<button data-model-go="${esc(b.dataset.pickModel)}" role="menuitem">Switch</button><button data-model-back role="menuitem">Back</button>`;
+      place(); return;
+    }
+    closeMenu(); pickModel(k, b.dataset.pickModel);
+  };
 }
 
 // Just compacted: "Back at the desk" offered as a chip above the draft. A click fills the draft; never sends.

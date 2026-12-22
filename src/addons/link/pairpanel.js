@@ -15,6 +15,7 @@ const path = require("path");
 const WATCH_MS = 500;
 const SETTLE_MS = 3000; // a right code closes the window before the new Mac is saved: wait this long for it
 const SIZE = { width: 372, height: 296 };
+const QR_EXTRA = 196; // a phone pairing with the neutral page on (phone.pages): the QR above the code
 
 function createPairPanel({ BrowserWindow, ipcMain, app, nativeTheme, link, me, phone = null, timers = globalThis, now = Date.now }) {
   let win = null, cur = null, kind = "mac"; // cur: { code, watch, src }
@@ -41,7 +42,7 @@ function createPairPanel({ BrowserWindow, ipcMain, app, nativeTheme, link, me, p
     endCode();
     if (kind === "phone" && !phone) return { ok: false, kind, error: "Phone access isn't set up on this Mac." };
     const src = SRC[kind]();
-    const { code, expiresAt } = src.open();
+    const { code, expiresAt, qrImage } = src.open();
     const c = { code, watch: null, src };
     let shutAt = null;
     c.watch = timers.setInterval(() => {
@@ -53,22 +54,24 @@ function createPairPanel({ BrowserWindow, ipcMain, app, nativeTheme, link, me, p
       else if (now() - shutAt >= SETTLE_MS) { timers.clearInterval(c.watch); cur = null; tell("pp:ended"); }
     }, WATCH_MS);
     cur = c;
-    return { ok: true, kind, code, expiresAt, ...me(), ...(kind === "phone" ? { direct: !!phone.direct } : {}) };
+    return { ok: true, kind, code, expiresAt, ...me(), ...(kind === "phone" ? { direct: !!phone.direct } : {}),
+      ...(kind === "phone" && typeof qrImage === "string" && qrImage.startsWith("data:image/svg+xml;base64,") ? { qrImage } : {}) };
   }
 
   ipcMain.handle("pp:open", (e) => (mine(e) ? openCode() : { ok: false, error: "Not from the pairing panel." }));
   ipcMain.on("pp:close", (e) => { if (mine(e)) win.close(); });
 
+  const heightOf = (k) => SIZE.height + (k === "phone" && phone && phone.pages ? QR_EXTRA : 0);
   // what: "mac" (Link a Mac…) or "phone" (Pair a Phone…). An open panel asked for the other kind starts over as it.
   function show(what = "mac") {
     const next = what === "phone" ? "phone" : "mac";
     if (win && !win.isDestroyed()) {
-      if (next !== kind) { endCode(); kind = next; win.loadFile(path.join(__dirname, "pairpanel.html")); }
+      if (next !== kind) { endCode(); kind = next; win.setContentSize(SIZE.width, heightOf(kind)); win.loadFile(path.join(__dirname, "pairpanel.html")); }
       win.show(); app.focus({ steal: true }); return win;
     }
     kind = next;
     win = new BrowserWindow({
-      ...SIZE, useContentSize: true, show: false, center: true,
+      ...SIZE, height: heightOf(kind), useContentSize: true, show: false, center: true,
       resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
       title: kind === "phone" ? "Pair a Phone" : "Link a Mac", titleBarStyle: "hiddenInset",
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1d1c" : "#ffffff", // the page's --panel: no flash before it paints

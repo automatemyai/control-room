@@ -109,6 +109,10 @@
 //   phoneDirect      Unset or true: with a Tailscale phone address, the phone app another Mac of the tailnet served
 //                    may call this Mac itself once the phone was paired here, or the Mac is linked (SPEC "One phone,
 //                    every Mac directly"; on by default, his 2026-12-20 12:28 PM CST). false: off. Read at start.
+//   phonePages       Unset or true: the phone app's neutral page (https://automatemyai.github.io/control-room/app/) may
+//                    pair this Mac by QR and call it with a token (SPEC "Phone pairing redesign"; on by default, his
+//                    2026-12-22). false: off.
+//                    Read at start.
 //   deviceRestarter  true: on a deviceOnly Mac, the background restarter is on (it has no Settings to turn it on in;
 //                    addons/link/setup-cli.js asks and writes it). Read only in device-only mode.
 
@@ -279,6 +283,8 @@ const linkAgentSends = () => agentSendsOn(config()); // config key linkAgentMess
 // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): off unless the user set this on a Mac.
 // true / false as set, null unset (on by default: phone/direct.js mode).
 const phoneDirect = () => (config().phoneDirect === true ? true : config().phoneDirect === false ? false : null);
+// The neutral phone page (SPEC "Phone pairing redesign"): off unless set true here.
+const phonePages = () => config().phonePages !== false;
 const browsersDir = () => absPath(config(), "browsersDir");
 const watchdogLogs = () => absPath(config(), "watchdogLogs");
 const watchdogJob = () => launchdLabel(config(), "watchdogJob");
@@ -382,4 +388,4 @@ const devServers = () => require("../lib/devservers").parseDevServers(config().d
 // The release feed a copy installed from a disk image reads for updates (main/release.js), over the one its build names.
 function updateFeed() { return httpsUrl(config(), "updateFeed"); }
 
-module.exports = { agentSendsOn, FILE, updateFeed, strictConfig, saveKey, editKey, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, linkAgentSends, phoneDirect, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, TMUX_NAME_RE, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };
+module.exports = { agentSendsOn, FILE, updateFeed, strictConfig, saveKey, editKey, watchConfig, agentWordsFrom, parseConfig, config, absPath, absPaths, hostName, displayName, httpsOrigin, httpsUrl, launchdLabel, projectPath, watchdogDir, restarterShadow, deviceOnly, deviceRestarter, linkAgentSends, phoneDirect, phonePages, browsersDir, watchdogLogs, watchdogJob, parkedDirs, phoneHost, phoneOrigin, appOrigin, uploadOrigin, serverRobotsUrl, rosterRows, addons, launchMarks, launchSettingsFrom, launchSettings, selfTestsFrom, selfTests, userName, keeper, holdSends, prompts, plainLine, groupNamesFrom, groupNames, compactPrep, selfClear, leanStart, stationId, weatherStation, robotsCatalog, robots, loginNames, loginNamesNow, fish, screenshotsDir, TMUX_NAME_RE, tmuxName, tmuxSession, dbWriteWordsFrom, dbWriteWords, macNameFrom, macName, devServers, workflows };

@@ -42,7 +42,7 @@ test("the panel is a small locked window of its own, and its page loads nothing 
   assert.deepEqual(w.openHandler({ url: "https://example.com" }), { action: "deny" });
   assert.match(w.file, /pairpanel\.html$/);
   const html = fs.readFileSync(path.join(__dirname, "../pairpanel.html"), "utf8");
-  assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'"/);
+  assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'; img-src data:"/);
   for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) assert.ok(fs.existsSync(path.join(__dirname, "..", m[1])), m[1]);
   assert.equal(r.panel.show(), w); // a second click brings the same panel forward
   assert.equal(r.wins.length, 1);
@@ -138,7 +138,7 @@ test("a phone: the panel shows the phone door's code, tells the page when a phon
     constructor(o) { this.o = o; this.sent = []; this.files = []; this.ev = {}; this.dead = false; wins.push(this);
       this.webContents = { mainFrame: {}, send: (c, p) => this.sent.push([c, p]), setWindowOpenHandler: () => {}, on: () => {} }; }
     once(n, f) { this.ev[n] = f; } on(n, f) { this.ev[n] = f; }
-    loadFile(f) { this.files.push(f); } show() {} isDestroyed() { return this.dead; }
+    loadFile(f) { this.files.push(f); } setContentSize(w, h) { this.size = [w, h]; } show() {} isDestroyed() { return this.dead; }
     close() { this.dead = true; this.ev.closed(); }
   }
   const panel = createPairPanel({ BrowserWindow, ipcMain: { handle: (c, f) => { handlers[c] = f; }, on: () => {} }, app: { focus: () => {} }, nativeTheme: { shouldUseDarkColors: false },
