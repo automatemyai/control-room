@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.110
+- [phone] Update from Settings › Updates keeps Settings open: the phone comes back on the Updates page, so you can update your other Macs right away.
+
 ## 0.1.109
 - [settings] Settings › Claude Code updates: Off, Stable or Latest. Stable is the default (about a week behind, skipping versions with major problems). Self-check's up-to-date card follows your choice, and a copy that can't update itself offers the switch to the self-updating version.
 

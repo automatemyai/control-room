@@ -31,12 +31,12 @@ let updWord = "Updating"; // the veil's verb: "Restarting" for a settings restar
 // An update run while Settings is open on Updates (the user, 2026-12-21: "I don't want settings modal to disappear"):
 // no full-screen veil; Settings stays up with "Restarting into the new version…" in its page, and the new window opens
 // Settings › Updates again at once, saying "Updated to version N", so the other Macs' Update buttons are right there.
-// Mac only (the phone's sheet reloads with its page). updQuiet: such a restart is under way; updJustAt: this page
-// was loaded by one.
+// Both doors (the phone: his 2026-12-22 5:13 PM report, its sheet closed on Update): the phone's reload carries the
+// sheet back open on Updates. updQuiet: such a restart is under way; updJustAt: this page was loaded by one.
 let updQuiet = false, updJustAt = 0;
 const UPD_JUST_MS = 60 * 1000;
 const updOnPage = () => {
-  if (window.CR_PHONE || typeof menuEl === "undefined" || !menuEl) return false;
+  if (typeof menuEl === "undefined" || !menuEl) return false;
   const pane = menuEl.dataset.page ? menuEl : menuEl.querySelector(".sm-pane");
   return !!(pane && pane.dataset.page === "updates");
 };
@@ -166,7 +166,7 @@ async function updShown() {
   }
   if (!fade) return;
   const carried = updTakeStash(); // sessionStorage (a reload); a Mac relaunch asks main in updRestore
-  if (quiet && !window.CR_PHONE) { // Settings › Updates again at once, no veil (updQuiet)
+  if (quiet) { // Settings › Updates again at once, no veil (updQuiet)
     updJustAt = Date.now(); updAutoAt = Date.now(); // its own line stays: no check runs over it
     setTimeout(() => {
       try { openSettingsAt("updates"); } catch { /* not reopened: the app is still back */ }
@@ -225,7 +225,7 @@ async function updGo() {
   updQuiet = updOnPage();
   if (updQuiet) { updQuietRedraw(); await updFrames(); }
   else { await updShown(); await updWait(UPD_CALM_MS); } // painted before anything reloads, relaunches or saves
-  if (window.CR_PHONE && plan === "page") { updStash(); updMarkFade(); location.reload(); return; }
+  if (window.CR_PHONE && plan === "page") { updStash(updQuiet); updMarkFade(updQuiet); location.reload(); return; }
   if (window.CR_PHONE) { await updAskMac(); return; }
   // An old main: its snapshot has no update.run, or its door no onUpdating. Its apply could only reload this window
   // again (the loop of 6:09 PM), so it is never called.
@@ -252,10 +252,10 @@ async function updAskMac() {
   try { r = await window.cr.updateApply(); } catch { r = null; }
   const out = CRUpdatePlan.phoneOutcome(r);
   if (out === "restart") { updNeedsRestart(); return; } // the Mac's main predates this route
-  if (out === "error") { updBusy = false; updVeil("error", r && r.error); return; }
+  if (out === "error") { updBusy = false; updQuiet = false; updQuietRedraw(); updVeil("error", r && r.error); return; }
   if (window.crConn) window.crConn.restarting(true);
   updWaiter = CRUpdatePlan.createRelaunchWait({ from: r.run || from, probe: () => window.crUpdateStatus(),
-    onReady: () => { updStash(); updMarkFade(); location.reload(); }, onLate: () => updVeil("late") });
+    onReady: () => { updStash(updQuiet); updMarkFade(updQuiet); location.reload(); }, onLate: () => updVeil("late") });
   updWaiter.start();
 }
 
@@ -293,10 +293,11 @@ function updFollowMac() {
   if (!window.CR_PHONE || !updFollowRun || updBusy || !update || !update.relaunching) return;
   const from = updFollowRun;
   updFollowRun = null; updBusy = true;
-  updShown().then(() => {
+  updQuiet = updOnPage(); // Settings › Updates stays up and opens again after the reload
+  (updQuiet ? (updQuietRedraw(), updFrames()) : updShown()).then(() => {
     if (window.crConn) window.crConn.restarting(true);
     updWaiter = CRUpdatePlan.createRelaunchWait({ from, probe: () => window.crUpdateStatus(),
-      onReady: () => { updStash(); updMarkFade(); location.reload(); }, onLate: () => updVeil("late") });
+      onReady: () => { updStash(updQuiet); updMarkFade(updQuiet); location.reload(); }, onLate: () => updVeil("late") });
     updWaiter.start();
   });
 }
@@ -388,8 +389,8 @@ if (typeof settingsSection === "function") settingsSection({ id: "updates", labe
     // The bar's own handler takes it. Getting the update in the background (fetch): Settings stays, so the user can go
     // on to the other Macs' rows (2026-12-18 8:48 AM CST); a relaunch closes it and opens it again after (updcarry.js).
     const go = e.target.closest("[data-upd-go]");
-    // On the Mac a restart keeps it too (updQuiet): it opens again on this page after.
-    if (go) return go.dataset.updGo === "fetch" || !window.CR_PHONE ? "keep" : undefined;
+    // A restart keeps it too, both doors (updQuiet): it opens again on this page after.
+    if (go) return "keep";
     if (e.target.closest("[data-upd-check]") && e.detail >= 1) updCheckNow(el);
     return "keep";
   } });
