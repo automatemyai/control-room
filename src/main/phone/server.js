@@ -238,7 +238,9 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
   // scripts off (main/chatfiles.js servePage still), since the phone has no PDF view in a frame.
   async function serveChatFile(req, res, id) {
     const q = String(req.url || "").split("?")[1] || "";
-    const o = { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: "'self'" };
+    // A Page view may be framed by this page, and in direct mode by a linked Mac's page (its viewer shows a file of this
+    // Mac; field report 2026-12-23). X-CR-Framable tells that viewer so: a Mac without it frames nothing of another's.
+    const o = { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: ["'self'", ...others()].join(" ") };
     let s = null;
     try { s = !files ? null : q === "thumb=1" ? (files.serveThumb ? await files.serveThumb(id) : null) : o.page && files.servePage ? await files.servePage(id, { ...o, still: true }) : files.serve(id, o); } catch { s = null; }
     if (!s || !s.ok) { fail(res, 404, "Not found."); return; }
@@ -247,7 +249,8 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     // lets that page load it and still refuses every other site. The session cookie and the id are still required.
     // The neutral page draws it from a blob it fetched with its token (CORS); "cross-origin" lets that read finish.
     const corp = neutral(req) ? "cross-origin" : direct ? "same-site" : null;
-    res.writeHead(200, corp ? { ...s.headers, "Cross-Origin-Resource-Policy": corp } : s.headers);
+    const framable = o.page && direct ? { "X-CR-Framable": "1", ...(crossOf(req) ? { "Access-Control-Expose-Headers": "X-CR-Framable" } : {}) } : {};
+    res.writeHead(200, { ...s.headers, ...(corp ? { "Cross-Origin-Resource-Policy": corp } : {}), ...framable });
     if (s.body) { res.end(s.body); return; } // a Page view with its comments helper (main/chatfiles.js serve)
     const stream = fs.createReadStream(null, { fd: s.fd, autoClose: true });
     stream.on("error", () => res.destroy());

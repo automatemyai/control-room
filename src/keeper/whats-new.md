@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.112
+- [phone] A page or PDF from another linked Mac now opens on the phone instead of a blank white box; if that Mac is not updated yet, the viewer says so.
+
 ## 0.1.111
 - [everyone] The Model menu is cleaner: one group per model family with a tick on the current one, and Lock is now an on/off switch.
 - [everyone] An update restart now asks an agent to pause its scheduled reminders too, asks again if the ask never reached its chat, and no longer types /exit every 5 minutes while it waits; /exit lines no longer show in the chat.

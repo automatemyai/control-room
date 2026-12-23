@@ -46,15 +46,16 @@ test("another origin may call the API, the two ceremonies and the sign-out, neve
   for (const p of ["/", "/phone/", "/sw.js", "/phone/shim.js", "/styles.css", "/api/", "/link/pair", "/auth/other"]) assert.equal(D.callable(p), false, p);
 });
 
-test("the CSP gains the linked origins in connect-src and img-src only", () => {
+test("the CSP gains the linked origins in connect-src, img-src and frame-src; the tailnet wildcard never frames", () => {
   assert.match(D.csp("img-src 'self' data: blob:; connect-src 'self';", [], TAILNET), new RegExp(`connect-src 'self' https://\\*\\.example\\.ts\\.net;`), "the tailnet's wildcard");
   const base = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'none'";
   assert.equal(D.csp(base, []), base);
   const c = D.csp(base, [PEER]);
   assert.match(c, new RegExp(`img-src 'self' data: blob: ${PEER};`));
   assert.match(c, new RegExp(`connect-src 'self' ${PEER};`));
-  assert.match(c, /script-src 'self';/); assert.match(c, /frame-src 'self';/);
-  assert.equal(c.split(PEER).length, 3);
+  assert.match(c, /script-src 'self';/); assert.match(c, new RegExp(`frame-src 'self' ${PEER};`));
+  assert.equal(c.split(PEER).length, 4);
+  assert.match(D.csp(base, [], TAILNET), /frame-src 'self';/, "an unlinked tailnet Mac is never framed");
 });
 
 test("the phone API id follows the routes' names and kinds", () => {
@@ -256,6 +257,18 @@ test("a chat file's bytes: this Mac's page alone with direct off, a linked Mac's
   const b = await request(on.port, "GET", "/api/file/" + id, { headers: { Cookie: on.cookie } });
   assert.deepEqual([b.status, b.text, b.headers["cross-origin-resource-policy"]], [200, "png", "same-site"]);
   assert.equal((await request(on.port, "GET", "/api/file/" + id)).status, 401);
+  // A Page view (field report 2026-12-23): framable by the linked Macs' pages too, and says so to the viewer's check.
+  const pg = { ...files, servePage: async (got, o) => (got === id ? { ok: true, body: Buffer.from("<p>"), headers: { "Content-Type": "text/html", "Content-Security-Policy": `frame-ancestors ${o.pageAncestors}` } } : { ok: false }) };
+  const onP = await serve(t, { files: pg });
+  const c = await request(onP.port, "GET", "/api/file/" + id + "?page=1", { headers: { Cookie: onP.cookie, Origin: PEER } });
+  assert.equal(c.status, 200);
+  assert.match(c.headers["content-security-policy"], new RegExp(`frame-ancestors 'self' .*${PEER}`));
+  assert.equal(c.headers["x-cr-framable"], "1");
+  assert.equal(c.headers["access-control-expose-headers"], "X-CR-Framable");
+  const offP = await serve(t, { direct: false, files: pg });
+  const d = await request(offP.port, "GET", "/api/file/" + id + "?page=1", { headers: { Cookie: offP.cookie } });
+  assert.equal(d.headers["content-security-policy"], "frame-ancestors 'self'");
+  assert.equal(d.headers["x-cr-framable"], undefined);
   assert.equal((await request(on.port, "GET", "/api/file/" + "cd".repeat(16), { headers: { Cookie: on.cookie } })).status, 404);
 });
 

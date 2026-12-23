@@ -52,13 +52,15 @@ const cors = (origin) => ({ "Access-Control-Allow-Origin": origin, "Access-Contr
 const preflight = (origin) => ({ ...cors(origin), "Access-Control-Allow-Methods": ALLOW_METHODS, "Access-Control-Allow-Headers": ALLOW_HEADERS,
   "Access-Control-Max-Age": PREFLIGHT_MAX_AGE });
 
-// The page's CSP with the other Macs added to connect-src and img-src only (frames, scripts and styles stay its own):
-// the trusted origins, and any Mac of this tailnet (tailnet given), so "Add a Mac…" reaches a Mac not linked here.
+// The page's CSP with the other Macs added to connect-src and img-src (scripts and styles stay its own): the trusted
+// origins, and any Mac of this tailnet (tailnet given), so "Add a Mac…" reaches a Mac not linked here. frame-src gains
+// the trusted origins only: the viewer's Page view of a file on a linked Mac (field report 2026-12-23: a blank box).
 function csp(base, list, tailnet = "") {
   const all = [...list, ...(tailnet ? ["https://*." + tailnet] : [])];
   if (!all.length) return base;
-  const add = " " + all.join(" ");
-  return base.replace("img-src 'self' data: blob:;", `img-src 'self' data: blob:${add};`).replace("connect-src 'self';", `connect-src 'self'${add};`);
+  const add = " " + all.join(" "), frames = list.length ? " " + list.join(" ") : "";
+  return base.replace("img-src 'self' data: blob:;", `img-src 'self' data: blob:${add};`).replace("connect-src 'self';", `connect-src 'self'${add};`)
+    .replace("frame-src 'self';", `frame-src 'self'${frames};`);
 }
 
 // A short id of the phone routes' names and kinds: two Macs with the same id speak the same phone API.

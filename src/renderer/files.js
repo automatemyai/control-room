@@ -353,6 +353,7 @@ function fvShow(idx, code) {
   if (typeof pnShown === "function") pnShown(v, id, paged && !pdfPics); // comments on a page (pagenotes.js); none on the phone's PDF
   for (const b of v.el.querySelectorAll("[data-fv-step]")) b.disabled = !v.ids[idx + Number(b.dataset.fvStep)];
   if (!paged && ["text", "markdown", "csv", "html"].includes(i.preview)) fvLoadText(id, i);
+  if (paged) fvFrameCheck(v, id, i);
   if (window.CR_PHONE) fvPrepareShare(v, id, i);
   v.zoom = null;
   if (i.preview === "image" && !paged) { if (window.CR_PHONE) fvPinch(body.querySelector(".fv-img")); else fvMacZoom(v, body.querySelector(".fv-img")); }
@@ -369,11 +370,32 @@ function fcClose(fromPop) {
   if (v.from && v.from.isConnected) v.from.focus({ preventScroll: true });
 }
 
+const fvFrameHtml = (id, i) => `<iframe class="fv-page" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}"></iframe>`;
+// The phone's Page view of a file on another Mac (field report 2026-12-23: a blank white box). That Mac's answer says
+// whether it lets this page frame it (X-CR-Framable, phone/server.js serveChatFile); without it, or unreachable, a
+// message instead of a white box. Only the headers are read; the rest is dropped.
+async function fvFrameCheck(v, id, i) {
+  const slot = v.el.querySelector("[data-fv-framecheck]");
+  if (!slot) return;
+  let ok = false;
+  const ac = typeof AbortController === "function" ? new AbortController() : null;
+  try {
+    const r = await fetch(fcUrl(id, false, true), { credentials: fcCred(), signal: ac ? ac.signal : undefined });
+    ok = r.ok && r.headers.get("X-CR-Framable") === "1";
+  } catch { ok = false; }
+  if (ac) ac.abort();
+  if (!fcViewer || fcViewer !== v || v.id !== id || !slot.isConnected) return;
+  slot.outerHTML = ok ? fvFrameHtml(id, i) : `<div class="fv-none">${fcKindIcon(i)}<span class="fv-none-n">${esc(FC.midName(i.name, 60))}</span>` +
+    `<span class="fv-none-w">Can't show it here. Update Control Room on the Mac that has it.</span></div>`;
+}
+
 function fvBodyHtml(id, i, paged) {
   // 🚨 The frame's sandbox is half the seal: an opaque origin always, its own scripts, no other power.
   // The neutral page: a frame cannot carry the token, so an HTML file reads on the Mac (phone pairing step 3).
   if (paged && window.crMac && window.crMac.pages) return `<div class="fv-none">${fcKindIcon(i)}<span class="fv-none-n">${esc(FC.midName(i.name, 60))}</span><span class="fv-none-w">Open it on the Mac to view.</span></div>`;
-  if (paged) return `<iframe class="fv-page" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${fcUrl(id, false, true)}" title="${esc(i.name)}"></iframe>`;
+  // Another Mac's file (fcBase): framed only once that Mac says it lets this page frame it (fvFrameCheck).
+  if (paged && fcBase()) return `<div class="fv-wait" data-fv-framecheck><span class="spin" aria-hidden="true"></span>Loading…</div>`;
+  if (paged) return fvFrameHtml(id, i);
   if (i.preview === "image") return `<div class="fv-img"><img src="${fcImg(fcUrl(id))}" alt="${esc(i.name)}" draggable="false"></div>`;
   if (i.preview === "pdf" && !window.CR_PHONE) return `<iframe class="fv-pdf" src="${fcUrl(id)}" title="${esc(i.name)}"></iframe>`;
   if (["text", "markdown", "csv", "html"].includes(i.preview)) return `<div class="fv-wait"><span class="spin" aria-hidden="true"></span>Loading…</div>`;
