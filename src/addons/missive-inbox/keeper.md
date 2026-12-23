@@ -52,13 +52,13 @@ setup and no other add-on; the sidebar inside Missive is a separate add-on (`src
 Missive's API has no call to clear or snooze a thread for one person. So each button posts a secret code word to
 the thread, and a rule the user made in Missive acts on that post. Tell the user all of this first, in plain words:
 
-- **What one tap does** (`rules.js`). Reads the thread; posts the code word to it as "Control Room"; waits 6
+- **What one tap does** (`rules.js`). Reads the thread; posts the code word to it under the rules' username (below); waits 6
   seconds for the rule; closes the thread again if it was closed for them before; deletes its own post (three
   tries); reads the Inbox again. The row says "Cleared." or "Snoozed to Monday." only when the thread has left the
   Inbox. The first tap after a token is saved also reads the user list once, to learn which user the token is.
 - **The post is real for those 6 seconds.** On a thread shared with their team, the post is made in the
   organization, so teammates on that thread can see the code word until it is deleted. Missive requires a
-  notification on every post; this one reads "Control Room: Inbox update".
+  notification on every post; this one reads "Switchboard: Inbox update".
 - **A code word is a key to their inbox.** Anyone who can post it on a thread fires the rule. They pick words
   nobody would type by accident, a different one per action, 4 to 64 characters on one line.
 - **It deletes only its own post.** Never a message, a draft or a thread.
@@ -69,11 +69,19 @@ The actions: `clear`, `snooze-mon`, `snooze-tue`, `snooze-wed`, `snooze-thu`, `s
 button shows only when the action is named in config `missiveRules` **and** its code word is saved in Settings.
 Snooze is one button that opens a menu of the snooze actions set up.
 
-Each rule, as Settings › Missive › "Missive rules…" words it: trigger **Post**; conditions **Username is Control
-Room** and **Content contains** the code word; action for Clear = remove from Inbox for them (also discard
+Each rule, as Settings › Missive › "Missive rules…" words it: trigger **Post**; conditions **Username is** the
+rules' username and **Content contains** the code word; action for Clear = remove from Inbox for them (also discard
 snooze), for a Snooze = snooze until that day. A personal rule, and an organization rule too if they have shared
 threads. Missive's rule screens were not walked when this guide was written; follow what Missive shows where it
 differs.
+
+**The rules' username** is the name the post carries and every rule matches on. Config `missiveRuleName`:
+`"Switchboard"`, or unset for `"Control Room"` (the app's old name; rules made before the rename say it). The
+dialog shows the one in force. A new setup: set `"missiveRuleName": "Switchboard"` with `missiveRules`, and they
+make the rules with Switchboard. Rules that already say Control Room keep working with the key unset; to change
+them, they edit that one word in every rule first (personal and organization), then you set the key and ask for
+the restart, then they press Clear on one thread. Until all three are done the buttons say "Sent, but the thread
+is still in your Inbox."; nothing is lost, and removing the key puts it back.
 
 Code words are kept like the token: one file per action, `missive-rule-<action>.code`, in the data folder, mode
 600, pasted on the Mac window only and shown as dots. Never read those files.
@@ -126,10 +134,10 @@ Code words are kept like the token: one file per action, `missive-rule-<action>.
   rules…" dialog says which: "in config" or "not in config", dots or an empty box), or no restart since the
   config change.
 - **"Sent, but the thread is still in your Inbox."** The post went out and no rule acted. The rule's code word
-  differs from the saved one, the username condition is not "Control Room", or a shared thread has no
+  differs from the saved one, the rule's username condition differs from the one the "Missive rules…" dialog shows, or a shared thread has no
   organization rule.
 - **"The code word is still on that thread in Missive."** The post could not be deleted. They open the thread and
-  delete Control Room's post by hand, then choose a new code word for that action.
+  delete the code word's post by hand, then choose a new code word for that action.
 - **"You're a guest on that thread."** Their rules cannot act there.
 
 ## Turning it off

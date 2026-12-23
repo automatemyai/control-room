@@ -47,7 +47,7 @@ const tagLine = (from, mac, text) => Button.crLine(`from ${from} on ${mac}`, "Me
 function tagOf(text) {
   const m = TAG_RE.exec(String(text ?? ""));
   if (m) return { from: m[1], mac: m[2] };
-  const c = /^\[Control Room · from ([^\[\]\n:]{1,40}?) on ([^\[\]\n:]{1,40}): Message\]\n\S/.exec(String(text ?? ""));
+  const c = /^\[(?:Control Room|Switchboard) · from ([^\[\]\n:]{1,40}?) on ([^\[\]\n:]{1,40}): Message\]\n\S/.exec(String(text ?? ""));
   return c ? { from: c[1], mac: c[2] } : null;
 }
 // What a log may say of a delivered line: its size and the hash of the WHOLE line as typed (tag included), so a

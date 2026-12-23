@@ -6,7 +6,7 @@
 // do (pagenotes.js pointer). A leading "[Control Room · …]" label stays typed as line 1: the project's hooks read it there.
 
 const LONG_AT = 1200;
-const LABEL = /^(\[Control Room · [^\]\n]*\]|\[button:[^\]\n]*\])\r?\n/;
+const LABEL = /^(\[(?:Control Room|Switchboard) · [^\]\n]*\]|\[button:[^\]\n]*\])\r?\n/;
 
 // text: what would be typed (tag line included). → null (short: type it as it is) or { head, body }: head, the label line
 // to keep typed ("" when none); body, what goes in the file.
@@ -36,7 +36,7 @@ function shorten(text, save, at = LONG_AT) {
 // The other way, for his chat only (field report 2026-12-20 6:35 AM CST: the pointer line read as words he never typed):
 // a message that is exactly a pointer → the label line kept, then the file's text, when read(path) gives text of the
 // length the pointer states. Anything else, or a file that cannot be read, → text unchanged.
-const POINTER = /^(?:(\[Control Room · [^\]\n]*\]|\[button:[^\]\n]*\])\r?\n)?My message is ([\d,]{1,12}) characters, so it is in this file\. Read it all:\r?\n(\/[^\r\n\0]{1,4095})\s*$/;
+const POINTER = /^(?:(\[(?:Control Room|Switchboard) · [^\]\n]*\]|\[button:[^\]\n]*\])\r?\n)?My message is ([\d,]{1,12}) characters, so it is in this file\. Read it all:\r?\n(\/[^\r\n\0]{1,4095})\s*$/;
 function expand(text, read) {
   const m = typeof text === "string" ? POINTER.exec(text) : null;
   if (!m) return text;

@@ -47,7 +47,7 @@
   // for an action config `missiveRules` names AND whose code word is saved here. Saved like the token; seen as dots.
   async function rules() {
     const el = openOverlay(`<div class="run-title">Missive rules</div>
-      <ol class="run-quiet"><li>In Missive, make a personal rule per action: trigger <b>Post</b>, <b>Username is Control Room</b>,
+      <ol class="run-quiet"><li>In Missive, make a personal rule per action: trigger <b>Post</b>, <b>Username is <span data-mi-rname>Control Room</span></b>,
       <b>Content contains</b> a code word.</li><li>Action: Clear = remove from Inbox; Snooze = snooze.</li>
       <li>Paste the code word here; name the action in <code>missiveRules</code>.</li></ol>
       <div class="run-quiet">Anyone with a code word can act on your inbox.</div>
@@ -58,6 +58,7 @@
     async function draw() {
       let st; try { st = await window.cr.inboxRuleStatus(); } catch { st = null; }
       if (!st || !st.ok) { body.innerHTML = `<div class="desk-msg">${esc((st && st.error) || "Couldn't read the rules.")}</div>`; return; }
+      const nm = el.querySelector("[data-mi-rname]"); if (nm && st.name) nm.textContent = st.name;
       body.innerHTML = st.rules.map((r) => `<div class="mi-rule" data-mi-rule="${esc(r.action)}">
         <span class="mi-rule-t"><b>${esc(r.action === "clear" ? "Clear" : "Snooze: " + r.label)}</b>
         <span class="run-quiet">${esc(r.action)} · ${r.named ? "in config" : "not in config"}</span></span>

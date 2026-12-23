@@ -296,3 +296,24 @@ test("both pages load the tag script before the fold that reads it", () => {
     assert.ok(a > 0 && a < b, page);
   }
 });
+
+// The move (SPEC § The move: both names read): a Mac that already moved writes "[Switchboard · …]"; a Mac still on the
+// old name reads it as its own label everywhere it reads one. It still WRITES the old label until its own move.
+test("both names read: a [Switchboard · …] label is parsed wherever a [Control Room · …] one is", () => {
+  const { autoLabel, askSplit } = require("../src/lib/fold");
+  const { promptKind } = require("../src/lib/selfclear");
+  const Long = require("../src/lib/longmsg");
+  const A = require("../src/addons/link/lib-agentsend");
+  for (const app of ["Control Room", "Switchboard"]) {
+    assert.deepEqual(Button.crParse(`[${app} · button click: Push the queue]\ngo`), Button.crParse("[Control Room · button click: Push the queue]\ngo"));
+    assert.equal(Button.crParse(`[${app} · from W on Laptop: Message]\nhello`).from, "W on Laptop");
+    assert.deepEqual(A.tagOf(`[${app} · from W on Laptop: Message]\nhello`), { from: "W", mac: "Laptop" });
+    assert.equal(autoLabel(`[${app}: restarted] carry on`), "Restarted");
+    assert.equal(promptKind(`[${app} · automatic: Cleared]\nRead your handoff note and continue.`), "lifecycle");
+    assert.deepEqual(askSplit(`[${app} · re your question at 2:40 PM CST, before your clear] "OK?"\n\nyes`), askSplit('[Control Room · re your question at 2:40 PM CST, before your clear] "OK?"\n\nyes'));
+    const body = "x".repeat(12);
+    assert.equal(Long.expand(`[${app} · button click: Go]\nMy message is 12 characters, so it is in this file. Read it all:\n/tmp/m.txt`, () => body), `[${app} · button click: Go]\n${body}`);
+  }
+  assert.equal(Button.crParse("[Switchboards · button click: Go]\ngo"), null);
+  assert.match(Button.crLine ? String(Button.tag({ name: "Go" }, "x")) : "[Control Room · ", /^\[Control Room · /); // written under the old name until this Mac moves
+});

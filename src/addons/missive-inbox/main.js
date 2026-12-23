@@ -6,7 +6,8 @@ const { createMissiveWatch } = require("./watch");
 const { createMissiveDrafts } = require("./drafts");
 const { createMissiveRules } = require("./rules");
 
-// deps: { dir (the app's data dir), config() (the user's config: its `missiveRules` names the rules that exist),
+// deps: { dir (the app's data dir), config() (the user's config: its `missiveRules` names the rules that exist,
+//         its `missiveRuleName` the username those rules match on),
 //         fetch, onChange(), fake (dev snapshot), visible() (the Mac window is looked at), phone() (a phone is watching) }
 // → { desk (the token's Settings calls; its view also lists the set-up Clear and Snooze actions, never a code word),
 //     inbox (the watch: the snapshot's `inbox`), list() (its rows), drafts() (the Drafts tab's read, at most every
@@ -19,7 +20,7 @@ function start({ dir, config, fetch, onChange, fake, visible, phone }) {
   key.tokens.warm();
   watch = createMissiveWatch({ tokens: key.tokens, fetch, onChange, fake, visible, phone });
   drafts = createMissiveDrafts({ tokens: key.tokens, fetch, fake });
-  rules = createMissiveRules({ dir, token: key.tokens, names: () => config().missiveRules, fetch, onChange, fake,
+  rules = createMissiveRules({ dir, token: key.tokens, names: () => config().missiveRules, name: () => config().missiveRuleName, fetch, onChange, fake,
     reread: () => watch.tick({ force: true }), inInbox: (id) => watch.items().some((x) => x.id === id) });
   return { desk, inbox: watch, list: () => watch.items(), drafts: () => drafts.read(), rules };
 }

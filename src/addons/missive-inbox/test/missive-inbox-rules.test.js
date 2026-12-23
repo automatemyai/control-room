@@ -1,6 +1,6 @@
 "use strict";
 // Missive (b) step (6): the missive-inbox add-on's Clear and Snooze. A button only for an action
-// config names AND whose code word is saved; the code word posted as "Control Room" (organization only on a shared
+// config names AND whose code word is saved; the code word posted under the rules' username (organization only on a shared
 // thread), the post deleted whatever happens, a closed thread re-closed, the Inbox read again; a code word never leaves
 // main; core's inboxAct falls through to it and the /missive/ door has no route to it.
 const test = require("node:test");
@@ -15,7 +15,7 @@ const CODE = "zebra-lantern-42";
 const ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
-function harness({ conv, post = () => reply(201, { posts: { id: "post-1" } }), del = () => reply(204), names = ["clear", "snooze-fri"],
+function harness({ conv, post = () => reply(201, { posts: { id: "post-1" } }), del = () => reply(204), names = ["clear", "snooze-fri"], name,
   me = "u-me", inbox = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-rules-"));
   const calls = [], logs = [];
@@ -29,7 +29,7 @@ function harness({ conv, post = () => reply(201, { posts: { id: "post-1" } }), d
     if (m === "DELETE") return del();
     return reply(200, {});
   };
-  const rules = R.createMissiveRules({ dir, token: { peek: () => TOKEN }, names: () => names, fetch, sleep: async () => {},
+  const rules = R.createMissiveRules({ dir, token: { peek: () => TOKEN }, names: () => names, name: () => name, fetch, sleep: async () => {},
     reread: async () => { rereads++; }, inInbox: () => inbox, log: (l) => logs.push(l) });
   return { rules, calls, logs, dir, rereads: () => rereads };
 }
@@ -144,4 +144,19 @@ test("rules: core inboxAct falls through to the add-on; Settings calls are the M
   assert.ok(!/inboxAct|inbox-act/.test(read("src/addons/missive/phone-missive.js")));
   assert.match(read("src/addons/missive-inbox/main.js"), /rules: rules \? rules\.ready\(\) : \[\]/);
   assert.match(read("src/main/main.js"), /inboxRules = own\.rules;/);
+});
+
+test("rules: the post's username is the old name unless config says Switchboard, and the dialog is told which", async () => {
+  assert.equal(R.ruleName(undefined), "Control Room");
+  assert.equal(R.ruleName("Switchboard"), "Switchboard");
+  for (const v of ["switchboard", " Switchboard", "JG Assistant", "", null, 7, ["Switchboard"]]) assert.equal(R.ruleName(v), "Control Room");
+  assert.equal(R.postBody(ID, null, CODE).posts.username, "Control Room");
+  assert.equal(R.postBody(ID, null, CODE, "Switchboard").posts.username, "Switchboard");
+  const old = harness({ conv: priv() });
+  assert.equal(old.rules.status().name, "Control Room");
+  const h = harness({ conv: priv(), name: "Switchboard" });
+  assert.equal(h.rules.status().name, "Switchboard");
+  h.rules.set("clear", CODE);
+  assert.equal((await h.rules.act(ID, "clear")).ok, true);
+  assert.equal(h.calls.find((c) => c.m === "POST").body.posts.username, "Switchboard");
 });

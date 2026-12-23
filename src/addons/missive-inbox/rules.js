@@ -2,7 +2,9 @@
 // The missive-inbox add-on's Clear and Snooze, step (6). Missive's
 // REST API has no per-user archive or snooze, so the setup guide has the user make one Missive rule per action that fires
 // on a post whose text is that action's code word (the `missive-inbox-actions` §3 pattern). A tap here posts the code word
-// as "Switchboard", waits for the rule, deletes the post, re-closes a thread that was closed, and re-reads the Inbox.
+// under the rules' username, waits for the rule, deletes the post, re-closes a thread that was closed, and re-reads the Inbox.
+// The username is what the user's rules match on ("Username is …"): "Control Room" unless config `missiveRuleName` is
+// exactly "Switchboard" (ruleName). A user edits that one word in each rule, then sets the key; never the other order.
 // Config `missiveRules` names the rules the user made; an action gets a button only when it is named there AND its code
 // word is saved. Only from a click on the Mac window or a tap on the paired phone (core inboxAct); the `/missive/` door has
 // no route to it. ⛔ Never sends mail, never deletes anything but its own code post.
@@ -39,7 +41,7 @@ const WHY = {
   refused: "Missive refused the token. Paste a new one in Settings › Missive.",
   slow: "Missive asked us to slow down. Try again in a minute.",
   failed: "Couldn't reach Missive.",
-  stuck: "The code word is still on that thread in Missive: open it and delete Switchboard's post by hand.",
+  stuck: "The code word is still on that thread in Missive: open it and delete the code word's post by hand.",
 };
 
 const fileOf = (action) => `missive-rule-${action}.code`;
@@ -64,16 +66,22 @@ function meOf(conv, meId) {
   return users.length === 1 ? users[0] : null;
 }
 
-// The POST body: the code word as "Switchboard"; `organization` only on a shared thread (passing it on a private one
-// would share it). Missive requires `notification`.
-function postBody(id, org, code) {
-  return { posts: { conversation: id, ...(org ? { organization: org } : {}), username: "Control Room", text: code,
-    notification: { title: "Control Room", body: "Inbox update" } } };
+// Config `missiveRuleName` → the username the code-word post carries. Only the two names the app has had; anything
+// else, or unset, is the old one, so a rule made before the rename keeps firing untouched.
+const RULE_NAMES = Object.freeze(["Control Room", "Switchboard"]);
+const ruleName = (v) => (v === RULE_NAMES[1] ? RULE_NAMES[1] : RULE_NAMES[0]);
+
+// The POST body: the code word under the rules' username; `organization` only on a shared thread (passing it on a
+// private one would share it). Missive requires `notification` (no rule reads it: it says the app's name of today).
+function postBody(id, org, code, name) {
+  return { posts: { conversation: id, ...(org ? { organization: org } : {}), username: ruleName(name), text: code,
+    notification: { title: "Switchboard", body: "Inbox update" } } };
 }
 
-// deps: { dir, token (core tokenfile of the API token: peek()), names() (config missiveRules → namedRules), fetch,
+// deps: { dir, token (core tokenfile of the API token: peek()), names() (config missiveRules → namedRules),
+// name() (config missiveRuleName → ruleName, read at each tap), fetch,
 // reread() (a forced Inbox read; resolves when done), inInbox(id) (after that read), onChange(), sleep(ms), log, fake }
-function createMissiveRules({ dir, token, names = () => [], fetch, reread = async () => {}, inInbox = () => false,
+function createMissiveRules({ dir, token, names = () => [], name = () => undefined, fetch, reread = async () => {}, inInbox = () => false,
   onChange = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = (m) => console.error("missive-inbox: " + m), fake = false }) {
   const codes = {};
   for (const a of Object.keys(ACTIONS)) codes[a] = createTokenFile({ dir, name: fileOf(a), valid: (t) => CODE_RE.test(t), log, onChange });
@@ -112,7 +120,7 @@ function createMissiveRules({ dir, token, names = () => [], fetch, reread = asyn
     const me = meOf(conv, await whoAmI(tok));
     const wasClosed = !!(me && me.closed === true);
 
-    const post = await call("POST", "/posts", tok, postBody(conv.id || id, org, code));
+    const post = await call("POST", "/posts", tok, postBody(conv.id || id, org, code, name()));
     const postId = post.json && post.json.posts && typeof post.json.posts.id === "string" ? post.json.posts.id : null;
     if (!postId) { // taken but no id to delete it by: the code word may be on the thread
       log(`act: post answered ${post.status}`);
@@ -142,7 +150,7 @@ function createMissiveRules({ dir, token, names = () => [], fetch, reread = asyn
   return {
     ready,
     // Settings › Missive › Missive rules (the Mac only): every action, whether config names it, whether its code word is saved.
-    status: () => ({ ok: true, rules: Object.keys(ACTIONS).map((a) => ({ action: a, label: ACTIONS[a][0], named: namedRules(names()).includes(a), set: codes[a].exists() })), masked: MASK }),
+    status: () => ({ ok: true, name: ruleName(name()), rules: Object.keys(ACTIONS).map((a) => ({ action: a, label: ACTIONS[a][0], named: namedRules(names()).includes(a), set: codes[a].exists() })), masked: MASK }),
     set(action, text) {
       if (!isAction(action)) return { ok: false, error: WHY.off };
       const p = parseCode(text);
@@ -176,4 +184,4 @@ function createMissiveRules({ dir, token, names = () => [], fetch, reread = asyn
   };
 }
 
-module.exports = { ACTIONS, CODE_RE, WAIT_MS, WHY, MASK, fileOf, isAction, namedRules, parseCode, meOf, postBody, createMissiveRules };
+module.exports = { ACTIONS, CODE_RE, WAIT_MS, WHY, MASK, RULE_NAMES, ruleName, fileOf, isAction, namedRules, parseCode, meOf, postBody, createMissiveRules };

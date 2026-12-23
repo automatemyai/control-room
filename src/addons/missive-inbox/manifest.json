@@ -1,7 +1,7 @@
 {
   "name": "missive-inbox",
   "needs": [],
-  "settings": ["missiveRules"],
+  "settings": ["missiveRules", "missiveRuleName"],
   "conflicts": ["desk"],
   "mail": "missive",
   "role": "inbox"

@@ -63,7 +63,7 @@ const tag = (button, text) => (button ? head(button) + "\n" + String(text ?? "")
 // "[Control Room · <source>: <Name>]" or "…: <Name>, his words]", a newline, then the text. source says what started it:
 // "button click", "automatic" (a robot, a script, the restarter), or "from <agent> on <Mac>" (another agent's words).
 // The old "[button: <Name>]" form stays readable (older transcripts).
-const CR_TAG = /^\[Control Room · (button click|automatic|from ([^\[\]\n:]{1,40}?) on ([^\[\]\n:]{1,40})): ([^\[\],\n]{1,40}?)(, his words)?\]\r?\n([\s\S]*)$/;
+const CR_TAG = /^\[(?:Control Room|Switchboard) · (button click|automatic|from ([^\[\]\n:]{1,40}?) on ([^\[\]\n:]{1,40})): ([^\[\],\n]{1,40}?)(, his words)?\]\r?\n([\s\S]*)$/;
 // → { source, name, his, body, from? } (from: "W on Laptop" for an agent's message) or null.
 function crParse(text) {
   const m = CR_TAG.exec(String(text ?? "").trim());

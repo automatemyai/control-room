@@ -26,7 +26,7 @@ const AUTO_LINES = [[/^Clear refused:\s*\S/, "Clear refused"], [/^Compacted\. Re
   // The line typed into an agent restarted for an account switch (a report, 2026-12-11: drawn as the user's own bubble).
   [/^Restarted after the account switch\.\s/, "Restarted"]];
 // The one form every Control Room line moves to (his 12-17): "[Control Room: <kind>] text" → the kind, first letter capital.
-const CR_TAG = /^\[Control Room: ([a-z0-9][^\[\]\n]{0,60}?)\]\s+\S/i;
+const CR_TAG = /^\[(?:Control Room|Switchboard): ([a-z0-9][^\[\]\n]{0,60}?)\]\s+\S/i;
 function autoLabel(text) {
   const t = String(text || "").trim(), c = t.match(CR_TAG);
   if (c) return c[1].charAt(0).toUpperCase() + c[1].slice(1);
@@ -136,7 +136,7 @@ const squash = (t) => String(t ?? "").replace(/\s+|(?!\u200d)\p{Cf}/gu, "").norm
 // His message for the "has it arrived" match: its words and how many files it carries. The echo holds his attachments'
 // paths and the transcript row their ids (lib/chatfiles.js hisTail), so the two are never the same text.
 // Control Room's "re your question" first line (lib/clearask.js) is not his words: a sent text matches its row without it.
-const ASK_LINE = /^\[Control Room · re your question at ([^\]\n]*?)(?:, before your clear)?\] "([^\n]*)"\n\n/;
+const ASK_LINE = /^\[(?:Control Room|Switchboard) · re your question at ([^\]\n]*?)(?:, before your clear)?\] "([^\n]*)"\n\n/;
 // That line apart from his words (ruled 2026-12-11 10:05 AM CST: a small quiet line above his bubble, the bubble only
 // his words). → { at: "9:55 AM Central", question, text: his words } or null.
 function askSplit(t0) {

@@ -68,7 +68,7 @@ function contextTokens(lines) {
 
 // Switchboard's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
 // WAKE_LINE —, a refusal) and the button tag before them; tagged ("[Cleared] …", 12-16) or the untagged lines before.
-const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[Control Room · [^\]\n]*\])\s*\n\s*)?(\[Control Room · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
+const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[(?:Control Room|Switchboard) · [^\]\n]*\])\s*\n\s*)?(\[(?:Control Room|Switchboard) · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 

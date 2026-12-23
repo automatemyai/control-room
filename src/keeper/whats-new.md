@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.119
+- [everyone] More getting ready for the app becoming Switchboard under the hood: a Mac on this version understands an agent label written by a Mac that has already moved. Nothing to do.
+- [everyone] The shareable mail inbox add-on can use "Switchboard" as the name its Clear and Snooze rules look for (the setting is in that add-on's keeper guide). It stays "Control Room" until you change it, so nothing to do now.
+
 ## 0.1.118
 - [addon:link] A linked Mac's name here now follows the name that Mac gives itself (Settings, Mac name), once both Macs run this version. Its old name still works in an agent's address, so nothing needs changing by hand.
 
