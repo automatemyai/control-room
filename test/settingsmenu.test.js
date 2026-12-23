@@ -462,3 +462,8 @@ test("Claude Code updates: the Mac's page, Off / Stable / Latest, and the switch
   assert.match(menu, /window\.cr\.claudeAct\("switch"\)/, "the self-check's own switch");
   assert.match(menu, /claudeupdates: '<path/, "its icon");
 });
+
+test("a click redrawn away inside Settings (Updates' Update button) does not count as a click outside", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "app.js"), "utf8");
+  assert.match(src, /if \(menuEl && e\.target\.isConnected && !e\.target\.closest\("\.menu"\)\) closeMenu\(\);/);
+});

@@ -126,7 +126,7 @@ test("mode switch on the phone: a tap on the sheet's Mode row stops at the compo
   assert.match(src, /const mode = e\.target\.closest\?\.\("\[data-mode\]"\); if \(mode\) \{ if \(mode\.closest\("\.menu"\)\) e\.stopPropagation\(\); toggleMode\(mode\); return; \}/);
   assert.match(src, /\}, true\);\n\ndocument\.addEventListener\("paste"/, "the composer's click handler is a capture listener (runs before app.js's)");
   const app = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "app.js"), "utf8");
-  assert.match(app, /if \(menuEl && !e\.target\.closest\("\.menu"\)\) closeMenu\(\);/);
+  assert.match(app, /if \(menuEl && e\.target\.isConnected && !e\.target\.closest\("\.menu"\)\) closeMenu\(\);/);
   assert.match(app, /if \(e\.key === "Escape" && menuEl\) \{ closeMenu\(\);/);
 });
 

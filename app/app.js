@@ -447,7 +447,9 @@ document.addEventListener("contextmenu", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  if (menuEl && !e.target.closest(".menu")) closeMenu();
+  // A click whose target an earlier listener already redrew away (Settings › Updates' Update button: update.js redraws
+  // the page before this runs; his 2026-12-23 10:58 AM report, Settings closed on Update) is not a click outside.
+  if (menuEl && e.target.isConnected && !e.target.closest(".menu")) closeMenu();
   const settingsBtn = e.target.closest("#settings");
   if (settingsBtn) { e.stopPropagation(); showSettingsMenu(settingsBtn); return; }
   if (e.target.closest("[data-aq-tank-door]")) { e.stopPropagation(); usagePin(false); setTimeout(() => globalThis.AquaTank?.on?.(), 0); return; }

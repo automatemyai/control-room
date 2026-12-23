@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.114
+- [settings] Settings stays open on Updates when you click Update there.
+
 ## 0.1.113
 - [phone] Pairing a Mac by QR now lists it on the phone by the name set on that Mac.
 
