@@ -131,3 +131,17 @@ test("cr-context: a queued busy agent is told once per session, with its own wak
     assert.equal(hook(dir, "%8", SID), "", "another pane's marker is not this agent's");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("askLanded / askAgain / retryMs: an ask that never reached its chat is typed again (field report 2026-12-22)", () => {
+  const items = [{ kind: "user", text: "hello", ts: 50 }, { kind: "assistant", text: "hi", ts: 60 }];
+  assert.equal(UQ.askLanded(items, 40), false);
+  assert.equal(UQ.askLanded([...items, { kind: "user", text: UQ.PAUSE_LINE.split("\n")[1], ts: 70 }], 40), true, "its words, tag taken off");
+  assert.equal(UQ.askLanded([{ kind: "user", text: UQ.PAUSE_LINE, ts: 30 }], 40), false, "an older ask does not count");
+  assert.equal(UQ.askAgain({ landed: false, askedFor: UQ.LAND_MS, tries: 1 }), true);
+  assert.equal(UQ.askAgain({ landed: true, askedFor: UQ.LAND_MS, tries: 1 }), false);
+  assert.equal(UQ.askAgain({ landed: false, askedFor: UQ.LAND_MS - 1, tries: 1 }), false, "not yet");
+  assert.equal(UQ.askAgain({ landed: false, askedFor: UQ.LAND_MS, tries: UQ.ASK_TRIES }), false, "asked enough");
+  assert.equal(UQ.retryMs(false), UQ.BG_RETRY_MS);
+  assert.equal(UQ.retryMs(true), UQ.ASKED_RETRY_MS);
+  assert.match(UQ.PAUSE_LINE, /scheduled reminder/);
+});

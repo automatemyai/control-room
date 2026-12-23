@@ -22,12 +22,18 @@ const QUIET_MS = 45 * 1000;
 // /exit still saw background work the row's count missed (field report 2026-12-21: E's restart was dropped 3 times that
 // morning and went only on his next tap, 40 min after its watcher stopped): it stays queued and tries again after this.
 const BG_RETRY_MS = 5 * 60 * 1000;
+// Once the pause ask is in its chat, its READY TO RESTART is the go: /exit is tried again only this rarely (field report
+// 2026-12-22: home's 5-min /exits piled up as lines in its chat while it never answered).
+const ASKED_RETRY_MS = 30 * 60 * 1000;
+// The pause ask must show in its chat within this, else it is typed again (field report 2026-12-22: home's ask at
+// 00:27Z is in none of its transcripts, so it never answered and every /exit bounced). At most ASK_TRIES asks.
+const LAND_MS = 2 * 60 * 1000, ASK_TRIES = 3;
 const PANE_RE = /^%(\d+)$/, SESSION_RE = /^[0-9a-f-]{36}$/i;
 const WAKE_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Continue where you left off."; // the label line first (his 12-17)
 
 const PAUSE_LINE = "[Control Room · automatic: Update waiting]\nControl Room will restart you on the newer Claude Code: the " +
-  "same chat, resumed, nothing lost. Only your background tasks are holding it. Pause them now (stop any watcher, loop or " +
-  "background shell, and note what to re-arm), then reply with exactly: READY TO RESTART";
+  "same chat, resumed, nothing lost. Only your background tasks are holding it. Pause them now (stop any watcher, loop, " +
+  "scheduled reminder or background shell, and note what to re-arm), then reply with exactly: READY TO RESTART";
 const REARM_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Re-arm the background tasks you " +
   "paused for the restart, then continue where you left off.";
 const READY_RE = /\bREADY TO RESTART\b/;
@@ -86,6 +92,23 @@ function readyAfter(items, since) {
   return false;
 }
 
+// Did the pause ask reach its chat since `since` (ms)? items: its chat items. The ask's words, not its label (a
+// button-tagged row comes back with its tag taken off).
+const ASK_WORDS = "Only your background tasks are holding it.";
+function askLanded(items, since) {
+  if (!Array.isArray(items) || !(Number(since) > 0)) return false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (!it || Number(it.ts) < since) break;
+    if (it.kind === "user" && String(it.text || "").includes(ASK_WORDS)) return true;
+  }
+  return false;
+}
+// Ask again? f: { landed, askedFor (ms since the ask), tries (asks so far) }.
+const askAgain = (f) => !f.landed && Number(f.askedFor) >= LAND_MS && Number(f.tries) < ASK_TRIES;
+// The wait after /exit saw background work: longer once the ask is in its chat.
+const retryMs = (asked) => (asked ? ASKED_RETRY_MS : BG_RETRY_MS);
+
 // The note under the card after the click (w: groupNames).
 function queuedWords(r, w) {
   const one = (w && w.one) || "agent", many = (w && w.many) || "agents", n = (k) => `${k} ${k === 1 ? one : many}`;
@@ -102,4 +125,4 @@ function waitWords(version, wakeCmd) {
     `restart, run this once and you are told to continue when you're back: ${wakeCmd}`;
 }
 
-module.exports = { DIR, WAKE_WAIT_MS, QUIET_MS, BG_RETRY_MS, WAKE_LINE, PAUSE_LINE, REARM_LINE, askPause, readyAfter, paneNum, files, readMarker, plan, step, queuedWords, waitWords };
+module.exports = { DIR, WAKE_WAIT_MS, QUIET_MS, BG_RETRY_MS, ASKED_RETRY_MS, LAND_MS, ASK_TRIES, askLanded, askAgain, retryMs, WAKE_LINE, PAUSE_LINE, REARM_LINE, askPause, readyAfter, paneNum, files, readMarker, plan, step, queuedWords, waitWords };

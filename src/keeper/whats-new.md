@@ -8,6 +8,10 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.111
+- [everyone] The Model menu is cleaner: one group per model family with a tick on the current one, and Lock is now an on/off switch.
+- [everyone] An update restart now asks an agent to pause its scheduled reminders too, asks again if the ask never reached its chat, and no longer types /exit every 5 minutes while it waits; /exit lines no longer show in the chat.
+
 ## 0.1.110
 - [phone] Update from Settings › Updates keeps Settings open: the phone comes back on the Updates page, so you can update your other Macs right away.
 

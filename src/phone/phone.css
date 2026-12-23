@@ -634,3 +634,19 @@ html.cr-offline .ask-slot:not(:empty)::before, html.cr-offline .conn-slot:not(:e
 
 /* Buttons are capsules on the phone, as iOS 26 and the update dialog (audit 2026-12-10): one shape everywhere. */
 .phone .btn, .phone .menu .btn, .phone .menu.confirm .btn, .phone .menu .btn.dsv-b { border-radius: 999px; }
+
+/* The Model sheet (phone.js modelPickRows): iOS inset groups, one per family, the tick on the right; Lock is a switch row. */
+.phone .menu .pm-glabel { font-size: 13px; line-height: 18px; color: var(--muted); padding: 14px 16px 6px; }
+.phone .menu .pm-grp { margin: 0 4px; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--fg) 6%, var(--menu)); }
+.phone .menu .pm-lockg { margin-top: 20px; }
+.phone .menu .pm-pick { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; border-radius: 0; text-align: left; }
+.phone .menu .pm-pick + .pm-pick::before { content: ""; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--line-strong); }
+.phone .menu .pm-n { flex: 1; min-width: 0; font-size: 17px; font-weight: 400; }
+.phone .menu .pm-pick.cur .pm-n { font-weight: 600; }
+.phone .menu .pm-tick { flex: none; display: flex; color: var(--blue); }
+.phone .menu .pm-tick svg { width: 16px; height: 16px; }
+.phone .menu .pm-st { flex: none; font-size: 15px; color: var(--muted); }
+.phone .menu .pm-lock { min-height: 60px; padding: 8px 16px; }
+.phone .menu .pm-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.phone .menu .pm-d { font-size: 13px; line-height: 18px; color: var(--muted); }
+.phone .menu .pm-foot { font-size: 13px; line-height: 18px; color: var(--muted); padding: 8px 20px 4px; }

@@ -1885,11 +1885,12 @@ app.whenReady().then(async () => {
     const bgHold = new Map(); // pane → when to try again after /exit saw background work (UQ.BG_RETRY_MS); never dropped for it
     const laneFrom = new Map(); // pane → when its agent's turn ended (background tasks aside): the pause ask's quiet clock
     const asking = new Set(); // panes whose pause ask is being typed
+    const askTries = new Map(); // pane → pause asks typed (UQ.ASK_TRIES)
     const askedAt = (pane) => { try { return Number(fs.readFileSync(path.join(DIR, UQ.files(pane).pause), "utf8")) || 0; } catch { return 0; } };
     const paneOfKey = (key) => (tmuxAgents.get(key) || {}).paneId || null;
     const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
       return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
-    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); idleFrom.delete(pane); bgHold.delete(pane); laneFrom.delete(pane); log(key, line);
+    const finish = (pane, key, line) => { const f = UQ.files(pane); phase.delete(pane); askTries.delete(pane); idleFrom.delete(pane); bgHold.delete(pane); laneFrom.delete(pane); log(key, line);
       Promise.all([rm(f.marker), rm(f.told), rm(f.wake), rm(f.pause)]).then(() => { if (!fs.readdirSync(DIR).some((n) => n.endsWith(".json"))) selfCheck.run("manual").catch(() => {}); }).catch(() => {}); };
     let ticking = false;
     updateQueue = {
@@ -1936,7 +1937,15 @@ app.whenReady().then(async () => {
             const t = transcripts[key], bg = bgCount(t ? t.bg : null, (records[key] || {}).lastStop, s.startedAt || 0);
             // His design 2026-12-21: background work holding it → ask the agent once to pause its tasks (UQ.PAUSE_LINE);
             // its READY TO RESTART reply makes it idle, and the restart stops whatever is left and wakes it to re-arm.
-            const laneIdle = laneIdleNow(key), asked = askedAt(pane), known = isRunning(key) && paneOfKey(key) === pane && !!s.pid;
+            let asked = askedAt(pane);
+            // The ask never showed in its chat (field report 2026-12-22): typed again, at most UQ.ASK_TRIES times in all.
+            if (asked > 0 && !asking.has(pane) && UQ.askAgain({ landed: UQ.askLanded(t ? t.items : null, asked), askedFor: Date.now() - asked, tries: askTries.get(pane) || 1 })) {
+              try { fs.unlinkSync(path.join(DIR, UQ.files(pane).pause)); } catch { /* gone already */ }
+              if (!askTries.has(pane)) askTries.set(pane, 1);
+              log(key, "its pause ask never showed in its chat; asking again");
+              asked = 0;
+            }
+            const laneIdle = laneIdleNow(key), known = isRunning(key) && paneOfKey(key) === pane && !!s.pid;
             const ready = asked > 0 && laneIdle && UQ.readyAfter(t ? t.items : null, asked);
             const idle = laneIdle && (!(bg > 0) || ready);
             if (!idle) idleFrom.delete(pane); else if (!idleFrom.has(pane)) idleFrom.set(pane, Date.now());
@@ -1951,6 +1960,7 @@ app.whenReady().then(async () => {
               }, (what) => new Error(`busy (${what})`)).then(async () => {
                 await fs.promises.writeFile(path.join(DIR, f.pause), String(at), { mode: 0o600 });
                 await fs.promises.writeFile(path.join(DIR, f.wake), "", { mode: 0o600 });
+                askTries.set(pane, (askTries.get(pane) || 0) + 1);
                 log(key, "asked to pause its background tasks; restarts on READY TO RESTART");
               }, () => {}).finally(() => asking.delete(pane));
               continue;
@@ -1979,8 +1989,8 @@ app.whenReady().then(async () => {
               if (why === BOX || /^busy \(/.test(why)) { phase.delete(pane); return; } // text in its box or the pane in use: next tick
               if (why === "background work running") { // still queued: tried again in 5 min, logged once per hold
                 phase.delete(pane); idleFrom.delete(pane);
-                if (!bgHold.has(pane)) log(key, "still queued: background work running; tries again every 5 min");
-                bgHold.set(pane, Date.now() + UQ.BG_RETRY_MS); return;
+                if (!bgHold.has(pane)) log(key, `still queued: background work running; tries again every ${UQ.retryMs(askedAt(pane) > 0) / 60000} min`);
+                bgHold.set(pane, Date.now() + UQ.retryMs(askedAt(pane) > 0)); return;
               }
               finish(pane, key, `failed: ${RA.failWords(e)}`);
             });

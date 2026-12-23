@@ -231,6 +231,9 @@ function userText(text, images) {
     return out;
   }
   if (INJECTED.test(t)) return [];
+  // A bare /exit is a restart's (Control Room's restarter types it; his own ends the chat anyway): never a line in the
+  // chat (field report 2026-12-22: home's bounced /exits showed on his phone).
+  if (/^(?:\/exit|<command-name>\/exit<\/command-name>(?:\s*<command-message>exit<\/command-message>)?(?:\s*<command-args>\s*<\/command-args>)?)\s*$/.test(t)) return [];
   if (/^\/[a-z][\w:-]*(\s|$)/i.test(t) && t.length < 200) return [{ kind: "note", text: oneLine(t, 100) }]; // a typed slash command
   const cmd = t.match(/^<command-name>([^<]*)<\/command-name>/);
   // With its args, as typed ("/clear Go"): the app's pending echo of the send matches on the whole line, so a bare

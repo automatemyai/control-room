@@ -393,3 +393,10 @@ test("the shell's own open of one looked-at file draws that file's card; anythin
   assert.equal(require("../src/lib/transcript").SHOWN_EXT.source, require("../src/lib/chatfiles").SHOWN_EXT.source);
   assert.equal(require("../src/lib/transcript").SHOWN_EXT.flags, require("../src/lib/chatfiles").SHOWN_EXT.flags);
 });
+
+test("a bare /exit is never a chat line (a restart's; field report 2026-12-22)", () => {
+  const u = (content) => parseLine(L({ type: "user", message: { role: "user", content } }));
+  assert.deepEqual(u("/exit"), []);
+  assert.deepEqual(u("<command-name>/exit</command-name>\n            <command-message>exit</command-message>\n            <command-args></command-args>"), []);
+  assert.deepEqual(u("/clear"), [{ kind: "note", text: "/clear" }], "other commands stay");
+});

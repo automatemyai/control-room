@@ -317,15 +317,21 @@ const modeRow = (k) => plusRow(`data-mode="${esc(k)}"`, shownMode(k).mode === "a
   shownMode(k).switching ? "Switching…" : plusMode(k).mode, false);
 const modelRow = (k) => canSwitchModel(k) ? plusRow(`data-pm-model data-ps-open="model"`, PS_ICON.chip, modelRowText(k), true)
   : plusRow(`data-pm-model data-model-fixed title="${esc(CRUi.MODEL_FIXED)}"`, PS_ICON.chip, modelRowText(k), false);
-// The same rows as the Mac's menu (ui.js modelMenuRows): Latest, then each version; a locked lane asks before a pick
-// that differs (view "modelask", el.dataset.ask holds the pick).
+// The same rows as the Mac's menu (ui.js modelMenuRows), drawn as iOS inset groups: one group per family ("Latest",
+// then each version), the current one ticked on the right; a locked lane asks before a pick that differs (view
+// "modelask", el.dataset.ask holds the pick). Lock is a switch row of its own (his 12-22 7:07 PM: "could be a toggle").
 function modelPickRows(k) {
-  const v = modelShown(k), pin = rec(k).pin || null;
-  const rows = CRUi.modelMenuRows(rec(k).model, pin).map((m) => `<button type="button" class="psi${m.sub ? " psi-sub" : ""}" data-pick-model="${m.alias}"><span class="psi-n">${esc(m.label)}${
-    v.switching && v.want === m.alias ? " · switching" : m.cur ? " ✓" : m.locked ? " · locked" : ""}</span></button>`).join("");
-  const lock = isLinked(k) || !rec(k).model ? "" : pin ? `<button type="button" class="psi" data-model-lock="0"><span class="psi-n">Unlock ${esc(modelLabel(pin))}</span></button>`
-    : `<button type="button" class="psi" data-model-lock="1"><span class="psi-n">Lock to ${esc(modelLabel(rec(k).model))}</span></button>`;
-  return rows + lock + `<div class="pm-none">Restarts ${esc(shortName(k))} when it is idle; held messages wait.</div>`;
+  const v = modelShown(k), pin = rec(k).pin || null, groups = [];
+  for (const m of CRUi.modelMenuRows(rec(k).model, pin)) {
+    if (!m.sub) groups.push({ name: String(m.label).split(" · ")[0], rows: [] });
+    const g = groups[groups.length - 1]; if (!g) continue;
+    const right = v.switching && v.want === m.alias ? `<span class="pm-st">Switching…</span>` : m.cur ? `<span class="pm-tick">${P_ICON.check}</span>` : m.locked ? `<span class="pm-st">Locked</span>` : "";
+    g.rows.push(`<button type="button" class="pm-pick${m.cur ? " cur" : ""}" data-pick-model="${m.alias}"><span class="pm-n">${esc(m.sub ? m.label : "Latest")}</span>${right}</button>`);
+  }
+  const picks = groups.map((g) => `<div class="pm-glabel">${esc(g.name)}</div><div class="pm-grp">${g.rows.join("")}</div>`).join("");
+  const lock = isLinked(k) || !rec(k).model ? "" : `<div class="pm-grp pm-lockg"><button type="button" class="pm-pick pm-lock sm-tog" role="switch" aria-checked="${pin ? "true" : "false"}" data-model-lock="${pin ? "0" : "1"}">` +
+    `<span class="pm-t"><span class="pm-n">Lock model</span><span class="pm-d">${pin ? `Stays on ${esc(modelLabel(pin))}` : `Keep ${esc(shortName(k))} on ${esc(modelLabel(rec(k).model))}`}</span></span><span class="sm-sw" aria-hidden="true"></span></button></div>`;
+  return picks + lock + `<div class="pm-foot">A switch restarts ${esc(shortName(k))} when it is idle; held messages wait.</div>`;
 }
 const itemRow = (it) => cmdGroup(it.group) + `<button type="button" class="psi" ${it.attr}="${esc(it.val)}">${it.cmd ? `<span class="psi-n cmd-n">${cmdName(it.cmd)}</span>` : `<span class="psi-n">${esc(it.name)}</span>`}${it.desc ? `<span class="psi-d">${esc(it.desc)}</span>` : ""}</button>`;
 const itemRows = (items) => (items || []).map(itemRow).join("") || `<div class="pm-none">${plusEmpty(items)}</div>`;

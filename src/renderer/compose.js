@@ -52,8 +52,9 @@ function modelMenuHtml(k) {
   const v = modelShown(k), pin = rec(k).pin || null;
   const rows = CRUi.modelMenuRows(rec(k).model, pin).map((m) => `<button data-pick-model="${m.alias}" role="menuitem"${m.sub ? ' class="menu-sub"' : ""}>${esc(m.label)}${
     v.switching && v.want === m.alias ? "<kbd>Switching…</kbd>" : m.cur ? "<kbd>✓</kbd>" : m.locked ? "<kbd>Locked</kbd>" : ""}</button>`).join("");
-  const lock = isLinked(k) || !rec(k).model ? "" : pin ? `<button data-model-lock="0" role="menuitem">Unlock ${esc(modelLabel(pin))}</button>`
-    : `<button data-model-lock="1" role="menuitem">Lock to ${esc(modelLabel(rec(k).model))}</button>`;
+  // Lock is a switch (his 12-22 7:07 PM), the Settings menu's own (themer.css .sm-tog).
+  const lock = isLinked(k) || !rec(k).model ? "" : `<button class="sm-row sm-tog" role="menuitemcheckbox" aria-checked="${pin ? "true" : "false"}" data-model-lock="${pin ? "0" : "1"}"` +
+    ` title="${pin ? `Stays on ${esc(modelLabel(pin))}` : `Keep on ${esc(modelLabel(rec(k).model))}`}"><span class="sm-l">Lock model</span><span class="sm-sw" aria-hidden="true"></span></button>`;
   return rows + `<hr>${lock}<div class="menu-note">Restarts when idle.</div>`;
 }
 async function lockModel(k, lock) {
