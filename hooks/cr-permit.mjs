@@ -8,8 +8,10 @@
 import net from "node:net";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
-const SOCK = process.env.CR_PERMIT_SOCK || join(homedir(), ".control-room", "permit.sock");
+const SOCK = process.env.CR_PERMIT_SOCK || join(crHome(homedir()), "permit.sock");
 const SKIP = new Set(["AskUserQuestion", "ExitPlanMode"]);
 const quiet = () => process.exit(0);
 

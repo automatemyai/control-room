@@ -16,8 +16,10 @@
 import net from "node:net";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
-const SOCK = process.env.CR_NOTES_SOCK || join(homedir(), ".control-room", "notes.sock");
+const SOCK = process.env.CR_NOTES_SOCK || join(crHome(homedir()), "notes.sock");
 const USAGE = 'usage: cr-note jot "<text>" [--who --number --ask --when "<day>"] | post "<one action>" [--why "<one line>"] [--when "<day>"] | reword <id> "<text>" [--why] [--when] | delete <id> | done <id> | list';
 const FLAGS = { jot: ["who", "number", "ask", "when"], post: ["why", "when"], reword: ["why", "when"], delete: [], done: [], list: [] };
 const WANTS = { jot: 1, post: 1, reword: 2, delete: 1, done: 1, list: 0 };

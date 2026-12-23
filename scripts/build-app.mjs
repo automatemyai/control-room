@@ -13,6 +13,8 @@ import { bundleTmux } from "./bundle-tmux.mjs";
 import Stamp from "../src/lib/stamp.js";
 import Addons from "../src/main/addons.js";
 import AppId from "../src/lib/appid.js";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const root = path.resolve(import.meta.dirname, "..");
 const out = path.join(root, "dist", "Control Room.app");
@@ -21,9 +23,9 @@ const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 // The user's config, read once: the app ids' prefix (lib/appid.js) and, after install, the add-ons list. Unreadable = {}.
 // A release build (scripts/release.mjs passes --release) reads no config: the download carries the neutral ids.
 let cfg = {}, cfgRead = false;
-if (!process.argv.includes("--release")) try { cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".control-room", "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
+if (!process.argv.includes("--release")) try { cfg = JSON.parse(fs.readFileSync(path.join(crHome(os.homedir()), "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
 const idPrefix = AppId.appIdPrefix(cfg);
-const URL_TYPES = [{ CFBundleURLName: `${idPrefix}.controlroom.link`, CFBundleURLSchemes: ["controlroom"] }];
+const URL_TYPES = [{ CFBundleURLName: `${idPrefix}.controlroom.link`, CFBundleURLSchemes: ["controlroom", "switchboard"] }]; // both names read (src/lib/home.js SCHEMES)
 
 // Electron 45+ has no install script: `npm install` leaves its runtime undownloaded until first use, so a fresh
 // checkout has no Electron.app to copy. Its own install.js fetches it, and exits at once when it is already there.

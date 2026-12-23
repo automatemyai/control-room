@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("./home"); // the app's home folder (lib/home.js)
 // Shared dev servers (SPEC § "Dev servers"): one `next dev` per project folder, run by Switchboard outside every
 // lane. Used by main (the rail's Start/Stop, the idle stop) and by the lane command (src/bin/devserver.js), so both
 // start a server the same way and two callers start one.
@@ -292,7 +293,7 @@ function nodeDeps({ servers, home, env = process.env, launchMarks = [], selfCmd 
   const fs = require("fs");
   const cp = require("child_process");
   const http = require("http");
-  const stateDir = `${home}/.control-room/devservers`;
+  const stateDir = `${crHome(home)}/devservers`;
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   return {
     servers, stateDir, env, launchMarks, selfPid: process.pid, selfCmd,

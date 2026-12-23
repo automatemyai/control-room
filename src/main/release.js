@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The release update source (SPEC "Updates" › From a release): a copy installed from the disk image knows its version
 // and where releases are listed (build.json `release: { version, feed }`, written by scripts/build-app.mjs --release;
 // config `updateFeed` overrides the feed). About a minute after start, then hourly, it reads the feed (GitHub's
@@ -90,7 +91,7 @@ function defaultExec(cmd, args, { timeout = TOOL_MS } = {}) {
     });
   });
 }
-const LOG_FILE = path.join(os.homedir(), ".control-room", "update-source.log");
+const LOG_FILE = path.join(crHome(os.homedir()), "update-source.log");
 function defaultLog(line) {
   try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} release ${line}\n`, { mode: 0o600 }); } catch { /* not logged */ }
 }
@@ -98,7 +99,7 @@ function defaultLog(line) {
 // deps: stamp (the running build.json), bundle (the running app's .app folder), feed? (config updateFeed: wins over the
 // stamp's), workDir (where the image is downloaded and opened; emptied after), fetchJson, download, exec, swap, log,
 // onChange, timers, firstMs, everyMs.
-function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedir(), ".control-room", "update-download"),
+function createRelease({ stamp, bundle, feed = "", workDir = path.join(crHome(os.homedir()), "update-download"),
   fetchJson = defaultFetchJson, download = defaultDownload, exec = defaultExec, swap = swapInstall, log = defaultLog,
   onChange = () => {}, timers = globalThis, firstMs = FIRST_MS, everyMs = EVERY_MS }) {
   const rel = parseRelease(stamp);

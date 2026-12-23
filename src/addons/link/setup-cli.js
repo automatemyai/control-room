@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // Set up a Mac nobody sits at (SPEC "Device-only mode" › The setup command): Switchboard with no window, linked to
 // the user's other Mac. Run by the user in a Terminal window on that Mac, by install.sh's `no-window` or by hand:
 //
@@ -57,7 +58,7 @@ async function main(d = realDeps()) {
     await d.run("/usr/bin/sw_vers", ["-productVersion"]).catch(() => ""));
   if (old) return stop(old);
 
-  const cfgFile = path.join(d.home, ".control-room", "config.json");
+  const cfgFile = path.join(crHome(d.home), "config.json");
   let cfg = {}, cfgText = null;
   if (d.exists(cfgFile)) {
     cfgText = d.read(cfgFile);
@@ -187,7 +188,7 @@ async function main(d = realDeps()) {
 
   step("start");
   const running = async () => S.appPids(await d.run("/bin/ps", ["-A", "-o", "pid=,args="]).catch(() => ""), bundle);
-  const sock = path.join(d.home, ".control-room", "link-pair.sock");
+  const sock = path.join(crHome(d.home), "link-pair.sock");
   const up = (await running()).length > 0;
   // Already running with no window, and this run added agents or named another session: both are read at start.
   const stale = up && d.exists(sock) && saved && (rows.length > 0 || session !== before);

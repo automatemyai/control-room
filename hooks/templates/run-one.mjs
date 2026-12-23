@@ -20,8 +20,10 @@ import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { basename, join } from "node:path";
 import { HOME, expand } from "./_lib.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
-const CONFIG = () => process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json");
+const CONFIG = () => process.env.CR_CONFIG_FILE || join(crHome(HOME), "config.json");
 const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
 
 export function settings(env = process.env) {
@@ -30,7 +32,7 @@ export function settings(env = process.env) {
     const v = JSON.parse(readFileSync(CONFIG(), "utf8")).hookTemplates.oneHeavy;
     if (v && typeof v === "object" && !Array.isArray(v)) o = v;
   } catch { /* defaults */ }
-  const lock = (env.CR_RUN_ONE_LOCK || expand(o.lock) || join(HOME, ".control-room", "run-one.lock")).replace(/\/+$/, "");
+  const lock = (env.CR_RUN_ONE_LOCK || expand(o.lock) || join(crHome(HOME), "run-one.lock")).replace(/\/+$/, "");
   const browserLock = (env.CR_RUN_ONE_LOCK ? "" : expand(o.browserLock)) || browserLockFor(lock);
   return {
     lock, browserLock,

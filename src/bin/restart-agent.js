@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The keeper's "restart one agent" (src/keeper/agents.md "Restart one agent", SPEC "Restart agent"):
 //
 //   node src/bin/restart-agent.js <key>
@@ -78,7 +79,7 @@ function askFresh({ sock, session, timeoutMs = 5000 }) {
 
 async function main(argv) {
   if (argv.length === 1 && argv[0] === "--fresh") {
-    const r = await askFresh({ sock: process.env.CR_RESTART_SOCK || path.join(HOME, ".control-room", "restart.sock"), session: process.env.CLAUDE_CODE_SESSION_ID });
+    const r = await askFresh({ sock: process.env.CR_RESTART_SOCK || path.join(crHome(HOME), "restart.sock"), session: process.env.CLAUDE_CODE_SESSION_ID });
     (r.code === 0 ? process.stdout : process.stderr).write(r.line + "\n");
     return r.code;
   }
@@ -99,7 +100,7 @@ async function main(argv) {
   const r = await restartAgent({
     key, roster: createRoster(CONFIG.rosterRows()), claude: require("../main/claudebin").findClaude(), read: B.readMac,
     tmux: (args, o = {}) => run(tmuxBin, args, o), session: CONFIG.tmuxSession() || TMUX_SESSION,
-    profile: createLaunchProfile({ home: HOME, template: CONFIG.launchSettings(), lean: (k) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(HOME, ".control-room"), k),
+    profile: createLaunchProfile({ home: HOME, template: CONFIG.launchSettings(), lean: (k) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(crHome(HOME)), k),
       run: (a) => run(a[0], a.slice(1), { timeout: 10000 }), exists: (p) => fs.existsSync(p), log: () => {} }),
     restartOne: require("../main/claudeact").restartOne, now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
     lock: () => B.takeLock(B.DIR, Date.now()),

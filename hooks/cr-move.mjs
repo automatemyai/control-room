@@ -30,7 +30,7 @@ const ROOT = path.resolve(HERE, "..");
 const HOME = process.env.CR_MOVE_HOME || os.homedir();
 const SYSTEM = process.env.CR_MOVE_NO_SYSTEM !== "1";
 const APP_NAME = "Control Room";
-const CR_HOME = path.join(HOME, ".control-room");
+const CR_HOME = path.join(HOME, ".control-room"); // the OLD folder by name, on purpose: this check reads what the move will carry
 const DATA = path.join(HOME, "Library", "Application Support", APP_NAME);
 
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };

@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // Main's side of "Open on laptop" (SPEC "Links"; rules lib/laptop.js). Switchboard's own SSH key lives in
 // ~/.control-room/laptop/ (made at the first Set up click, never the user's ~/.ssh keys); the laptop's host key is kept in
 // that folder too. 🚨 The only remote action is "open this link": the laptop's forced command ignores anything else.
@@ -9,7 +10,7 @@ const os = require("os");
 const { execFile } = require("child_process");
 const L = require("./laptoplib");
 
-const DIR = path.join(os.homedir(), ".control-room", "laptop");
+const DIR = path.join(crHome(os.homedir()), "laptop");
 const KEY = path.join(DIR, "id_ed25519");
 
 const run = (bin, args, timeout) => new Promise((resolve) => {

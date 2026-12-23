@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // Files attached in a composer: saved under ~/.control-room/uploads/<date>/ and typed into the message as an
 // absolute path (Claude Code reads a path in a prompt). Dropped or picked files are copied there; pasted
 // data (no path) is written there. Names are reduced to safe characters so the path needs no quoting.
@@ -7,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
-const ROOT = path.join(os.homedir(), ".control-room", "uploads");
+const ROOT = path.join(crHome(os.homedir()), "uploads");
 const MAX_COPY = 200 << 20; // larger files are referenced where they are, not copied
 const MAX_BLOB = 50 << 20;
 

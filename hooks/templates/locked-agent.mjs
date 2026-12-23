@@ -56,6 +56,8 @@ import { dirname, isAbsolute, join, resolve, sep, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME, deny, optionsFor, regex } from "./_lib.mjs";
 import { agentOf } from "./file-holds.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const ID = "lockedAgent";
 const TOOLS = ["Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "Bash", "SendMessage", "TodoWrite", "ToolSearch",
@@ -330,7 +332,7 @@ export function inNight(ts, m) {
   return from > to ? h >= from || h < to : h >= from && h < to;
 }
 const wakesFile = (m, project) => (typeof m.wakesFile === "string" && m.wakesFile ? fromProject(project, m.wakesFile)
-  : join(process.env.CR_HOOK_STATE || join(HOME, ".control-room", "hook-state"), ID, "wakes.json"));
+  : join(process.env.CR_HOOK_STATE || join(crHome(HOME), "hook-state"), ID, "wakes.json"));
 const textOf = (ti) => (typeof ti.message === "string" ? ti.message : JSON.stringify(ti.message ?? ""));
 
 export function messageRefusal(to, message, opts, project, now = Date.now(), wakes = null) {
@@ -418,7 +420,7 @@ function run() {
   try { self = realpathSync(fileURLToPath(import.meta.url)); ran = realpathSync(process.argv[1] || ""); } catch { return; }
   if (self !== ran) return;
   let opts = null;
-  try { opts = optionsFor(JSON.parse(readFileSync(process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json"), "utf8")), ID); } catch { /* off */ }
+  try { opts = optionsFor(JSON.parse(readFileSync(process.env.CR_CONFIG_FILE || join(crHome(HOME), "config.json"), "utf8")), ID); } catch { /* off */ }
   if (!opts) { process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); return; }
   const closed = (why) => { process.stdout.write(JSON.stringify(refuse(opts, why)) + "\n"); process.exit(0); };
   const bail = setTimeout(() => (lockedByEnv(opts, process.env) ? closed("the guard ran out of time") : process.exit(0)), 4500);

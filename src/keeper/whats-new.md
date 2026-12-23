@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.120
+- [everyone] More getting ready for the app becoming Switchboard under the hood: the app now looks up where its own files live in one place. Nothing moves and nothing looks different. If an agent's hooks, the phone or a sign-in act up right after this update, tell the maker through your keeper's report line.
+
 ## 0.1.119
 - [everyone] More getting ready for the app becoming Switchboard under the hood: a Mac on this version understands an agent label written by a Mac that has already moved. Nothing to do.
 - [everyone] The shareable mail inbox add-on can use "Switchboard" as the name its Clear and Snooze rules look for (the setting is in that add-on's keeper guide). It stays "Control Room" until you change it, so nothing to do now.

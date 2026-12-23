@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // Pairing without a window (SPEC "Device-only mode"): a Mac running device-only has no Settings › Macs, so the
 // user opens its pairing code with one command in that Mac's own Terminal (pair-cli.js). This is the socket that
 // command talks to: ~/.control-room/link-pair.sock (0600), served only in device-only mode.
@@ -20,7 +21,7 @@ const os = require("os");
 const path = require("path");
 const T = require("./lib-terminal");
 
-const SOCKET = path.join(os.homedir(), ".control-room", "link-pair.sock");
+const SOCKET = path.join(crHome(os.homedir()), "link-pair.sock");
 const MAX_LINE = 100;
 const WATCH_MS = 500;
 const SETTLE_MS = 3000; // a right code closes the window before the new Mac is saved: wait this long for it

@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // Hand-run token: proof that a run is the user's own Run click (a project's runner may hold a step back unless it was —
 // a host project's money-moving browser runner, 2026-12-08). A run's window exports the lane's session id, so to such a runner
 // it looks like the agent's command; this token tells the two apart.
@@ -22,7 +23,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { execFileSync } = require("child_process");
 
-const SOCKET = path.join(os.homedir(), ".control-room", "hand-run.sock");
+const SOCKET = path.join(crHome(os.homedir()), "hand-run.sock");
 const TTL_MS = 5 * 60 * 1000;
 const OPEN_WAIT_MS = 30 * 1000;
 const TOKEN_RE = /^[0-9a-f]{32}$/;

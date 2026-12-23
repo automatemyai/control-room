@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // His own Missive sidebar, main's side (SPEC "Missive and Switchboard as one place", item 6): the key in his personal
 // integration's address, and what the sidebar page asks of main: lane C's desk chat and a thread's chat (read through
 // main, so the desk token never reaches the page), the lanes on a thread, and his two writes to C's chat route.
@@ -19,7 +20,7 @@ const R = require("./lib-replies");
 const CF = require("../../lib/chatfiles");
 const S = require("../../lib/shots");
 
-const DIR = path.join(os.homedir(), ".control-room");
+const DIR = path.join(crHome(os.homedir()));
 const KEY_FILE = "missive-sidebar.key";
 const REPLIES_FILE = "missive-replies.json";
 const NOT_PRIVATE = "The Missive sidebar key file isn't private to your account, so it wasn't used. Make a new key in Settings › Missive.";

@@ -31,6 +31,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME, main, deny, expand, readOptions } from "./_lib.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const ID = "fileHolds";
 const SELF = fileURLToPath(import.meta.url);
@@ -61,14 +63,14 @@ function absPath(p, cwd) {
 export function agentOf(opts, env, sessionId) {
   const envAgents = opts.envAgents && typeof opts.envAgents === "object" ? opts.envAgents : {};
   for (const [k, v] of Object.entries(envAgents)) if (env[k] === "1" && typeof v === "string" && v) return v.toUpperCase();
-  const reg = readJson(env.CR_REGISTRY_FILE || join(HOME, ".control-room", "registry.json"), {});
+  const reg = readJson(env.CR_REGISTRY_FILE || join(crHome(HOME), "registry.json"), {});
   const rows = Array.isArray(reg.agents) ? reg.agents : [];
   const row = (env.TMUX_PANE && rows.find((r) => r && r.running && r.pane === env.TMUX_PANE)) ||
     (sessionId && rows.find((r) => r && r.running && r.sessionId === sessionId));
   return row && row.key ? String(row.key).toUpperCase() : null;
 }
 const knownAgents = (env) => {
-  const reg = readJson(env.CR_REGISTRY_FILE || join(HOME, ".control-room", "registry.json"), {});
+  const reg = readJson(env.CR_REGISTRY_FILE || join(crHome(HOME), "registry.json"), {});
   return new Set((Array.isArray(reg.agents) ? reg.agents : []).filter((r) => r && r.key).map((r) => String(r.key).toUpperCase()));
 };
 
@@ -103,7 +105,7 @@ export function inFlight(dir, shipping, now = Date.now()) {
 }
 
 const stateDirOf = (p) => p.stateDir ? (isAbsolute(p.stateDir) ? p.stateDir : join(p.dir, p.stateDir))
-  : join(HOME, ".control-room", "hook-state", ID, p.dir.replace(/[^A-Za-z0-9]+/g, "_").slice(-80));
+  : join(crHome(HOME), "hook-state", ID, p.dir.replace(/[^A-Za-z0-9]+/g, "_").slice(-80));
 
 // Read-modify-write one state file under a mkdir lock (a lock older than 10 s is a dead writer's: taken over).
 export function update(file, fn) {

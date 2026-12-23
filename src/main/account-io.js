@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The account switch's reads and writes of files and commands (account.js takes these as deps; tests pass fakes).
 // Nothing here touches a keychain (keychain.js) or carries a secret.
 
@@ -125,7 +126,7 @@ function signedIn() {
 
 // Every status reading Switchboard's status hook left (~/.control-room/status/<session>.json): [{ usage, ts }], the
 // plan-usage fields only (lib/status.js parseStatus). For the account screen's backfill of an account with no kept reading.
-const STATUS_DIR = path.join(HOME, ".control-room", "status");
+const STATUS_DIR = path.join(crHome(HOME), "status");
 function statusReadings() {
   let names = [];
   try { names = fs.readdirSync(STATUS_DIR).filter((n) => /^[A-Za-z0-9_-]{1,100}\.json$/.test(n)); } catch { return []; }
@@ -160,7 +161,7 @@ function alive(pid) {
 // When the lanes watchdog last wrote its manifest (read only; another program writes it). No watchdogDir in config: the
 // background restarter's last tick when the user turned it on (restarterOn; its state.json `at`, src/bin/restarter.js),
 // else { none: true }: nothing here restarts an agent (lib/account.js notBackWhy).
-const RS_STATE = path.join(HOME, ".control-room", "restarter", "state.json");
+const RS_STATE = path.join(crHome(HOME), "restarter", "state.json");
 function watchdog(restarterOn = false) {
   if (!WD_MANIFEST && !restarterOn) return { none: true };
   // waits: the restarter's per-agent "why not back" this tick (lib/restarter.js state.waits: "consent" | "rc").
@@ -174,7 +175,7 @@ function watchdog(restarterOn = false) {
 // No watchdogDir: the background restarter's file of the same shape (restarter/signed-out.json, lib/restarter.js
 // signedOutPlan), read only while the user has it on (restarterOn), so a file left when it was turned off never shows.
 const WD_SIGNED_OUT = CONFIG.watchdogDir() && path.join(CONFIG.watchdogDir(), "signed-out.json");
-const RS_SIGNED_OUT = path.join(HOME, ".control-room", "restarter", "signed-out.json");
+const RS_SIGNED_OUT = path.join(crHome(HOME), "restarter", "signed-out.json");
 const signedOutPath = (restarterOn = false) => WD_SIGNED_OUT || (restarterOn ? RS_SIGNED_OUT : "");
 function signedOutFile(file = WD_SIGNED_OUT) {
   if (!file) return null;
@@ -281,7 +282,7 @@ function scheduleLines(file, since) {
 // "Add an account" (SPEC "Add an account"): a fresh folder for the new sign-in under ~/.control-room, named for the
 // email's first part (claude-<name>, then claude-<name>-2 …); a folder already holding a sign-in is never reused.
 // Made private to the user (0700). → absolute path
-function newParkedDir(email, { base = path.join(HOME, ".control-room"), exists = (p) => fs.existsSync(p) } = {}) {
+function newParkedDir(email, { base = path.join(crHome(HOME)), exists = (p) => fs.existsSync(p) } = {}) {
   const slug = String(email || "").split("@")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "account";
   for (let n = 1; n < 100; n++) {
     const dir = path.join(base, `claude-${slug}${n > 1 ? `-${n}` : ""}`);

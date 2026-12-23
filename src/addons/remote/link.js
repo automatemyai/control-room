@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // Remote agents (SPEC § Remote agents): the ssh half. Per host: a poll every POLL_MS (its tmux panes and live session
 // files), one `tail -F` of its hook events, and one `tail -F` per transcript being read, each mirrored into
 // ~/.control-room/remote/<host>/. Every process reconnects on its own (lib-remote backoff). Nothing here types into,
@@ -32,7 +33,7 @@ function createRemote(rows, d = {}) {
   const cancel = d.cancel || clearTimeout;
   const spawn = d.spawn || require("child_process").spawn;
   const execFile = d.execFile || require("child_process").execFile;
-  const root = d.root || path.join(os.homedir(), ".control-room", "remote");
+  const root = d.root || path.join(crHome(os.homedir()), "remote");
   const cmDir = d.cmDir || path.join(root, "cm");
   const sshBin = d.sshBin || "/usr/bin/ssh";
   const onChange = d.onChange || (() => {});

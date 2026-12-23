@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // Link a Mac that runs Switchboard with no window (SPEC "Device-only mode" › Pairing without a window):
 //
 //   ELECTRON_RUN_AS_NODE=1 "/Applications/Control Room.app/Contents/MacOS/Electron" \
@@ -15,7 +16,7 @@ const net = require("net");
 const os = require("os");
 const path = require("path");
 
-const SOCKET = path.join(os.homedir(), ".control-room", "link-pair.sock");
+const SOCKET = path.join(crHome(os.homedir()), "link-pair.sock");
 
 // What each answer line prints, and whether the command is over. → { say, exit? }
 function onLine(msg) {

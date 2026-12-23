@@ -19,6 +19,8 @@ import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { compactMark, sayOnce } from "./cr-once.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const bail = setTimeout(() => process.exit(0), 4000);
 bail.unref();
@@ -27,9 +29,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const S = createRequire(import.meta.url)("../src/lib/selfclear.js");
 const UQ = createRequire(import.meta.url)("../src/lib/updatequeue.js");
 const HOME = homedir();
-const CONFIG = process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json");
-const STATE = process.env.CR_SELFCLEAR_DIR || join(HOME, ".control-room", "selfclear");
-const UPDATE = process.env.CR_UPDATE_DIR || join(HOME, ".control-room", UQ.DIR);
+const CONFIG = process.env.CR_CONFIG_FILE || join(crHome(HOME), "config.json");
+const STATE = process.env.CR_SELFCLEAR_DIR || join(crHome(HOME), "selfclear");
+const UPDATE = process.env.CR_UPDATE_DIR || join(crHome(HOME), UQ.DIR);
 const TAIL = 4 * 1024 * 1024;
 
 function tail(file) {

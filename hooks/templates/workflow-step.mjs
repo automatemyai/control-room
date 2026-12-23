@@ -20,6 +20,8 @@ import { readFileSync, readdirSync, lstatSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { HOME, main, block } from "./_lib.mjs";
 import { agentOf } from "./file-holds.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const ID = "workflowStep";
 const MAX_BYTES = 256 * 1024;
@@ -27,7 +29,7 @@ const SIGNOFFS = ["Ready to compact.", "Ready to clear.", "Ready to switch."];
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 const readConfig = (env) => {
-  try { return JSON.parse(readFileSync(env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json"), "utf8")) || {}; } catch { return {}; }
+  try { return JSON.parse(readFileSync(env.CR_CONFIG_FILE || join(crHome(HOME), "config.json"), "utf8")) || {}; } catch { return {}; }
 };
 
 // [{ path, run, name }] for every open run this agent leads.

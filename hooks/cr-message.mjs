@@ -25,6 +25,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRows, match, preferLive, splitAddress, line, askApp, farRows } from "./cr-agents.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const norm = (s) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -134,7 +136,7 @@ async function main(raw, env) {
   if (!why && !match(rows, splitAddress(to).word, { exact: true }).length) {
     const app = await askApp(env, 1200);
     why = app && !app.off ? farVerdict(to, app.macs, liveNames(env.CR_SESSIONS_DIR || join(homedir(), ".claude", "sessions")), device) : null;
-    if (why && !firstRefusal(env.CR_MESSAGE_DIR || join(homedir(), ".control-room", "selfclear", "message-once"), input.session_id, to)) why = null;
+    if (why && !firstRefusal(env.CR_MESSAGE_DIR || join(crHome(homedir()), "selfclear", "message-once"), input.session_id, to)) why = null;
   }
   if (why) deny(why);
 }

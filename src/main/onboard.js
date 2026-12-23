@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The first-open page's reads, writes and runs (SPEC "First open"; the pure parts are lib/onboard.js). Shown until the
 // config names a keeper. Each step runs only on the user's click: install Claude Code (Anthropic's own installer), sign
 // in (account-io.js startLogin, the same flow as the account card), let Switchboard see the agents (its hooks merged
@@ -32,7 +33,7 @@ const FOLDER_SETTINGS = FA.FOLDER_SETTINGS;
 const fail = (error) => ({ ok: false, error });
 
 function createOnboard(d) {
-  const keeperDir = path.join(d.home, ".control-room", "keeper");
+  const keeperDir = path.join(crHome(d.home), "keeper");
   const settingsFile = path.join(d.home, ".claude", "settings.json");
   let claude = d.findClaude();
   let inst = d.install ? d.install() : { ok: true, why: null };

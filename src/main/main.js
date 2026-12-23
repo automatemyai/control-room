@@ -34,6 +34,9 @@ if (!process.env.LC_ALL && !process.env.LC_CTYPE && !process.env.LANG) process.e
 const { app, BrowserWindow, ipcMain, screen, shell, clipboard, powerMonitor, safeStorage, session, dialog, protocol, nativeImage, systemPreferences } = require("electron");
 // First, before any module of ours: a dev snapshot never shows an error dialog (snapshot-guard.js).
 require("./snapshot-guard").install({ dialog, exit: (code) => app.exit(code) });
+// A moved Mac keeps its settings under the new name (lib/home.js); an unmoved one is left on Electron's own choice.
+const { crHome, movedDataDir, SCHEMES } = require("../lib/home"); // the app's home folder and link schemes
+{ const moved = movedDataDir(app.getPath("appData")); if (moved) app.setPath("userData", moved); }
 const path = require("path");
 const Button = require("../lib/buttontag");
 const Broadcast = require("../lib/broadcast");
@@ -152,7 +155,7 @@ const MAIL_APP = CRFiles.setMailApp(ADDONS.mailApp(ADDONS_NOW.on)); // the mail 
 // The tmux session holding the agents: config tmuxSession, else "cc". The hidden dev snapshot may point it at a throwaway session.
 const SESSION = (devSnapshot.snapshotMode() && process.env.CR_TMUX_SESSION) || CONFIG.tmuxSession() || TMUX_SESSION;
 
-const EVENTS_FILE = path.join(os.homedir(), ".control-room", "events", "events.jsonl");
+const EVENTS_FILE = path.join(crHome(os.homedir()), "events", "events.jsonl");
 const EVENTS_ROTATE_BYTES = 20 << 20;
 const TRANSCRIPT_TAIL_BYTES = 4 << 20;
 const MAX_ITEMS = 1000;
@@ -381,7 +384,7 @@ function adoptSessionTranscripts() {
 }
 
 // registry.json (lib/registry.js): rewritten only when an agent's session changed since the last poll.
-const REGISTRY_FILE = path.join(os.homedir(), ".control-room", "registry.json");
+const REGISTRY_FILE = path.join(crHome(os.homedir()), "registry.json");
 let lastRegistry = "";
 function saveRegistry() {
   try {
@@ -486,7 +489,7 @@ const PROJECTS_DIR = path.join(os.homedir(), ".claude", "projects") + path.sep;
 
 // Only Claude Code session transcripts, never an arbitrary path that landed in the events log.
 // A remote agent's transcript is read from its local mirror (the remote add-on's folder).
-const REMOTE_DIR = path.join(os.homedir(), ".control-room", "remote") + path.sep;
+const REMOTE_DIR = path.join(crHome(os.homedir()), "remote") + path.sep;
 const transcriptFile = (file) => { const r = path.resolve(String(file)); return (r.startsWith(PROJECTS_DIR) || (remote && r.startsWith(REMOTE_DIR))) && r.endsWith(".jsonl") ? r : null; };
 
 function openTranscript(key, file) {
@@ -814,7 +817,7 @@ const screens = {};
 // cantReadEntry). Best effort, async, once per new "can't read" card; never blocks the poll.
 function saveCantRead(key, screen) {
   if (typeof screen !== "string") return;
-  const file = path.join(os.homedir(), ".control-room", "cant-read-screens.log"), at = Date.now();
+  const file = path.join(crHome(os.homedir()), "cant-read-screens.log"), at = Date.now();
   (async () => {
     try { if ((await fs.promises.stat(file)).size >= CANT_READ_SCREENS_MAX) return; } catch { /* no file yet */ }
     let size = null, version = null;
@@ -860,7 +863,7 @@ async function pollDialogs() {
         else if (screen !== null && phantomHold({ needsAt: r.since, now: Date.now(), card: card || (permit && permit.cardOf(key)), loggedAt: phantomLogged[key], cardAt: needsCardAt[key] })) {
           phantomLogged[key] = r.since;
           const tail = screen.split("\n").slice(-40).join("\n");
-          try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "phantom-holds.log"), `${phantomHead({ at: Date.now(), key, r, now: Date.now(), box: inputBox(screen).found })}\n${tail}\n---\n`, { mode: 0o600 }); } catch { /* evidence only */ }
+          try { fs.appendFileSync(path.join(crHome(os.homedir()), "phantom-holds.log"), `${phantomHead({ at: Date.now(), key, r, now: Date.now(), box: inputBox(screen).found })}\n${tail}\n---\n`, { mode: 0o600 }); } catch { /* evidence only */ }
         }
       }
     } else { delete promptGoneSince[key]; if (!isRunning(key)) delete screenModes[key]; }
@@ -875,7 +878,7 @@ async function pollDialogs() {
     if (JSON.stringify(card) !== JSON.stringify(dialogs[key] || null)) {
       // A new "can't read" card: one line (time, lane, never the screen) for the self-check's daily count.
       if (card && card.kind === "unknown" && !(dialogs[key] && dialogs[key].kind === "unknown")) {
-        try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "cant-read.log"), `${new Date().toISOString()} ${key}\n`, { mode: 0o600 }); } catch { /* count only */ }
+        try { fs.appendFileSync(path.join(crHome(os.homedir()), "cant-read.log"), `${new Date().toISOString()} ${key}\n`, { mode: 0o600 }); } catch { /* count only */ }
         saveCantRead(key, screens[key]);
       }
       if (card) dialogs[key] = card; else delete dialogs[key];
@@ -887,7 +890,7 @@ async function pollDialogs() {
 
 // ---------- status line ----------
 
-const STATUS_DIR = path.join(os.homedir(), ".control-room", "status");
+const STATUS_DIR = path.join(crHome(os.homedir()), "status");
 const statusReader = new StatusReader(STATUS_DIR);
 
 // Stats one small file per agent; re-reads only on a new mtime.
@@ -1135,7 +1138,7 @@ async function tailnetNow() {
   const bin = TN.BINS.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
   const backend = !bin ? null : await new Promise((resolve) => require("child_process").execFile(bin, ["status", "--json"], { timeout: 5000, maxBuffer: 8 << 20 }, (err, stdout) => resolve(TN.backendOf(stdout))));
   let rec = null;
-  try { rec = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".control-room", "restarter", TN.FILE), "utf8")); } catch { rec = null; }
+  try { rec = JSON.parse(fs.readFileSync(path.join(crHome(os.homedir()), "restarter", TN.FILE), "utf8")); } catch { rec = null; }
   return { backend, rec, restarter: restarterOn() || (!!MODEL_REQ_DIR && CONFIG.restarterShadow()) };
 }
 // Settings › Quit and restart or first open turned it on or off: the job follows; a Turn on that didn't take is undone.
@@ -1201,10 +1204,10 @@ function agentName(key) { const a = AGENTS.find((x) => x.key === key); return a 
 
 // The window.cr state calls (state-api.js): one function each, for the window's IPC door and the phone's.
 const commandReader = new CommandReader({ home: os.homedir() });
-const fed = createFed({ file: path.join(os.homedir(), ".control-room", "aquarium-fed.json") });   // the feeding leaderboard's one store
+const fed = createFed({ file: path.join(crHome(os.homedir()), "aquarium-fed.json") });   // the feeding leaderboard's one store
 // The notes store (SPEC "Notes"). The dev snapshot gets a throwaway list, never the user's.
 const notes = createNotes({ file: devSnapshot.snapshotMode() ? path.join(os.tmpdir(), `cr-snapshot-notes-${process.pid}.json`)
-  : path.join(os.homedir(), ".control-room", "notes.json"), letters: LETTERS });
+  : path.join(crHome(os.homedir()), "notes.json"), letters: LETTERS });
 // Screenshots (SPEC "Screenshots"): the folder the user's config names (screenshotsDir; none = off, and no folder is
 // read or watched); the dev snapshot gets an empty folder of its own.
 const shots = createShots({ dir: devSnapshot.snapshotMode() ? path.join(os.tmpdir(), `cr-snapshot-shots-${process.pid}`) : CONFIG.screenshotsDir(),
@@ -1437,7 +1440,7 @@ if (isBuiltApp() && !devSnapshot.snapshotMode()) {
     if (!cleared || !app.requestSingleInstanceLock()) app.exit(0);
   }
   app.on("second-instance", (_e, argv) => deepLinks.fromArgv(argv));
-  if (!app.isDefaultProtocolClient("controlroom")) app.setAsDefaultProtocolClient("controlroom");
+  for (const scheme of SCHEMES) if (!app.isDefaultProtocolClient(scheme)) app.setAsDefaultProtocolClient(scheme); // both names read
 }
 
 app.whenReady().then(async () => {
@@ -1574,7 +1577,7 @@ app.whenReady().then(async () => {
     // The native Inbox view: the same routes and token; its Next thread queue is the Inbox read's items (no new read).
     inboxApi = DeskAddon.createInboxApi({ origin: CONFIG.appOrigin(), putOrigin: CONFIG.uploadOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a), items: () => inbox.items(), away: nobodyLooking, rewrite: chatFiles.rewrite, hisFiles,
       // The app's stderr is /dev/null when opened from Finder: a failed tap's status or error name goes to a file (never a body or address).
-      log: (m) => { try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "inboxapi.log"), `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }); } catch { /* best effort */ } } });
+      log: (m) => { try { fs.appendFileSync(path.join(crHome(os.homedir()), "inboxapi.log"), `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }); } catch { /* best effort */ } } });
   }
   // At launch warm() reads the token file, or runs the one-time migration from the old keychain store (async, never
   // awaited: its keychain prompt, if macOS shows one that last time, blocks nothing), so the Inbox works from the phone
@@ -1614,9 +1617,9 @@ app.whenReady().then(async () => {
   // A restart re-applies the roster's session name (agents.js sessionName) as --name.
   const rosterSessionName = (key) => require("../lib/agents").sessionName(AGENTS.find((x) => x.key === key)) || null;
   // Every launch from here carries the row's launch profile (launchprofile.js): its env markers and --settings file.
-  const launchLog = path.join(os.homedir(), ".control-room", "launch-profile.log");
+  const launchLog = path.join(crHome(os.homedir()), "launch-profile.log");
   const launchProfile = require("./launchprofile").createLaunchProfile({ home: os.homedir(), get template() { return CONFIG.launchSettings(); },
-    lean: (key) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(os.homedir(), ".control-room"), key),
+    lean: (key) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(crHome(os.homedir())), key),
     exists: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
     run: (argv) => new Promise((resolve, reject) => execFile(argv[0], argv.slice(1), { timeout: require("./launchprofile").RUN_TIMEOUT_MS, maxBuffer: 1 << 20,
       env: { ...process.env, PATH: require("../lib/onboard").agentPath({ claude: require("./claudebin").findClaude(), home: os.homedir(), envPath: process.env.PATH }) } },
@@ -1629,7 +1632,7 @@ app.whenReady().then(async () => {
   // to config leanStart (an agent's own block) installs on the config save (watchConfig below).
   const installLean = () => {
     try {
-      const crDir = path.join(os.homedir(), ".control-room");
+      const crDir = path.join(crHome(os.homedir()));
       const r = require("../lib/leanstart").install({ dir: crDir, baseText: fs.readFileSync(path.join(__dirname, "..", "keeper", "lean-settings.json"), "utf8"),
         read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), rename: (a, b) => fs.renameSync(a, b),
         // Per-agent blocks (config leanStart.agents): one lean-agent-<key>.json each; a block taken out leaves no file.
@@ -1640,7 +1643,7 @@ app.whenReady().then(async () => {
   };
   if (!devSnapshot.snapshotMode()) {
     installLean();
-    fs.watchFile(path.join(os.homedir(), ".control-room", require("../lib/leanstart").EXTRA_NAME), { interval: 5000, persistent: false }, installLean);
+    fs.watchFile(path.join(crHome(os.homedir()), require("../lib/leanstart").EXTRA_NAME), { interval: 5000, persistent: false }, installLean);
   }
   const paneLocks = new PaneLocks(); // one typer per pane: a send and a dialog answer never interleave
   const laneIdleNow = (key) => { const st = records[key] && records[key].status; return laneStatus(key) === "idle" && st !== "working" && st !== "needs"; };
@@ -1754,7 +1757,7 @@ app.whenReady().then(async () => {
   };
   const composer = new Composer({ run: runTmux, session: SESSION, busy: (key) => laneStatus(key), locks: paneLocks,
     saveLong: (name, bytes) => require("./uploads").saveBlob(name, bytes),
-    stopLog: path.join(os.homedir(), ".control-room", "composer-stops.log"),
+    stopLog: path.join(crHome(os.homedir()), "composer-stops.log"),
     // The feedback-draft card sends no hook, so nothing else marks the lane needs-you: without this the user's held message
     // waited on a prompt Switchboard never showed (2026-11-11). promptWatch clears it once the box is back.
     onCard: (key) => {
@@ -1778,20 +1781,20 @@ app.whenReady().then(async () => {
   if (!devSnapshot.snapshotMode()) chromeRefuser = async (key, fp, i) => {
     const r = await answerer.menu(key, fp, i);
     if (!r.moved) return r;
-    try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "chrome-refusals.log"), `${new Date().toISOString()} ${key} refused\n`); } catch { /* log only */ }
+    try { fs.appendFileSync(path.join(crHome(os.homedir()), "chrome-refusals.log"), `${new Date().toISOString()} ${key} refused\n`); } catch { /* log only */ }
     let tries = 0;
     const go = () => composer.sendText(key, CHROME_REFUSED, { note: true, button: Button.of("chromeRefused") }).catch(() => { if (++tries < 20) setTimeout(go, 1000); });
     setTimeout(go, 1000);
     return r;
   };
   permit = devSnapshot.snapshotMode() ? null : startPermit({
-    sockPath: path.join(os.homedir(), ".control-room", "permit.sock"), who: CONFIG.userName(),
+    sockPath: path.join(crHome(os.homedir()), "permit.sock"), who: CONFIG.userName(),
     laneOf: (sid) => { for (const [key, s] of sessionInfo) if (s && s.sessionId === sid && isRunning(key)) return key; return null; },
     changed: () => { dialogPoll.request(); },
   });
   // The lanes' door to Notes (notesdoor.js ← hooks/cr-note.mjs): the caller's lane comes from its own session.
   if (!devSnapshot.snapshotMode()) startNotesDoor({
-    sockPath: path.join(os.homedir(), ".control-room", "notes.sock"),
+    sockPath: path.join(crHome(os.homedir()), "notes.sock"),
     laneOf: (sid) => { for (const [key, s] of sessionInfo) if (s && s.sessionId === sid && isRunning(key)) return key; return null; },
     handle: (key, req) => stateApi.laneNote(key, req),
   });
@@ -1801,7 +1804,7 @@ app.whenReady().then(async () => {
   // when its handoff note asks. Nothing is typed into a chat on a refusal after "Queued": the log has it.
   if (!devSnapshot.snapshotMode()) {
     const FR = require("../lib/freshrestart"), SC = require("../lib/selfclear"), CA = require("./claudeact");
-    const LOG = path.join(os.homedir(), ".control-room", "restart-fresh.log");
+    const LOG = path.join(crHome(os.homedir()), "restart-fresh.log");
     const log = (key, line) => fs.promises.appendFile(LOG, `${new Date().toISOString()} ${key} ${line}\n`, { mode: 0o600 }).catch(() => {});
     const queue = new Map(); // key → { at, sessionId, blockedSince, phase: "wait" | "going" | "waking", wakeBy?, oldPid? }
     const paneOf = (key) => (tmuxAgents.get(key) || {}).paneId || null;
@@ -1810,7 +1813,7 @@ app.whenReady().then(async () => {
     const depsFor = (claude) => { const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
       return { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }; };
     startNotesDoor({
-      sockPath: path.join(os.homedir(), ".control-room", "restart.sock"),
+      sockPath: path.join(crHome(os.homedir()), "restart.sock"),
       laneOf: (sid) => { for (const [key, s] of sessionInfo) if (s && s.sessionId === sid && isRunning(key)) return key; return null; },
       handle: (key, req) => {
         if (!req || req.verb !== "fresh") return { ok: false, error: "Unknown request." };
@@ -1881,8 +1884,8 @@ app.whenReady().then(async () => {
   // under the pane's lock), never waking it unless it touched its .wake file. Background work → left as is, logged.
   if (!devSnapshot.snapshotMode()) {
     const UQ = require("../lib/updatequeue"), CA = require("./claudeact"), RA = require("../lib/restartagent");
-    const DIR = path.join(os.homedir(), ".control-room", UQ.DIR);
-    const LOG = path.join(os.homedir(), ".control-room", "update-restart.log");
+    const DIR = path.join(crHome(os.homedir()), UQ.DIR);
+    const LOG = path.join(crHome(os.homedir()), "update-restart.log");
     const log = (key, line) => fs.promises.appendFile(LOG, `${new Date().toISOString()} ${key} ${line}\n`, { mode: 0o600 }).catch(() => {});
     const rm = (name) => fs.promises.unlink(path.join(DIR, name)).catch(() => {});
     const phase = new Map(); // pane → { going } | { waking, key, oldPid, wakeBy }
@@ -2088,7 +2091,7 @@ app.whenReady().then(async () => {
 
   updates = createUpdates({ appDir: path.join(__dirname, "..", ".."), onChange: schedulePush, relaunch: relaunchApp, busy: () => !!(actionsApi && actionsApi.broadcasting()), feed: CONFIG.updateFeed(),
     handoffFile: devSnapshot.snapshotMode() ? null : path.join(app.getPath("userData"), "update-handoff.json"), // the view across a relaunch
-    comebackFile: devSnapshot.snapshotMode() ? null : path.join(os.homedir(), ".control-room", "update-comeback.json"), // an update a linked Mac asked for (release.js settleComeback)
+    comebackFile: devSnapshot.snapshotMode() ? null : path.join(crHome(os.homedir()), "update-comeback.json"), // an update a linked Mac asked for (release.js settleComeback)
     reloadWindow: () => { if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache(); },
     onRelaunching: () => { if (win && !win.isDestroyed()) win.webContents.send("cr:updating"); } }); // whoever asked: the window shows "Updating…"
   const updateApi = updates.phoneApi;
@@ -2160,7 +2163,7 @@ app.whenReady().then(async () => {
     },
     touchId: { can: () => process.platform === "darwin" && systemPreferences.canPromptTouchID(), prompt: (reason) => systemPreferences.promptTouchID(reason) },
     phoneAuth: () => (phone && phone.auth) || null,
-    macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(os.homedir(), ".control-room", "link.log"), onChange: () => schedulePush() });
+    macName: CONFIG.macName(), host: CONFIG.phoneHost(), logFile: path.join(crHome(os.homedir()), "link.log"), onChange: () => schedulePush() });
   if (link) link.registerIpc(ipcMain, (e) => fromAppWindow(e, win), runApi); // its three reads, its send, its card answer and its Update join Run's table, as the desk add-on's proposals do
   // One phone app, every Mac directly (SPEC "One phone, every Mac directly"): on unless config phoneDirect is false,
   // with a Tailscale phone address (phone/direct.js mode); else null and the door is as it always was.

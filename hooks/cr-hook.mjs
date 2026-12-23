@@ -12,6 +12,8 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const PROMPT_HEAD = 200;
 const PEER_PREFIX = "<cross-session-message";
@@ -117,7 +119,7 @@ function write(raw) {
   try {
     const input = JSON.parse(raw);
     if (!input || typeof input !== "object" || Array.isArray(input)) return;
-    const file = process.env.CR_EVENTS_FILE || join(homedir(), ".control-room", "events", "events.jsonl");
+    const file = process.env.CR_EVENTS_FILE || join(crHome(homedir()), "events", "events.jsonl");
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     appendFileSync(file, JSON.stringify(record(input)) + "\n", { mode: 0o600 });
   } catch {

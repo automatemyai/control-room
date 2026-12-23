@@ -25,7 +25,7 @@ function isMain(args, exe) {
   if (args !== exe && !args.startsWith(exe + " ")) return false;
   const rest = args.slice(exe.length).split(" ").filter(Boolean);
   if (rest.some((a) => a.startsWith("--type="))) return false;
-  return rest.every((a) => a.startsWith("--") || a.startsWith("controlroom:"));
+  return rest.every((a) => a.startsWith("--") || a.startsWith("controlroom:") || a.startsWith("switchboard:"));
 }
 
 // The pids of other main copies of `exe` that started before the running WindowServer. No WindowServer row (the

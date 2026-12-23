@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The keeper's 60-day deny list (src/keeper/lean-start.md, SPEC "Lean start"): reads this Mac's Claude Code transcripts
 // (~/.claude/projects, every .jsonl below it, helpers included) and prints which connector tools were offered and never
 // called in the last 60 days. Reads tool names only, never message text.
@@ -27,7 +28,7 @@ const L = require("../lib/leanstart");
 
 const HOME = os.homedir();
 const PROJECTS = path.join(HOME, ".claude", "projects");
-const CR_DIR = path.join(HOME, ".control-room");
+const CR_DIR = path.join(crHome(HOME));
 
 function transcripts(dir, out = []) {
   let ents = [];

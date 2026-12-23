@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The user's private settings: ~/.control-room/config.json, never in any repo.
 // Read at first use, then again whenever the file is saved (watchConfig): a few keys take effect at once, the rest
 // show "Settings changed" with Restart (lib/configlive.js LIVE). Missing or broken → {} and whatever needs a setting stays quiet.
@@ -120,7 +121,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const FILE = path.join(os.homedir(), ".control-room", "config.json");
+const FILE = path.join(crHome(os.homedir()), "config.json");
 
 function parseConfig(text) {
   try {

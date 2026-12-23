@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // Run and Copy: runs a command the user approved in the Run confirm, in the app's OWN tmux session `crrun`
 // (never `cc`), one window per run named run-<id>, started in the lane's folder. The command text is
 // written to ~/.control-room/runs/<id>.sh (0600, dir 0700) and never put into a tmux, shell or osascript
@@ -233,7 +234,7 @@ class Runner {
   // run(args) → Promise<stdout> runs tmux; dir: where the run files live.
   // marks: config launchMarks, the env names a run carries over from its lane's launch (WRAPPER's $6/$7).
   // handRun: handrun.js, so a run started with `hand` (the user's Run click) carries its one-time token on fd 3.
-  constructor({ run, dir = path.join(os.homedir(), ".control-room", "runs"), now = Date.now, stty = defaultStty, marks = [], handRun = null }) {
+  constructor({ run, dir = path.join(crHome(os.homedir()), "runs"), now = Date.now, stty = defaultStty, marks = [], handRun = null }) {
     this.marks = markNames(marks);
     this.handRun = handRun;
     this.run = (args) => run(["-L", RUN_SOCKET, ...args]); // never the default server

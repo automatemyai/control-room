@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 import { readRows, askApp, farRows, macHeading, farLine } from "./cr-agents.mjs";
 import { projectGuards } from "./cr-message.mjs";
 import { compactMark, sayOnce } from "./cr-once.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const q = (p) => (/[\s"'$`\\]/.test(p) ? JSON.stringify(p) : p);
@@ -52,7 +54,7 @@ export async function rosterFor(input, env = process.env, node = q(process.execP
   const sid = input.session_id;
   if (typeof sid !== "string" || !sid || !env.TMUX_PANE) return null;
   let cfg = {};
-  try { cfg = JSON.parse(readFileSync(env.CR_CONFIG_FILE || join(homedir(), ".control-room", "config.json"), "utf8")); } catch { return null; }
+  try { cfg = JSON.parse(readFileSync(env.CR_CONFIG_FILE || join(crHome(homedir()), "config.json"), "utf8")); } catch { return null; }
   if (cfg.agentRoster === false) return null;
   const local = !projectGuards(env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
   const { rows, device } = readRows(env);
@@ -62,6 +64,6 @@ export async function rosterFor(input, env = process.env, node = q(process.execP
   const text = rosterText({ me, rows, device, app, node, dir: HERE, local, clock: (ms) => createRequire(import.meta.url)("../src/lib/central.js").timeOrDate(ms) });
   if (!text) return null;
   // Said again after each compact (hooks/cr-once.mjs). Marked only once there is something to say, so an agent that started alone hears it at its first prompt after a second one exists.
-  if (!sayOnce(env.CR_ROSTER_DIR || join(homedir(), ".control-room", "selfclear", "roster"), sid, compactMark(input.transcript_path))) return null;
+  if (!sayOnce(env.CR_ROSTER_DIR || join(crHome(homedir()), "selfclear", "roster"), sid, compactMark(input.transcript_path))) return null;
   return text;
 }

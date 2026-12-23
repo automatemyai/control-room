@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The update source (SPEC "Updates" › Update available): a copy built
 // from the shared repo knows where it came from (build.json `source: { dir, commit }`, written by
 // scripts/build-app.mjs only when shared.private.json is absent, so his own app never has one). About a minute after
@@ -31,7 +32,7 @@ function defaultExec(cmd, args, { cwd, timeout }) {
   });
 }
 
-const LOG_FILE = path.join(os.homedir(), ".control-room", "update-source.log");
+const LOG_FILE = path.join(crHome(os.homedir()), "update-source.log");
 function defaultLog(line) {
   try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${line}\n`, { mode: 0o600 }); } catch { /* not logged */ }
 }

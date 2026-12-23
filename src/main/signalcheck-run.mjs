@@ -14,6 +14,8 @@ import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { startMock } from "./selfcheck-mock.mjs";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const require = createRequire(import.meta.url);
 const SG = require("../lib/signalcheck.js");
@@ -26,7 +28,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // keeper's folder (the first-open page trusted it when the keeper started), and the app's own folder only as a last try.
 const CFG = require("./config.js");
 const SRC_DIR = CFG.absPath(CFG.config(), "sourceDir");
-const KEEPER_DIR = path.join(os.homedir(), ".control-room", "keeper");
+const KEEPER_DIR = path.join(crHome(os.homedir()), "keeper");
 const CR_DIR = SRC_DIR && fs.existsSync(SRC_DIR) ? SRC_DIR : fs.existsSync(KEEPER_DIR) ? KEEPER_DIR : path.resolve(HERE, "..", "..");
 const PROJECT_DIR = CFG.projectPath();
 const HOME = os.homedir();
@@ -103,7 +105,7 @@ async function scenario(name, dir, offset) {
 
 // The live log's last 8 MB, read only.
 async function liveFields() {
-  const file = path.join(HOME, ".control-room", "events", "events.jsonl");
+  const file = path.join(crHome(HOME), "events", "events.jsonl");
   try {
     const fh = await fs.promises.open(file, "r");
     try {

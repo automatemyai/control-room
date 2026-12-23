@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The background restarter's launchd job (SPEC "Background restarter"): installed only on the user's yes (first open or
 // Settings › Quit and restart), taken out on their no. Label <appIdPrefix>.restarter in ~/Library/LaunchAgents; it runs
 // src/bin/restarter.js with this app's own binary as node every minute. Switchboard itself never restarts an agent in
@@ -17,7 +18,7 @@ const LAUNCHCTL = "/bin/launchctl";
 function createRestarterJob(d) {
   const label = appId(d.cfg, "restarter");
   const plist = path.join(d.home, "Library", "LaunchAgents", `${label}.plist`);
-  const stateDir = path.join(d.home, ".control-room", "restarter");
+  const stateDir = path.join(crHome(d.home), "restarter");
   const domain = `gui/${d.uid}`;
   const body = () => plistXml({ label, exec: d.execPath, script: path.join(d.appDir, "src", "bin", "restarter.js"), logFile: path.join(stateDir, "launchd.log") });
   const readPlist = () => { try { return d.files.read(plist); } catch { return null; } };

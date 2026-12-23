@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // "Coming up" (SPEC § Background restarter › Coming up): main's reader for lib/comingup.js. The restarter's
 // state.json and lane-power.json are read at most every 5 s (cached), this boot once per app run; each tick the words
 // of every row are worked out again and a change redraws both doors (a start that took too long has no file change).
@@ -14,8 +15,8 @@ const READ_MS = 5000;
 
 // on(): restarter on; rows(): [{ key, running, pid, name }]; changed(): a row's words changed.
 function createComingWatch({ home, on, rows, changed, now = Date.now, run = execFile }) {
-  const stateFile = path.join(home, ".control-room", "restarter", "state.json");
-  const powerFile = path.join(home, ".control-room", "lane-power.json");
+  const stateFile = path.join(crHome(home), "restarter", "state.json");
+  const powerFile = path.join(crHome(home), "lane-power.json");
   let boot = null, st = null, power = null, readAt = 0, last = {};
   run("/usr/sbin/sysctl", ["-n", "kern.boottime"], { timeout: 5000 }, (err, out) => { if (!err) boot = C.bootOf(out); });
   const read = () => {

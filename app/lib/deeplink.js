@@ -35,7 +35,7 @@ function parseTarget(raw, keys) {
 // The Mac: "controlroom://<target>" exactly (the scheme in any case). Anything else, null. actions: the turned-on
 // add-ons' action link names (main/addons.js links), each → { kind: "action", name }.
 function fromUrl(url, keys, actions) {
-  const m = /^controlroom:\/\/(.*)$/i.exec(String(url ?? ""));
+  const m = /^(?:controlroom|switchboard):\/\/(.*)$/i.exec(String(url ?? "")); // both names read (SPEC "The move")
   if (!m) return null;
   // An add-on's own action link (its manifest `links`, e.g. the click of a Dock app it installs): the bare name, on
   // the Mac only. It carries no data and is never accepted by the phone/hash parser; main runs what that add-on set.
@@ -55,7 +55,7 @@ function fromHash(hash, keys) {
 
 // The first controlroom:// argument of a second launch's argv (Electron's second-instance), or null.
 function urlInArgv(argv) {
-  return (Array.isArray(argv) ? argv : []).find((a) => typeof a === "string" && /^controlroom:\/\//i.test(a)) || null;
+  return (Array.isArray(argv) ? argv : []).find((a) => typeof a === "string" && /^(?:controlroom|switchboard):\/\//i.test(a)) || null;
 }
 
 // What the page does for a link: { open: null } (nothing), { open: "Inbox", view, thread[, proposal] } or { open: <lane key> }.

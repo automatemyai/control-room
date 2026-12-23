@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // Main's side of links to the laptop (SPEC "Links"; rules lib/linkrouter.js). Link Router.app (linkrouter/main.swift),
 // this Mac's default browser, POSTs each link here; so does a click inside Switchboard. Main decides and opens it:
 // on the laptop (laptop.js), else in this Mac's browser (config `linkBrowser`, else Safari; openOnMac). Switchboard down →
@@ -19,7 +20,7 @@ const linkApps = () => R.parseLinkApps(require("../../main/config").config().lin
 const linkBrowser = () => R.parseLinkBrowser(require("../../main/config").config().linkBrowser); // this Mac's browser for links: { id, name }
 
 const PORT = 4181;
-const DIR = path.join(os.homedir(), ".control-room", "link-router");
+const DIR = path.join(crHome(os.homedir()), "link-router");
 const SAFARI = "com.apple.Safari";
 const DIA = "company.thebrowser.dia";
 const DIA_APPS = ["/Applications/Dia.app", path.join(os.homedir(), "Applications", "Dia.app")];

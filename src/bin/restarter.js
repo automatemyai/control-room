@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The background restarter's tick (SPEC "Background restarter"): the launchd job the user turned on runs this every
 // minute (every 15 s inside that run while a boot is being handled: ticks) as
 // `ELECTRON_RUN_AS_NODE=1 <app binary> <app>/src/bin/restarter.js`. It reads the Mac, asks lib/restarter.js
@@ -28,7 +29,7 @@ const TEAM = require("../addons/integrator/main");
 const TN = require("../lib/tailnet");
 
 const HOME = os.homedir();
-const DIR = path.join(HOME, ".control-room", "restarter");
+const DIR = path.join(crHome(HOME), "restarter");
 const STALE_LOCK_MS = 5 * 60 * 1000;
 const LOG_CAP = 256 * 1024;
 const EVENTS_TAIL = 2 * 1024 * 1024;
@@ -228,7 +229,7 @@ async function readMac(d) {
   }
   const liveKeys = new Set(live.map((a) => a.key));
   const shells = [...panes.agents].filter(([k, p]) => !liveKeys.has(k) && SHELLS.has(String(p.command || "").trim())).map(([k]) => k);
-  const turns = R.turnEnds(tailLines(path.join(HOME, ".control-room", "events", "events.jsonl"), EVENTS_TAIL));
+  const turns = R.turnEnds(tailLines(path.join(crHome(HOME), "events", "events.jsonl"), EVENTS_TAIL));
   const liveIds = new Set(live.map((a) => a.sessionId));
   for (const [sid, t] of Object.entries(turns)) {
     if (!liveIds.has(sid)) { delete turns[sid]; continue; }
@@ -241,7 +242,7 @@ async function readMac(d) {
   else if (team) team = { ...team, profileWakes: {} };
   return {
     now: d.now(), boot: bootOf(await run("/usr/sbin/sysctl", ["-n", "kern.boottime"]).catch(() => "")), crUp: await crAnswers(),
-    power: R.readPower(readText(path.join(HOME, ".control-room", "lane-power.json"))),
+    power: R.readPower(readText(path.join(crHome(HOME), "lane-power.json"))),
     account: auth.account || accountOf(readText(path.join(HOME, ".claude.json"))),
     sessionUp, windows, live, shells, turns, signedIn: auth.signedIn, ...(team ? { team } : {}),
   };
@@ -653,7 +654,7 @@ async function main() {
       tmux: (args, o = {}) => run(tmuxBin, args, o), session: CONFIG.tmuxSession() || TMUX_SESSION,
       roster, claude: findClaude(), team: TEAM.teamFrom(CONFIG.config(), roster.agents, teamOn),
       leanEnforce: ((l) => l.on && l.enforce)(CONFIG.leanStart()),
-      profile: createLaunchProfile({ home: HOME, template: CONFIG.launchSettings(), lean: (key) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(HOME, ".control-room"), key), run: (argv) => run(argv[0], argv.slice(1), { timeout: 10000 }), exists: (p) => fs.existsSync(p), log: (l) => appendLog(logPath, [l], Date.now()) }),
+      profile: createLaunchProfile({ home: HOME, template: CONFIG.launchSettings(), lean: (key) => require("../lib/leanstart").fileFor(CONFIG.leanStart(), path.join(crHome(HOME)), key), run: (argv) => run(argv[0], argv.slice(1), { timeout: 10000 }), exists: (p) => fs.existsSync(p), log: (l) => appendLog(logPath, [l], Date.now()) }),
       restartOne, now: Date.now, sleep, statePath: path.join(DIR, shadow ? "shadow-state.json" : "state.json"), logPath, read: readMac,
       ...(shadow ? { shadow: true } : { signedOutPath: path.join(DIR, "signed-out.json"), notify: notifyMac }),
       tailnet: { on: !!CONFIG.phoneHost(), bin: TN.BINS.find(isFile) || null, run, now: Date.now, file: path.join(DIR, TN.FILE),

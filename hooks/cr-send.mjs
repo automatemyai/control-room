@@ -16,8 +16,10 @@ import net from "node:net";
 import fs from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
-const SOCK = process.env.CR_SEND_SOCK || join(homedir(), ".control-room", "link-send.sock");
+const SOCK = process.env.CR_SEND_SOCK || join(crHome(homedir()), "link-send.sock");
 const USAGE = 'usage: cr-send "<agent>@<Mac>" --file <text file>   |   cr-send "<agent>@<Mac>" "<text>"';
 const MAX_BYTES = 40000; // 8,000 characters at most; the app counts characters
 

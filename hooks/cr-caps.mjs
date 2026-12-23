@@ -17,12 +17,14 @@ import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } f
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const bail = setTimeout(() => process.exit(0), 3000);
 bail.unref();
 
 const HOME = homedir();
-const CONFIG = process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json");
+const CONFIG = process.env.CR_CONFIG_FILE || join(crHome(HOME), "config.json");
 
 const expand = (p) => (p.startsWith("~/") ? join(HOME, p.slice(2)) : p);
 const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };

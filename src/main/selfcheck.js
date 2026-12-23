@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // The self-check, main's side (SPEC "Self-check"): reads the files Claude Code writes that the app depends on and
 // asks lib/selfcheck.js whether their shapes still match. Runs every Monday 3:30 AM Central, once after launch when
 // the installed Claude Code version differs from the last checked one, and on the user's "Run self-check" click in
@@ -147,16 +148,16 @@ function createSelfCheck(d) {
     // The pids the update queue holds (lib/updatequeue.js markers): those agents are already set to restart.
     let queuedPids = new Set();
     try {
-      const UQ = require("../lib/updatequeue"), dir = path.join(home, ".control-room", UQ.DIR);
+      const UQ = require("../lib/updatequeue"), dir = path.join(crHome(home), UQ.DIR);
       const ms = await Promise.all((await fs.promises.readdir(dir)).filter((n) => /^\d+\.json$/.test(n)).map((n) => readJson(path.join(dir, n))));
       queuedPids = new Set(ms.map((m) => UQ.readMarker(m)).filter(Boolean).map((m) => m.pid));
     } catch { queuedPids = new Set(); }
     checks.push(SC.currentCheck(version, newest, sessions.map((s) => s && s.version), w, installOf(), lanes.map((l) => queuedPids.has(l.pid)), channel));
     // The field report's evidence logs (main.js): counts only, never the saved screens.
     // A "Mark reviewed" time (reviewed-through.json) later than 24 h ago starts that check's count instead.
-    const daySince = start - SC.EVENTS_WINDOW_MS, rev = SC.reviewedTimes(await readJson(path.join(home, ".control-room", SC.REVIEWED_FILE)));
+    const daySince = start - SC.EVENTS_WINDOW_MS, rev = SC.reviewedTimes(await readJson(path.join(crHome(home), SC.REVIEWED_FILE)));
     const from = (id) => SC.countFrom(daySince, rev[id]);
-    const logCount = async (id) => { try { return SC.countSince(await tailLines(path.join(home, ".control-room", SC.REVIEWABLE[id]), 1 << 20), from(id)); } catch { return 0; } };
+    const logCount = async (id) => { try { return SC.countSince(await tailLines(path.join(crHome(home), SC.REVIEWABLE[id]), 1 << 20), from(id)); } catch { return 0; } };
     checks.push(SC.heldSendsCheck(await logCount("held-sends"), from("held-sends") > daySince),
       SC.cantReadCheck(await logCount("cant-read"), from("cant-read") > daySince));
 
@@ -174,7 +175,7 @@ function createSelfCheck(d) {
     const eventsSince = start - SC.EVENTS_WINDOW_MS;
     for (const name of ["events.1.jsonl", "events.jsonl"]) {
       let lines = [];
-      try { lines = await tailLines(path.join(home, ".control-room", "events", name), EVENTS_TAIL_BYTES); } catch { /* none */ }
+      try { lines = await tailLines(path.join(crHome(home), "events", name), EVENTS_TAIL_BYTES); } catch { /* none */ }
       for (const line of lines) {
         const e = parse(line);
         if (!e || !(Date.parse(e.ts) >= eventsSince)) continue;
@@ -261,7 +262,7 @@ function createSelfCheck(d) {
 
   // A lane's recheck (SPEC "Self-check" § Recheck from a lane): touching ~/.control-room/selfcheck-recheck after a fix
   // runs the check at the next tick, so a fixed card clears without his click. Only the file's time is read.
-  const recheckFile = path.join(home, ".control-room", SC.RECHECK_FILE);
+  const recheckFile = path.join(crHome(home), SC.RECHECK_FILE);
   function recheckAsked() {
     let t = 0;
     try { t = fs.statSync(recheckFile).mtimeMs; } catch { return false; }
@@ -316,7 +317,7 @@ function createSelfCheck(d) {
     // 0600, written whole then renamed), then a run so the card clears. → { ok } | { ok: false, error }.
     async markReviewed(id) {
       if (!Object.prototype.hasOwnProperty.call(SC.REVIEWABLE, id)) return { ok: false, error: "That check can't be marked reviewed." };
-      const file = path.join(home, ".control-room", SC.REVIEWED_FILE);
+      const file = path.join(crHome(home), SC.REVIEWED_FILE);
       const cur = (await readJson(file)) || {};
       const next = {};
       for (const k of Object.keys(SC.REVIEWABLE)) if (typeof cur[k] === "string") next[k] = cur[k];

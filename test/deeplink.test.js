@@ -158,15 +158,15 @@ test("main: each link brings the window forward; a valid one goes to the page as
   assert.equal(shown.length, 8);
 });
 
-test("the built app only registers controlroom:// and takes the single-instance lock; open-url is wired before ready", () => {
+test("the built app only registers its two link schemes and takes the single-instance lock; open-url is wired before ready", () => {
   assert.equal(isBuiltApp("/Applications/Control Room.app/Contents/Resources/app/src/main/deeplinks.js"), true);
   assert.equal(isBuiltApp("/Users/x/Developer/Control Room/src/main/deeplinks.js"), false);
   const main = read("src/main/main.js");
   const at = (s) => { const i = main.indexOf(s); assert.ok(i >= 0, s); return i; };
   assert.ok(at(`app.on("open-url"`) < at("app.whenReady()"), "open-url is registered before ready (a link can launch the app)");
-  assert.match(main, /if \(isBuiltApp\(\) && !devSnapshot\.snapshotMode\(\)\) \{[\s\S]*?requestSingleInstanceLock[\s\S]*?second-instance[\s\S]*?setAsDefaultProtocolClient\("controlroom"\)/);
+  assert.match(main, /if \(isBuiltApp\(\) && !devSnapshot\.snapshotMode\(\)\) \{[\s\S]*?requestSingleInstanceLock[\s\S]*?second-instance[\s\S]*?for \(const scheme of SCHEMES\) if \(!app\.isDefaultProtocolClient\(scheme\)\) app\.setAsDefaultProtocolClient\(scheme\)/);
   const build = read("scripts/build-app.mjs");
-  assert.match(build, /CFBundleURLSchemes: \["controlroom"\]/);
+  assert.match(build, /CFBundleURLSchemes: \["controlroom", "switchboard"\]/);
   assert.ok(build.indexOf("CFBundleURLTypes") < build.indexOf(`run("codesign"`), "the plist is final before signing");
 });
 

@@ -17,8 +17,10 @@ import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
-const TOLD = process.env.CR_GHOST_FILE || join(homedir(), ".control-room", "ghost-told.json");
+const TOLD = process.env.CR_GHOST_FILE || join(crHome(homedir()), "ghost-told.json");
 const KEEP_SESSIONS = 40;
 const TAIL_BYTES = 64 * 1024 * 1024; // a transcript past this is read from its end only
 

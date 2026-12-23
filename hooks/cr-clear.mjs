@@ -23,13 +23,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const S = createRequire(import.meta.url)("../src/lib/selfclear.js");
 const HOME = homedir();
-const EVENTS = process.env.CR_EVENTS_FILE || join(HOME, ".control-room", "events", "events.jsonl");
+const EVENTS = process.env.CR_EVENTS_FILE || join(crHome(HOME), "events", "events.jsonl");
 const SESSIONS = join(HOME, ".claude", "sessions");
-const STATE = process.env.CR_SELFCLEAR_DIR || join(HOME, ".control-room", "selfclear");
-const CONFIG = process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json");
+const STATE = process.env.CR_SELFCLEAR_DIR || join(crHome(HOME), "selfclear");
+const CONFIG = process.env.CR_CONFIG_FILE || join(crHome(HOME), "config.json");
 const F = createRequire(import.meta.url)("../src/addons/flush/lib.js");
 const TMUX = process.env.CR_TMUX || (existsSync("/opt/homebrew/bin/tmux") ? "/opt/homebrew/bin/tmux" : existsSync("/usr/local/bin/tmux") ? "/usr/local/bin/tmux" : "tmux");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

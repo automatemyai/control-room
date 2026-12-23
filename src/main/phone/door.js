@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // The phone's door into main: starts and stops the phone server (setting phoneServer, default on) and owns the
 // pairing calls, which only the app window can make (Settings › Devices: pair a phone, list them, remove one or all). A failure here
 // leaves the desktop app as it is, with one line in the log. The pairing code goes to the window only, never to
@@ -44,8 +45,8 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
     try {
       const { createPhoneServer } = require("./server");
       const s = createPhoneServer({ api, auth, build, mailDoor, linkDoor, files, shots, macName, direct, appIcon: () => ((store && store.get("settings")) || {}).appIcon,
-        signinLog: require("path").join(require("os").homedir(), ".control-room", "phone-signin.log"),
-        chatLog: require("path").join(require("os").homedir(), ".control-room", "phone-chat.log") });
+        signinLog: require("path").join(crHome(require("os").homedir()), "phone-signin.log"),
+        chatLog: require("path").join(crHome(require("os").homedir()), "phone-chat.log") });
       server = s;
       s.listen().catch((e) => { console.error("phone: could not start:", e.message); if (server === s) server = null; });
     } catch (e) { console.error("phone: off:", e.message); server = null; }

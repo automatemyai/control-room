@@ -10,6 +10,8 @@
 import { writeFileSync, renameSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const SESSION_RE = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -42,7 +44,7 @@ function record(input) {
 }
 
 function save(rec) {
-  const dir = process.env.CR_STATUS_DIR || join(homedir(), ".control-room", "status");
+  const dir = process.env.CR_STATUS_DIR || join(crHome(homedir()), "status");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${rec.session_id}.json`), tmp = `${file}.${process.pid}.tmp`;
   try {

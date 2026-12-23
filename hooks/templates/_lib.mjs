@@ -9,10 +9,12 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, unlinkSy
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { join, resolve, isAbsolute } from "node:path";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 export const HOME = homedir();
-const CONFIG = () => process.env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json");
-const STATE = () => process.env.CR_HOOK_STATE || join(HOME, ".control-room", "hook-state");
+const CONFIG = () => process.env.CR_CONFIG_FILE || join(crHome(HOME), "config.json");
+const STATE = () => process.env.CR_HOOK_STATE || join(crHome(HOME), "hook-state");
 const WEEK = 7 * 24 * 3600 * 1000;
 
 // hookTemplates.<id>: true → {}, an object without on:false → that object, anything else → null (off).

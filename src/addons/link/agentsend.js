@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../../lib/home"); // the app's home folder (lib/home.js)
 // One agent's message to an agent on another of the user's Macs (SPEC "Agents' messages across Macs"). Two halves:
 //   createAgentInbox: the receiving Mac. The link door (door.js) hands it a paired Mac's `agentSend`; it finds the
 //     agent, refuses unless that agent is running with no question waiting on the user, types the tagged line through
@@ -22,7 +23,7 @@ const L = require("./lib");
 const { dropInvisible } = require("../../lib/prompt");
 const T = require("./lib-terminal");
 
-const SOCKET = path.join(os.homedir(), ".control-room", "link-send.sock");
+const SOCKET = path.join(crHome(os.homedir()), "link-send.sock");
 const LINE_MAX = A.BODY_MAX;
 
 // deps: { me() → { name }, roster() → [{ key, name, letter? }], isRunning(key), statusOf(key) → "idle" | "busy" | …,

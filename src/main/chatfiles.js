@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 // Files in chat, main's side (SPEC "Files in chat"). A lane's reply ending in `[file:<absolute path>]` lines: before the
 // transcript item is kept, searched or sent to either page, each such line becomes `[cr-file:<id>]`, an opaque random
 // id (128 bits) mapped here, in memory only, for 24 hours from the last time a reply named it. The pages ask by id:
@@ -103,7 +104,7 @@ function createChatFiles(deps = {}) {
 
   // His own attachments (SPEC "Files in chat" › His attachments): a path counts only inside the composer's uploads
   // folder, written whole (no quotes, no "." or ".." segment). idFor: its id, or null for any other path.
-  const uploads = deps.uploads || path.join(os.homedir(), ".control-room", "uploads");
+  const uploads = deps.uploads || path.join(crHome(os.homedir()), "uploads");
   const idFor = (p) => (typeof p === "string" && p.startsWith(uploads + "/") && path.resolve(p) === p ? register(p) : null);
   // His message's text with its trailing uploads paths swapped for [cr-file:<id>]; anything else unchanged.
   // A long message typed as a pointer (lib/longmsg.js) shows as the message he sent: the file's text, from a message*.txt

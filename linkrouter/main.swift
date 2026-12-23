@@ -8,7 +8,13 @@ import Cocoa
 
 let safariID = "com.apple.Safari"
 let idShape = "^[A-Za-z0-9]([A-Za-z0-9.-]{0,153}[A-Za-z0-9])?$"
-let configFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".control-room/config.json")
+// The app's home folder (src/lib/home.js): ~/.switchboard once the move has left its mark there, else ~/.control-room.
+let crHome: URL = {
+  let home = FileManager.default.homeDirectoryForCurrentUser
+  let moved = home.appendingPathComponent(".switchboard")
+  return FileManager.default.fileExists(atPath: moved.appendingPathComponent("switchboard-home.json").path) ? moved : home.appendingPathComponent(".control-room")
+}()
+let configFile = crHome.appendingPathComponent("config.json")
 // This Mac's browser: ~/.control-room/config.json `linkBrowser` (a bundle id; never this app's own), read per call so a
 // config change needs no rebuild. Unset, not a bundle id, or no such app → Safari.
 func browserHere() -> URL? {
@@ -20,7 +26,7 @@ func browserHere() -> URL? {
   return NSWorkspace.shared.urlForApplication(withBundleIdentifier: safariID)
 }
 let door = URL(string: "http://127.0.0.1:4181/route")!
-let tokenFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".control-room/link-router/token")
+let tokenFile = crHome.appendingPathComponent("link-router/token")
 
 // A link to a host the user's config names (~/.control-room/config.json `linkApps`: [{ host, app }]) opens in that app
 // here even when Control Room is down (ruled 2026-11-20 9:45 AM CST; the same rule as routerlib.js decide: the exact

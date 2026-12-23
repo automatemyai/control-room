@@ -19,6 +19,8 @@ import { homedir, userInfo } from "node:os";
 import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 // The relay's address. Empty until the line opens: `send` then keeps the draft and says so.
 const RELAY = "";
@@ -26,7 +28,7 @@ const LIMITS = { title: 120, body: 8000 };
 const KINDS = ["bug", "idea", "question"];
 const USAGE = 'usage: cr-report draft "<title>" "<what happened>" [--kind bug|idea|question] | show <id> | send <id> | delete <id> | list';
 
-const HOME = process.env.CR_REPORT_HOME || join(homedir(), ".control-room");
+const HOME = process.env.CR_REPORT_HOME || join(crHome(homedir()));
 const DIR = join(HOME, "reports");
 // A test's fake relay, this Mac only: no setting can point a report at another machine.
 const url = /^http:\/\/127\.0\.0\.1:\d+\//.test(process.env.CR_REPORT_URL || "") ? process.env.CR_REPORT_URL : RELAY;

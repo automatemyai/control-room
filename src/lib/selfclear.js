@@ -1,4 +1,5 @@
 "use strict";
+const { crHome } = require("./home"); // the app's home folder (lib/home.js)
 // Self-clear (SPEC "Self-clear"): an agent that grows big writes a handoff note and clears itself, so a fresh session
 // picks the work up from the note instead of paying for the whole history every turn. Pure rules, shared by the advice
 // hook (hooks/cr-context.mjs), the clear runner (hooks/cr-clear.mjs), the ring (main.js) and the Clear button
@@ -109,7 +110,7 @@ const scaleFor = (sc, project) => (project && project.bands) || (sc && sc.clearA
 // The note an agent writes before it clears: Switchboard's folder, or the listed project's pattern.
 function notePathFor({ home, name, project = null }) {
   if (!name) return null;
-  if (!project) return `${home}/.control-room/handoff/${name}.md`;
+  if (!project) return `${crHome(home)}/handoff/${name}.md`;
   const rel = project.note.split("{name}").join(name);
   return rel.startsWith("/") ? rel : `${project.dir}/${rel}`;
 }

@@ -21,6 +21,8 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const S = createRequire(import.meta.url)("../src/lib/selfclear.js");
 const HOME = homedir();
@@ -28,7 +30,7 @@ export const NOTE_FRESH_MS = 60 * 60 * 1000;
 const VERBS = { compact: "compacted", resume: "resumed", clear: "cleared" };
 
 const real = (p) => { try { return realpathSync(p); } catch { return p; } };
-const stateFile = (env, sid) => join(env.CR_SELFCLEAR_DIR || join(HOME, ".control-room", "selfclear"), "canon", String(sid).replace(/[^A-Za-z0-9-]/g, "_") + ".json");
+const stateFile = (env, sid) => join(env.CR_SELFCLEAR_DIR || join(crHome(HOME), "selfclear"), "canon", String(sid).replace(/[^A-Za-z0-9-]/g, "_") + ".json");
 
 function windowName(env) {
   const tmux = env.CR_TMUX || ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].find((p) => existsSync(p)) || "tmux";
@@ -81,7 +83,7 @@ export function run(input, env = process.env) {
     rmSync(file, { force: true });
     const verb = VERBS[input.source];
     if (!verb || !env.TMUX_PANE) return null;
-    const cfg = JSON.parse(readFileSync(env.CR_CONFIG_FILE || join(HOME, ".control-room", "config.json"), "utf8"));
+    const cfg = JSON.parse(readFileSync(env.CR_CONFIG_FILE || join(crHome(HOME), "config.json"), "utf8"));
     const project = S.projectFor(S.projectsOf(cfg), input.cwd);
     if (!project || !project.reads) return null;
     const win = windowName(env), name = S.noteName(win);

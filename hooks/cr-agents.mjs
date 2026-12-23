@@ -33,6 +33,8 @@ import net from "node:net";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire as homeRequire } from "node:module";
+const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
 
 const require = createRequire(import.meta.url);
 const { parseRoster, TMUX_SESSION } = require("../src/lib/agents.js");
@@ -114,7 +116,7 @@ export function asJson(r) {
 export function askApp(env, ms = 1500) {
   return new Promise((resolve) => {
     let buf = "", done = false, t = null;
-    const c = net.createConnection(env.CR_SEND_SOCK || join(homedir(), ".control-room", "link-send.sock"));
+    const c = net.createConnection(env.CR_SEND_SOCK || join(crHome(homedir()), "link-send.sock"));
     const end = (v) => { if (done) return; done = true; clearTimeout(t); c.destroy(); resolve(v); };
     t = setTimeout(() => end(null), ms);
     c.setEncoding("utf8");
@@ -177,7 +179,7 @@ export class LookupError extends Error { constructor(code, msg) { super(msg); th
 
 // The settings file and tmux, read fresh → { rows, device }. Throws LookupError(unreadable) when either cannot be read.
 export function readRows(env) {
-  const cfgFile = env.CR_CONFIG_FILE || join(homedir(), ".control-room", "config.json");
+  const cfgFile = env.CR_CONFIG_FILE || join(crHome(homedir()), "config.json");
   let cfg;
   try { cfg = JSON.parse(readFileSync(cfgFile, "utf8")); } catch { throw new LookupError(EXIT.unreadable, `Could not read ${cfgFile}.`); }
   const roster = parseRoster(cfg.roster);
