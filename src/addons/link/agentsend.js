@@ -51,10 +51,10 @@ function createAgentInbox({ me, roster, isRunning, statusOf, blocked = () => "",
   };
 }
 
-// deps: { on?() → are agents' messages on, read each time (none: on), me() → { name }, peers() → [names], roster() → [{ key, name, letter? }], procs() → Promise<ps text>,
+// deps: { on?() → are agents' messages on, read each time (none: on), me() → { name }, peers() → [names], macOf?(name) → the linked Mac that name means, by its name now (none: peers() by name), roster() → [{ key, name, letter? }], procs() → Promise<ps text>,
 //         owners() → Map pid → agent key, send(mac, to, from, text) → { ok } | { ok: false, error } (client.js agentSend),
 //         macs?() → [lib-agentsend.js macRow] (the linked Macs and their agents, for hooks/cr-agents.mjs), rate?, log }
-function createAgentOutbox({ on = () => true, me, peers, roster, procs, owners, send, macs = () => [], rate = A.createRate(), log = () => {} }) {
+function createAgentOutbox({ on = () => true, me, peers, macOf = (n) => peers().find((x) => L.sameName(x, n)) || null, roster, procs, owners, send, macs = () => [], rate = A.createRate(), log = () => {} }) {
   async function ask(req) {
     // The agent list's read ({ list: true }; hooks/cr-agents.mjs): this Mac's name and each linked Mac with its agents,
     // as known this moment. A read, so any command of the user's may ask; nothing is stored or logged.
@@ -69,7 +69,7 @@ function createAgentOutbox({ on = () => true, me, peers, roster, procs, owners, 
     const addr = A.splitAddress(req.to);
     if (!addr) return { ok: false, error: A.WORDS.address };
     if (L.sameName(addr.mac, me().name)) return { ok: false, error: A.WORDS.sameMac(addr.agent) };
-    const mac = peers().find((n) => L.sameName(n, addr.mac));
+    const mac = macOf(addr.mac); // by its name now, or one it went by before (lib.js peerNamed)
     if (!mac) return { ok: false, error: A.WORDS.notLinked(addr.mac) };
     if (!A.validText(req.text)) return { ok: false, error: A.WORDS.text };
     const mark = `${L.sendMark(req.text)}, to ${addr.agent}`;

@@ -221,10 +221,31 @@ const validName = (v) => typeof v === "string" && NAME_RE.test(v.trim());
 const validHost = (v) => typeof v === "string" && HOST_RE.test(v);
 const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
-// One saved peer, or null: { name, host, key }.
+// The names a Mac went by before its name now (`was`): valid ones, each once, never its name now, the newest first.
+const WAS_MAX = 4;
+function wasOf(list, name) {
+  const out = [];
+  for (const n of Array.isArray(list) ? list : []) if (validName(n) && !sameName(n, name) && !out.some((o) => sameName(o, n)) && out.length < WAS_MAX) out.push(n.trim());
+  return out;
+}
+// One saved peer, or null: { name, host, key, was? (the names it went by before, when any) }.
 function parsePeer(p) {
   if (!p || typeof p !== "object" || !validName(p.name) || !validHost(p.host) || typeof p.key !== "string" || !KEY_RE.test(p.key)) return null;
-  return { name: p.name.trim(), host: p.host, key: p.key };
+  const was = wasOf(p.was, p.name);
+  return { name: p.name.trim(), host: p.host, key: p.key, ...(was.length ? { was } : {}) };
+}
+// The saved peer a name means: the one called that now, else the one that went by it before (so an address, an open
+// chat or a note that still says the old name keeps reaching the same Mac). → the peer or null.
+const peerNamed = (peers, name) => peers.find((p) => sameName(p.name, name)) || peers.find((p) => (p.was || []).some((n) => sameName(n, name))) || null;
+// A linked Mac said its own name (door.js: the first event of its stream). → the row to save in place of `peer`
+// (its new name, the old one kept in `was`), or null: the same name, no usable name, this Mac's own name, or the
+// name of another linked Mac (the first one called that keeps it; nothing is renamed into a collision).
+function renameOf(peer, said, me, peers) {
+  if (!validName(said)) return null;
+  const name = said.trim();
+  if (name === peer.name || sameName(name, me.name) || peers.some((p) => p.key !== peer.key && sameName(p.name, name))) return null;
+  const was = wasOf([peer.name, ...(peer.was || [])], name);
+  return { name, host: peer.host, key: peer.key, ...(was.length ? { was } : {}) };
 }
 // The saved list: valid peers, one per name and per host (the first wins), at most MAX_PEERS.
 function parsePeers(v) {
@@ -439,7 +460,7 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
   const seen = c && Number.isFinite(c.seenAt) ? c.seenAt : null;
   const online = seen !== null && now - seen < offlineMs && !c.gone;
   const st = c && c.upd && typeof c.upd === "object" ? c.upd : null;
-  return { name: peer.name, host: peer.host, online, lastSeen: seen, quiet: online ? c.quiet || 0 : 0,
+  return { name: peer.name, ...(peer.was && peer.was.length ? { was: peer.was } : {}), host: peer.host, online, lastSeen: seen, quiet: online ? c.quiet || 0 : 0,
     update: !!(c && Number.isFinite(c.proto) && c.proto !== PROTO), gone: !!(c && c.gone),
     // That Mac's Switchboard version, and where its own update stands (only for a copy installed from a release).
     version: st ? st.version : "", upd: st && st.release ? { state: st.state, to: st.to, error: st.error } : null };
@@ -449,4 +470,4 @@ module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
   MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   ALERT_KEY, alertPairOf, alertKeyOff, UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
-  isRing, validName, validHost, sameName, parsePeer, parsePeers, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };
+  isRing, validName, validHost, sameName, parsePeer, parsePeers, peerNamed, renameOf, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };

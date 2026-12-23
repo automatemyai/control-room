@@ -129,7 +129,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   // each one of lib.js LOOK on the other Mac. linkSnapshot → { ok, view: lib.js viewOf } | { ok: false, error }.
   const reads = {
     linkSnapshot(mac) {
-      const peer = typeof mac === "string" ? store.peers().find((p) => L.sameName(p.name, mac)) : null;
+      const peer = typeof mac === "string" ? L.peerNamed(store.peers(), mac) : null;
       if (!peer) return { ok: false, error: "That Mac isn't linked." };
       client.looked(peer.name); // that Mac is in view at a window or the phone (client.js: read faster)
       const s = client.snapshotOf(peer.name);
@@ -305,7 +305,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     // Agents' messages to other Macs: the socket hooks/cr-send.mjs and cr-agents.mjs talk to (agentsend.js). → { server,
     // close() }, or null on a Mac that cannot have them. Served on or off: off, it answers that they are off here.
     // procs() → ps text; owners() → Map pid → agent key.
-    serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, on: agentsOn, peers: () => store.peers().map((p) => p.name), roster: agents.roster, procs, owners,
+    serveAgentSends: ({ procs, owners, sockPath } = {}) => (agents ? createAgentOutbox({ me, on: agentsOn, peers: () => store.peers().map((p) => p.name), macOf: (n) => { const p = L.peerNamed(store.peers(), n); return p ? p.name : null; }, roster: agents.roster, procs, owners,
       send: client.agentSend, macs: () => client.view().map((row) => A.macRow(row, client.snapshotOf(row.name), D.newest({ version: L.versionOf(version), to: ownTo(), peers: client.view() }))), log }).serve(sockPath) : null),
     agentSend: client.agentSend,
     setAgentSends,

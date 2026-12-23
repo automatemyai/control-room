@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.118
+- [addon:link] A linked Mac's name here now follows the name that Mac gives itself (Settings, Mac name), once both Macs run this version. Its old name still works in an agent's address, so nothing needs changing by hand.
+
 ## 0.1.117
 - [everyone] Getting ready for a later step where the app becomes Switchboard under the hood too: your keeper can now check whether this Mac is ready. The check changes nothing, and there is nothing to do yet.
 

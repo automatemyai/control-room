@@ -87,7 +87,7 @@ function matchTo(word, roster) {
 function macRow(row, snapshot, myVersion = "") {
   const u = require("./lib-devices").updateOf(row, myVersion);
   const online = !!(row && row.online), { roster, agents } = L.partsOf(snapshot);
-  return { name: row.name, online, lastSeen: Number.isFinite(row.lastSeen) ? row.lastSeen : null, update: !!row.update, updateReady: !!(u && u.button), gone: !!row.gone,
+  return { name: row.name, ...(Array.isArray(row.was) && row.was.length ? { was: row.was } : {}), online, lastSeen: Number.isFinite(row.lastSeen) ? row.lastSeen : null, update: !!row.update, updateReady: !!(u && u.button), gone: !!row.gone,
     agents: roster.map((a) => {
       const r = agents[a.key] && typeof agents[a.key] === "object" ? agents[a.key] : null, running = !!(r && r.running === true);
       return { key: a.key, letter: typeof a.letter === "string" && a.letter ? a.letter : null, name: a.name, running: online ? running : null,

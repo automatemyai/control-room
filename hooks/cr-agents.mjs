@@ -230,7 +230,7 @@ async function main(argv, env) {
   }
   const { word, mac } = splitAddress(rest.join(" "));
   if (mac && norm(mac) !== norm(device)) {
-    const app = await askApp(env), m = app && app.macs.find((x) => norm(x.name) === norm(mac));
+    const app = await askApp(env), m = app && (app.macs.find((x) => norm(x.name) === norm(mac)) || app.macs.find((x) => Array.isArray(x.was) && x.was.some((n) => norm(n) === norm(mac)))); // its name now, else one it went by before
     if (!app || app.off) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). ${app ? "Agents' messages to other Macs are off on this Mac: its user turns that on (Settings › Devices)." : `To message it: hooks/cr-send.mjs "${word}@${mac}", once Control Room runs here with that turned on.`}`);
     if (!m) fail(EXIT.otherMac, `No linked Mac is called ${mac}. This Mac is ${device}; linked: ${app.macs.map((x) => x.name).join(", ") || "none"}.`);
     if (m.gone) fail(EXIT.otherMac, `${m.name} is no longer linked to this Mac.`);

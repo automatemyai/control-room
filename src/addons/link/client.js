@@ -47,7 +47,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   // A look-only read on a linked Mac. → { ok: true, result } · { ok: false, error, offline?, gone? }
   async function call(name, method, args = []) {
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: "That Mac isn't linked." };
     const w = watchers.get(peer.key);
     let r;
@@ -62,7 +62,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // (error: the words as the text box shows them). `key`: the agent's own key on that Mac. `away`, never `offline`:
   // on the phone `offline` means the phone lost its own Mac, and that send is held to go by itself later.
   async function send(name, key, text) {
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: "That Mac isn't linked." };
     if (!L.sendArgs([key, text])) return { ok: false, error: "That can't be sent over the link." };
     const w = watchers.get(peer.key);
@@ -89,7 +89,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // The user's answer to a card of an agent on a linked Mac. → { ok: true, moved } · { ok: false, error, away?,
   // unsure?, update?, gone? }. `fp`: the card's fingerprint from that Mac's snapshot; that Mac checks it against its screen.
   async function answer(name, key, fp, ans) {
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: "That Mac isn't linked." };
     const args = L.answerArgs([key, fp, ans]);
     if (!args) return { ok: false, error: "That can't be answered over the link." };
@@ -116,7 +116,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // One agent's message to an agent on a linked Mac (agentsend.js names the sender and logs it). One POST, never
   // retried, and not tried at all while that Mac is known to be offline. → { ok: true } · { ok: false, error, unsure? }
   async function agentSend(name, to, from, text) {
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: AS.WORDS.notLinked(String(name)) };
     if (!AS.agentArgs([to, from, text])) return { ok: false, error: AS.WORDS.text };
     const w = watchers.get(peer.key);
@@ -140,7 +140,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // The user's tap on Update for a linked Mac: that Mac gets its own newest release and starts again as it. The
   // request names nothing. → { ok: true, state, version } · { ok: false, error, away?, unsure?, update?, gone? }
   async function update(name) {
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: "That Mac isn't linked." };
     const w = watchers.get(peer.key);
     const done = (how, out) => { log(`update to ${peer.name}: ${how}`); return out; };
@@ -174,7 +174,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // `start`: the call that starts the command, so no answer after it went out is `unsure`. `words`: "run" for a
   // call the user made to run something (the refusals say nothing ran), else plain.
   async function runCall(name, method, args, { start = false, words = "plain", ms = callMs } = {}) {
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: "That Mac isn't linked." };
     const list = L.runArgs(method, args);
     if (!list) return { ok: false, error: "That can't be run over the link." };
@@ -207,7 +207,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // A Mac from before these calls answers its usual 403: said as "update it first". `wait`: which timeout
   // ("call", "send" for a file, "answer"); `unsure(mac)`: the words when no answer came after the request went out.
   async function box(name, method, args, { wait = "call", unsure = L.boxUnsure } = {}) {
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: "That Mac isn't linked." };
     const list = L.boxArgs(method, args);
     if (!list) return { ok: false, error: "That can't be sent over the link." };
@@ -233,6 +233,23 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (r.status === 403 && !/^Not from /.test(String((b && b.error) || ""))) return done("refused (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
     if (r.status !== 200 || !b || b.ok !== true) return done(`refused (${r.status})`, { ok: false, error: said(b) });
     return done(b.result && b.result.ok === true ? "taken" : "refused", { ok: true, result: b.result });
+  }
+
+  // That Mac said its own name as its stream opened (door.js). When it is not the saved one (its user renamed it,
+  // or it was linked before it had a name of its own), the row takes it and keeps the old name as an alias, so
+  // every lookup by either name finds it (lib.js peerNamed). One try per name said: a save that failed is not
+  // tried again until the stream opens anew. A Mac from before this says no name and keeps its row as it is.
+  function named(w, said) {
+    if (typeof said !== "string" || w.gone || watchers.get(w.peer.key) !== w || w.saidName === said) return;
+    w.saidName = said;
+    const next = L.renameOf(w.peer, said, me(), store.peers());
+    if (!next) return;
+    const old = w.peer.name;
+    store.rename(next).then((r) => {
+      if (!r || r.ok !== true) return;
+      w.peer = store.peers().find((p) => p.key === next.key) || w.peer;
+      log(`a linked Mac is now called ${next.name} (was ${old})`);
+    }, () => {});
   }
 
   function gone(w) {
@@ -305,7 +322,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   const pauseOf = (w) => (w.lookAt !== null && now() - w.lookAt < lookMs ? Math.min(fastMs, refreshMs) : refreshMs);
   // A window or the phone asked for this Mac's rows or one of its chats: the user is looking at it.
   function looked(name) {
-    const p = store.peers().find((x) => L.sameName(x.name, name)), w = p && watchers.get(p.key);
+    const p = L.peerNamed(store.peers(), name), w = p && watchers.get(p.key);
     if (!w) return;
     const was = pauseOf(w);
     w.lookAt = now();
@@ -327,7 +344,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (res.status === 401) { gone(w); return; }
     if (res.status !== 200 || !res.body) throw new Error("no stream");
     const was = Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs;
-    w.noStatus = false; w.statusAt = null; // it may have been updated since it last refused the status read
+    w.noStatus = false; w.statusAt = null; w.saidName = null; // it may have been updated since it last refused the status read
     heard(w);
     if (!was) changed();
     refreshSoon(w, 0);
@@ -342,7 +359,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
       while ((i = buf.indexOf("\n\n")) >= 0) {
         const block = buf.slice(0, i); buf = buf.slice(i + 2);
         const ev = /^event: (\w+)$/m.exec(block), data = /^data: (.*)$/m.exec(block);
-        if (ev && ev[1] === "open" && data) { try { const p = JSON.parse(data[1]).proto; if (Number.isFinite(p)) w.proto = p; } catch { /* no number */ } }
+        if (ev && ev[1] === "open" && data) { try { const o = JSON.parse(data[1]); if (Number.isFinite(o.proto)) w.proto = o.proto; named(w, o.name); } catch { /* no number */ } }
         // Read at once when the last read began a pause ago or more, else when that much has passed: the first
         // change after a quiet spell is not left waiting, and a busy Mac is still read once per pause at most
         // (pauseOf: refreshMs, or fastMs while the user looks at it).
@@ -403,7 +420,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // Unlink ends it here at once; the other Mac is told when it can be reached, and learns from its next 401 if not.
   async function unlink(name) {
     await store.load();
-    const peer = store.peers().find((p) => L.sameName(p.name, name));
+    const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: true };
     const r = await store.remove(peer.name);
     if (!r.ok) return r;
@@ -416,7 +433,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     const t = now();
     return store.peers().map((p) => L.peerRow(p, watchers.get(p.key), t, offlineMs));
   }
-  const snapshotOf = (name) => { const p = store.peers().find((x) => L.sameName(x.name, name)); const w = p && watchers.get(p.key); return (w && w.snapshot) || null; };
+  const snapshotOf = (name) => { const p = L.peerNamed(store.peers(), name); const w = p && watchers.get(p.key); return (w && w.snapshot) || null; };
 
   function start() { stopped = false; sync(); }
   function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }

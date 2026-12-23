@@ -147,7 +147,7 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
   function events(req, res, peer) {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no",
       "X-Content-Type-Options": "nosniff" });
-    res.write(`event: open\ndata: ${JSON.stringify({ proto: L.PROTO })}\n\n`);
+    res.write(`event: open\ndata: ${JSON.stringify({ proto: L.PROTO, name: me().name })}\n\n`); // its own name: the linked Mac's row follows it (client.js named)
     const s = { res, key: peer.key, beat: null };
     s.beat = setInterval(() => write(s, "event: beat\ndata: {}\n\n"), beatMs);
     if (s.beat.unref) s.beat.unref();

@@ -359,6 +359,44 @@ test("the watcher: online on the first beat, the quiet count follows the other M
   assert.deepEqual(await b.link.call("Desk", "snapshot"), { ok: false, offline: true, error: "Desk is offline." });
 });
 
+test("lib: a peer's old names are kept, a name finds its Mac by the name now first, and a Mac is never renamed into a collision", () => {
+  const me = { name: "Desk", host: "desk.example.ts.net" };
+  const lap = { name: "Laptop", host: "laptop.example.ts.net", key: KEY }, church = { name: "Church", host: "church.example.ts.net", key: L.newKey() };
+  assert.deepEqual(L.parsePeer({ ...lap, was: ["Old", "old ", "Laptop", "<b>", 7] }), { ...lap, was: ["Old"] });
+  assert.deepEqual(L.parsePeer({ ...lap, was: [] }), lap);
+  const next = L.renameOf(lap, " JG Macbook Pro ", me, [lap, church]);
+  assert.deepEqual(next, { ...lap, name: "JG Macbook Pro", was: ["Laptop"] });
+  assert.deepEqual(L.renameOf(next, "Study", me, [next, church]).was, ["JG Macbook Pro", "Laptop"]);
+  assert.deepEqual(L.renameOf(next, "laptop", me, [next, church]), { ...lap, name: "laptop", was: ["JG Macbook Pro"] }); // back to an old name: no alias of itself
+  for (const said of ["Laptop", "desk", "CHURCH", "<b>", "", null]) assert.equal(L.renameOf(lap, said, me, [lap, church]), null);
+  assert.equal(L.peerNamed([next, church], "laptop"), next);
+  assert.equal(L.peerNamed([next, church], "jg macbook pro"), next);
+  assert.equal(L.peerNamed([next, { ...church, name: "Laptop" }], "Laptop").host, church.host); // a name now beats an old one
+  assert.equal(L.peerNamed([next, church], "Other"), null);
+  assert.deepEqual(L.peerRow(next, null, 0).was, ["Laptop"]);
+  assert.equal("was" in L.peerRow(lap, null, 0), false);
+});
+
+test("a linked Mac's new name: its row follows what its stream says, and the old name still reaches it", async (t) => {
+  const dir = tmp(t);
+  const { a, b, ports } = await pair(t, { snapshot: () => snap("working") }, {}, {}, { dir });
+  assert.ok(await until(() => b.link.view()[0].online));
+  assert.equal(b.link.view()[0].name, "Desk");
+  a.link.stop(); a.server.close(); a.server.closeAllConnections();
+  // The same Mac (its own data dir, so the same pair key) starts again under another name.
+  await mac(t, "Office Mac", "desk.example.ts.net", ports, { snapshot: () => snap("working") }, { dir });
+  assert.ok(await until(() => b.link.view()[0].name === "Office Mac" && b.link.view()[0].online));
+  assert.deepEqual(b.link.view()[0].was, ["Desk"]);
+  assert.equal(b.link.view().length, 1);
+  assert.ok(b.logs.some((m) => m === "a linked Mac is now called Office Mac (was Desk)"));
+  for (const name of ["Desk", "Office Mac", "office mac"]) {
+    assert.ok(await until(() => b.link.reads.linkSnapshot(name).ok));
+    assert.equal(b.link.reads.linkSnapshot(name).view.mac, "Office Mac");
+    assert.equal((await b.link.call(name, "snapshot")).ok, true);
+  }
+  assert.deepEqual(b.link.peerNames(), ["Office Mac"]);
+});
+
 test("unlink on either side ends it at once: the other Mac's key opens nothing and its row reads gone or is removed", async (t) => {
   const { a, b } = await pair(t);
   assert.ok(await until(() => a.link.view()[0].online && b.link.view()[0].online));

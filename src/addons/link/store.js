@@ -73,6 +73,14 @@ function createPeerStore({ dir, log = (m) => console.error("link: " + m), onChan
     if (!cache) return { ok: false, error: UNREAD };
     return save([...cache.filter((o) => o.host !== p.host && !L.sameName(o.name, p.name)), p]);
   }
+  // A linked Mac's new name (lib.js renameOf made `next` from its row): saved over the row with the same key.
+  async function rename(next) {
+    const p = L.parsePeer(next);
+    read();
+    if (!p || !cache) return { ok: false, error: UNREAD };
+    if (!cache.some((o) => o.key === p.key)) return { ok: false, error: "That Mac isn't linked." };
+    return save(cache.map((o) => (o.key === p.key ? p : o)));
+  }
   async function remove(name) {
     read();
     if (!cache) return { ok: false, error: UNREAD };
@@ -80,7 +88,7 @@ function createPeerStore({ dir, log = (m) => console.error("link: " + m), onChan
     return save(cache.filter((o) => !L.sameName(o.name, name)));
   }
 
-  return { file, load, add, remove, warm: read, peers: () => cache || [], state: () => state };
+  return { file, load, add, rename, remove, warm: read, peers: () => cache || [], state: () => state };
 }
 
 module.exports = { createPeerStore, FILE, UNREAD };
