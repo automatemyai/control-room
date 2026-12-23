@@ -59,18 +59,21 @@ function svg(id, { mac = false } = {}) {
     : body) + `</svg>`;
 }
 
-// The menu bar glyph (SPEC "Menu bar icon"): the small mark on an 18 pt box. Plain (no colour given): black and
-// alpha only, so macOS tints it for a light or a dark bar (a template image; the file name ends "Template").
-// With a colour: the whole mark in that one colour, for a state (MENUBAR_STATES). macOS does not tint a coloured
-// picture and the app cannot read the bar's own shade, so a state's colour is one that reads on a light and a dark bar.
-const MENUBAR_STATES = { needs: "#f0810f", working: "#1fae7c" };
-function menubarSvg(colour) {
-  const K = /^#[0-9a-f]{6}$/.test(String(colour || "")) ? colour : "#000000";
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="${K}"><g transform="scale(.25) translate(-14 -14)">` +
-    mark({ ink: K, a: K, b: K, c: K, dim: "1" }, { small: true }) + `</g></svg>`;
+// The menu bar glyph (SPEC "Menu bar icon"): the small mark on an 18 pt box. Plain (no state): black and alpha only,
+// so macOS tints it for a light or a dark bar (a template image; the file name ends "Template").
+// With a state (MENUBAR_STATES, from lib/menubar.js iconState): the cord in the bar's ink and each jack lit in its own
+// colour or left in the ink: top left blue = agents are running, top right green = one works, bottom left orange =
+// one waits on the user. macOS does not tint a coloured picture, so each state is drawn for a light and a dark bar.
+const MENUBAR_STATES = ["on", "on-working", "on-needs", "on-working-needs"];
+const MENUBAR_INK = { light: { ink: "#1d1d1f", a: "#17a877", b: "#e8701a", c: "#3a72e8" }, dark: { ink: "#ffffff", a: "#3ddc97", b: "#ff9f43", c: "#4ea8ff" } };
+function menubarSvg(state, bar) {
+  const K = "#000000", on = MENUBAR_STATES.includes(state), i = MENUBAR_INK[bar === "dark" ? "dark" : "light"];
+  const p = !on ? { ink: K, a: K, b: K, c: K } : { ink: i.ink, a: state.includes("working") ? i.a : i.ink, b: state.includes("needs") ? i.b : i.ink, c: i.c };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="${p.ink}"><g transform="scale(.25) translate(-14 -14)">` +
+    mark({ ...p, dim: "1" }, { small: true }) + `</g></svg>`;
 }
 
-const api = { VARIANTS, DEFAULT, IDS, byId, pick, nameOf, mark, svg, menubarSvg, MENUBAR_STATES };
+const api = { VARIANTS, DEFAULT, IDS, byId, pick, nameOf, mark, svg, menubarSvg, MENUBAR_STATES, MENUBAR_INK };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRAppIcons = api;
 }

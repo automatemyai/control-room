@@ -5,20 +5,21 @@
 // The menu is set again only when its words moved (refresh rides main's state push).
 // A Mac with a window passes its own rows (model: lib/menubar.js fullMenuModel) and the words beside the icon (title:
 // the waiting count), set only when they moved.
-// The picture follows the agents (lib/menubar.js iconState): the plain template glyph, or menubar-<state>.png beside it
-// (one colour, not a template) while an agent waits on the user or works; set only when the state moved. A state with
-// no picture keeps the plain glyph.
-// deps: { Tray, Menu, nativeImage (Electron's), iconFile, onClick(id, row), model?(state) → rows, title?(state) → string }
+// The picture follows the agents (lib/menubar.js iconState): the plain template glyph with none running, else
+// menubar-<state>-<light|dark>.png beside it (coloured, not a template; dark() says which bar), set only when the state
+// or the bar's shade moved. A state with no picture keeps the plain glyph.
+// deps: { Tray, Menu, nativeImage (Electron's), iconFile, onClick(id, row), model?(state) → rows, title?(state) → string, dark?() → true on a dark menu bar }
 
 const path = require("path");
 const M = require("../lib/menubar");
 
-function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, model = M.menuModel, title = null }) {
+function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, model = M.menuModel, title = null, dark = () => false }) {
   let tray = null, sig = "", shown = "", last = {}, drawn = "";
   const plain = () => { const img = nativeImage.createFromPath(iconFile); if (!img.isEmpty()) img.setTemplateImage(true); return img; };
-  function picture(state) {
-    if (!state) return plain();
-    const img = nativeImage.createFromPath(path.join(path.dirname(iconFile), `menubar-${state}.png`));
+  const shade = () => { try { return dark() ? "dark" : "light"; } catch { return "light"; } };
+  function picture(key) {
+    if (!key) return plain();
+    const img = nativeImage.createFromPath(path.join(path.dirname(iconFile), `menubar-${key}.png`));
     return img.isEmpty() ? plain() : img;
   }
 
@@ -27,7 +28,7 @@ function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, 
   function refresh(state, force = false) {
     if (!tray) return;
     if (state) last = { ...last, ...state };
-    const st = M.iconState(last);
+    const icon = M.iconState(last), st = icon ? `${icon}-${shade()}` : "";
     if (st !== drawn) { drawn = st; if (typeof tray.setImage === "function") tray.setImage(picture(st)); }
     if (title) { const t = String(title(last) || ""); if (t !== shown) { shown = t; tray.setTitle(t); } }
     const rows = model(last), next = JSON.stringify(rows);

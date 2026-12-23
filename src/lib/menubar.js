@@ -82,11 +82,13 @@ function agentRows({ agents, names, local } = {}) {
   });
 }
 
-// The icon's state (SPEC "Menu bar icon" › "The icon's colour"): "needs" when an agent waits on the user (the Dock
-// badge's own count), else "working" when one works, else "" (the plain glyph). Offline agents never count.
+// The icon's state (SPEC "Menu bar icon" › "The icon's colour"): "" with no agent running (the plain glyph), else
+// "on" (the blue jack), with "-working" while one works (the green jack) and "-needs" while one waits on the user (the
+// orange jack; the Dock badge's own count). Offline agents never count.
 function iconState({ agents } = {}) {
-  if (badgeCount(agents)) return "needs";
-  return Object.values(agents || {}).some((r) => r && r.running !== false && r.status === "working") ? "working" : "";
+  const live = Object.values(agents || {}).filter((r) => r && r.running !== false);
+  if (!live.length) return "";
+  return "on" + (live.some((r) => r.status === "working") ? "-working" : "") + (badgeCount(agents) ? "-needs" : "");
 }
 
 // → the rows, top to bottom.

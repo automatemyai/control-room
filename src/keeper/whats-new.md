@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.116
+- [everyone] The menu bar icon keeps its cord plain and lights each jack by itself: blue while agents are running, green while one works, orange while one waits on you. With no agent running it is plain.
+
 ## 0.1.115
 - [everyone] The app is now called Switchboard, with a new logo. The app in Applications, its settings and its sign-ins keep their old names for now, so nothing has to be set up again.
 - [everyone] App icon choices are redrawn with the new logo: Default is now light, and the old dark look is the new Dark choice.

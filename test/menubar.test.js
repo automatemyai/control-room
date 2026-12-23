@@ -83,18 +83,22 @@ test("Check for Updates answers in a dialog only when the menu's own row has not
   assert.deepEqual(M.checkAnswer({ ok: false, error: "offline" }, "0.1.22"), { message: "Couldn't check for updates", detail: "offline" });
 });
 
-test("the glyph: black and alpha only, 18 and 36 px, named as a template image; a state's picture is one colour", () => {
+test("the glyph: black and alpha only, 18 and 36 px, named as a template image; a state lights its own jacks, for a light and a dark bar", () => {
   const svg = Icons.menubarSvg();
   assert.match(svg, /viewBox="0 0 18 18" fill="#000000"/);
   assert.equal((svg.match(/<circle/g) || []).length, 3); // the cord's two jacks and the lit one; no spare jacks at this size
   assert.equal((svg.match(/<path/g) || []).length, 1);
   assert.deepEqual([...new Set(svg.match(/#[0-9a-fA-F]{6}/g))], ["#000000"]); // never a colour: macOS tints it
-  assert.deepEqual(Object.keys(Icons.MENUBAR_STATES), ["needs", "working"]);
-  assert.equal(Icons.menubarSvg("red"), svg, "anything but a hex colour draws the plain glyph");
+  assert.equal(Icons.menubarSvg("nope", "dark"), svg, "an unknown state draws the plain glyph");
+  assert.deepEqual(Icons.MENUBAR_STATES, ["on", "on-working", "on-needs", "on-working-needs"]);
   const files = [["menubarTemplate.png", 18], ["menubarTemplate@2x.png", 36]];
-  for (const [state, colour] of Object.entries(Icons.MENUBAR_STATES)) {
-    assert.deepEqual([...new Set(Icons.menubarSvg(colour).match(/#[0-9a-fA-F]{6}/g))], [colour], state);
-    files.push([`menubar-${state}.png`, 18], [`menubar-${state}@2x.png`, 36]);
+  for (const bar of ["light", "dark"]) {
+    const i = Icons.MENUBAR_INK[bar], colours = (st) => new Set(Icons.menubarSvg(st, bar).match(/#[0-9a-fA-F]{6}/g));
+    assert.deepEqual(colours("on"), new Set([i.ink, i.c]), "running: the cord's ink and the blue jack");
+    assert.deepEqual(colours("on-working"), new Set([i.ink, i.c, i.a]));
+    assert.deepEqual(colours("on-needs"), new Set([i.ink, i.c, i.b]));
+    assert.deepEqual(colours("on-working-needs"), new Set([i.ink, i.c, i.a, i.b]));
+    for (const st of Icons.MENUBAR_STATES) files.push([`menubar-${st}-${bar}.png`, 18], [`menubar-${st}-${bar}@2x.png`, 36]);
   }
   for (const [f, px] of files) {
     const b = fs.readFileSync(path.join(DIR, f));
@@ -102,32 +106,37 @@ test("the glyph: black and alpha only, 18 and 36 px, named as a template image; 
     assert.deepEqual(pngSize(b), [px, px], f);
     assert.equal(b[25], 6, f + ": RGBA"); // colour type 6: it carries alpha
   }
+  assert.deepEqual(fs.readdirSync(DIR).filter((f) => !files.some(([n]) => n === f)), [], "no picture left from another design");
 });
 
-test("the icon's state: needs when an agent waits on the user, else working, else plain; offline agents never count", () => {
+test("the icon's state: plain with no agent running; on, plus working and needs as agents work or wait; offline agents never count", () => {
   assert.equal(M.iconState({}), "");
-  assert.equal(M.iconState({ agents: { A: { running: true, status: "idle" }, B: {} } }), "");
-  assert.equal(M.iconState({ agents: { A: { running: true, status: "working" } } }), "working");
-  assert.equal(M.iconState({ agents: { A: { running: true, status: "working" }, B: { status: "needs" } } }), "needs");
   assert.equal(M.iconState({ agents: { A: { running: false, status: "needs" }, B: { running: false, status: "working" } } }), "");
+  assert.equal(M.iconState({ agents: { A: { running: true, status: "idle" }, B: {} } }), "on");
+  assert.equal(M.iconState({ agents: { A: { running: true, status: "working" } } }), "on-working");
+  assert.equal(M.iconState({ agents: { A: { status: "needs" }, B: { running: false, status: "working" } } }), "on-needs");
+  assert.equal(M.iconState({ agents: { A: { running: true, status: "working" }, B: { status: "needs" } } }), "on-working-needs");
+  for (const a of [{ A: {} }, { A: { status: "working" } }, { A: { status: "needs" } }, { A: { status: "working" }, B: { status: "needs" } }]) assert.ok(Icons.MENUBAR_STATES.includes(M.iconState({ agents: a })));
 });
 
-test("the tray's picture: set only when the state moved; a coloured one is not a template; a missing one keeps the plain glyph", () => {
+test("the tray's picture: set only when the state or the bar's shade moved; a coloured one is not a template; a missing one keeps the plain glyph", () => {
   const set = [];
   class Tray { constructor(img) { this.img = img; } setToolTip() {} setContextMenu() {} setImage(img) { set.push([path.basename(img.p), img.template]); } destroy() {} }
   const Menu = { buildFromTemplate: (t) => t };
   const mk = (missing) => ({ createFromPath: (p) => ({ p, template: false, isEmpty: () => !fs.existsSync(p) || p.includes(missing), setTemplateImage(v) { this.template = v; } }) });
-  const bar = createMenuBar({ Tray, Menu, nativeImage: mk("\0"), iconFile: path.join(DIR, "menubarTemplate.png") });
-  bar.start({ agents: { A: { running: true } } });
-  assert.deepEqual(set, [], "nobody works or waits: the picture it started with");
+  let dark = false;
+  const bar = createMenuBar({ Tray, Menu, nativeImage: mk("\0"), iconFile: path.join(DIR, "menubarTemplate.png"), dark: () => dark });
+  bar.start({ agents: {} });
+  assert.deepEqual(set, [], "no agent running: the picture it started with");
   bar.refresh({ agents: { A: { running: true, status: "working" } } });
   bar.refresh({ agents: { A: { running: true, status: "working" } }, link: { peers: [] } });
-  assert.deepEqual(set, [["menubar-working.png", false]]);
+  assert.deepEqual(set, [["menubar-on-working-light.png", false]]);
+  dark = true; bar.refresh({});
   bar.refresh({ agents: { A: { running: true, status: "needs" } } });
-  bar.refresh({ agents: { A: { running: true, status: "idle" } } });
-  assert.deepEqual(set.slice(1), [["menubar-needs.png", false], ["menubarTemplate.png", true]]);
+  bar.refresh({ agents: { A: { running: false } } });
+  assert.deepEqual(set.slice(1), [["menubar-on-working-dark.png", false], ["menubar-on-needs-dark.png", false], ["menubarTemplate.png", true]]);
   bar.stop();
-  const bare = createMenuBar({ Tray, Menu, nativeImage: mk("menubar-needs"), iconFile: path.join(DIR, "menubarTemplate.png") });
+  const bare = createMenuBar({ Tray, Menu, nativeImage: mk("menubar-on"), iconFile: path.join(DIR, "menubarTemplate.png") });
   set.length = 0;
   bare.start({ agents: { A: { running: true, status: "needs" } } });
   assert.deepEqual(set, [["menubarTemplate.png", true]]);

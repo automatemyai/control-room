@@ -127,6 +127,9 @@ const ADDON_PAGES = ADDONS.pages(ADDONS_NOW.on);
 // Device-only mode (SPEC "Device-only mode"): config deviceOnly with the link add-on on. No window, no Dock icon, no
 // first-open page; everything main does for the phone and for linked Macs runs as usual. Without the link add-on the
 // key is ignored (a Mac with no window and no linked Mac to show it would have no way in). Never in the dev snapshot.
+// The menu bar's shade for its coloured icon (SPEC "Menu bar icon" › "The icon's colour"): the Mac's own appearance,
+// never the app theme's (nativeTheme follows the theme picked in Settings).
+const menuBarDark = () => { try { return require("electron").systemPreferences.getUserDefault("AppleInterfaceStyle", "string") === "Dark"; } catch { return false; } };
 const DEVICE_ONLY = require("./config").deviceOnly() && ADDON_ON.has("link") && !devSnapshot.snapshotMode();
 // The mail add-on's on-screen rules (its setting's name); null while the add-on is off, so the setting is not one.
 // The mail add-on's main half (the add-on whose manifest role is "mail": its folder's main.js), or null.
@@ -2298,7 +2301,7 @@ app.whenReady().then(async () => {
         failed(updates.restart());
       }, () => { asking = false; });
     };
-    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
+    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"), dark: menuBarDark,
       title: MBW.waitingTitle, // how many agents wait on the user, beside the icon (nothing at zero)
       onClick: (id, row) => {
         // An agent's row: Terminal on its tmux window, or the one already showing it brought forward (run-actions laneOpen).
@@ -2334,7 +2337,7 @@ app.whenReady().then(async () => {
   if (!DEVICE_ONLY && !devSnapshot.snapshotMode()) {
     const { Tray, Menu, nativeImage } = require("electron");
     const MB = require("../lib/menubar");
-    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"),
+    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"), dark: menuBarDark,
       model: MB.fullMenuModel, title: MB.waitingTitle,
       onClick: (id) => { if (id === "open") reveal(win, createWindow); else if (id === "quit") app.quit(); } });
     closedBar = { sync() {
