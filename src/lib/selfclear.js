@@ -138,7 +138,8 @@ function clearSteps({ clearCmd, notePath, heads = null, rules = null }) {
   return `write \`${notePath}\` now, even if nothing changed (line 1 \`CURRENT TASK: …\`, or \`CURRENT TASK: none\` when idle; ` +
     `then NEXT STEP, IN FLIGHT with each output file, ${heads || DEFAULT_HEADS}), then as your last act run ` +
     `\`${clearCmd}\` in the FOREGROUND (it detaches and prints STARTED; add \`--yes\` when the user just said yes). ` +
-    "`REFUSED <why>` → fix it and run it again this turn. The note is not a reply: the user never sees it. If their " +
+    "`REFUSED <why>` → fix it and run it again this turn. The note is not a reply: the user never sees it. Anything FOR the user " +
+    "(steps, an answer, a question) goes in this reply in full, never only in the note, and never \"see above\" for text not already on screen. If their " +
     "last message has no answer on screen yet, this reply gives it in full first (the answer, or your question to them). " +
     "End that reply with `Clearing now — back on <next step>.` or " +
     "`Clearing now — idle after.` Never compact yourself; never ask the user to type /clear." + (rules ? ` Rules: ${rules}.` : "");

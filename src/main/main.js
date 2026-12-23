@@ -1569,7 +1569,9 @@ app.whenReady().then(async () => {
       dir: path.join(require("./uploads").ROOT, "sidebar"), idFor: (p) => chatFiles.idFor(p) }).swap;
     sideChat = DeskAddon.createSideChat({ origin: CONFIG.appOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a), nextId: () => inbox.nextId(), away: nobodyLooking, rewrite: chatFiles.rewrite, hisFiles });
     // The native Inbox view: the same routes and token; its Next thread queue is the Inbox read's items (no new read).
-    inboxApi = DeskAddon.createInboxApi({ origin: CONFIG.appOrigin(), putOrigin: CONFIG.uploadOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a), items: () => inbox.items(), away: nobodyLooking, rewrite: chatFiles.rewrite, hisFiles });
+    inboxApi = DeskAddon.createInboxApi({ origin: CONFIG.appOrigin(), putOrigin: CONFIG.uploadOrigin(), tokens: deskTokens, fetch: (...a) => fetch(...a), items: () => inbox.items(), away: nobodyLooking, rewrite: chatFiles.rewrite, hisFiles,
+      // The app's stderr is /dev/null when opened from Finder: a failed tap's status or error name goes to a file (never a body or address).
+      log: (m) => { try { fs.appendFileSync(path.join(os.homedir(), ".control-room", "inboxapi.log"), `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }); } catch { /* best effort */ } } });
   }
   // At launch warm() reads the token file, or runs the one-time migration from the old keychain store (async, never
   // awaited: its keychain prompt, if macOS shows one that last time, blocks nothing), so the Inbox works from the phone

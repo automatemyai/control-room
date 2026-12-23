@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.113
+- [phone] Pairing a Mac by QR now lists it on the phone by the name set on that Mac.
+
 ## 0.1.112
 - [phone] A page or PDF from another linked Mac now opens on the phone instead of a blank white box; if that Mac is not updated yet, the viewer says so.
 

@@ -68,7 +68,8 @@
         // The first Mac sets this phone's network; the token is that Mac's alone.
         if (!tailnet) keep(M.K.tailnet, M.tailnetOf(p.host));
         keep(M.tokenKey(p.host), done.token);
-        m.add({ name, host: p.host });
+        // The Mac's own name (its config macName) when it sends one; else the tailnet label.
+        m.add({ name: typeof done.name === "string" && M.NAME_RE.test(done.name.trim()) ? done.name.trim() : name, host: p.host });
         keep(M.K.mac, p.host);
         location.replace("./");
       } catch (e) { say(why(e)); }

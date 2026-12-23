@@ -335,7 +335,8 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     catch (e) { note(`${kind} verify refused ${e && e.status || "error"}`); throw e; }
     note(`${kind} verify ok${viaPages ? " (app page)" : ""}`);
     // The neutral page keeps the token for this Mac and sends it with each call (iOS would drop a cookie from here).
-    if (viaPages) { json(res, 200, { ok: true, exp: s.exp, token: s.id }); return; }
+    // Its name too (config macName), so the phone lists the name set on the Mac, not the tailnet label.
+    if (viaPages) { json(res, 200, { ok: true, exp: s.exp, token: s.id, ...(macName ? { name: macName } : {}) }); return; }
     json(res, 200, { ok: true, exp: s.exp }, { "Set-Cookie": cookie(s) });
   }
 
