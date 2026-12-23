@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.117
+- [everyone] Getting ready for a later step where the app becomes Switchboard under the hood too: your keeper can now check whether this Mac is ready. The check changes nothing, and there is nothing to do yet.
+
 ## 0.1.116
 - [everyone] The menu bar icon keeps its cord plain and lights each jack by itself: blue while agents are running, green while one works, orange while one waits on you. With no agent running it is plain.
 
