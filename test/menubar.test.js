@@ -313,3 +313,45 @@ test("tray draws an agent's state as the row's sublabel", () => {
   assert.equal(row.sublabel, "Working");
   assert.equal(row.enabled, true);
 });
+
+test("the bar's shade: asked of macOS only while a coloured picture is up; a moved answer redraws; no answer falls back to the Mac's appearance", () => {
+  const { createBarShade, parse, SCRIPT, OSASCRIPT } = require("../src/main/barshade");
+  assert.equal(parse("dark\n"), "dark"); assert.equal(parse("light"), "light"); assert.equal(parse("unknown\n"), ""); assert.equal(parse(""), ""); assert.equal(parse("darker"), "");
+  assert.match(SCRIPT, /statusItemWithLength\(0\)/, "an empty zero-width item");
+  assert.match(SCRIPT, /removeStatusItem/, "removed before it exits");
+  const calls = [], ticks = [], cleared = []; let answer = [null, "dark\n"], changed = 0, sysDark = false;
+  const execFile = (bin, args, opts, cb) => { calls.push([bin, args.slice(0, 3).join(" "), opts.timeout]); cb(...answer); };
+  const timers = { setInterval: (fn, ms) => { ticks.push([fn, ms]); return { unref() {} }; }, clearInterval: (h) => cleared.push(h) };
+  const shade = createBarShade({ execFile, fallback: () => sysDark, onChange: () => changed++, every: 30000, timers });
+  assert.equal(shade.dark(), false, "nothing asked yet: the Mac's appearance");
+  sysDark = true; assert.equal(shade.dark(), true);
+  shade.nudge(); assert.equal(calls.length, 0, "nothing watching: nothing asked");
+  shade.watch(true); shade.watch(true);
+  assert.deepEqual(calls, [[OSASCRIPT, "-l JavaScript -e", 8000]]);
+  assert.equal(ticks.length, 1); assert.equal(ticks[0][1], 30000);
+  assert.equal(changed, 1); assert.equal(shade.dark(), true);
+  answer = [null, "light\n"]; ticks[0][0]();
+  assert.equal(changed, 2); assert.equal(shade.dark(), false, "Dark Mode over a light wallpaper: a light bar");
+  ticks[0][0](); assert.equal(changed, 2, "the same answer redraws nothing");
+  answer = [new Error("timed out"), ""]; shade.nudge();
+  assert.equal(changed, 2); assert.equal(shade.dark(), false, "a read that did not run keeps the last answer");
+  answer = [null, "unknown\n"]; shade.nudge();
+  assert.equal(changed, 3); assert.equal(shade.dark(), true, "an item macOS never placed: the Mac's appearance again");
+  shade.watch(false); shade.watch(false);
+  assert.equal(cleared.length, 1); assert.equal(shade.watching(), false);
+
+  // The tray says when the shade matters, and draws the other picture when asked to refresh after it moved.
+  const set = [], watched = [];
+  class Tray { setToolTip() {} setContextMenu() {} setImage(img) { set.push(path.basename(img.p)); } destroy() {} }
+  const nativeImage = { createFromPath: (p) => ({ p, isEmpty: () => !fs.existsSync(p), setTemplateImage() {} }) };
+  let dark = true;
+  const bar = createMenuBar({ Tray, Menu: { buildFromTemplate: (r) => r }, nativeImage, iconFile: path.join(DIR, "menubarTemplate.png"), dark: () => dark, watch: (on) => watched.push(on) });
+  bar.start({ agents: {} });
+  assert.deepEqual(watched, [false], "the plain glyph is a template: macOS tints it");
+  bar.refresh({ agents: { A: { running: true, status: "working" } } });
+  assert.equal(watched.at(-1), true);
+  dark = false; bar.refresh();
+  assert.deepEqual(set, ["menubar-on-working-dark.png", "menubar-on-working-light.png"]);
+  bar.stop();
+  assert.equal(watched.at(-1), false);
+});

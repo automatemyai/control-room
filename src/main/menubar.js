@@ -7,14 +7,16 @@
 // the waiting count), set only when they moved.
 // The picture follows the agents (lib/menubar.js iconState): the plain template glyph with none running, else
 // menubar-<state>-<light|dark>.png beside it (coloured, not a template; dark() says which bar), set only when the state
-// or the bar's shade moved. A state with no picture keeps the plain glyph.
-// deps: { Tray, Menu, nativeImage (Electron's), iconFile, onClick(id, row), model?(state) → rows, title?(state) → string, dark?() → true on a dark menu bar }
+// or the bar's shade moved. A state with no picture keeps the plain glyph. watch(true) while a coloured picture is up
+// (the shade matters only then; main/barshade.js asks macOS for it and calls refresh() when it moved), watch(false) else.
+// deps: { Tray, Menu, nativeImage (Electron's), iconFile, onClick(id, row), model?(state) → rows, title?(state) → string, dark?() → true on a dark menu bar, watch?(on) }
 
 const path = require("path");
 const M = require("../lib/menubar");
 
-function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, model = M.menuModel, title = null, dark = () => false }) {
+function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, model = M.menuModel, title = null, dark = () => false, watch = () => {} }) {
   let tray = null, sig = "", shown = "", last = {}, drawn = "";
+  const watching = (on) => { try { watch(on); } catch (e) { console.error("menu bar:", e && e.message); } };
   const plain = () => { const img = nativeImage.createFromPath(iconFile); if (!img.isEmpty()) img.setTemplateImage(true); return img; };
   const shade = () => { try { return dark() ? "dark" : "light"; } catch { return "light"; } };
   function picture(key) {
@@ -29,6 +31,7 @@ function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, 
     if (!tray) return;
     if (state) last = { ...last, ...state };
     const icon = M.iconState(last), st = icon ? `${icon}-${shade()}` : "";
+    watching(!!icon);
     if (st !== drawn) { drawn = st; if (typeof tray.setImage === "function") tray.setImage(picture(st)); }
     if (title) { const t = String(title(last) || ""); if (t !== shown) { shown = t; tray.setTitle(t); } }
     const rows = model(last), next = JSON.stringify(rows);
@@ -53,7 +56,7 @@ function createMenuBar({ Tray, Menu, nativeImage, iconFile, onClick = () => {}, 
       return true;
     },
     refresh,
-    stop() { if (tray) { try { tray.destroy(); } catch { /* gone */ } tray = null; sig = ""; shown = ""; drawn = ""; } },
+    stop() { if (tray) { try { tray.destroy(); } catch { /* gone */ } tray = null; sig = ""; shown = ""; drawn = ""; watching(false); } },
     up: () => !!tray,
     rows: () => model(last),
   };

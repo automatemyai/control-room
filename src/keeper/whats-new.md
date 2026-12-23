@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.122
+- [everyone] Fixed: the menu bar icon could turn white on a light menu bar and all but vanish (a Mac in Dark Mode over a light wallpaper). Its cord now follows the menu bar's real shade, and catches up within half a minute when the wallpaper changes.
+
 ## 0.1.121
 - [everyone] More getting ready for the app becoming Switchboard under the hood: the code that will move a Mac is in the app, switched off. Nothing can start it yet, so nothing moves and there is nothing to do.
 

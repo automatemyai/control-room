@@ -134,9 +134,13 @@ const ADDON_PAGES = ADDONS.pages(ADDONS_NOW.on);
 // Device-only mode (SPEC "Device-only mode"): config deviceOnly with the link add-on on. No window, no Dock icon, no
 // first-open page; everything main does for the phone and for linked Macs runs as usual. Without the link add-on the
 // key is ignored (a Mac with no window and no linked Mac to show it would have no way in). Never in the dev snapshot.
-// The menu bar's shade for its coloured icon (SPEC "Menu bar icon" › "The icon's colour"): the Mac's own appearance,
-// never the app theme's (nativeTheme follows the theme picked in Settings).
-const menuBarDark = () => { try { return require("electron").systemPreferences.getUserDefault("AppleInterfaceStyle", "string") === "Dark"; } catch { return false; } };
+// The menu bar's shade for its coloured icon (SPEC "Menu bar icon" › "The icon's colour"): the bar's own, asked of
+// macOS while a coloured picture is up (barshade.js: the wallpaper decides it, not the mode). Until it answers, or
+// when it cannot, the Mac's own appearance; never the app theme's (nativeTheme follows the theme picked in Settings).
+const barShade = require("./barshade").createBarShade({ execFile,
+  fallback: () => { try { return require("electron").systemPreferences.getUserDefault("AppleInterfaceStyle", "string") === "Dark"; } catch { return false; } },
+  onChange: () => { if (menuBar) menuBar.refresh(); } });
+const menuBarDark = barShade.dark;
 const DEVICE_ONLY = require("./config").deviceOnly() && ADDON_ON.has("link") && !devSnapshot.snapshotMode();
 // The mail add-on's on-screen rules (its setting's name); null while the add-on is off, so the setting is not one.
 // The mail add-on's main half (the add-on whose manifest role is "mail": its folder's main.js), or null.
@@ -2359,7 +2363,7 @@ app.whenReady().then(async () => {
         failed(updates.restart());
       }, () => { asking = false; });
     };
-    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"), dark: menuBarDark,
+    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"), dark: menuBarDark, watch: barShade.watch,
       title: MBW.waitingTitle, // how many agents wait on the user, beside the icon (nothing at zero)
       onClick: (id, row) => {
         // An agent's row: Terminal on its tmux window, or the one already showing it brought forward (run-actions laneOpen).
@@ -2395,7 +2399,7 @@ app.whenReady().then(async () => {
   if (!DEVICE_ONLY && !devSnapshot.snapshotMode()) {
     const { Tray, Menu, nativeImage } = require("electron");
     const MB = require("../lib/menubar");
-    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"), dark: menuBarDark,
+    const bar = require("./menubar").createMenuBar({ Tray, Menu, nativeImage, iconFile: path.join(__dirname, "..", "icons", "menubar", "menubarTemplate.png"), dark: menuBarDark, watch: barShade.watch,
       model: MB.fullMenuModel, title: MB.waitingTitle,
       onClick: (id) => { if (id === "open") reveal(win, createWindow); else if (id === "quit") app.quit(); } });
     closedBar = { sync() {
@@ -2406,6 +2410,13 @@ app.whenReady().then(async () => {
     app.on("will-quit", () => bar.stop());
   }
   if (!devSnapshot.snapshotMode()) { selfCheck.start(); signalCheck.start(); } // launch checks wait 30 / 45 s; never during startup
+  // The bar's shade can move with the Space (its own wallpaper) or the Mac's appearance: ask again a moment after
+  // either (barshade.js nudge; nothing is asked while no coloured picture is up).
+  try {
+    const again = () => setTimeout(() => barShade.nudge(), 1500);
+    systemPreferences.subscribeWorkspaceNotification("NSWorkspaceActiveSpaceDidChangeNotification", again);
+    systemPreferences.subscribeNotification("AppleInterfaceThemeChangedNotification", again);
+  } catch (e) { console.error("bar shade:", e && e.message); }
   if (!devSnapshot.snapshotMode()) updates.start();
   if (inbox) inbox.start();
   if (robots) robots.start(); // read only, so the dev snapshot reads the real list too
