@@ -123,7 +123,7 @@ function registerRunActions(deps) {
       await osascript(args);
       return {};
     }),
-    // A lane's own window in Terminal (a prompt Control Room can't read: its card's "Open in Terminal"). Mac only.
+    // A lane's own window in Terminal (a prompt Switchboard can't read: its card's "Open in Terminal"). Mac only.
     // A Terminal already showing that lane comes to the front instead of a second one (SPEC "Menu bar icon" › Agents).
     laneOpen: wrap(async (key) => {
       if (!deps.validKey(key) || !deps.session) throw new Error("Unknown agent.");

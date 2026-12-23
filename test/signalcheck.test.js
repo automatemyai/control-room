@@ -87,7 +87,7 @@ test("field shapes: a kind with no event yet is not seen, never a failure", () =
 
 test("PermissionDenied must run cr-hook.mjs", () => {
   const hook = (cmd) => ({ hooks: { PermissionDenied: [{ hooks: [{ type: "command", command: cmd }] }] } });
-  assert.equal(SG.permissionDeniedWired(hook('node "/Users/x/Control Room/hooks/cr-hook.mjs"')), true);
+  assert.equal(SG.permissionDeniedWired(hook('node "/Users/x/Switchboard/hooks/cr-hook.mjs"')), true);
   assert.equal(SG.permissionDeniedWired(hook("node other.mjs")), false);
   assert.equal(SG.permissionDeniedWired({ hooks: {} }), false);
   assert.equal(SG.permissionDeniedWired(null), false);
@@ -137,7 +137,7 @@ test("a failing signals check reads like a failing robot owned by the Researcher
   R.setOwners({ keys: ["H", "Researcher"], keeper: "H" });
   assert.equal(R.ownerOf(rob.id, {}), "H", "the keeper");
   const ask = R.fixAsk(rob);
-  assert.match(ask, /^The Claude Code signals \(version 2\.1\.285\) robot \(in Control Room, not launchd\) failed: version 2\.1\.285: PermissionDenied hook not wired/);
+  assert.match(ask, /^The Claude Code signals \(version 2\.1\.285\) robot \(in Switchboard, not launchd\) failed: version 2\.1\.285: PermissionDenied hook not wired/);
   assert.equal(R.summary([rob]).alert, true);
 });
 

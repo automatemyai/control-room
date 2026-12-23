@@ -1,4 +1,4 @@
-/* His own Missive sidebar (phone-missive.js): drawn by Control Room in his theme. Colors are the theme's tokens
+/* His own Missive sidebar (phone-missive.js): drawn by Switchboard in his theme. Colors are the theme's tokens
    (themes/<id>/tokens.css; light or dark follows the device), chat rows are the app's own (styles.css, inboxview.css);
    only the narrow frame's layout is here. */
 html, body { height: 100%; margin: 0; }
@@ -152,7 +152,7 @@ html, body { background: transparent !important; }
 .ms-jump.jump { bottom: 10px; width: 36px; height: 36px; margin-left: -18px; }
 .ms-jump::before { content: ""; position: absolute; inset: -4px; } /* a 44px tap target */
 
-/* The Mac's composer box answers focus as a Control Room chat's does (styles.css .pane.focused .composer). */
+/* The Mac's composer box answers focus as a Switchboard chat's does (styles.css .pane.focused .composer). */
 .composer.ms-comp { border-color: var(--line-strong); }
 .composer.ms-comp:focus-within { border-color: var(--muted); box-shadow: 0 0 0 3px var(--hover); }
 .ms-menu.plus-menu button:disabled { opacity: .5; }

@@ -189,9 +189,9 @@ test("from the disk image: the page asks for Applications and refuses hooks and 
   assert.equal(ob.view().misplaced, true);
   const r = await ob.wireHooks();
   assert.equal(r.ok, false);
-  assert.match(r.error, /Drag Control Room to Applications/);
+  assert.match(r.error, /Drag Switchboard to Applications/);
   assert.equal(disk.has(SETTINGS), false);
-  assert.match((await ob.startKeeper()).error, /Drag Control Room to Applications|first/);
+  assert.match((await ob.startKeeper()).error, /Drag Switchboard to Applications|first/);
 });
 
 test("hooks left pointing at the disk image read as not wired, and Allow re-points them", async () => {
@@ -363,7 +363,7 @@ test("only runs agents: each thing that stops it is one sentence, and Set Up the
   await stops({ disk: [[CONFIG, "[]"]] }, /config\.json isn't valid JSON/);
   await stops({ disk: [[SETTINGS, "{ nope"]] }, /settings\.json isn't valid JSON, so nothing was changed/);
   await stops({ disk: [[CONFIG, '{"watchdogDir":"/x"}']] }, /its own program that restarts agents/);
-  await stops({ appDir: "/home/sam/src/control-room", disk: [["/home/sam/src/control-room/hooks/settings-snippet.json", SNIPPET]] }, /Drag Control Room to Applications/);
+  await stops({ appDir: "/home/sam/src/control-room", disk: [["/home/sam/src/control-room/hooks/settings-snippet.json", SNIPPET]] }, /Drag Switchboard to Applications/);
 });
 
 test("Set Up on a fresh Mac: address, hooks, window names, settings, in that order; then no window and the code once", async () => {

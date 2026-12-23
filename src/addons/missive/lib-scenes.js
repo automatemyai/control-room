@@ -3,7 +3,7 @@
 // crowd on the list side (its lanterns glow brighter at night), the cleaner wrasse, the new-mail dart, the bubble puff
 // on any count change, the whale's shadow at inbox zero, and the meetups at the shared edge. Inputs are a count, agent keys and a
 // thread id at most: nothing from any message reaches here. Every element is a fixed pseudo-element: the crowd at
-// z-index -1, behind Missive's panels and text, and every visitor too (lib-aquarium.js tripRule). Pictures are Control Room's data PNGs (sprites.js), never anything else.
+// z-index -1, behind Missive's panels and text, and every visitor too (lib-aquarium.js tripRule). Pictures are Switchboard's data PNGs (sprites.js), never anything else.
 const A = require("../../lib/aquarium");
 
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
@@ -168,8 +168,8 @@ function whaleRule(trip, slots, i, sprites, gen = 0) {
 }
 
 // ---------- meetups ----------
-// At the edge Missive shares with Control Room. kind "message" (a thread agent messaged a lane) or "draft" (a lane
-// wrote a draft, for that thread when its reply named one): the lane's fish swims in from Control Room and the thread's
+// At the edge Missive shares with Switchboard. kind "message" (a thread agent messaged a lane) or "draft" (a lane
+// wrote a draft, for that thread when its reply named one): the lane's fish swims in from Switchboard and the thread's
 // fish comes from the list to meet it, nose to nose, bubbles rising between them. kind "propose" (a thread agent
 // proposed something for him to confirm): the thread's fish brings it to the edge. A draft or a proposal opens a clam
 // on the sand below, a pearl inside. Entry: { kind, key (the lane, or null), partner (a fish key, or null), clam,

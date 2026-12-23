@@ -136,7 +136,7 @@
       const next = macsNow().find((m) => m.host !== VIEW && !oldNow()[m.host]);
       if (next) { keep(M.K.mac, next.host); location.replace(ROOT); return true; }
       const name = (macsNow().find((m) => m.host === VIEW) || {}).name || "that Mac";
-      try { const d = document.createElement("div"); d.className = "pg-old"; d.setAttribute("role", "status"); d.textContent = `Update Control Room on ${name}, then open this app again.`; document.body.appendChild(d); } catch { /* no page yet */ }
+      try { const d = document.createElement("div"); d.className = "pg-old"; d.setAttribute("role", "status"); d.textContent = `Update Switchboard on ${name}, then open this app again.`; document.body.appendChild(d); } catch { /* no page yet */ }
       return true;
     }
     keep(M.K.mac, null);
@@ -661,7 +661,7 @@
     searchChats: (query) => call("searchChats", [query], "throw"),
     dailyRecap: () => call("dailyRecap", [], "throw"),
     robots: () => call("robots", [], "throw"),
-    // Linked Control Rooms (reads and the user's message), through the Mac this phone is paired with. Linking and unlinking are the Mac's.
+    // Linked Switchboards (reads and the user's message), through the Mac this phone is paired with. Linking and unlinking are the Mac's.
     linkSnapshot: (mac) => call("linkSnapshot", [mac], "result", true),
     linkItems: (key) => call("linkItems", [key], "throw"),
     linkPage: (key, before, count) => call("linkPage", [key, before ?? null, count], "throw"),

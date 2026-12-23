@@ -14,7 +14,7 @@
 //
 // Start yourself over (SPEC "Restart agent" › Start yourself over): asks the app, over ~/.control-room/restart.sock
 // (CR_RESTART_SOCK in tests), to start the CALLER over in a new chat once its turn ends. The caller is found from its own
-// session (CLAUDE_CODE_SESSION_ID), never an argument. Exit 0 queued, 1 refused, 2 Control Room did not answer.
+// session (CLAUDE_CODE_SESSION_ID), never an argument. Exit 0 queued, 1 refused, 2 Switchboard did not answer.
 
 const fs = require("fs");
 const os = require("os");
@@ -52,7 +52,7 @@ async function restartAgent(d) {
   return { ok: true, line: `Restarted ${name}, resuming its own chat (${a.sessionId})${rc ? (a.rc ? ", Remote Control kept" : ", Remote Control on") : a.rc ? ", Remote Control off (Settings › Claude app)" : ""}. Send it nothing: it is waiting where it stopped.` };
 }
 
-const DOWN = "Control Room did not answer, so nothing is queued. Tell the user in your reply instead.";
+const DOWN = "Switchboard did not answer, so nothing is queued. Tell the user in your reply instead.";
 
 // → { code, line }. sock: the door's path; session: the caller's own session id.
 function askFresh({ sock, session, timeoutMs = 5000 }) {

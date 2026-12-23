@@ -34,7 +34,7 @@ const isReadyToSwitch = (text) => signedOff(text, /^Ready to switch\.*$/); // th
 // 8 hex of SHA-256 over the dir as given (measured 2026-11-05: ~/.control-room/claude-jg → d9747738).
 const LIVE_SERVICE = "Claude Code-credentials";
 const serviceFor = (configDir) => (configDir ? `${LIVE_SERVICE}-${crypto.createHash("sha256").update(String(configDir)).digest("hex").slice(0, 8)}` : LIVE_SERVICE);
-// Control Room's own rollback copy of one account's sign-in.
+// Switchboard's own rollback copy of one account's sign-in.
 const copyService = (email) => `Control Room · Claude ${email}`;
 
 // "someone@example.com" → "someone@"
@@ -241,7 +241,7 @@ function readingOf(reading, now = Date.now()) {
 }
 
 // ---------- backfill: an account's reading from before the switch that moved it out of live ----------
-// Readings per account (store accountUsage) began with that store; Control Room's own status files still hold older
+// Readings per account (store accountUsage) began with that store; Switchboard's own status files still hold older
 // readings. For an account with no kept reading: the time it stopped being live is the newest logged switch FROM it,
 // else (a switch from before the log) the store's accountSwitchedAt when there are exactly two accounts and it is the
 // one not live. accountSwitchedAt is stamped when a switch ENDS, after the swap, so it is an upper bound: a reading

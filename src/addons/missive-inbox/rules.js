@@ -2,7 +2,7 @@
 // The missive-inbox add-on's Clear and Snooze, step (6). Missive's
 // REST API has no per-user archive or snooze, so the setup guide has the user make one Missive rule per action that fires
 // on a post whose text is that action's code word (the `missive-inbox-actions` §3 pattern). A tap here posts the code word
-// as "Control Room", waits for the rule, deletes the post, re-closes a thread that was closed, and re-reads the Inbox.
+// as "Switchboard", waits for the rule, deletes the post, re-closes a thread that was closed, and re-reads the Inbox.
 // Config `missiveRules` names the rules the user made; an action gets a button only when it is named there AND its code
 // word is saved. Only from a click on the Mac window or a tap on the paired phone (core inboxAct); the `/missive/` door has
 // no route to it. ⛔ Never sends mail, never deletes anything but its own code post.
@@ -39,7 +39,7 @@ const WHY = {
   refused: "Missive refused the token. Paste a new one in Settings › Missive.",
   slow: "Missive asked us to slow down. Try again in a minute.",
   failed: "Couldn't reach Missive.",
-  stuck: "The code word is still on that thread in Missive: open it and delete Control Room's post by hand.",
+  stuck: "The code word is still on that thread in Missive: open it and delete Switchboard's post by hand.",
 };
 
 const fileOf = (action) => `missive-rule-${action}.code`;
@@ -64,7 +64,7 @@ function meOf(conv, meId) {
   return users.length === 1 ? users[0] : null;
 }
 
-// The POST body: the code word as "Control Room"; `organization` only on a shared thread (passing it on a private one
+// The POST body: the code word as "Switchboard"; `organization` only on a shared thread (passing it on a private one
 // would share it). Missive requires `notification`.
 function postBody(id, org, code) {
   return { posts: { conversation: id, ...(org ? { organization: org } : {}), username: "Control Room", text: code,

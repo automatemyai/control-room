@@ -2,7 +2,7 @@
 // Start at login for a Mac with no window (SPEC "Device-only mode" › Start at login): a launchd job that opens the
 // app, hidden, once at each login. Label <appIdPrefix>.device in ~/Library/LaunchAgents. It follows config deviceOnly
 // at every app start (main.js): there in device-only mode, taken out when the Mac has a window again. Nothing is kept
-// alive: a Control Room that was quit stays quit until the next login.
+// alive: a Switchboard that was quit stays quit until the next login.
 // The same job under another name is Settings › Quit and restart's "Open at login" on a Mac with a window (SPEC "Quit
 // and restart"): label <appIdPrefix>.login, opened behind whatever is in front (-g) but not hidden; it follows the
 // setting openAtLogin. name: "device" (unset) | "login"; flags: what `open` gets (unset = hidden).

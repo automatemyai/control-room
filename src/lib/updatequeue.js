@@ -31,7 +31,7 @@ const LAND_MS = 2 * 60 * 1000, ASK_TRIES = 3;
 const PANE_RE = /^%(\d+)$/, SESSION_RE = /^[0-9a-f-]{36}$/i;
 const WAKE_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Continue where you left off."; // the label line first (his 12-17)
 
-const PAUSE_LINE = "[Control Room · automatic: Update waiting]\nControl Room will restart you on the newer Claude Code: the " +
+const PAUSE_LINE = "[Control Room · automatic: Update waiting]\nSwitchboard will restart you on the newer Claude Code: the " +
   "same chat, resumed, nothing lost. Only your background tasks are holding it. Pause them now (stop any watcher, loop, " +
   "scheduled reminder or background shell, and note what to re-arm), then reply with exactly: READY TO RESTART";
 const REARM_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Re-arm the background tasks you " +
@@ -120,7 +120,7 @@ function queuedWords(r, w) {
 
 // What a busy agent is told once per session (hooks/cr-context.mjs). wakeCmd: the shell line that asks for the wake.
 function waitWords(version, wakeCmd) {
-  return `Control Room will restart you on Claude Code ${version} as soon as this turn ends: the same chat, resumed, ` +
+  return `Switchboard will restart you on Claude Code ${version} as soon as this turn ends: the same chat, resumed, ` +
     `nothing lost. Nothing to do now; it never interrupts a turn. If you will have more work to continue after the ` +
     `restart, run this once and you are told to continue when you're back: ${wakeCmd}`;
 }

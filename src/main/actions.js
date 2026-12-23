@@ -14,7 +14,7 @@ const { askFromInput } = require("../lib/dialog");
 const { clearFlushBack } = require("../lib/state");
 const { unknownCommand } = require("../lib/commands");
 const Button = require("../lib/buttontag");
-const MCP_RE = /^\s*\/mcp\s*$/i; // SPEC § "/mcp in Control Room": the sheet, never Claude Code's menu
+const MCP_RE = /^\s*\/mcp\s*$/i; // SPEC § "/mcp in Switchboard": the sheet, never Claude Code's menu
 
 const MAX_BROADCASTS = 20;
 const BROADCAST_KINDS = new Set(["wrap", "back", "tidy", "hold", "context", "free", "switch"]);
@@ -47,7 +47,7 @@ function registerActions(deps) {
   }
   const wrap = (fn) => async (...args) => {
     try { return { ok: true, ...(await fn(...args)) }; } catch (e) {
-      // clearable (composer.js): the box holds only what Control Room typed there; the page offers "Clear the box".
+      // clearable (composer.js): the box holds only what Switchboard typed there; the page offers "Clear the box".
       return { ok: false, error: String(e && e.message || e), ...(e && e.clearable ? { clearable: true } : {}) };
     }
   };
@@ -151,7 +151,7 @@ function registerActions(deps) {
       // At one model's own limit the lane can't answer: a send (his, a robot fix, a note) would only stop again. Only /model passes.
       const stop = deps.modelStop ? deps.modelStop(key) : null;
       if (stop && !/^\/model\b/.test(t.trim())) throw new Error(`It is stopped at its ${stop} limit, so nothing was sent. Move it to Opus first: + then Model then Opus (or the banner above the list).`);
-      if (MCP_RE.test(t)) throw new Error("/mcp opens Connectors in Control Room; it is never sent to the agent.");
+      if (MCP_RE.test(t)) throw new Error("/mcp opens Connectors in Switchboard; it is never sent to the agent.");
       // An unknown /word is refused once; the same text sent again right after goes (lib/commands.js unknownCommand).
       const again = refusedTypo.get(key) === t;
       const list = deps.commandsOf && !again ? deps.commandsOf(key) : null;
@@ -161,7 +161,7 @@ function registerActions(deps) {
       // Sent anyway: Claude Code refuses an unknown /word on screen and writes no transcript row, so the doors' pending
       // echo of it would sit at the chat's bottom for 10 minutes ("/claer", the user 2026-12-17 4:12 PM CST). unknown: drop it.
       const unknown = again && !button;
-      // His answer to a question asked before the lane's latest clear carries Control Room's first line naming it (lib/clearask.js).
+      // His answer to a question asked before the lane's latest clear carries Switchboard's first line naming it (lib/clearask.js).
       const out = button || !deps.chatItems ? t : ClearAsk.withAsk(t, deps.chatItems(key), Central.time, Central.label);
       await composer.sendText(key, out, button ? { button } : {}); sentByHim(key);
       if (!holdClear && !holdCompact) return unknown ? { unknown: true } : {};
@@ -193,7 +193,7 @@ function registerActions(deps) {
     }),
     clearSaidOf: (key) => said[key] || null,
     clearHoldTick,
-    // "Clear the box" (the user's click on a refusal that offered it): Backspaces only what Control Room typed and left there.
+    // "Clear the box" (the user's click on a refusal that offered it): Backspaces only what Switchboard typed and left there.
     clearBox: wrap(async (key) => { check(key); await composer.clearBox(key); return {}; }),
     // The ring's Clear, after the lane said "Ready to clear." (compact.js): main's clearLane runs the project's self-clear
     // script from outside the pane (clearlane.js) → { code, line, note }.

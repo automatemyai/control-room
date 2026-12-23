@@ -517,7 +517,7 @@ settingsSection({
 });
 
 // ---------- Quit and restart (SPEC "Quit and restart") ----------
-// This Mac's two choices for its lanes: whether they keep running once Control Room quits, and whether they come back
+// This Mac's two choices for its lanes: whether they keep running once Switchboard quits, and whether they come back
 // on their own after the Mac restarts. Stored with the app's settings and mirrored by main to lane-power.json, which
 // the lanes watchdog obeys (it alone starts and stops lanes). The Mac only, and only where a watchdog restarts lanes
 // (snapshot restarts): elsewhere nothing would act on it.
@@ -578,7 +578,7 @@ settingsSection({
 
 // ---------- Claude Code updates (SPEC "Settings menu" › Claude Code updates; the Mac only) ----------
 // Off / Stable / Latest: Claude Code's own channel keys in ~/.claude/settings.json (main/claudeupdates.js). Stable is
-// Control Room's default (his ruling 2026-12-22). A channel chosen on a copy that can't update itself (installed with
+// Switchboard's default (his ruling 2026-12-22). A channel chosen on a copy that can't update itself (installed with
 // npm, or put there by hand) offers the switch to the self-updating version first: the self-check's own claudeAct.
 const CU_PICKS = [
   ["off", "Off", "Stays on the version it has."],
@@ -848,7 +848,7 @@ const abtLines = (s) => s.lines.map(abtLine).join("");
 function abtHtml() {
   const v = abtVersion(), news = (abtNews && abtNews.news) || [];
   if (abtEarlier) return news.slice(1).map((s) => smCard(s.v, abtLines(s))).join("");
-  return smCard("", `<div class="up-id ab-id"><b>Control Room</b>${v ? `<span>Version ${esc(v)}</span>` : ""}</div>`) +
+  return smCard("", `<div class="up-id ab-id"><b>Switchboard</b>${v ? `<span>Version ${esc(v)}</span>` : ""}</div>`) +
     (news.length ? smCard(news[0].v === v ? "What's new" : `New in ${news[0].v}`, abtLines(news[0])) : "") +
     (news.length > 1 ? smCard("", smNav("data-abt-earlier", "Earlier versions")) : "");
 }

@@ -1,5 +1,5 @@
 "use strict";
-// Settings › Macs, the words (SPEC "Linked Control Rooms" › Stage 2 piece B). Pure; a plain script in the page
+// Settings › Macs, the words (SPEC "Linked Switchboards" › Stage 2 piece B). Pure; a plain script in the page
 // (the block keeps names out of global scope), required by the tests. link: the snapshot's `link`
 // ({ me, version, peers: [{ name, host, online, lastSeen, quiet, update, gone, version, upd }], all }), never a key.
 
@@ -20,7 +20,7 @@ function seenAt(ms, now) {
   return today ? time : `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${time}`;
 }
 
-// ---------- Update a linked Mac from here (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+// ---------- Update a linked Mac from here (SPEC "Linked Switchboards" › Update a linked Mac) ----------
 // Is version a older than b? Only plain dotted numbers are compared ("0.1.27"); anything else is never "older".
 function olderThan(a, b) {
   const ok = (v) => typeof v === "string" && /^\d+(\.\d+){0,3}$/.test(v);
@@ -56,7 +56,7 @@ function updRows(link, now) {
   return peersOf(link).map((p) => {
     const u = updateOf(p, ref), version = typeof p.version === "string" ? p.version : "";
     const away = !!p.gone || !p.online, behind = !p.upd && olderThan(version, ref); // a source copy: updated there, by hand
-    const line = away ? peerLine(p, now) : u ? u.line : p.upd ? "Up to date" : !version ? `Update Control Room at ${p.name} once` : behind ? "Update it at that Mac" : "Up to date";
+    const line = away ? peerLine(p, now) : u ? u.line : p.upd ? "Up to date" : !version ? `Update Switchboard at ${p.name} once` : behind ? "Update it at that Mac" : "Up to date";
     const st = p.upd && typeof p.upd === "object" ? p.upd.state : "";
     const tone = away ? "off" : u ? (st === "working" || st === "restarting" ? "busy" : st === "failed" ? "bad" : "due") : !version || behind ? "due" : "ok";
     return { name: p.name, version, line, button: !!(u && u.button), tone };
@@ -76,7 +76,7 @@ function peerLine(p, now, mine = "") {
   if (p.gone) return "No longer linked from that Mac";
   const u = updateOf(p, mine);
   if (p.online && !p.update && u) return `Online · ${u.line}`;
-  if (p.online) return p.update ? `Online · Update Control Room on ${p.name}` : "Online";
+  if (p.online) return p.update ? `Online · Update Switchboard on ${p.name}` : "Online";
   return Number.isFinite(p.lastSeen) ? `Offline · last seen ${seenAt(p.lastSeen, now)}` : "Offline";
 }
 
@@ -122,7 +122,7 @@ function pickerRows(link, view, now, hereQuiet = 0) {
   const me = (link && typeof link.me === "string" && link.me) || "This Mac";
   return [{ mac: null, name: me, line: "This Mac", on: !view, off: false, dot: "on", quiet: view ? hereQuiet || 0 : 0 },
     ...peersOf(link).map((p) => ({ mac: p.name, name: p.name, on: view === p.name, off: !p.online || !!p.gone, dot: p.online && !p.gone ? "on" : "off",
-      line: p.gone || !p.online ? peerLine(p, now) : p.update ? `Update Control Room on ${p.name}` : upd(p), look: !!p.update,
+      line: p.gone || !p.online ? peerLine(p, now) : p.update ? `Update Switchboard on ${p.name}` : upd(p), look: !!p.update,
       quiet: view === p.name || !p.online || p.gone ? 0 : Number(p.quiet) || 0 }))];
 }
 // The picker's button: the Mac in view, and how many agents wait on the other Macs. While another Mac is in view it

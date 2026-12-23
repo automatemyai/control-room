@@ -3,7 +3,7 @@
 // over the link (main/actions.js ringFromLink) sends exactly the words this Mac's ring sends. Plain strings, nothing read.
 (function () {
 // The Integrator's text (2026-11-10 9:00 AM CST: a peer's reply reaches a cleared session, its idle subscription does not); <lane> is the lane's letter, lowercase, or "integrator".
-// Control Room's own runner (path set): its note path and its sign-off, nothing of a project's own rules.
+// Switchboard's own runner (path set): its note path and its sign-off, nothing of a project's own rules.
 const crClearNote = (p) => `Before you clear: if you're mid-task, finish the step in flight. Rewrite ${p} now, even if nothing changed, with line 1 'CURRENT TASK: …' ('CURRENT TASK: none' when no task is in progress: then you are not woken after the clear), then NEXT STEP, IN FLIGHT (each background job and sub-agent with its output file), OPEN QUESTIONS and UNSAVED WORK. Then reply only 'Ready to clear.' If you truly can't stop yet, reply 'Not ready:' and the reason in one line.`;
 // { path: the row's clearNotePath or null, letter, name, key }
 function clearNote({ path, letter, name, key } = {}) {

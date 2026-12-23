@@ -386,7 +386,7 @@ async function fvFrameCheck(v, id, i) {
   if (ac) ac.abort();
   if (!fcViewer || fcViewer !== v || v.id !== id || !slot.isConnected) return;
   slot.outerHTML = ok ? fvFrameHtml(id, i) : `<div class="fv-none">${fcKindIcon(i)}<span class="fv-none-n">${esc(FC.midName(i.name, 60))}</span>` +
-    `<span class="fv-none-w">Can't show it here. Update Control Room on the Mac that has it.</span></div>`;
+    `<span class="fv-none-w">Can't show it here. Update Switchboard on the Mac that has it.</span></div>`;
 }
 
 function fvBodyHtml(id, i, paged) {

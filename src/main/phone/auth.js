@@ -117,7 +117,7 @@ function writeSessions(file, map) {
 //         pages? (true: the neutral page may pair and sign in, config phonePages) }
 function createAuth(deps) {
   const rpID = deps.rpID;
-  const who = deps.userName || "Control Room"; // the passkey's account name (config userName)
+  const who = deps.userName || "Switchboard"; // the passkey's account name (config userName)
   if (!rpID) throw new Error("no phone host (config phoneHost)");
   const origin = deps.origin || "https://" + rpID;
   const now = deps.now || Date.now;
@@ -206,14 +206,14 @@ function createAuth(deps) {
   const newRp = () => (direct ? direct.tailnet : rpID);
   // viaPages: the neutral page asked (server.js, from that origin only).
   async function registerOptions(body, { pages: viaPages = false } = {}) {
-    if (viaPages && !pages) throw new AuthError(403, "This Mac doesn't take the phone app's page yet. Update Control Room.");
+    if (viaPages && !pages) throw new AuthError(403, "This Mac doesn't take the phone app's page yet. Update Switchboard.");
     if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }
     if (!codeMatches(body && body.code)) throw new AuthError(403, pairing ? "That code is wrong." : "Pairing is closed. Click Pair phone on the Mac first.");
     const opened = pairing; // the await below may see it closed (5 wrong codes, Forget, a paired phone) or replaced (a new click)
     let user = deps.store.get("phoneUserId");
     if (typeof user !== "string" || !user) { user = b64u(crypto.randomBytes(16)); deps.store.set("phoneUserId", user); }
     const opts = await wa.generateRegistrationOptions({
-      rpName: "Control Room", rpID: viaPages ? Pages.RP_ID : newRp(), userName: who, userDisplayName: who,
+      rpName: "Switchboard", rpID: viaPages ? Pages.RP_ID : newRp(), userName: who, userDisplayName: who,
       userID: Buffer.from(user, "base64url"), attestationType: "none",
       excludeCredentials: creds().map((c) => ({ id: c.id, transports: c.transports })),
       authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
@@ -227,7 +227,7 @@ function createAuth(deps) {
   // id is the page's token for this Mac, and the pairing is its first sign-in (the page never asks for the passkey right
   // after making it: a passkey just saved to a password manager may not be offered yet, measured 2026-12-22).
   async function registerVerify(body, { device = null, from = null, pages: viaPages = false } = {}) {
-    if (viaPages && !pages) throw new AuthError(403, "This Mac doesn't take the phone app's page yet. Update Control Room.");
+    if (viaPages && !pages) throw new AuthError(403, "This Mac doesn't take the phone app's page yet. Update Switchboard.");
     // from: another Mac of this tailnet whose page asked for this pairing (server.js pairFrom); null = this Mac's page.
     const fromOk = !viaPages && !!direct && typeof from === "string" && from !== origin && Direct.tailnetOf(from.replace(/^https:\/\//, "")) === direct.tailnet;
     if (!pairingOpen()) { pairing = null; throw new AuthError(403, "Pairing is closed. Click Pair phone on the Mac first."); }

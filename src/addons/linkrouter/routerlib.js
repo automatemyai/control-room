@@ -1,14 +1,14 @@
 "use strict";
 // Links to the laptop (SPEC "Links"; ruled 2026-11-10 1:34 PM CST "every link click on the Mac mini → my laptop
 // when it is here", plan OK 1:43 PM CST). Link Router.app is this Mac's default browser; it hands each http(s) link
-// to Control Room (main/linkrouter.js), which decides here: the laptop, or Arc on this Mac.
+// to Switchboard (main/linkrouter.js), which decides here: the laptop, or Arc on this Mac.
 // 🚨 Only a login handed back to this Mac stays here (ruled 2026-11-10 2:46 PM CST, "let's try it"): a login
 // started here (`gcloud auth login`, an OAuth CLI) calls back to localhost, which on the laptop is the laptop. So a
 // link to a local address, or carrying one in its query, stays; every other link goes, whoever opened it (a click,
 // `open <url>`, an agent's CLI). Device-code and website sign-ins work anywhere.
 
 const REACH_EVERY_MS = 30 * 1000;   // main checks the laptop this often
-const REACH_FRESH_MS = 90 * 1000;   // an older check is no check (Control Room asleep or stuck)
+const REACH_FRESH_MS = 90 * 1000;   // an older check is no check (Switchboard asleep or stuck)
 
 function parse(url) {
   try { const u = new URL(String(url)); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; }

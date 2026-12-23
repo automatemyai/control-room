@@ -24,7 +24,7 @@ function fakeList(now) {
     row({ id: "com.example.sample-tested", name: "Sample listing bills", health: "tested", group: "tested", lastRun: now - 40 * HOUR,
       schedule: "The 2nd of each month and Mondays · 9:35 AM", note: "Fixed: test run ok Tue 7:20 AM; first real run Mon Nov 9 9:35 AM",
       line: "Fixed: test run ok Tue 7:20 AM; first real run Mon Nov 9 9:35 AM", owner: "C" }),
-    row({ id: "control-room.selfcheck", name: "Control Room self-check", health: "failed", group: "look", app: true, owner: "H", ask, hasLogs: false,
+    row({ id: "control-room.selfcheck", name: "Switchboard self-check", health: "failed", group: "look", app: true, owner: "H", ask, hasLogs: false,
       purpose: "Weekly check that Claude Code output still reads.", lastRun: now - 7 * HOUR, schedule: "Mon 3:30 AM, and after a Claude Code update",
       line: "12:52 PM · not running", why: "1 check needs a look", problems: [{ name: "Start files within their caps", items: [
         { label: "handoff/b.md", value: "4,635 of 4,000" }, { label: "handoff/c.md", value: "4,152 of 4,000" }, { label: "context/e.md", value: "11,083 of 11,000" }] }] }),

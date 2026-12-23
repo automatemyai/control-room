@@ -1,7 +1,7 @@
 "use strict";
 // The background restarter's launchd job (SPEC "Background restarter"): installed only on the user's yes (first open or
 // Settings › Quit and restart), taken out on their no. Label <appIdPrefix>.restarter in ~/Library/LaunchAgents; it runs
-// src/bin/restarter.js with this app's own binary as node every minute. Control Room itself never restarts an agent in
+// src/bin/restarter.js with this app's own binary as node every minute. Switchboard itself never restarts an agent in
 // the background. A Mac whose config names watchdogDir has its own lanes watchdog: there the job runs only as the
 // plan-only shadow run (config restarterShadow; main.js reconciles it, the setting never does).
 // deps (tests pass fakes): { home, appDir, execPath, cfg, uid, run(bin, args) → Promise<stdout>,
@@ -26,7 +26,7 @@ function createRestarterJob(d) {
 
   // Install (or bring up to date: the app moved, or its binary did) and load. → { ok, error? }
   async function on() {
-    if (runsFromTempPlace(d.appDir)) return { ok: false, error: "Drag Control Room to Applications, then open it from there." };
+    if (runsFromTempPlace(d.appDir)) return { ok: false, error: "Drag Switchboard to Applications, then open it from there." };
     const text = body(), same = readPlist() === text;
     try {
       d.files.mkdir(stateDir);

@@ -79,7 +79,7 @@ function blockHtml(b) {
     case "ran": return ranHtml(b);
     case "sent": return sentHtml(b);
     case "user": { // his attachments' trailing lines: hidden, thumbnails above his words (files.js fcHisInner)
-      // Control Room's "re your question" first line is not his words: a quiet line above the bubble (CRFold.askSplit).
+      // Switchboard's "re your question" first line is not his words: a quiet line above the bubble (CRFold.askSplit).
       const as = CRFold.askSplit(b.text); if (as) return askTurnHtml(blockHtml({ ...b, text: as.text }), as);
       const ht = CRFiles.hisTail(b.text);
       // A waiting message (caption, Send now) keeps its words in .me-text with or without files, so the caption and
@@ -585,7 +585,7 @@ function syncJump(k) {
 }
 
 // ---------- "↑ You": a pill beside the jump button while his last message is more than a screen above the view ----------
-// The block this log holds, else what Control Room kept (rec(k).lastAsk, lib/lastask.js): a jump target the phone pages
+// The block this log holds, else what Switchboard kept (rec(k).lastAsk, lib/lastask.js): a jump target the phone pages
 // to, or his words and the reply for a card when the chat no longer holds them.
 function youJumpHtml(k) {
   return `<button class="you-jump" data-youjump="${esc(k)}" title="Jump to your last message" aria-label="Jump to your last message" tabindex="-1">${ICON.arrowUp}<span class="you-l">You</span></button>`;

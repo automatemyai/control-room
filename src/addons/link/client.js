@@ -1,5 +1,5 @@
 "use strict";
-// The link's calling side, in main (SPEC "Linked Control Rooms"): for each saved peer, one event stream to that Mac's
+// The link's calling side, in main (SPEC "Linked Switchboards"): for each saved peer, one event stream to that Mac's
 // link door and a read of its snapshot when it says its state moved. What the picker shows of a linked Mac (online,
 // last seen, how many agents wait on the user) comes from here; a linked Mac's agents never enter this Mac's own list.
 // Offline is each Mac's own call: no beat for 30 s. Back online: the snapshot is read again, whole, never replayed.
@@ -379,11 +379,11 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // The user typed, on this Mac, the code the other Mac shows. → { ok: true, name } · { ok: false, error }
   async function pairWith(host, code) {
     const mine = me();
-    if (!L.validHost(host) || host === mine.host) return { ok: false, error: "That isn't another Mac's Control Room address." };
+    if (!L.validHost(host) || host === mine.host) return { ok: false, error: "That isn't another Mac's Switchboard address." };
     const there = { host, key: "" };
     let r;
     try { r = await post(`${base(there)}/link/pair`, null, { code: L.normCode(code), name: mine.name, host: mine.host }); }
-    catch { return { ok: false, error: "That Mac didn't answer. Is Control Room open on it?" }; }
+    catch { return { ok: false, error: "That Mac didn't answer. Is Switchboard open on it?" }; }
     const b = r.body;
     if (r.status !== 200 || !b || b.ok !== true) return { ok: false, error: (b && typeof b.error === "string" && b.error) || "That Mac refused the link." };
     const peer = L.parsePeer({ name: b.name, host, key: b.key });

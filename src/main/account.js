@@ -1,6 +1,6 @@
 "use strict";
 // Claude account switch (SPEC "Account switch"; the user, 2026-11-05: "The switch has to properly move all the lanes
-// over and make sure remote control etc is on"). Control Room swaps the sign-in; the project's lane watchdog (launchd, every
+// over and make sure remote control etc is on"). Switchboard swaps the sign-in; the project's lane watchdog (launchd, every
 // 60 s) notices the new account in `claude auth status` and restarts every tmux lane on it, Remote Control on,
 // Integrator last. This file never restarts a lane: it asks, swaps, guards and watches.
 // - Prepare (the user's click or tap): every running lane gets SWITCH_NOTE through the broadcast path; each answer is read
@@ -8,7 +8,7 @@
 // - Swap: when every running lane said "Ready to switch." (a switch prepared on the Mac), or on the user's "Switch now" (the
 //   Mac's click, or the phone's tap with a Face ID assertion bound to this switch's token). The live and parked
 //   keychain items exchange their blobs and the two .claude.json files their oauthAccount blocks; both blobs are kept
-//   first in Control Room's own items ("Control Room · Claude <email>"). Any failure puts both back.
+//   first in Switchboard's own items ("Switchboard · Claude <email>"). Any failure puts both back.
 // - Guard and watch: a process still on the old account can refresh and write it back. Until the switch ends, the
 //   live item and ~/.claude.json are re-read; the old account's write is undone (its fresh blob parked) and counted.
 //   Each lane: restarted (a new pid for its session id), Remote Control (bridgeSessionId), on the new account.
@@ -242,7 +242,7 @@ function createAccountSwitch(d) {
     readAccounts();
     const live = liveAccount(), target = parkedFor(String(email || ""));
     if (!live) return fail("Can't tell which account is signed in (no oauthAccount in ~/.claude.json).");
-    if (!target) return fail(`${email || "That account"} is not signed in on this Mac for Control Room to switch to.`);
+    if (!target) return fail(`${email || "That account"} is not signed in on this Mac for Switchboard to switch to.`);
     // At Confirm: the account it moves to must answer a real request (asked before any lane hears of a switch).
     if (checking) return fail("Already checking that sign-in.");
     checking = true;
@@ -468,7 +468,7 @@ function createAccountSwitch(d) {
       if (!L.blobOk(parkBlob)) throw new Error(`The sign-in for ${mine.to} is missing or unreadable. Nothing changed.`);
       const liveText = files.read(live.file), parkText = files.read(park.file);
       if (L.emailOf(liveText) !== mine.from || L.emailOf(parkText) !== mine.to) throw new Error("The accounts moved since Prepare. Nothing changed; open the switch again.");
-      // Rollback copies first: whatever happens next, either sign-in can be put back from Control Room's own items.
+      // Rollback copies first: whatever happens next, either sign-in can be put back from Switchboard's own items.
       await kc.write(L.copyService(mine.to), parkAcct, parkBlob);
       await kc.write(L.copyService(mine.from), liveAcct, liveBlob);
       // A token refresh can land between the first read and now: carry the newest live sign-in.
@@ -565,7 +565,7 @@ function createAccountSwitch(d) {
           guard.expectedFp = L.fingerprint(cur); guard.expiresAt = L.blobExpires(cur);
           if (!guard.warned) {
             guard.warned = true;
-            mine.warnings.push(`The live sign-in was refreshed during the switch, close to its expiry; Control Room took it as ${mine.toShort}'s own refresh. If ${ww().a} reports ${mine.fromShort}, switch again.`);
+            mine.warnings.push(`The live sign-in was refreshed during the switch, close to its expiry; Switchboard took it as ${mine.toShort}'s own refresh. If ${ww().a} reports ${mine.fromShort}, switch again.`);
           }
         }
       } catch (e) { log(`guard: keychain check failed: ${String(e && e.message || e)}`); }
@@ -643,7 +643,7 @@ function createAccountSwitch(d) {
     const v = flushView();
     if (!v || v.phase !== "running") return fail("No flush is running.");
     readAccounts();
-    if (!parkedFor(String(email || ""))) return fail(`${email || "That account"} is not signed in on this Mac for Control Room to switch to.`);
+    if (!parkedFor(String(email || ""))) return fail(`${email || "That account"} is not signed in on this Mac for Switchboard to switch to.`);
     return { ok: true, view: v };
   }
   function doArm(email, door) {
@@ -724,7 +724,7 @@ function createAccountSwitch(d) {
     const title = a.title || "the flush";
     d.store.set("accountArmed", null); armClock = null; armWait = "";
     if (!live || !target) {
-      const why = !live ? "can't tell which account is signed in (no oauthAccount in ~/.claude.json)." : `${a.to} is not signed in on this Mac for Control Room to switch to.`;
+      const why = !live ? "can't tell which account is signed in (no oauthAccount in ~/.claude.json)." : `${a.to} is not signed in on this Mac for Switchboard to switch to.`;
       d.store.set("accountArmError", `The switch after ${title} didn't start: ${why}`);
       changed();
       return;
@@ -761,7 +761,7 @@ function createAccountSwitch(d) {
   let signinRun = null;
   function signInStart(email) {
     const a = accounts.find((x) => x.email === email);
-    if (!a) return fail("That account isn't one Control Room knows.");
+    if (!a) return fail("That account isn't one Switchboard knows.");
     return runSignIn(a.slot, email, false);
   }
   // "Add an account" (his yes 2026-12-09): a fresh folder (d.newParkedDir), the same sign-in card, and only once the
@@ -805,7 +805,7 @@ function createAccountSwitch(d) {
           d.rememberParked(slot.dir);
           if (!slots.some((s) => s.dir === slot.dir)) slots.push(slot);
           mine.phase = "done";
-        } catch (e) { mine.phase = "failed"; mine.error = `Signed in, but Control Room couldn't keep it (${String(e && e.message || e)}).`; }
+        } catch (e) { mine.phase = "failed"; mine.error = `Signed in, but Switchboard couldn't keep it (${String(e && e.message || e)}).`; }
       }
       else mine.phase = "done";
       log(`${adding ? "add" : "sign-in"} for ${mine.short}: ${mine.phase}`);

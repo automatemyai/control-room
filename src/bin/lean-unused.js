@@ -112,7 +112,7 @@ async function main() {
   fs.renameSync(`${file}.tmp`, file);
   const back = fs.readFileSync(file, "utf8");
   if (back !== next) { process.stderr.write("FAILED: the file read back differently\n"); process.exit(1); }
-  process.stdout.write(`WROTE ${file}: ${u.servers.length} connectors off, ${u.deny.length} tools denied (${u.sessions} sessions, ${u.days} days). Control Room installs it at its next start.\n`);
+  process.stdout.write(`WROTE ${file}: ${u.servers.length} connectors off, ${u.deny.length} tools denied (${u.sessions} sessions, ${u.days} days). Switchboard installs it at its next start.\n`);
 }
 
 // --agent <key>: that agent's own block, from its folder's transcripts only.
@@ -162,7 +162,7 @@ async function agentMode(key, write, now, since) {
   fs.renameSync(`${cfgFile}.tmp`, cfgFile);
   if (fs.readFileSync(cfgFile, "utf8") !== text) { process.stderr.write("FAILED: config.json read back differently\n"); process.exit(1); }
   const n = (block.permissions ? block.permissions.deny.length : 0), sv = (block.deniedMcpServers || []).length, pl = Object.keys(block.enabledPlugins || {}).length;
-  process.stdout.write(`WROTE ${cfgFile} leanStart.agents.${key}: ${sv} connectors off, ${n} tools denied, ${pl} plugins off (${u.sessions} sessions, ${u.days} days). Control Room installs its file within seconds; the agent moves onto it when idle.\n`);
+  process.stdout.write(`WROTE ${cfgFile} leanStart.agents.${key}: ${sv} connectors off, ${n} tools denied, ${pl} plugins off (${u.sessions} sessions, ${u.days} days). Switchboard installs its file within seconds; the agent moves onto it when idle.\n`);
 }
 
 main().catch((e) => { process.stderr.write(`FAILED: ${String((e && e.message) || e)}\n`); process.exit(1); });

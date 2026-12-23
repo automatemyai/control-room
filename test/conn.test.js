@@ -19,7 +19,7 @@ test("backoff goes 2 s, 4 s, 8 s, 16 s, then stays at 30 s", () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9, 50].map(C.backoff), [2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000]);
 });
 
-test("classify tells the Mac unreachable, Control Room down, signed out and the phone offline apart", () => {
+test("classify tells the Mac unreachable, Switchboard down, signed out and the phone offline apart", () => {
   assert.equal(C.classify({ threw: true }), "net");              // asleep, gone, or Tailscale off on the phone
   assert.equal(C.classify({ threw: true, phoneOnline: false }), "phone");
   assert.equal(C.classify({ status: 502 }), "app");               // Tailscale answered; nothing on the port
@@ -27,7 +27,7 @@ test("classify tells the Mac unreachable, Control Room down, signed out and the 
   assert.equal(C.classify({ status: 504 }), "app");
   assert.equal(C.classify({ status: 401 }), "signedout");
   assert.equal(C.classify({ status: 200 }), "ok");
-  assert.equal(C.classify({ status: 403 }), "ok");                // Control Room itself answered
+  assert.equal(C.classify({ status: 403 }), "ok");                // Switchboard itself answered
 });
 
 test("online → offline → online: the first failure starts the clock, later ones only back off, ok says Back once", () => {
@@ -71,7 +71,7 @@ test("the banner: reconnecting words per reason, Why? only after 2 minutes, Back
   const s = C.step(C.initial(), { type: "fail", reason: "net" }, 0);
   assert.deepEqual(C.bannerOf(s, 60000), { text: "Can't reach your Mac · reconnecting…", why: false, tone: "off" });
   assert.equal(C.bannerOf(s, C.WHY_AFTER_MS).why, true);
-  assert.match(C.bannerOf({ ...s, reason: "app" }, C.GRACE_MS).text, /^Control Room isn't answering/);
+  assert.match(C.bannerOf({ ...s, reason: "app" }, C.GRACE_MS).text, /^Switchboard isn't answering/);
   assert.match(C.bannerOf({ ...s, reason: "phone" }, C.GRACE_MS).text, /^This phone is offline/);
   assert.equal(C.bannerOf(C.initial(), 0), null);
   assert.equal(C.bannerOf(C.step(s, { type: "ok" }, C.GRACE_MS), C.GRACE_MS).text, "Back");

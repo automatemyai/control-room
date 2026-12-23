@@ -122,13 +122,13 @@ function powerValue(s) {
 // Closing the window (SPEC "Menu bar icon" › "A Mac with a window"): the app setting whenClosed. Unset or unknown =
 // keep running in the menu bar. Mac only; nothing to do with the agents' two choices below.
 const closePick = (s) => (s && s.whenClosed === "quit" ? "quit" : "menubar");
-const closeGroup = () => ["When I close the window", "whenClosed", [["menubar", "Keep running in the menu bar", ""], ["quit", "Quit Control Room", ""]]];
+const closeGroup = () => ["When I close the window", "whenClosed", [["menubar", "Keep running in the menu bar", ""], ["quit", "Quit Switchboard", ""]]];
 // The page's two groups: [heading, setting, [[value, label, why]]]. w: CRUi.agentWords() (unset = agents).
 function powerGroups(w) {
   const many = (w && w.many) || "agents", M = many[0].toUpperCase() + many.slice(1);
   return [
-    ["When Control Room quits", "lanesWhenQuit", [["keep", `Keep ${many} running`, ""], ["stop", `Stop ${many}`, ""]]],
-    ["After this Mac restarts", "lanesAfterRestart", [["resume", `Start ${many} on their own`, ""], ["wait", "Wait until Control Room opens", ""]]],
+    ["When Switchboard quits", "lanesWhenQuit", [["keep", `Keep ${many} running`, ""], ["stop", `Stop ${many}`, ""]]],
+    ["After this Mac restarts", "lanesAfterRestart", [["resume", `Start ${many} on their own`, ""], ["wait", "Wait until Switchboard opens", ""]]],
   ];
 }
 
@@ -163,13 +163,13 @@ function rcAgentsValue(pick, keys) {
 }
 // The section row's words for it (the phone, where the page holds nothing else).
 const rcValue = (pick) => (pick.app !== "off" ? "Claude app on" : "Claude app off");
-// w: CRUi.agentWords(). quitKeep: Quit and restart keeps agents running once Control Room is closed.
+// w: CRUi.agentWords(). quitKeep: Quit and restart keeps agents running once Switchboard is closed.
 function rcWords(w, quitKeep) {
   const many = (w && w.many) || "agents", M = many[0].toUpperCase() + many.slice(1);
   return {
     head: "Claude app", label: "Reachable from the Claude app",
-    why: `Open any of your ${many} at claude.ai or in the Claude phone app, even when Control Room is closed.`,
-    alone: quitKeep ? `Your ${many} keep running while Control Room is closed, but you can't reach them until it reopens.` : "",
+    why: `Open any of your ${many} at claude.ai or in the Claude phone app, even when Switchboard is closed.`,
+    alone: quitKeep ? `Your ${many} keep running while Switchboard is closed, but you can't reach them until it reopens.` : "",
     agents: M, agentsHead: `Reachable from the Claude app`, next: "Each one changes the next time it starts or restarts.",
   };
 }

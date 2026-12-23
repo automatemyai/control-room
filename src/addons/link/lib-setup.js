@@ -10,13 +10,13 @@ const { TMUX_SESSION, looksLikeClaude } = require("../../lib/agents");
 // The steps, in order. `id` is what a step is called everywhere (the command's own lines, the keeper's link.md).
 const STEPS = [
   { id: "tailscale", title: "Tailscale is on and signed in" },
-  { id: "serve", title: "This Mac's private https address reaches Control Room" },
+  { id: "serve", title: "This Mac's private https address reaches Switchboard" },
   { id: "name", title: "What you call this Mac" },
-  { id: "hooks", title: "Let Control Room see what each agent is doing" },
+  { id: "hooks", title: "Let Switchboard see what each agent is doing" },
   { id: "agents", title: "Which agents on this Mac to show" },
   { id: "restarter", title: "Bring agents back when they stop or the Mac restarts" },
   { id: "config", title: "Save the settings (no window, linking on)" },
-  { id: "start", title: "Start Control Room with no window, now and at every login" },
+  { id: "start", title: "Start Switchboard with no window, now and at every login" },
   { id: "pair", title: "Link to your other Mac" },
 ];
 
@@ -29,7 +29,7 @@ function tailnetOf(stdout) {
   return { state: typeof j.BackendState === "string" ? j.BackendState : null, host: hostName({ h: dns }, "h") };
 }
 
-// `tailscale serve status` → does https://<host> (the default port, no path) go to Control Room's port?
+// `tailscale serve status` → does https://<host> (the default port, no path) go to Switchboard's port?
 function serveOk(text, host) {
   if (!host) return false;
   const lines = String(text || "").split("\n");
@@ -65,8 +65,8 @@ function panesOf(text) {
   return out;
 }
 
-// The tmux sessions with an agent running, in tmux's order → { names: Control Room can watch them, odd: it can't
-// (a name config tmuxSession refuses) }. An agent made before Control Room sits in whatever session its owner chose.
+// The tmux sessions with an agent running, in tmux's order → { names: Switchboard can watch them, odd: it can't
+// (a name config tmuxSession refuses) }. An agent made before Switchboard sits in whatever session its owner chose.
 function sessionsOf(wins) {
   const names = [], odd = [];
   for (const w of wins) {
@@ -102,7 +102,7 @@ const takenOf = (wins, session, roster) => new Set([...rosterKeys(roster), ...(A
 // Why a typed window name can't be a key, in words; "" = it can.
 function keyRefusal(typed, taken) {
   if (!KEY.test(typed || "")) return "Letters, digits, _ and - only; at most 32.";
-  if (typed === "Inbox") return "Inbox is Control Room's own name.";
+  if (typed === "Inbox") return "Inbox is Switchboard's own name.";
   if (taken && taken.has(typed)) return `"${typed}" is taken here.`;
   return "";
 }
@@ -134,7 +134,7 @@ function mergeConfig(cfg, { host, name, restarter, rows, session }) {
 
 // What stops setup before anything is written, in words; "" = go on.
 function refusal(cfg) {
-  if (cfg && typeof cfg === "object" && typeof cfg.watchdogDir === "string" && cfg.watchdogDir) return "This Mac has its own program that restarts agents (config watchdogDir). Set it up from its Control Room window instead.";
+  if (cfg && typeof cfg === "object" && typeof cfg.watchdogDir === "string" && cfg.watchdogDir) return "This Mac has its own program that restarts agents (config watchdogDir). Set it up from its Switchboard window instead.";
   return "";
 }
 
@@ -145,7 +145,7 @@ function tooOld(min, have) {
   const parts = (v) => { const m = /^\s*(\d+)(?:\.(\d+))?/.exec(String(v == null ? "" : v)); return m ? [Number(m[1]), Number(m[2] || 0)] : null; };
   const a = parts(min), b = parts(have);
   if (!a || !b || b[0] > a[0] || (b[0] === a[0] && b[1] >= a[1])) return "";
-  return `Control Room needs macOS ${a[1] ? `${a[0]}.${a[1]}` : a[0]} or newer. This Mac has macOS ${plain(String(have).trim()).slice(0, 20)}. Nothing was changed.`;
+  return `Switchboard needs macOS ${a[1] ? `${a[0]}.${a[1]}` : a[0]} or newer. This Mac has macOS ${plain(String(have).trim()).slice(0, 20)}. Nothing was changed.`;
 }
 
 // ---- The first-open page's "This Mac only runs agents" (SPEC "First open" › The question; main/onboard.js) ----
@@ -155,14 +155,14 @@ function tooOld(min, have) {
 // { bundle (bundleOf), temp (runs from a disk image), cfg, ts (Tailscale's binary, "" = none), net (tailnetOf),
 //   serve (`tailscale serve status`) }
 function problemOf({ bundle, temp, cfg, ts, net, serve }) {
-  if (!bundle || temp) return "Drag Control Room to Applications, then open it from there.";
+  if (!bundle || temp) return "Drag Switchboard to Applications, then open it from there.";
   if (cfg && typeof cfg === "object" && typeof cfg.watchdogDir === "string" && cfg.watchdogDir) return "This Mac has its own program that restarts agents (config watchdogDir), so it keeps its window.";
   if (!ts) return "Tailscale isn't on this Mac. Install it and sign in to the same Tailscale account as your other Mac.";
   const n = net || {};
   if (n.state === "NeedsLogin") return "Tailscale is signed out. Sign in from its menu.";
   if (n.state !== "Running") return "Tailscale is off. Turn it on from its menu.";
   if (!n.host) return "This Mac has no private https name yet. Turn on MagicDNS and HTTPS certificates in Tailscale's admin page.";
-  if (serveTaken(serve, n.host)) return `https://${n.host} already goes somewhere else on this Mac, so Control Room can't use it.`;
+  if (serveTaken(serve, n.host)) return `https://${n.host} already goes somewhere else on this Mac, so Switchboard can't use it.`;
   return "";
 }
 
@@ -206,7 +206,7 @@ function picksOf(wins, session, roster, picks) {
 }
 
 // The start-at-login job (main/loginjob.js): it opens the app, hidden, once at each login. launchd keeps nothing
-// alive: a Control Room the user quit stays quit until the next login.
+// alive: a Switchboard the user quit stays quit until the next login.
 const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 // flags: what `open` is given before -a (the default opens hidden, for a Mac with no window).
 function loginPlist({ label, bundle, flags = ["-g", "-j"] }) {

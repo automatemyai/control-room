@@ -7,7 +7,7 @@
 //    theme colors, icons; all of them public files the server hands out without a session, none holding data),
 //    versioned by VERSION (the server stamps it from the build and the files' bytes). Nothing else is ever cached: no
 //    API answer, no page of the app, no transcript. A page load ("/") always goes to the Mac first; only when the Mac
-//    can't be reached (the fetch fails or times out, or Tailscale answers 502/503/504 because Control Room isn't
+//    can't be reached (the fetch fails or times out, or Tailscale answers 502/503/504 because Switchboard isn't
 //    listening) does the cached offline screen answer, and it re-checks the Mac and reloads; the real page and the
 //    sign-in check then come from the Mac as before.
 // 3. Direct mode only (SPEC "One phone, every Mac directly"; the server stamps DIRECT true where config phoneDirect is
@@ -138,7 +138,7 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   self.addEventListener("push", (e) => {
     let p = {};
     try { p = e.data ? e.data.json() : {}; } catch { p = {}; }
-    const title = String(p.title || "Control Room").slice(0, 80);
+    const title = String(p.title || "Switchboard").slice(0, 80);
     const open = OPEN.test(String(p.open || "")) ? p.open : "";
     // The Mac that sent it (push.js `mac`): a tap opens that Mac (SPEC "Each Mac sends its own alerts").
     const mac = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(String(p.mac || "")) ? p.mac : "";

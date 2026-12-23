@@ -72,7 +72,7 @@ function currentIndex(run) {
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-// One open run → its strip. o: { now, leadTurnAt (the lead's last finished turn, ms; null when Control Room does
+// One open run → its strip. o: { now, leadTurnAt (the lead's last finished turn, ms; null when Switchboard does
 // not know the lead: then now), mtime (the file's, when it states no updated_at) }.
 //   name   "Release · 4.2"            the workflow's name and the run (its title, else its id)
 //   pos    "Step 5 of 11"             the current step's place

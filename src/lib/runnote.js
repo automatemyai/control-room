@@ -88,19 +88,19 @@ function noteText(out, who) {
   const more = ` ${who} can send you the full output if you need it.`;
   if (out.steps && out.steps.length >= 2) {
     const steps = stepsOf(out), n = steps.length, bad = steps.find((s) => s.cls === "bad");
-    if (out.status === "done" && out.exit === 0 && !bad) return `${who} ran your ${n} commands from Control Room: all OK${inT}.`;
+    if (out.status === "done" && out.exit === 0 && !bad) return `${who} ran your ${n} commands from Switchboard: all OK${inT}.`;
     const parts = splitOutput(out.text, n);
     if (bad) {
       const skipped = steps.filter((s) => s.cls === "skip").length;
-      return `${who} ran your ${n} commands from Control Room: command ${bad.n} failed (exit ${out.stepExits[bad.n - 1]})${inT}: ${quoteHead(bad.command)}` +
+      return `${who} ran your ${n} commands from Switchboard: command ${bad.n} failed (exit ${out.stepExits[bad.n - 1]})${inT}: ${quoteHead(bad.command)}` +
         `${skipped ? `; ${skipped} after it skipped` : ""}. Last ${TAIL_LINES} lines of it (secrets masked):${block(tailOf(parts[bad.n - 1]))}\n\n${more.trim()}`;
     }
-    return `${who} ran your ${n} commands from Control Room: the window closed before they finished (no exit code)${inT}. Last ${TAIL_LINES} lines (secrets masked):${block(tailOf(out.text))}\n\n${more.trim()}`;
+    return `${who} ran your ${n} commands from Switchboard: the window closed before they finished (no exit code)${inT}. Last ${TAIL_LINES} lines (secrets masked):${block(tailOf(out.text))}\n\n${more.trim()}`;
   }
   const cmd = quoteHead(out.command || out.head);
-  if (out.status === "done" && out.exit === 0) return `${who} ran ${cmd} from Control Room: OK (exit 0)${inT}.`;
+  if (out.status === "done" && out.exit === 0) return `${who} ran ${cmd} from Switchboard: OK (exit 0)${inT}.`;
   const how = out.status === "done" ? `failed (exit ${out.exit})` : "the window closed before it finished (no exit code)";
-  return `${who} ran ${cmd} from Control Room: ${how}${inT}. Last ${TAIL_LINES} lines (secrets masked):${block(tailOf(out.text))}\n\n${more.trim()}`;
+  return `${who} ran ${cmd} from Switchboard: ${how}${inT}. Last ${TAIL_LINES} lines (secrets masked):${block(tailOf(out.text))}\n\n${more.trim()}`;
 }
 
 // ---------- the note's life ----------

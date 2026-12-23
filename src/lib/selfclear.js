@@ -66,7 +66,7 @@ function contextTokens(lines) {
   return null;
 }
 
-// Control Room's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
+// Switchboard's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
 // WAKE_LINE —, a refusal) and the button tag before them; tagged ("[Cleared] …", 12-16) or the untagged lines before.
 const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[Control Room · [^\]\n]*\])\s*\n\s*)?(\[Control Room · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
@@ -106,7 +106,7 @@ function projectFor(projects, cwd) {
 // What one session's bands are measured against: its listed project's band list, else the clear point. Pass it as
 // advice/band/bands' clearAt.
 const scaleFor = (sc, project) => (project && project.bands) || (sc && sc.clearAt) || DEFAULT_CLEAR_AT;
-// The note an agent writes before it clears: Control Room's folder, or the listed project's pattern.
+// The note an agent writes before it clears: Switchboard's folder, or the listed project's pattern.
 function notePathFor({ home, name, project = null }) {
   if (!name) return null;
   if (!project) return `${home}/.control-room/handoff/${name}.md`;
@@ -368,16 +368,16 @@ function paneOwner(records, { ttys = new Map(), paneTty = "", keepPid = 0 } = {}
   return best;
 }
 
-// Every line Control Room types into a pane starts "[Tag] " (his 2:38 PM CST 12-16); the chat draws it as a quiet line.
+// Every line Switchboard types into a pane starts "[Tag] " (his 2:38 PM CST 12-16); the chat draws it as a quiet line.
 const WAKE_LINE = "[Cleared] Read your handoff note and continue.";
-// The same wake as Control Room types it itself (a fresh restart, main.js): the label line, then the words (his 12-17).
+// The same wake as Switchboard types it itself (a fresh restart, main.js): the label line, then the words (his 12-17).
 const CR_WAKE_LINE = "[Control Room · automatic: Cleared]\nRead your handoff note and continue.";
 // Typed instead when the user is waiting (userWaiting), whatever the note's line 1 says.
 const REPLY_WAKE_LINE = "[Cleared] The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 // The same, as hooks/cr-clear.mjs types it: the label line first (his 12-17).
 const CR_REPLY_WAKE_LINE = "[Control Room · automatic: Cleared]\nThe user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 
-// The wake Control Room types, naming who was cleared and its note (his 12-18: lane A, cleared at 11:25 AM, read
+// The wake Switchboard types, naming who was cleared and its note (his 12-18: lane A, cleared at 11:25 AM, read
 // lane H's note as its own, because the wake named no one). `who` = the agent's window name, `note` = its note path,
 // shown relative to `dir` when inside it. Either missing = the unnamed line above (old readers still match it).
 function crWakeLine({ who, note, dir, waiting = false } = {}) {

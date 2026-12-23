@@ -1117,7 +1117,7 @@
       for (const c of app.children) if (c !== layer) c.inert = true;
       root.classList.add("aq-tank");
       tankBar = document.createElement("button"); tankBar.type = "button"; tankBar.className = "aq-tankbar";
-      tankBar.setAttribute("aria-label", "Back to Control Room"); tankBar.innerHTML = "<i></i><span>Back</span>";
+      tankBar.setAttribute("aria-label", "Back to Switchboard"); tankBar.innerHTML = "<i></i><span>Back</span>";
       tankBar.onclick = () => tankOff();
       document.body.appendChild(tankBar);
       fg.style.filter = "none";

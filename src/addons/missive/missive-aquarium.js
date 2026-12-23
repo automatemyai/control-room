@@ -2,9 +2,9 @@
 // Orchestrates the one tank. Only launch(), wired to the user's button, starts or quits anything. The timer merely
 // updates a 0600 stylesheet for an already-running holder and reads two window rectangles: through CoreGraphics every
 // TICK_MS (the only read that says both are on this desktop, and Missive's rectangle), and between those reads
-// Control Room's own from Electron (ownBounds).
-// A fish leaves Control Room only while the holder lives and both windows share an edge (MA.sideOf): otherwise a trip
-// would hide it from Control Room with nowhere to swim. A trip starts in Control Room: its fish swims to the edge at its
+// Switchboard's own from Electron (ownBounds).
+// A fish leaves Switchboard only while the holder lives and both windows share an edge (MA.sideOf): otherwise a trip
+// would hide it from Switchboard with nowhere to swim. A trip starts in Switchboard: its fish swims to the edge at its
 // own pace, the renderer says gone(key) when it is past it, and only then does Missive's copy swim in (no word in OUT_S:
 // the trip is called off). The sheet is written only when what it draws changes, and every animation in it is named for the thing it
 // moves with its delay frozen at that thing's first write (SPEC item 7 "Stable names"), so a rewrite restarts only
@@ -23,8 +23,8 @@ const MS = require("./lib-scenes");
 const A = require("../../lib/aquarium");
 const WX = require("../../lib/aquariumweather");
 
-// The longest Control Room's fish may take to swim out. Past it the trip is called off and the fish stays home: Missive's
-// copy never enters while Control Room still draws the fish (that was two copies of one fish, then Control Room's
+// The longest Switchboard's fish may take to swim out. Past it the trip is called off and the fish stays home: Missive's
+// copy never enters while Switchboard still draws the fish (that was two copies of one fish, then Switchboard's
 // vanished at the edge: ruled 2026-11-13; a 20 px/s fish needs over 45 s to cross a wide window).
 const OUT_S = 120;
 const TICK_MS = 3000;
@@ -38,17 +38,17 @@ const PROPOSAL_MAX = 64 * 1024;
 // a move of CHASE_PX counts as his cursor being live (for CHASE_LIVE_MS), and with no fish visiting sends one over (at
 // most every CHASE_GAP_MS). A visiting fish is re-steered at a live cursor at most every RESTEER_MS, and only when it
 // is not chasing yet or the cursor is RESTEER_PX from where its path already heads (each re-steer is a new animation).
-// ONE tank (ruled 2026-11-13): the fish following his pointer in Control Room is the one that crosses
+// ONE tank (ruled 2026-11-13): the fish following his pointer in Switchboard is the one that crosses
 // (follow(): the renderer names it as the pointer leaves; good for FOLLOW_MS, no CHASE_GAP_MS wait), and it keeps
 // following in Missive about a second or two behind (500 ms reads, 1.5 s re-steers; 1 s and 3 s before).
 const CHASE_MS = 500, CHASE_PX = 12, CHASE_LIVE_MS = 6000, CHASE_GAP_MS = 20 * 1000, RESTEER_MS = 1500, RESTEER_PX = 40, FOLLOW_MS = 2500;
-const SEEN_L = 2;      // Control Room gets the path's samples within this many body lengths of its window
+const SEEN_L = 2;      // Switchboard gets the path's samples within this many body lengths of its window
 // The holder applies a new sheet about this long after it is written (its 100 ms poll plus the pipe): every frozen
 // delay starts that much further along.
 const APPLY_LEAD_S = 0.1;
 // A layout change during a visit (round 1c, slice 3; SPEC item 7 "When the windows move"): acted on once the layout
-// has been still STILL_MS (a drag passes through many layouts). A sunk fish grows back out in Control Room HOME_WAIT_MS
-// after its dot is gone; Control Room is told of that return for RETURN_MS.
+// has been still STILL_MS (a drag passes through many layouts). A sunk fish grows back out in Switchboard HOME_WAIT_MS
+// after its dot is gone; Switchboard is told of that return for RETURN_MS.
 const STILL_MS = 700, HOME_WAIT_MS = 1200, RETURN_MS = 6000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const QUIT_WAIT_MS = 10000, QUIT_POLL_MS = 200;   // launch(): how long the old Missive gets to quit, and how often we look
@@ -96,11 +96,11 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
     if (need === 1) { for (let i = MA.MAX_FISH - 1; i >= 0; i--) if (!taken.has(i)) return i; return -1; }
     for (let i = 0; i + need <= MA.MAX_FISH; i++) { let free = true; for (let k = 0; k < need; k++) if (taken.has(i + k)) free = false; if (free) return i; }
     return -1; }
-  // A plain trip's swim is simulated when Missive's copy enters (MA.simulateTrip), from where Control Room's copy is
-  // (from: { x, fromBottom, vx, vy, faceA, near } as its nose reaches the edge: x in Control Room's px, fromBottom its
+  // A plain trip's swim is simulated when Missive's copy enters (MA.simulateTrip), from where Switchboard's copy is
+  // (from: { x, fromBottom, vx, vy, faceA, near } as its nose reaches the edge: x in Switchboard's px, fromBottom its
   // DRAWN height above the window's bottom, faceA its drawn turn, near: its chat is open; none for a
-  // fish only Missive draws). The path is in Missive's px; v.ox, v.oy turn it into Control Room's (x + ox, its layer's
-  // height + oy + y), where Control Room's copy plays it too (trip()). Both windows' bottoms carry the sand.
+  // fish only Missive draws). The path is in Missive's px; v.ox, v.oy turn it into Switchboard's (x + ox, its layer's
+  // height + oy + y), where Switchboard's copy plays it too (trip()). Both windows' bottoms carry the sand.
   // at: where()'s { x, y, vx, vy, near, flip, t } in Missive's px, where a re-steered trip is now: the new path goes on
   // from its drawn turn and its bob clock, so nothing snaps. A cursor that moved in the last CHASE_LIVE_MS is chased
   // (v.aim: the point this path chases, else null).
@@ -157,10 +157,10 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
       const plan = MA.planTrip(bounds, m.lane || m.partner, random); if (!plan) continue;
       const id = m.lane || `meet:${t}:${meets.indexOf(m)}`;
       trips.set(id, { ...entry, side: plan.side, y: plan.y, duration: MS.MEET_S, started: t, entered: 0, ends: Infinity, cr: !!m.lane, slot });
-      if (!m.lane) enter(trips.get(id), t);    // nothing in Control Room to swim out first
+      if (!m.lane) enter(trips.get(id), t);    // nothing in Switchboard to swim out first
       meets.splice(meets.indexOf(m), 1); return true; }
     return false; }
-  // A new proposal file (not one there when Control Room started): its thread's fish brings it to the edge.
+  // A new proposal file (not one there when Switchboard started): its thread's fish brings it to the edge.
   function readProposals() { if (!proposals) return; let names; try { names = fs.readdirSync(proposals); } catch { names = []; }
     const fresh = names.filter((n) => /^[A-Za-z0-9_-]{6,80}\.json$/.test(n) && !n.endsWith(".decision.json"));
     if (!seenProposals) { seenProposals = new Set(fresh); return; }
@@ -169,7 +169,7 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
         if (st.isFile() && st.size <= PROPOSAL_MAX) { const p = JSON.parse(fs.readFileSync(f, "utf8")); thread = p && typeof p.thread === "string" ? p.thread : null; } } catch {}
       if (thread === "desk") meet({ kind: "propose", partner: "Desk", clam: true });
       else if (thread && UUID.test(thread)) meet({ kind: "propose", partner: "thread:" + thread, clam: true }); } }
-  // The layout now (Bounds.merge): Missive's rectangle from the last CoreGraphics read, Control Room's from Electron.
+  // The layout now (Bounds.merge): Missive's rectangle from the last CoreGraphics read, Switchboard's from Electron.
   function refresh() { const t = now();
     let own = null; try { own = ownBounds(); } catch {}
     bounds = Bounds.merge({ os: osBounds, own });
@@ -181,7 +181,7 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
     return bounds; }
   const calm = (t) => t - pauseAt >= STILL_MS;
   // A trip planned with another layout, once the layout is still: a fish not yet out takes the new doorway (none: it
-  // stays home); one whose centre is in Control Room's window is Control Room's again at once; one in Missive or the
+  // stays home); one whose centre is in Switchboard's window is Switchboard's again at once; one in Missive or the
   // gap re-plans from where it is drawn (its place in Missive's px rides with Missive's window; in the gap, its place
   // on the screen), or, with no doorway left, sinks into the background (MA.sinkPath) and returns home (back()).
   function settle(t) { let changed = false;
@@ -237,14 +237,14 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
     if (!m || !holderUp() || !MA.sideOf(bounds) || !pt || !(pt.x >= m.x && pt.x <= m.x + m.width && pt.y >= m.y && pt.y <= m.y + m.height)) { lastCursor = null; return false; }
     const c = { x: pt.x - m.x, y: pt.y - m.y, at: t }, moved = !lastCursor || Math.hypot(c.x - lastCursor.x, c.y - lastCursor.y) >= CHASE_PX;
     if (moved) lastCursor = c;
-    // A fish on its way over (not in yet) heads for where his cursor is now: Control Room hears each move (aim()).
+    // A fish on its way over (not in yet) heads for where his cursor is now: Switchboard hears each move (aim()).
     if (moved && [...trips.values()].some((x) => x.chased && !x.entered)) onChange();
     const v = [...trips.values()].find((x) => !x.kind && !x.sunk && x.entered && x.b && where(x, t));
     if (v) {   // judged on every tick, moved or not: a cursor that moved a second ago may only now be worth a new path
       if (t - lastCursor.at >= CHASE_LIVE_MS || t - v.entered < RESTEER_MS) return false;
       if (v.aim && Math.hypot(lastCursor.x - v.aim.x, lastCursor.y - v.aim.y) < RESTEER_PX) return false;   // its path already heads there
       const at = where(v, t); v.b = bounds; enter(v, t, null, at); write(); onChange(); return true; }
-    const led = lastFollow && t - lastFollow.at < FOLLOW_MS ? lastFollow.key : null;   // the fish that was following him in Control Room
+    const led = lastFollow && t - lastFollow.at < FOLLOW_MS ? lastFollow.key : null;   // the fish that was following him in Switchboard
     if (meets.length || !calm(t) || (!led && (!moved || t - lastLaunch < CHASE_GAP_MS))) return false;
     const slot = slotFor(1); if (slot < 0) return false;
     const pool = agents().filter((a) => a && typeof a.key === "string" && a.running !== false && !trips.has(a.key) && A.speciesFor(a.key).id !== "crab");
@@ -252,7 +252,7 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
     if (!pool.length || (led && !own && (!moved || t - lastLaunch < CHASE_GAP_MS))) return false;
     const a = own || pool[Math.floor(random() * pool.length) % pool.length], plan = MA.planTrip(bounds, a.key, random); if (!plan) return false;
     trips.set(a.key, { key: a.key, started: t, entered: 0, ends: Infinity, cr: true, chased: true, ...plan, b: bounds, slot }); lastLaunch = t; lastFollow = null; onChange(); return true; }
-  // follow(key): his pointer just left Control Room's window with that fish following it. If it went into Missive (now
+  // follow(key): his pointer just left Switchboard's window with that fish following it. If it went into Missive (now
   // or within FOLLOW_MS), that fish is the one that crosses, at once.
   const follow = (key) => { if (typeof key !== "string" || !key) return false; lastFollow = { key, at: now() }; return chase(); };
   function readBounds() { if (busy || platform !== "darwin" || !holderUp()) { if (!holder) { osBounds = null; refresh(); } return; }
@@ -273,18 +273,18 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
         if (now() >= deadline) return resolve({ ok: false, error: "Missive didn't quit in time. Try again." });
         sleep(QUIT_POLL_MS).then(check); });
       check(); })); }
-  // away(key): the side Control Room's fish swims out of ("left" | "right") while its trip lasts, else false.
+  // away(key): the side Switchboard's fish swims out of ("left" | "right") while its trip lasts, else false.
   const away = (key) => { const v = trips.get(key); return v && v.cr && v.ends > now() ? v.side : false; };
-  // aim(key): where a fish sent after his cursor should head while it is still in Control Room: the live cursor in
-  // Control Room's terms { x (px from its left edge; beyond the window), fromBottom }, else null.
+  // aim(key): where a fish sent after his cursor should head while it is still in Switchboard: the live cursor in
+  // Switchboard's terms { x (px from its left edge; beyond the window), fromBottom }, else null.
   const aim = (key) => { const v = trips.get(key), t = now(); if (!v || !v.cr || !v.chased || v.entered || !v.b || !lastCursor || t - lastCursor.at >= CHASE_LIVE_MS) return null;
     const m = v.b.missive, c = v.b.controlRoom; return { x: Math.round(lastCursor.x + m.x - c.x), fromBottom: Math.round(c.y + c.height - (m.y + lastCursor.y)) }; };
-  // door(key): the doorway its fish must leave Control Room through, as heights above this window's bottom
+  // door(key): the doorway its fish must leave Switchboard through, as heights above this window's bottom
   // { hi, lo } (lo: the higher sand's top), while it is still on its way out; else null.
   const door = (key) => { const v = trips.get(key); if (!v || !v.cr || v.kind || v.entered || !v.b) return null;
     const d = MA.doorway(v.b), c = v.b.controlRoom; return d ? { hi: Math.round(c.y + c.height - d.top), lo: Math.round(c.y + c.height - d.floor) } : null; };
-  // trip(key): the path Control Room's copy plays while Missive draws the fish: { entered (ms), end (ms), step (s), ox,
-  // oy, frames: [k, x, y, flip, tilt] } in Missive's px, only the samples within SEEN_L lengths of Control Room's
+  // trip(key): the path Switchboard's copy plays while Missive draws the fish: { entered (ms), end (ms), step (s), ox,
+  // oy, frames: [k, x, y, flip, tilt] } in Missive's px, only the samples within SEEN_L lengths of Switchboard's
   // window (and the last two: where it takes over). null until Missive's copy has entered.
   const trip = (key) => { const v = trips.get(key); if (!v || !v.cr || v.kind || v.sunk || !v.entered || !v.path || v.ends <= now()) return null;
     if (!v.wire || v.wire.entered !== v.entered) { const f = v.path.frames, n = f.length, L = A.speciesFor(v.key).len * SEEN_L, w = v.b.controlRoom.width;
@@ -292,13 +292,13 @@ function createMissiveAquarium({ dir, electron, helper, agents = () => [], regis
       const frames = []; for (let k = 0; k < n; k++) if (k >= n - 2 || seen[k] || seen[k - 1] || seen[k + 1]) frames.push([k, r(f[k][0]), r(f[k][1]), r(f[k][2], 1000), r(f[k][3], 1000)]);
       v.wire = { entered: v.entered, end: Math.round(v.entered + v.path.duration * 1000), step: v.path.step, ox: v.ox, oy: v.oy, frames }; }
     return v.wire; };
-  // gone(key, from?): Control Room's fish's nose just reached its edge, so Missive's copy swims in now from there.
+  // gone(key, from?): Switchboard's fish's nose just reached its edge, so Missive's copy swims in now from there.
   // It enters by the layout as it is NOW; with no doorway left the trip is called off and the fish stays home.
   const gone = (key, from = null) => { const v = trips.get(String(key)); if (!v || v.entered) return false;
     if (!v.kind && v.b && sigOf(v.b) !== sigOf(bounds)) { const d = MA.doorway(bounds); if (!d) { trips.delete(String(key)); onChange(); return false; } v.b = bounds; v.side = d.side; }
     enter(v, now(), from); write(); return true; };
   // sunk(key): its fish is shrinking into the background (the doorway is gone). back(key): the moment it was sent home
-  // (ms), for RETURN_MS: Control Room grows it back out of the background.
+  // (ms), for RETURN_MS: Switchboard grows it back out of the background.
   const sunk = (key) => { const v = trips.get(key); return !!(v && v.cr && v.sunk); };
   const back = (key) => { const r = returns.get(key); return r && r.until > now() ? r.at : null; };
   // draft(lane, thread?): a lane's reply listed a new draft (for that Missive thread, when the reply named one).

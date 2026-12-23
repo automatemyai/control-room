@@ -1,11 +1,11 @@
 "use strict";
 // The first-open page (SPEC "First open"), the Mac window only: drawn on the empty stage while the snapshot's
 // `onboard` says show. Six rows (seven where the background restarter is offered: optional, after the folders), each done on the user's click (main/onboard.js runs them): install Claude Code,
-// sign in, tmux (a line only), let Control Room see the agents, let the agents open the folders (optional: Start
+// sign in, tmux (a line only), let Switchboard see the agents, let the agents open the folders (optional: Start
 // does not wait for it), start the keeper (its folder-trust question answered
 // here). Renderer scripts share one global scope: every name here starts with `ob`.
 // Before the rows, one question (SPEC "First open" › The question): "I work at this Mac" → the rows; "This Mac only
-// runs agents" → a short form and one Set Up click, then Control Room starts again with no window (no keeper).
+// runs agents" → a short form and one Set Up click, then Switchboard starts again with no window (no keeper).
 
 let obView = null;     // the snapshot's onboard view, or null
 let obErr = "";        // the last refused click, until the next click
@@ -29,7 +29,7 @@ const obBack = (idle) => `<button type="button" class="ob-back" data-ob-back${id
 
 function obAskHtml(err) {
   const choice = (mode, title, sub) => `<button type="button" class="ob-choice" data-ob-choose="${mode}"><span class="ob-choice-t">${esc(title)}</span><span class="ob-choice-s">${esc(sub)}</span></button>`;
-  return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1><p class="ob-lede">How do you use this Mac?</p>` +
+  return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Switchboard</h1><p class="ob-lede">How do you use this Mac?</p>` +
     `<div class="ob-choices">${choice("full", "I work at this Mac", "The full app, with a window.")}` +
     `${choice("device", "This Mac only runs agents", "No window. Its agents show on your other Mac.")}</div>` +
     `${err ? `<div class="ob-err">${esc(err)}</div>` : ""}</div></div>`;
@@ -54,7 +54,7 @@ function obDeviceHtml(v) {
   const renames = rows.filter((r) => r.rename && obDevTick(r)).length;
   const will = [
     dv.serve ? `Turn on this Mac's private address, ${dv.host}, for your own Tailscale devices` : "",
-    dv.hooks ? "Add Control Room's hooks to ~/.claude/settings.json (backed up)" : "",
+    dv.hooks ? "Add Switchboard's hooks to ~/.claude/settings.json (backed up)" : "",
     renames ? `Name ${renames === 1 ? "1 agent window" : `${renames} agent windows`} in tmux` : "",
     "Save this Mac's settings (backed up) and restart with no window",
     "Show the code that links your other Mac"].filter(Boolean);
@@ -100,7 +100,7 @@ function obHtml() {
     else signin = `<div class="ob-acts">${obBtn("data-ob-signin", "Sign in", !idle || !claude)}</div>`;
   }
 
-  const tmux = v.tmux ? "" : `<div class="ob-sub">${v.tmuxBroken ? "tmux is here but won't run. Control Room needs macOS 26 or newer." : v.intel ? "Install Homebrew, then tmux." : "tmux isn't on this Mac."}</div>`;
+  const tmux = v.tmux ? "" : `<div class="ob-sub">${v.tmuxBroken ? "tmux is here but won't run. Switchboard needs macOS 26 or newer." : v.intel ? "Install Homebrew, then tmux." : "tmux isn't on this Mac."}</div>`;
 
   const hooks = v.hooksWired ? "" : `<div class="ob-sub">Adds hooks to ~/.claude/settings.json (backed up).</div>` +
     (p === "hooks" ? busy : `<div class="ob-acts">${obBtn("data-ob-hooks", "Allow", !idle)}</div>`);
@@ -134,14 +134,14 @@ function obHtml() {
   if (!v.misplaced && !v.mode) return obAskHtml(err);
   if (!v.misplaced && v.mode === "device") return obDeviceHtml(v);
   // Opened from its disk image or straight from Downloads: everything set up from there would point at a copy that goes away.
-  if (v.misplaced) return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Control Room</h1>` +
-    `<p class="ob-lede">Drag Control Room to Applications, then open it from there.</p></div></div>`;
-  return `<div class="ob"><div class="ob-card"><div class="ob-head"><h1 class="ob-h">Set up Control Room</h1>${p === "done" ? "" : obBack(idle)}</div>` +
+  if (v.misplaced) return `<div class="ob"><div class="ob-card"><h1 class="ob-h">Set up Switchboard</h1>` +
+    `<p class="ob-lede">Drag Switchboard to Applications, then open it from there.</p></div></div>`;
+  return `<div class="ob"><div class="ob-card"><div class="ob-head"><h1 class="ob-h">Set up Switchboard</h1>${p === "done" ? "" : obBack(idle)}</div>` +
     `<ol class="ob-list">` +
     obRow(current, "Claude Code installed and keeping itself up to date", install) +
     obRow(signed, "Signed in to Claude Code", signin) +
     obRow(!!v.tmux, "tmux", tmux) +
-    obRow(!!v.hooksWired, "Let Control Room see your agents", hooks) +
+    obRow(!!v.hooksWired, "Let Switchboard see your agents", hooks) +
     obRow(fDone, "Let your agents open your folders", folders) +
     (rOffer ? obRow(rOn, "Bring agents back on their own", restarter) : "") +
     obRow(p === "done", "Start your keeper", keeper) +

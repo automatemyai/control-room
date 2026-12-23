@@ -881,7 +881,7 @@ test("chat log names a long account-switch divider (a 31-character label was log
 
 test("the sign-in page names the Mac from config macName, escaped; unset or bad = an empty line the page hides", async (t) => {
   const page = async (macName) => (await request((await setup(t, { macName })).port, "GET", "/")).text;
-  assert.match(await page("Work Mac Mini"), /<h1>Control Room<\/h1>\s*<span class="si-sub">Work Mac Mini<\/span>/);
+  assert.match(await page("Work Mac Mini"), /<h1>Switchboard<\/h1>\s*<span class="si-sub">Work Mac Mini<\/span>/);
   assert.match(await page("Sam's Mac"), /<span class="si-sub">Sam&#39;s Mac<\/span>/);
   for (const bad of [undefined, "", "<b>x</b>", "a&b", "x".repeat(41), 7, "$&"]) assert.match(await page(bad), /<span class="si-sub"><\/span>/, String(bad));
   const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..", "src", "phone");

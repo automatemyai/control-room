@@ -19,7 +19,7 @@ function parse(text) {
   return missive && controlRoom ? { missive, controlRoom } : null;
 }
 // The layout the tank plans with. os: the CoreGraphics read, which alone says both windows are on THIS desktop (null:
-// no doorway) and gives Missive's rectangle. own: Control Room's own window from Electron (false: hidden, minimised or
+// no doorway) and gives Missive's rectangle. own: Switchboard's own window from Electron (false: hidden, minimised or
 // full screen; null: not known, so the CoreGraphics one).
 function merge({ os = null, own = null } = {}) {
   if (!os || own === false) return null;

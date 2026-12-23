@@ -14,7 +14,7 @@ const relaunchArgs = (argv) => argv.slice(1).filter((a) => a !== UPDATED_FLAG).c
 // The backstop's shell line: only this pid, never a name or a group.
 const backstopScript = (pid) => `sleep ${BACKSTOP_S}; kill -9 ${Number(pid)} 2>/dev/null`;
 
-// Coming back on the old version (SPEC "Linked Control Rooms" › Update a linked Mac): an update asked for from a
+// Coming back on the old version (SPEC "Linked Switchboards" › Update a linked Mac): an update asked for from a
 // linked Mac kept the old bundle at <bundle>.old. COMEBACK_S after the exit, nothing answering on the phone's port
 // means the new app never started: whatever runs from the bundle is ended, the new bundle is set aside as .failed,
 // the old one moved back and opened (hidden on a Mac with no window). It does nothing unless the update's note

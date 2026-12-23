@@ -1,6 +1,6 @@
 "use strict";
 // Remote agents (SPEC § Remote agents): the pure half. An agent whose roster row says `remote: { host }` runs in tmux on
-// another Mac; Control Room reads it over ssh (link.js) and mirrors its transcript and hook events here, so core reads
+// another Mac; Switchboard reads it over ssh (link.js) and mirrors its transcript and hook events here, so core reads
 // a remote agent exactly like a local one. Nothing here runs a process.
 
 const path = require("path");
@@ -14,7 +14,7 @@ const validHost = (h) => typeof h === "string" && HOST_RE.test(h);
 
 // Sends, answers, self-clear and Start to a remote agent are off (SPEC: until its state is read over the link and
 // typing over ssh is measured). The one line every refusal shows.
-const OFF_LINE = "This agent runs on another Mac. Sending to it from Control Room is off for now: type in its own terminal.";
+const OFF_LINE = "This agent runs on another Mac. Sending to it from Switchboard is off for now: type in its own terminal.";
 
 // The ssh options every call uses. BatchMode: never a password prompt (there is no terminal to type it in); a key the
 // user set up is the only door. One shared connection per host (ControlMaster), kept 2 minutes after the last use.

@@ -116,7 +116,7 @@ test("a direct Mac on another phone API says so, and its tap goes through the ho
   const linkRows = [{ mac: null, name: "Desk" }, { mac: "Laptop", name: "Laptop" }];
   const rows = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: null, link, linkRows, old: { [LAP]: "ab" }, online: true });
   assert.equal(rows.length, 2);
-  assert.deepEqual([rows[1].go, rows[1].line, rows[1].on], ["Laptop", "Update Control Room on Laptop", false]);
+  assert.deepEqual([rows[1].go, rows[1].line, rows[1].on], ["Laptop", "Update Switchboard on Laptop", false]);
   const shown = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: "Laptop", link, linkRows, old: { [LAP]: "ab" }, online: true });
   assert.equal(shown[1].on, true);
   const unlinked = M.pickerRows({ homeName: "Desk", macs, view: "", linkView: null, link: { peers: [] }, linkRows: [linkRows[0]], old: { [LAP]: "ab" }, online: true });
@@ -140,13 +140,13 @@ test("the picker's dots and counts for a Mac not in view come from its own read;
 });
 
 test("a Mac's section rows: names and states from its snapshot; junk keys dropped; kept rows come back plain and expire", () => {
-  const snap = { roster: [{ key: "H", name: "Control Room", letter: "H" }, { key: "x y", name: "bad" }, { key: "B", name: "Platform" }, null],
+  const snap = { roster: [{ key: "H", name: "Switchboard", letter: "H" }, { key: "x y", name: "bad" }, { key: "B", name: "Platform" }, null],
     agents: { H: { ...S.initialRecord(), running: true, status: "needs" } }, muted: {} };
   const rows = M.sectionRows(snap, S);
   assert.deepEqual(rows.map((r) => [r.key, r.look, r.run, r.line]), [["H", "needs", true, "Needs your OK"], ["B", "read", false, "Offline"]]);
   assert.deepEqual(M.sectionRows(null, S), []);
-  const now = 1e12, kept = JSON.stringify({ t: now - 1000, rows: [{ key: "H", name: "Control Room", letter: "H", line: "secret?" }, { key: "<b>", name: "x" }] });
-  assert.deepEqual(M.keptRows(kept, now), [{ key: "H", name: "Control Room", letter: "H", look: "read", run: false, line: "" }]);
+  const now = 1e12, kept = JSON.stringify({ t: now - 1000, rows: [{ key: "H", name: "Switchboard", letter: "H", line: "secret?" }, { key: "<b>", name: "x" }] });
+  assert.deepEqual(M.keptRows(kept, now), [{ key: "H", name: "Switchboard", letter: "H", look: "read", run: false, line: "" }]);
   assert.deepEqual(M.keptRows(kept, now + 15 * 864e5), [], "two weeks on: gone");
   for (const junk of ["", null, "{", "{}"]) assert.deepEqual(M.keptRows(junk, now), []);
 });
@@ -240,7 +240,7 @@ test("a Mac that does not answer is still shown (its kept rows, greyed); one on 
   assert.ok(s.rootCls.has("mac-leave"), "the tap answers at once: this Mac's list fades while the page moves");
   s = loadScreens({ answer: "old", link: LINK });
   await s.pm.pmShow(LAP);
-  assert.equal(s.els["poff-toast"].textContent, "Update Control Room on Laptop");
+  assert.equal(s.els["poff-toast"].textContent, "Update Switchboard on Laptop");
   assert.ok(!s.rootCls.has("mac-leave"), "staying on this Mac: its list comes back");
   assert.deepEqual(s.calls, ["show " + LAP, "link Laptop"]);
 });
@@ -248,7 +248,7 @@ test("a Mac that does not answer is still shown (its kept rows, greyed); one on 
 test("a Mac marked for update is asked again when the picker draws, at most once a minute, and loses the mark once it answers", async () => {
   const old = { [LAP]: "ab" };
   const s = loadScreens({ link: LINK, old });
-  assert.equal(s.pm.pmPickRows()[1].line, "Update Control Room on Laptop", "this draw still shows the mark");
+  assert.equal(s.pm.pmPickRows()[1].line, "Update Switchboard on Laptop", "this draw still shows the mark");
   s.pm.pmPickRows();
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(s.calls, ["ask " + LAP], "asked once, not on every draw");
@@ -259,7 +259,7 @@ test("a Mac marked for update is asked again when the picker draws, at most once
 });
 
 test("the Mac in view never answered and is offline: its kept rows greyed, a tap says so; other Macs feed the picker", async () => {
-  const snapLap = { roster: [{ key: "H", name: "Control Room", letter: "H" }], agents: { H: { ...S.initialRecord(), running: true, status: "needs" } }, muted: {} };
+  const snapLap = { roster: [{ key: "H", name: "Switchboard", letter: "H" }], agents: { H: { ...S.initialRecord(), running: true, status: "needs" } }, muted: {} };
   const s = loadScreens({ offline: true, reads: { [LAP]: { a: "ok", snap: snapLap } }, kept: { "cr.phone.xrows.": JSON.stringify({ t: Date.now(), rows: [{ key: "B", name: "Platform", letter: "B" }] }) } });
   await s.pm.pmxPoll();
   assert.match(s.els.pmxh.innerHTML, /^<button type="button" class="row pmx pmx-off has-letter offline" data-pmx="" data-pmx-key="B"/);

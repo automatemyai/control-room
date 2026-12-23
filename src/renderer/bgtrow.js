@@ -38,7 +38,7 @@ function bgtSheetHtml(k) {
   const tasks = bgtTasksOf(k);
   const body = !tasks.length ? `<div class="cs-empty">No background tasks running.</div>`
     : tasks.slice().reverse().map((t) => `<div class="cs-row"><span class="cs-mark" aria-hidden="true"><span class="spin"></span></span>
-        <span class="cs-name">${esc(t.description || "Background task")}<span class="cs-detail">${t.since ? `Running ${bgtTick(t.since)}` : "Started before Control Room saw it"}</span></span></div>`).join("");
+        <span class="cs-name">${esc(t.description || "Background task")}<span class="cs-detail">${t.since ? `Running ${bgtTick(t.since)}` : "Started before Switchboard saw it"}</span></span></div>`).join("");
   return `<div class="cs-veil" data-bgt-close></div><div class="cs-sheet" role="dialog" aria-modal="true" aria-label="Background tasks">
     <div class="cs-head"><span class="cs-title"><b>${esc(shortName(k))}</b> Background tasks</span><button class="btn" data-bgt-close>Done</button></div>
     <div class="cs-list">${body}</div></div>`;

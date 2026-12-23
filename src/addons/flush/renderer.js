@@ -134,7 +134,7 @@ function renderFlushStrip() {
 function renderFlushView() {
   const el = document.getElementById("pflushview");
   if (!el) return;
-  const head = `<header class="ptop sub"><button type="button" class="pback" data-pv-back>${P_ICON.back}<span>Control Room</span></button></header>`;
+  const head = `<header class="ptop sub"><button type="button" class="pback" data-pv-back>${P_ICON.back}<span>Switchboard</span></button></header>`;
   if (!flush) { el.dataset.key = ""; el.innerHTML = head + `<div class="empty">No flush is running.</div>`; return; }
   const done = flush.phase === "done", cur = done ? FLUSH_STEPS.length - 1 : flush.step;
   // The done moment plays while flushMode() says "done" (~6 s, only to a page that saw it run), then stays still.

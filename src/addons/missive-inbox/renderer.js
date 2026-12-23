@@ -37,7 +37,7 @@
   // Whether a token is saved: the latest snapshot's desk.set (core addons.js keeps it in crAddonSnap; main pushes one
   // after every Save or Remove).
   const isSet = () => !!(crAddonSnap && crAddonSnap.desk && crAddonSnap.desk.set);
-  settingsSection({ id: "desk", label: "Inbox", page: "Missive", head: "Inbox in Control Room", value: () => (isSet() ? "Linked" : "Not set"),
+  settingsSection({ id: "desk", label: "Inbox", page: "Missive", head: "Inbox in Switchboard", value: () => (isSet() ? "Linked" : "Not set"),
     html: () => (window.CR_PHONE ? "" : smNav("data-mi-key", "Missive API token…", smCheck(isSet())) +
       smNav("data-mi-rules", "Missive rules…")),
     click(e) { if (e.target.closest("[data-mi-key]")) show(); else if (e.target.closest("[data-mi-rules]")) rules(); return "keep"; }, // both open inside Settings

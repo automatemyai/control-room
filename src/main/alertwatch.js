@@ -6,7 +6,7 @@
 // the flush view and the flush-delayed clock (waitclock.js), asks lib/alerts.js what is new while the user is away from
 // the Mac, drops the kinds the user turned off in Settings → Alerts, and sends the rest through push.js, except while the user
 // is using the phone app: then they wait as in-app notes the page collects with its next report (no push to the
-// phone in the user's hand). At the Mac with Control Room behind another app, and only with Settings › Alerts › This Mac
+// phone in the user's hand). At the Mac with Switchboard behind another app, and only with Settings › Alerts › This Mac
 // on, the new ones go out as this Mac's own notifications instead (d.notify; macnotify.js). In quiet hours nothing goes.
 // event(alert): something that happened rather than a state (an agent's own notification). It waits for the next tick and
 // takes the same road as the rest; one the tick cannot send is dropped with them, never sent late.
@@ -15,7 +15,7 @@ const { nextAlerts, waitingKeys, stuckKeys, allowed, settledNeeds, quietNow, rou
 const { notePhone, presence } = require("../lib/presence");
 const MAX_NOTES = 10, MAX_EVENTS = 20;
 
-// deps: { notify?(alert) (this Mac's own notification), focused?() (Control Room's window is in front), powerMonitor, push (phone/push.js) | null, proposals?() (live proposal ids), signedOut?() (the watchdog's alertedAt or ""), clock (waitclock.js), settings() (the store's), flushView(), records, muted?() (key → true), isRunning(key), nameOf(key),
+// deps: { notify?(alert) (this Mac's own notification), focused?() (Switchboard's window is in front), powerMonitor, push (phone/push.js) | null, proposals?() (live proposal ids), signedOut?() (the watchdog's alertedAt or ""), clock (waitclock.js), settings() (the store's), flushView(), records, muted?() (key → true), isRunning(key), nameOf(key),
 //         keys: [agent keys], now?, log? }
 function createAlertWatch(d) {
   const now = d.now || Date.now;
@@ -51,7 +51,7 @@ function createAlertWatch(d) {
     if (route === "none") return [];
     // A kind turned off is dropped here, after nextAlerts has moved on: turning it back on never sends old news.
     const out = allowed([...r.alerts, ...happened], s);
-    if (route === "mac") { // at the Mac, Control Room behind another app: this Mac's own notification
+    if (route === "mac") { // at the Mac, Switchboard behind another app: this Mac's own notification
       const mine = macKinds(out);
       for (const a of mine) { try { d.notify(a); } catch { log("a Mac notification failed"); } }
       return mine;

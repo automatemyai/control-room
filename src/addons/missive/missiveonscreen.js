@@ -1,5 +1,5 @@
 "use strict";
-// Main's side of "Missive on screen" (SPEC "Inbox" › Missive on screen): every 3 s, only while a Control Room window is
+// Main's side of "Missive on screen" (SPEC "Inbox" › Missive on screen): every 3 s, only while a Switchboard window is
 // visible, the Mac only, and the setting on, one osascript run of lib-onscreen.js SCRIPT (CoreGraphics' window
 // list: owner names and layers only, never a title). One run at a time; a run that errors or times out is "not
 // present". A change pushes a snapshot (onChange).

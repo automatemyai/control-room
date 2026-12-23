@@ -216,7 +216,7 @@ async function miAct(id, action) {
   let r;
   try { r = await window.cr.inboxAct(id, action); } catch { r = null; }
   miActing = null;
-  miActLine = r && r.ok && r.instant ? String(r.instant.line || "") : (r && r.error) || "Couldn't reach Control Room on the Mac.";
+  miActLine = r && r.ok && r.instant ? String(r.instant.line || "") : (r && r.error) || "Couldn't reach Switchboard on the Mac.";
   if (r && r.ok && r.instant && r.instant.landed) miRows = (miRows || []).filter((x) => x.id !== id);
   miPaint();
   miLoad(true);

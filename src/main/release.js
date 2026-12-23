@@ -196,7 +196,7 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(os.homedi
   };
 }
 
-// ---------- coming back on the old version (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+// ---------- coming back on the old version (SPEC "Linked Switchboards" › Update a linked Mac) ----------
 // An update asked for from a linked Mac has nobody at that Mac to notice a new app that never starts. Its swap keeps
 // the old bundle at <bundle>.old and writes this note: { from, to, at }. The next start settles it.
 const COMEBACK_MAX_MS = 24 * 60 * 60 * 1000;

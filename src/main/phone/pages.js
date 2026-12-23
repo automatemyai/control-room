@@ -1,6 +1,6 @@
 "use strict";
 // The phone app's neutral page (SPEC "Phone pairing redesign"; off unless config phonePages is true): ONE page at an
-// address no Mac owns (GitHub Pages under the account that ships Control Room's updates), so the home-screen app
+// address no Mac owns (GitHub Pages under the account that ships Switchboard's updates), so the home-screen app
 // depends on no one Mac. Each Mac trusts that origin for its passkey ceremonies and its phone API, with a token per
 // Mac in place of a cookie (iOS drops a cookie set by another address).
 // 🚨 Whoever can change that page acts with the phone's full powers on every Mac that has phonePages on. Only the

@@ -9,7 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const LINE_MAX = 64 * 1024;
-const NOBODY = "This session is not one of Control Room's agents, so it has no notes door.";
+const NOBODY = "This session is not one of Switchboard's agents, so it has no notes door.";
 
 // deps: { sockPath, laneOf(sessionId) → key | null, handle(key, req) → { ok, out } | { ok: false, error } }
 function startNotesDoor(deps) {

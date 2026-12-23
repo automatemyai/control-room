@@ -99,13 +99,13 @@ test("up on a running server returns at once and stamps lastUsed", async () => {
   assert.equal(JSON.parse(w.files.get("/home/.control-room/devservers/app.json")).lastUsed, w.t);
 });
 
-test("a server started outside Control Room is running, not ours, never started again", async () => {
+test("a server started outside Switchboard is running, not ours, never started again", async () => {
   const { w, ds } = world();
   w.procs.set(900, { ppid: 899, args: "next-server", group: 1 });
   w.procs.set(899, { ppid: 1, args: "node /x/.bin/next dev -p 3000", group: 1 });
   w.files.set(`${DIR}/.next/dev/lock`, JSON.stringify({ pid: 900, port: 3000 }));
   const r = await ds.up("app");
-  assert.equal(r.line, "up: Proj app · http://localhost:3000 · running (an agent started it, not Control Room)");
+  assert.equal(r.line, "up: Proj app · http://localhost:3000 · running (an agent started it, not Switchboard)");
   assert.equal(w.spawned.length, 0);
   assert.equal(ds.view()[0].words, "Started by an agent · won't turn off on its own");
   assert.equal(await ds.tick(), false);

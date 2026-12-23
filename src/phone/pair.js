@@ -95,7 +95,7 @@
         const q = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: "dontInvert" });
         const p = q && M.parsePair(q.data);
         if (p) { stopCam(); pair(p); return; }
-        if (q && q.data) say("That's not a Control Room pairing code.");
+        if (q && q.data) say("That's not a Switchboard pairing code.");
       }
       raf = requestAnimationFrame(tick);
     };
@@ -107,8 +107,8 @@
 
   // No Mac on this phone yet: the whole screen is the way in.
   function start() {
-    sheet(app ? `<b>Control Room</b><p>Pair this phone with a Mac to begin.</p><button type="button" class="btn primary pr-go" data-pr-scan>Pair a Mac</button>`
-      : `<b>Add Control Room to your Home Screen</b><p>Tap Share, then Add to Home Screen. Open it there and scan the Mac's code again.</p>`);
+    sheet(app ? `<b>Switchboard</b><p>Pair this phone with a Mac to begin.</p><button type="button" class="btn primary pr-go" data-pr-scan>Pair a Mac</button>`
+      : `<b>Add Switchboard to your Home Screen</b><p>Tap Share, then Add to Home Screen. Open it there and scan the Mac's code again.</p>`);
     el.querySelector("[data-pr-scan]")?.addEventListener("click", scan);
   }
 

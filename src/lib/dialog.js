@@ -382,8 +382,8 @@ function stampBlock(card, prev, now) {
 // who: the user's name (config userName), else "The user".
 function cardNote(label, who) {
   who = who || "The user";
-  return /^send$/i.test(label) ? `${who} sent your feedback draft (bug report) from its card in Control Room.`
-    : `${who} dismissed your feedback draft (bug report) from its card in Control Room. It was not sent.`;
+  return /^send$/i.test(label) ? `${who} sent your feedback draft (bug report) from its card in Switchboard.`
+    : `${who} dismissed your feedback draft (bug report) from its card in Switchboard. It was not sent.`;
 }
 
 // What must still be on screen for a click to count: header, body, question and option labels; the
@@ -401,7 +401,7 @@ function fingerprint(d) {
 }
 
 // The Claude in Chrome offer (fixture menu-chrome): no lane may ever use that extension (ruled 2026-11-24), so
-// Control Room refuses it itself, draws no card and tells the lane (main.js pollDialogs). → the option to pick ("Don't ask
+// Switchboard refuses it itself, draws no card and tells the lane (main.js pollDialogs). → the option to pick ("Don't ask
 // again", else "Not now"), or -1 when d is not that offer or offers no refusal. Never "Install extension".
 const CHROME_TITLE = /^Claude wants to use your browser\b/i;
 const CHROME_REFUSED = "Chrome extension refused; use launchInBackground (crawler-standard § Our own app).";

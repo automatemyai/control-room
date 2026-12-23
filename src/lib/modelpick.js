@@ -1,5 +1,5 @@
 "use strict";
-// The model switch's file half (SPEC "Model switch"). With a lanes watchdog (config watchdogDir) Control Room never
+// The model switch's file half (SPEC "Model switch"). With a lanes watchdog (config watchdogDir) Switchboard never
 // restarts a lane itself (without one it does, main.js selfSwitch, pick.self): it writes <watchdogDir>/model-requests/<slug>.json and the lanes watchdog, the only restarter,
 // relaunches the lane with --model when it is idle, then writes model-results/<same file>. Keyed by the session's
 // NAME ("B: Platform & Invoicing"): a /clear changes the id before the request runs.
@@ -71,7 +71,7 @@ const switchNotes = (list) => (Array.isArray(list) ? list : []).filter((e) => e 
 
 // selfSwitch's choice (main.js, no lanes watchdog), pure: each waiting pick of its own whose lane runs, is idle, is not
 // already restarting and has no result newer than the ask → [{ key, want, lane }]. The lane carries the session id
-// Control Room sees NOW (a /clear since the pick changed it; the watchdog's twin finds the lane by name, not a stale id).
+// Switchboard sees NOW (a /clear since the pick changed it; the watchdog's twin finds the lane by name, not a stale id).
 // ctx: { running: Set, isRunning(key), idle(key), results: { key: { at } }, session(key) → { sessionId, cwd }, pane(key),
 // name(key) }
 function selfDue(picks, ctx) {

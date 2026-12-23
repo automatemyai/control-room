@@ -232,7 +232,7 @@ function otherLaneRe(letters) {
   return alt ? new RegExp(`\\blane\\s+(${alt})\\b|\\b(${alt})['’]s lane\\b`, "gi") : null;
 }
 
-// Why Control Room refuses this item, or null. One item = one short action (SPEC "Notes" › From lanes).
+// Why Switchboard refuses this item, or null. One item = one short action (SPEC "Notes" › From lanes).
 // skip: the item being reworded (it is no duplicate of itself and does not count toward the 3). letters: the roster's
 // lane letters (an item may not name another lane's).
 function laneRefusal(store, lane, text, why, skip = null, letters = []) {

@@ -1,6 +1,6 @@
 "use strict";
 // The installed apps' bundle ids, so a shared copy names no one's company. One prefix for all of them:
-// Control Room itself, its deep-link type, and each add-on's helper app. Config `appIdPrefix` (reverse-DNS, e.g.
+// Switchboard itself, its deep-link type, and each add-on's helper app. Config `appIdPrefix` (reverse-DNS, e.g.
 // "com.example") sets it; unset or malformed = "local". The id is the app's identity to macOS (keychain Always
 // Allow, the passkey, the Dock tile, the default browser), so a user who changes it re-grants those once.
 

@@ -1,4 +1,4 @@
-// The mail add-on's install step: scripts/build-app.mjs runs install() after Control Room is installed, only when the
+// The mail add-on's install step: scripts/build-app.mjs runs install() after Switchboard is installed, only when the
 // user's config turns this add-on on.
 import { createRequire } from "node:module";
 
@@ -7,21 +7,21 @@ const ICON = "/Applications/Missive.app/Contents/Resources/icon.icns";
 const AQ = "/Applications/Missive Aquarium.app";
 const aqId = (idPrefix = "local") => `${idPrefix}.missive-aquarium`;
 
-// ctx: { fs, path, run(cmd, args), signId (the identity Control Room itself was signed with), root, idPrefix (the app
+// ctx: { fs, path, run(cmd, args), signId (the identity Switchboard itself was signed with), root, idPrefix (the app
 //   ids' prefix, lib/appid.js), log? }
 // Returns true when the Dock app was made. Without Missive installed it is skipped with one line and nothing is
 // touched (a throw here would stop the build's later steps).
 export function install({ fs, path, run, signId, idPrefix, log = console.log }) {
   if (!fs.existsSync(ICON)) {
-    log("Missive add-on: Missive is not in /Applications, so the Missive Aquarium Dock app was not made. Install Missive, then install Control Room again.");
+    log("Missive add-on: Missive is not in /Applications, so the Missive Aquarium Dock app was not made. Install Missive, then install Switchboard again.");
     return false;
   }
   // A second Dock icon. Its tiny local app carries no code from Missive and changes no installed app; the click opens
-  // Control Room's one allowlisted action URL, where main performs the launch.
+  // Switchboard's one allowlisted action URL, where main performs the launch.
   const aq = AQ, mac = path.join(aq, "Contents", "MacOS"), aqRes = path.join(aq, "Contents", "Resources");
   fs.rmSync(aq, { recursive: true, force: true }); fs.mkdirSync(mac, { recursive: true }); fs.mkdirSync(aqRes, { recursive: true });
   // Name the receiving app explicitly. Depending on LaunchServices' URL registration alone can make this wrapper
-  // bounce once and exit without delivering the click after an in-place Control Room update.
+  // bounce once and exit without delivering the click after an in-place Switchboard update.
   fs.writeFileSync(path.join(mac, "Missive Aquarium"), `#!/bin/sh\n/usr/bin/open -a 'Control Room' 'controlroom://${LINK}'\n`, { mode: 0o755 });
   // Ruled: Missive's own icon for this second launcher. Read/copy only; the signed Missive bundle is untouched.
   fs.copyFileSync(ICON, path.join(aqRes, "aquarium.icns"));

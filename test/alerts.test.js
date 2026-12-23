@@ -407,7 +407,7 @@ test("no phone host (config phoneHost unset): no phone door, no alerts, pairing 
   assert.equal(handlers["cr:pair-phone"]({}).ok, false);
 });
 
-test("needs-you alerts only once the episode is 2 s old: a prompt Control Room answers itself never alerts", () => {
+test("needs-you alerts only once the episode is 2 s old: a prompt Switchboard answers itself never alerts", () => {
   const { settledNeeds, NEEDS_SETTLE_MS } = require("../src/lib/alerts");
   const now = 1_000_000, on = () => true;
   const recs = { A: { status: "needs", since: now - 300 }, B: { status: "needs", since: now - NEEDS_SETTLE_MS }, C: { status: "working", since: 0 } };
@@ -478,7 +478,7 @@ test("quiet hours: off unless turned on; 22:00 to 07:00 unless set; From inside,
   for (const v of ["24:00", "7:05", "07:60", "", null, 700, "07:05:00"]) assert.equal(validClock(v), false);
 });
 
-test("where an alert goes: nowhere in quiet hours; the phone while away; this Mac only when on and Control Room is behind", () => {
+test("where an alert goes: nowhere in quiet hours; the phone while away; this Mac only when on and Switchboard is behind", () => {
   const { routeOf } = require("../src/lib/alerts");
   assert.equal(routeOf({ quiet: true, macAway: true, focused: false, macNotify: true }), "none");
   assert.equal(routeOf({ quiet: false, macAway: true, focused: false, macNotify: true }), "phone");
@@ -496,7 +496,7 @@ test("main shows a Mac notification only at the Mac, with the switch on and the 
   s.records.A = { status: "read" }; s.w.tick();
   s.front.on = true;
   s.records.A = { status: "needs" }; s.w.tick();
-  assert.equal(s.shown.length, 0, "Control Room is in front");
+  assert.equal(s.shown.length, 0, "Switchboard is in front");
   s.front.on = false; s.w.tick();
   assert.equal(s.shown.length, 0, "not shown late once the window goes behind");
   s.records.G = { status: "needs" }; s.w.tick();
@@ -543,7 +543,7 @@ test("the Mac notifier: title and body only, a click opens the alert's target, a
   made[0].emit("click");
   assert.deepEqual(opened, ["chat:A"]);
   assert.deepEqual(m.hello(), { ok: true });
-  assert.deepEqual(made[1].o, { title: "Control Room", body: "Notifications are on." });
+  assert.deepEqual(made[1].o, { title: "Switchboard", body: "Notifications are on." });
   N.ok = false;
   assert.equal(m.hello().ok, false);
   assert.equal(made.length, 2, "nothing made on a Mac that shows none");

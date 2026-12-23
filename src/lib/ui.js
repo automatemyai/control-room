@@ -139,7 +139,7 @@ function rowModeBadge(shown, labels) {
 
 // The model picker, both doors (SPEC "Model switch"; ruled 2026-11-12). Main writes a request the lanes watchdog
 // runs when the lane is idle (a restart with --model); the label then follows what the lane itself reports.
-const MODEL_FIXED = "Switchable after Control Room starts."; // snapshot modelSwitch false
+const MODEL_FIXED = "Switchable after Switchboard starts."; // snapshot modelSwitch false
 // A family alias follows Claude Code's newest version ("Latest"); a version id stays put (SPEC § Proposals (m), his yes
 // 2026-12-22). The alias rows come first: the sidebars and "Move N lanes to Opus" pick by alias.
 const MODEL_PICKS = [

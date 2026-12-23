@@ -128,7 +128,7 @@ contextBridge.exposeInMainWorld("cr", {
   onState: (cb) => ipcRenderer.on("cr:state", (_e, s) => cb(s)),
   onTranscript: (cb) => ipcRenderer.on("cr:transcript", (_e, t) => cb(t)),
   // Keys main catches before the page (⌘W: the page decides between a split and the window): "close-split".
-  // ⌘W with one pane: close the window. Main does it only where closing keeps Control Room running in the menu bar.
+  // ⌘W with one pane: close the window. Main does it only where closing keeps Switchboard running in the menu bar.
   closeWindow: () => ipcRenderer.invoke("cr:close-window"),
   onShortcut: (cb) => ipcRenderer.on("cr:shortcut", (_e, name) => cb(String(name))),
   // Writes toward an agent: each returns { ok, error? } and is called only from a click or Enter.
@@ -136,7 +136,7 @@ contextBridge.exposeInMainWorld("cr", {
   send: (key, text, opts) => ipcRenderer.invoke("cr:send", key, text, opts),
   stop: (key) => ipcRenderer.invoke("cr:stop", key),
   background: (key) => ipcRenderer.invoke("cr:background", key),
-  // "Clear the box": takes back only what Control Room typed into that agent's box and left there (Backspace only).
+  // "Clear the box": takes back only what Switchboard typed into that agent's box and left there (Backspace only).
   clearBox: (key) => ipcRenderer.invoke("cr:clear-box", key),
   // The ring's Clear, only after the lane signed off "Ready to clear." → { ok, code, line, note }.
   clearLane: (key) => ipcRenderer.invoke("cr:clear-lane", key),
@@ -189,7 +189,7 @@ contextBridge.exposeInMainWorld("cr", {
   shots: () => ipcRenderer.invoke("cr:shots"),
   shotAct: (action, name, kept) => ipcRenderer.invoke("cr:shot", action, name, kept === true),
   shotDrag: (name, kept) => ipcRenderer.send("cr:shot-drag", name, kept === true),
-  // Linked Control Rooms (the link add-on; SPEC "Linked Control Rooms"): reads and the user's message. linkSnapshot(mac) → { ok, view:
+  // Linked Switchboards (the link add-on; SPEC "Linked Switchboards"): reads and the user's message. linkSnapshot(mac) → { ok, view:
   // { mac, roster, agents, muted, groups } } with every key "<key>@<Mac>"; linkItems / linkPage are that Mac's
   // transcriptItems / transcriptPage for such a key. The user's clicks in Settings › Macs, the app window only:
   // linkOpenPairing → { ok, code, expiresAt, host }; linkPair(the other Mac's address, its code) → { ok, name };

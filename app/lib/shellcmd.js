@@ -106,10 +106,10 @@ function blanksOf(command) {
   for (const [, w] of found) if (!out.some((o) => o.includes(w) || w.includes(o))) out.push(w);
   return out.slice(0, 5);
 }
-// What Control Room sends the lane when the user sends such a command back (the user's click; run.js).
+// What Switchboard sends the lane when the user sends such a command back (the user's click; run.js).
 function blankMessage(blanks) {
   const list = blanks.map((b) => `"${b}"`).join(", ");
-  return `Control Room did not run your command: it has a blank for me to fill in (${list}). Run sends a block exactly as written. ` +
+  return `Switchboard did not run your command: it has a blank for me to fill in (${list}). Run sends a block exactly as written. ` +
     `Give me one command that runs as written and asks me for the value itself. For a secret, in zsh: read -rs "V?Paste the secret key: " and then use "$V" ` +
     `(the prompt must name it a password, secret, token, PIN or API key and end in a colon, so I get a hidden box and the value never shows in chat). ` +
     `For any other value: read "V?Question: ". Never ask me to edit a command before running it.`;
@@ -139,10 +139,10 @@ function spacedPathsOf(command, exists) {
   }
   return out.slice(0, 5);
 }
-// What Control Room sends the lane when the user sends such a command back (the user's click; run.js).
+// What Switchboard sends the lane when the user sends such a command back (the user's click; run.js).
 function spacedMessage(paths) {
   const list = paths.map((x) => `"${x}"`).join(", ");
-  return `Control Room did not run your command: a path with a space is not quoted (${list}), so the shell would run only the part before the space. ` +
+  return `Switchboard did not run your command: a path with a space is not quoted (${list}), so the shell would run only the part before the space. ` +
     `Send it again in its own fenced bash block with the path in double quotes.`;
 }
 

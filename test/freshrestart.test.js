@@ -20,7 +20,7 @@ test("refusal: only a running agent of this Mac with a window can be queued", ()
   assert.match(FR.refusal({ ...OK, running: false }), /isn't running/);
   assert.match(FR.refusal({ ...OK, claude: null }), /Claude Code/);
   assert.match(FR.refusal({ ...OK, pane: "3" }), /window/);
-  assert.match(FR.queuedLine("Keeper"), /^Queued: when this turn ends, Control Room starts Keeper over in a new chat\./);
+  assert.match(FR.queuedLine("Keeper"), /^Queued: when this turn ends, Switchboard starts Keeper over in a new chat\./);
   assert.equal(FR.refusedLine("Keeper", "it isn't running."), "Can't start Keeper over: it isn't running.");
 });
 
@@ -57,7 +57,7 @@ test("--fresh: asks the door as its own session; queued 0, refused 1, no answer 
     assert.equal(ok.code, 0); assert.match(ok.line, /^Queued:/);
     assert.deepEqual(seen, [["keeper", "fresh"]]);
     const nobody = await askFresh({ sock, session: SID2 });
-    assert.equal(nobody.code, 1); assert.match(nobody.line, /not one of Control Room's agents/);
+    assert.equal(nobody.code, 1); assert.match(nobody.line, /not one of Switchboard's agents/);
     const none = await askFresh({ sock, session: "" });
     assert.equal(none.code, 1); assert.match(none.line, /CLAUDE_CODE_SESSION_ID/);
   } finally { door.close(); }

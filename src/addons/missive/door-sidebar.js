@@ -1,6 +1,6 @@
 "use strict";
-// The user's own Missive sidebar's page (SPEC "Missive and Control Room as one place", item 6; served by
-// src/addons/missive/phone-missive.js), drawn by Control Room like its Mac and phone views (one backend, three views).
+// The user's own Missive sidebar's page (SPEC "Missive and Switchboard as one place", item 6; served by
+// src/addons/missive/phone-missive.js), drawn by Switchboard like its Mac and phone views (one backend, three views).
 // This is the missive add-on's own half: the conversation Missive says is selected (This thread), the lanes that named
 // it, Note this email, Replied, and the selection-hold paint. A partner add-on may add a chat half (its page script calls
 // CRMissive.use before the page starts): a Desk tab, a thread's chat and a composer. Without one, the page shows This
@@ -11,7 +11,7 @@
 // The key comes from this page's address once; every call carries it in X-CR-Key, never in the query. No cookies.
 // Replied (GET /missive/api/replied): a small chip right of the tabs, only while a thread the user wrote to from here has
 // answered and they haven't looked; its list opens that thread in Missive. Subjects come from the user's own Missive
-// (fetchConversations), never from Control Room.
+// (fetchConversations), never from Switchboard.
 /* global CRCentral */
 var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 (function () {
@@ -27,7 +27,7 @@ var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, f
   var main = document.getElementById("main"), top = document.querySelector(".ms-top"), tabsEl = document.querySelector(".ms-tabs");
   var s = { tab: "thread", thread: null, lanes: {}, shown: "", at: {} };
   var half = null; // the partner add-on's chat half (CRMissive.use), or null
-  var NO_MAC = "Couldn't reach Control Room on your Mac.";
+  var NO_MAC = "Couldn't reach Switchboard on your Mac.";
   var REP_MS = 60000, SDK_MS = 4000;
   var rep = { list: [], working: 0, subj: {}, open: false };
   var repBtn = document.getElementById("rep"), repPop = document.getElementById("reppop");
@@ -43,7 +43,7 @@ var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, f
   function lanesHtml(l) {
     if (!l || !l.length) return "";
     return '<details class="ms-lanes"><summary>Lanes on this thread · ' + l.length + "</summary>" + l.map(function (it) {
-      return '<button type="button" class="ms-lane" data-ms-lane="' + esc(it.key) + '" title="Open in Control Room"><span class="ms-head"><b>' + esc(it.name) +
+      return '<button type="button" class="ms-lane" data-ms-lane="' + esc(it.key) + '" title="Open in Switchboard"><span class="ms-head"><b>' + esc(it.name) +
         '</b><span class="ms-time">' + esc(it.time || "") + '</span></span><span class="ms-line">' + esc(it.line || "") + "</span></button>";
     }).join("") + "</details>";
   }
@@ -235,13 +235,13 @@ var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, f
 
   // ---------- Clicks ----------
   function setTab(t) { var was = curKey(); s.tab = t === "thread" || !half ? "thread" : "desk"; if (half) half.keyChanged(was); paint(); tick(true); }
-  // A Control Room deep link (SPEC "Deep links"): the phone's /phone/#open= on a phone, else the Mac's controlroom://.
+  // A Switchboard deep link (SPEC "Deep links"): the phone's /phone/#open= on a phone, else the Mac's controlroom://.
   function openTarget(target) {
     var url = phone ? location.origin + "/phone/#open=" + target : "controlroom://" + target;
     if (M && typeof M.openURL === "function") M.openURL(url);
     else window.open(url, "_blank", "noopener");
   }
-  // Missive's own navigation (its JS API), never a Control Room power.
+  // Missive's own navigation (its JS API), never a Switchboard power.
   function openConv(id) { if (UUID.test(id) && M && typeof M.openConversations === "function") M.openConversations([id]); }
 
   document.addEventListener("click", function (e) {

@@ -1,12 +1,12 @@
 "use strict";
 // The background restarter's plan (SPEC "Background restarter"), pure: one tick's state in, the next state and what to
 // do out. src/bin/restarter.js reads the Mac and carries the plan out. A launchd job the user turns on (onboarding or
-// Settings › Quit and restart) runs it every minute; Control Room itself never restarts an agent in the background.
+// Settings › Quit and restart) runs it every minute; Switchboard itself never restarts an agent in the background.
 //
 // What it does, in order, each tick:
-//   - Quit and restart's two choices (lane-power.json): whenQuit "stop" and Control Room gone ≥ 2 min → /exit each idle
-//     agent whose box read empty this tick and the last (it comes back when Control Room does); afterRestart "wait" → after a new boot, nothing
-//     starts until Control Room has answered once.
+//   - Quit and restart's two choices (lane-power.json): whenQuit "stop" and Switchboard gone ≥ 2 min → /exit each idle
+//     agent whose box read empty this tick and the last (it comes back when Switchboard does); afterRestart "wait" → after a new boot, nothing
+//     starts until Switchboard has answered once.
 //   - The agents' tmux session gone (a restart, a power cut, tmux killed) → every agent it last saw comes back in its
 //     own window, resuming ITS session by id (never --continue: many agents share a folder); after a new boot each is
 //     then woken with one fixed line.
@@ -33,7 +33,7 @@
 
 const { resetFromText } = require("./limits");
 
-const GRACE_MS = 2 * 60 * 1000;       // Control Room gone this long counts as quit (an Update reopens it inside it)
+const GRACE_MS = 2 * 60 * 1000;       // Switchboard gone this long counts as quit (an Update reopens it inside it)
 const LIMIT_GRACE_MS = 2 * 60 * 1000; // past the limit's reset before the wake
 const TRIES = 3;
 const WOKE_KEEP_MS = 2 * 86400000;
@@ -52,7 +52,7 @@ const ROUND_END_MS = 90 * 60 * 1000;   // the round closes: whoever wasn't woken
 const PROFILE_RETRY_MS = 30 * 60 * 1000;
 const STARTING_KEEP_MS = 60 * 60 * 1000; // a start's record (st.starting) at most this long
 
-// Every line typed into a pane opens with Control Room's label line (his 12-17; "[Tag] " before, 12-16): the chat draws it
+// Every line typed into a pane opens with Switchboard's label line (his 12-17; "[Tag] " before, 12-16): the chat draws it
 // as a quiet line, never his. Typed with its line break as C-j (lib/prompt.js typeKeys).
 const Button = require("./buttontag");
 const OLD_WAKE = Object.freeze({
@@ -199,7 +199,7 @@ function consentPick(c, account, sw) {
 const rcMenuOf = (plain) => menuOf(plain, /❯\s*\/remote-control\b/, /^(?:Enable Remote Control|Never mind)$/);
 
 // in: {
-//   now (ms), boot (the boot's id: kern.boottime seconds), crUp (Control Room answered), power (readPower),
+//   now (ms), boot (the boot's id: kern.boottime seconds), crUp (Switchboard answered), power (readPower),
 //   account: the signed-in email, or null (unknown: no switch is acted on),
 //   sessionUp: the agents' tmux session exists, windows: [the names of its windows],
 //   live: [{ key, pane, pid, sessionId, cwd, name, rc, idle, box, age, bgOnly, login }] — each roster agent whose window
@@ -230,7 +230,7 @@ function plan(inp) {
     if (kind === "reboot" && team && tl.boot) return tagged(tl.boot);
     return WAKE[kind] || WAKE.reboot;
   };
-  // First run ever counts Control Room as seen, so turning this on never holds a running Mac.
+  // First run ever counts Switchboard as seen, so turning this on never holds a running Mac.
   const st = {
     boot,
     crSeen: prev && !newBoot ? !!prev.crSeen : !prev,
@@ -349,7 +349,7 @@ function plan(inp) {
       if (lead && a.key === lead && others) continue;
       // Its box read empty on the last tick too (same process): a half-typed line is never /exited over.
       const o = was[a.key];
-      if (ready(a) && o && o.pid === a.pid && o.empty && st.held[a.key] !== a.pid) { acts.push({ do: "exit", key: a.key, why: "Control Room is closed" }); st.stopped.push(a.key); }
+      if (ready(a) && o && o.pid === a.pid && o.empty && st.held[a.key] !== a.pid) { acts.push({ do: "exit", key: a.key, why: "Switchboard is closed" }); st.stopped.push(a.key); }
     }
     return out();
   }
@@ -375,14 +375,14 @@ function plan(inp) {
     st.stopped = [];
     if (acts.length) return out();
   }
-  // Back: the session gone (each row it last saw), or agents this stopped when Control Room quit.
+  // Back: the session gone (each row it last saw), or agents this stopped when Switchboard quit.
   const relaunch = !sessionUp ? Object.keys(st.rows) : st.stopped.slice();
   if (gaining && relaunch.some((k) => { const r = st.rows[k]; return r && SID.test(String(r.sessionId || "")) && r.cwd; })) { log.push(GAINING); return out(); }
   for (const k of relaunch) {
     const r = st.rows[k];
     if (!r || !SID.test(String(r.sessionId || "")) || !r.cwd) continue;
-    acts.push({ do: "launch", key: k, row: r, why: !sessionUp ? "the agents' session was gone" : "Control Room is open again" });
-    // A team's lead started again after a crash (not a reboot, not Control Room's own stop) is woken.
+    acts.push({ do: "launch", key: k, row: r, why: !sessionUp ? "the agents' session was gone" : "Switchboard is open again" });
+    // A team's lead started again after a crash (not a reboot, not Switchboard's own stop) is woken.
     if (!sessionUp && k === lead) st.wakeDue[k] = "restarted";
   }
   st.stopped = [];
@@ -664,7 +664,7 @@ function signedOutPlan(prev, signedIn, nowMs) {
 
 // A boot still being handled: the relaunch pass not yet run, or a boot wake still owed, within FAST_BOOT_MS of the boot
 // (st.boot = kern.boottime seconds). While true the bin ticks every FAST_TICK_MS inside one launchd run (bin ticks);
-// after that, or with nothing owed, once a minute as ever. A hold (waiting for Control Room) or a busy agent keeps a
+// after that, or with nothing owed, once a minute as ever. A hold (waiting for Switchboard) or a busy agent keeps a
 // boot open for long: the cap keeps that from costing four reads of the Mac a minute all day.
 const FAST_TICK_MS = 15000, FAST_BOOT_MS = 10 * 60 * 1000;
 function bootBusy(st, now) {

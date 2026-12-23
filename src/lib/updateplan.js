@@ -86,7 +86,7 @@ function createAckWatch({ ms = ACK_MS, onMissing = () => {}, timers = globalThis
 // settingsHidden: the count the user's × hid. Mac only: "Settings changed" with Restart, after "New version ready"
 // (whose relaunch picks the settings up too) and ahead of the update source's states.
 function updateBar({ update = null, plan = "none", phone = false, dismissedId = null, restart = false, settings = 0, settingsHidden = 0 } = {}) {
-  if (restart) return { text: phone ? "Restart Control Room on the Mac once" : "Control Room needs a full restart once: quit (⌘Q) and open it again", go: null, x: "restart" };
+  if (restart) return { text: phone ? "Restart Switchboard on the Mac once" : "Switchboard needs a full restart once: quit (⌘Q) and open it again", go: null, x: "restart" };
   if (update && (update.relaunching || (update.follow && update.kind === "relaunch"))) return { text: "Restarting into the new version…", go: null, x: null };
   if (update && plan !== "none") {
     if (phone && dismissedId === update.id) return null;
@@ -114,7 +114,7 @@ function workingWords(s) {
   return "Getting the update…";
 }
 // The line under it while the update is got or restarting.
-const RESTART_NOTE = "Control Room restarts by itself when it's ready.";
+const RESTART_NOTE = "Switchboard restarts by itself when it's ready.";
 
 // "New version ready" and "Settings changed" open as a centred dialog first (SPEC "Updates"): Update / Restart, or
 // Later (or Esc) leaves the bar's pill. Mac only, once each: laterId is the one the user put off. Returns its id (a

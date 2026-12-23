@@ -147,7 +147,7 @@ function createRobots(d = {}) {
     return { at: t, robots: R.sortRobots(rows) };
   }
 
-  // Control Room's own scheduled work: the Monday self-check (selfcheck.js).
+  // Switchboard's own scheduled work: the Monday self-check (selfcheck.js).
   function appRows(t) {
     const sc = d.selfCheck ? d.selfCheck() : null;
     // The Claude Code signals check (signalcheck.js): a failing check reads like a failing robot, owner lane H.
@@ -160,7 +160,7 @@ function createRobots(d = {}) {
     // CST). Names and reasons only: the checks' reasons hold counts and field names, never message text.
     const fails = !sc.running && Array.isArray(sc.fails) ? sc.fails : [];
     if (fails.length) h = { health: "failed", why: R.selfCheckWhy(fails, sc.version), problems: R.selfCheckProblems(fails) };
-    return [withOwner({ id: "control-room.selfcheck", name: "Control Room self-check", purpose: R.purposeOf("control-room.selfcheck"), schedule: schedule.words, ...h,
+    return [withOwner({ id: "control-room.selfcheck", name: "Switchboard self-check", purpose: R.purposeOf("control-room.selfcheck"), schedule: schedule.words, ...h,
       lastRun: sc.at || null, exit: null, runs: null, app: true, runningSince: null }, null), ...sigRows];
   }
 

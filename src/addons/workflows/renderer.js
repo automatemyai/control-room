@@ -1,7 +1,7 @@
 "use strict";
 // Workflows (SPEC "Workflows"), the add-on's page half, both doors: one thin strip per open run, atop the agents (under
 // the flush tracker on the Mac, under the Flush strip on the phone). Main derives every word (lib.js stripOf) and the
-// snapshot carries them as `workflows`; this file only draws. A strip is not a button: Control Room drives no step.
+// snapshot carries them as `workflows`; this file only draws. A strip is not a button: Switchboard drives no step.
 
 let wfCss = document.createElement("link");
 wfCss.rel = "stylesheet";

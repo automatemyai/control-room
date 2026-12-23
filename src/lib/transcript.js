@@ -40,7 +40,7 @@ const Button = require("./buttontag");
 const MAX_TEXT = 20000;
 const MAX_THINKING = 4000;
 const IDLE_NOTICE = "[Cross-session idle notice]";
-// The opening of a line Control Room typed for an agent on a linked Mac: addons/link/lib-agentsend.js TAG_RE, kept
+// The opening of a line Switchboard typed for an agent on a linked Mac: addons/link/lib-agentsend.js TAG_RE, kept
 // equal by test (this file loads with the link add-on off too).
 const FAR_TAG = /^\[From ([^\]\n]{1,40}) on ([^\]\n]{1,40})\] /;
 // User-role strings that Claude Code injects, not things the user typed.
@@ -231,7 +231,7 @@ function userText(text, images) {
     return out;
   }
   if (INJECTED.test(t)) return [];
-  // A bare /exit is a restart's (Control Room's restarter types it; his own ends the chat anyway): never a line in the
+  // A bare /exit is a restart's (Switchboard's restarter types it; his own ends the chat anyway): never a line in the
   // chat (field report 2026-12-22: home's bounced /exits showed on his phone).
   if (/^(?:\/exit|<command-name>\/exit<\/command-name>(?:\s*<command-message>exit<\/command-message>)?(?:\s*<command-args>\s*<\/command-args>)?)\s*$/.test(t)) return [];
   if (/^\/[a-z][\w:-]*(\s|$)/i.test(t) && t.length < 200) return [{ kind: "note", text: oneLine(t, 100) }]; // a typed slash command
@@ -242,7 +242,7 @@ function userText(text, images) {
   if (cmd) return [{ kind: "note", text: oneLine(cmd[1] + (args && args.trim() ? " " + args.trim() : ""), 100) }];
   if (/^\[Request interrupted by user/.test(t)) return [{ kind: "note", text: "Interrupted" }];
   // An agent's message from a linked Mac (addons/link/lib-agentsend.js tagLine; SPEC "Agents' messages across Macs"):
-  // Control Room typed it into the box, so the row is a user row. It is drawn as a quiet "Message from W on Laptop"
+  // Switchboard typed it into the box, so the row is a user row. It is drawn as a quiet "Message from W on Laptop"
   // line that opens to its words, and counts as a peer's message everywhere: never the user's bubble or the user's word.
   // The new label carries the same thing as "[Control Room · from W on Laptop: Message]\n<words>" (lib/buttontag.js crParse).
   const far = FAR_TAG.exec(t), cr = far ? null : Button.crParse(t);

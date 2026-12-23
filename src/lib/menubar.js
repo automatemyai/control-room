@@ -1,6 +1,6 @@
 "use strict";
 // The menu bar icon's menu (SPEC "Menu bar icon"): what each row says, from main's snapshot. Two menus: a Mac with no
-// window (menuModel) and a Mac with one, whose window can be closed while Control Room keeps running (fullMenuModel).
+// window (menuModel) and a Mac with one, whose window can be closed while Switchboard keeps running (fullMenuModel).
 // Pure; required by main/menubar.js and the tests.
 // Rows: { id, label, enabled, checked?, submenu? (rows) } | { sep: true }. Ids: status (never enabled), devices (a
 // submenu: pair, pairPhone, a device's own row with unlink { name } or forgetPhone { cred }), sends (a checkbox:
@@ -82,6 +82,13 @@ function agentRows({ agents, names, local } = {}) {
   });
 }
 
+// The icon's state (SPEC "Menu bar icon" › "The icon's colour"): "needs" when an agent waits on the user (the Dock
+// badge's own count), else "working" when one works, else "" (the plain glyph). Offline agents never count.
+function iconState({ agents } = {}) {
+  if (badgeCount(agents)) return "needs";
+  return Object.values(agents || {}).some((r) => r && r.running !== false && r.status === "working") ? "working" : "";
+}
+
 // → the rows, top to bottom.
 function menuModel({ agents, names, local, link, update, phones = null, checking = false } = {}) {
   const sends = sendsRow(link), up = updateRow(update, checking), list = agentRows({ agents, names, local });
@@ -95,18 +102,18 @@ function menuModel({ agents, names, local, link, update, phones = null, checking
     ...(sends ? [sends] : []),
     { sep: true },
     up,
-    ...(oneRestart ? [] : [{ id: "restart", label: "Restart Control Room", enabled: true }]),
+    ...(oneRestart ? [] : [{ id: "restart", label: "Restart Switchboard", enabled: true }]),
     { sep: true },
     { id: "full", label: "Set Up the Full App…", enabled: !(update && update.relaunching) },
     { sep: true },
-    { id: "quit", label: "Quit Control Room", enabled: true },
+    { id: "quit", label: "Quit Switchboard", enabled: true },
   ];
 }
 
 // "Set Up the Full App…": the one door from a Mac with no window to the app with a window (SPEC "Menu bar icon" ›
 // "Set Up the Full App"). The confirm it asks first: buttons in order, the first one the default, Cancel on Escape.
 const FULL_APP_CONFIRM = { message: "Set up the full app on this Mac?",
-  detail: "Control Room restarts with a window and a Dock icon, and walks you through setup. It no longer starts by itself at login. Agents keep running, and linked Macs stay linked.",
+  detail: "Switchboard restarts with a window and a Dock icon, and walks you through setup. It no longer starts by itself at login. Agents keep running, and linked Macs stay linked.",
   buttons: ["Set Up", "Cancel"] };
 // → the config with no-window mode off (the key removed, everything else as it was). Pure.
 function withFullApp(config) {
@@ -140,13 +147,13 @@ function fullMenuModel({ agents } = {}) {
   return [
     { id: "status", label: fullStatusLine({ agents }), enabled: false },
     { sep: true },
-    { id: "open", label: "Open Control Room", enabled: true },
+    { id: "open", label: "Open Switchboard", enabled: true },
     { sep: true },
-    { id: "quit", label: "Quit Control Room", enabled: true },
+    { id: "quit", label: "Quit Switchboard", enabled: true },
   ];
 }
-// The one notice the first time the window is closed and Control Room stays (a small native dialog, shown once).
-const CLOSE_NOTICE = { message: "Control Room is still running",
+// The one notice the first time the window is closed and Switchboard stays (a small native dialog, shown once).
+const CLOSE_NOTICE = { message: "Switchboard is still running",
   detail: "Your agents, your phone and linked Macs stay connected. Click the menu bar icon or the Dock icon to open the window again. To quit, press ⌘Q. You can change this in Settings › Quit and restart." };
 
 // What "Check for Updates…" answers with, as a small native dialog: { message, detail }.
@@ -154,7 +161,7 @@ function checkAnswer(r, version) {
   if (!r || r.ok === false) return { message: "Couldn't check for updates", detail: (r && r.error) || "No answer." };
   const row = updateRow(r.update || null);
   if (row.act === "fetch" || row.act === "apply") return null; // the menu's own row says it: no dialog
-  return { message: "Control Room is up to date", detail: version ? `Version ${version}` : "" };
+  return { message: "Switchboard is up to date", detail: version ? `Version ${version}` : "" };
 }
 
-module.exports = { agentState, agentRows, statusLine, updateRow, sendsRow, SENDS_LABEL, devicesRow, LINK_MAC, PAIR_PHONE, unlinkConfirm, forgetPhoneConfirm, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };
+module.exports = { iconState, agentState, agentRows, statusLine, updateRow, sendsRow, SENDS_LABEL, devicesRow, LINK_MAC, PAIR_PHONE, unlinkConfirm, forgetPhoneConfirm, menuModel, checkAnswer, fullStatusLine, waitingTitle, fullMenuModel, CLOSE_NOTICE, FULL_APP_CONFIRM, withFullApp, saveFullApp };

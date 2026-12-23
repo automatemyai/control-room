@@ -74,7 +74,7 @@ test("cr-note's rules: jot is any agent's, From lanes is the roster's lanes and 
   }
 });
 
-test("cr-note's refusals are Control Room's: too long, a list, a 4th item, a duplicate, another lane's letter", () => {
+test("cr-note's refusals are Switchboard's: too long, a list, a 4th item, a duplicate, another lane's letter", () => {
   const { api } = make();
   const post = (text, why) => api.laneNote("D", { verb: "post", text, why });
   assert.match(post("x".repeat(161)).error, /Too long/);
@@ -136,7 +136,7 @@ test("the real cr-note over the door: the lane comes from the session, a refusal
   const long = await run(["post", "x".repeat(200)], env);
   assert.equal(long.code, 1); assert.match(long.err, /Refused: Too long/);
   const nobody = await run(["list"], { ...env, CLAUDE_CODE_SESSION_ID: "s-x" });
-  assert.equal(nobody.code, 1); assert.match(nobody.err, /not one of Control Room's agents/);
+  assert.equal(nobody.code, 1); assert.match(nobody.err, /not one of Switchboard's agents/);
   assert.equal((await run(["list"], { CR_NOTES_SOCK: sockPath })).code, 1, "no session, no door");
   for (const bad of [[], ["peek"], ["post"], ["post", "a", "b"], ["post", "a", "--who", "x"], ["delete"], ["reword", "n1"], ["post", "a", "--why"]]) {
     const r = await run(bad, env);

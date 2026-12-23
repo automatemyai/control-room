@@ -43,9 +43,9 @@ test("decisions: allow, the suggestion as updatedPermissions, deny interrupts wi
   assert.deepEqual(permitDecision(BASH, 1), { behavior: "allow" });
   assert.deepEqual(permitDecision(BASH, 2), { behavior: "allow", updatedPermissions: [BASH.permission_suggestions[0]] });
   assert.deepEqual(permitDecision(BASH, 3), { behavior: "deny", message: DENY_MESSAGE, interrupt: true });
-  assert.equal(DENY_MESSAGE, "The user declined this in Control Room.");
+  assert.equal(DENY_MESSAGE, "The user declined this in Switchboard.");
   assert.equal(permitDecision(BASH, 3, "Sam").message, denyMessage("Sam"));
-  assert.equal(denyMessage("Sam"), "Sam declined this in Control Room.");
+  assert.equal(denyMessage("Sam"), "Sam declined this in Switchboard.");
   assert.deepEqual(permitDecision(BASH, 4).updatedPermissions, [{ type: "setMode", mode: "auto", destination: "session" }]);
   assert.equal(permitDecision(BASH, 9), null);
 });

@@ -72,7 +72,7 @@ const plainOf = (c, w) => {
 function scvKeeperAsk(c, version, w) {
   const p = plainOf(c, w), own = PLAIN[c && c.id] && PLAIN[c.id].ask;
   if (own) return own.replace("{reason}", String((c && c.reason) || "none"));
-  return `Control Room's self-check found a problem: ${p.name}${version ? ` (Claude Code ${version})` : ""}. ${p.bad}\n` +
+  return `Switchboard's self-check found a problem: ${p.name}${version ? ` (Claude Code ${version})` : ""}. ${p.bad}\n` +
     `Details: ${String((c && c.reason) || "none")}\nPlease find the cause, fix it, and tell me what happened. ` +
     `Fixed, or already fine? Run \`touch ~/.control-room/selfcheck-recheck\`: the self-check measures again within a minute and the card clears if it passes.`;
 }

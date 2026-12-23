@@ -10,8 +10,8 @@ const Btn = typeof module !== "undefined" && module.exports ? require("./buttont
 const AGENT_WAKE = /^continue(?: [A-Z][A-Za-z]*)? — \S/;
 // Who typed it, from its own words (ruled 2026-12-11: a reboot wake is the watchdog's, not an agent's): Control Room's
 // restarter and a "<name>-watchdog" script name themselves in their fixed lines; anything else is another agent's.
-const wakeLabel = (t) => (/Control Room's restarter/.test(t) ? "Wake-up from Control Room" : /\b[a-z]+-watchdog\b/.test(t) ? "Wake-up from the watchdog" : "Wake-up from an agent");
-const CR_WAKE_LABEL = "Wake-up from Control Room"; // the folded line for a self-clear's wake (his 12-18)
+const wakeLabel = (t) => (/(?:Control Room|Switchboard)'s restarter/.test(t) ? "Wake-up from Switchboard" : /\b[a-z]+-watchdog\b/.test(t) ? "Wake-up from the watchdog" : "Wake-up from an agent");
+const CR_WAKE_LABEL = "Wake-up from Switchboard"; // the folded line for a self-clear's wake (his 12-18)
 const WAKE = "[Cleared] Read your handoff note and continue."; // the self-clear wake line: lib/pastchats.js WAKE (a test holds them equal)
 // Typed instead when he is waiting on the cleared turn (lib/selfclear.js REPLY_WAKE_LINE; a test holds them equal). His
 // 12-16 report: drawn as his own bubble. Both are the script's, never his.
@@ -189,7 +189,7 @@ function thoughtLabel(ms) {
 // The user's Run note to a lane (lib/runnote.js noteText: "Sam ran `cmd` from Control Room: OK (exit 0) in 1 s.", the name
 // from config userName) is not a message the user typed: it draws as a quiet line on the user's side, "Sam ran a command ✓", opening to the note
 // (ruled 2026-11-06 5:22 PM CST). → { label, ok } or null.
-const RAN_NOTE = /^(\p{L}[\p{L} .'-]{0,39}?) ran (?:your (\d+) commands|`[\s\S]*?`(?: \(\+\d+ lines\))?) from Control Room: ([^\n]*)/u;
+const RAN_NOTE = /^(\p{L}[\p{L} .'-]{0,39}?) ran (?:your (\d+) commands|`[\s\S]*?`(?: \(\+\d+ lines\))?) from (?:Control Room|Switchboard): ([^\n]*)/u;
 const SENT_NOTE = /^\p{L}[\p{L} .'-]{0,39}? sent the email you drafted ✓/u;
 function ranOf(text) {
   const m = String(text ?? "").trim().match(RAN_NOTE);

@@ -1,5 +1,5 @@
 "use strict";
-// The linked Macs this Mac holds a pair key for (SPEC "Linked Control Rooms" › Pairing).
+// The linked Macs this Mac holds a pair key for (SPEC "Linked Switchboards" › Pairing).
 // 🚨 The keys are secrets: kept in one file in the app's data dir that only the user's account can read (0600, its
 // folder 0700; ruled 2026-12-11: a locked file, no keychain, as the desk add-on's link is, since a keychain item asks
 // again after every update of a self-signed build). Never store.json, a log, the snapshot or a page. Logs name an

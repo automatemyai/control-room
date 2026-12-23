@@ -1,5 +1,5 @@
 "use strict";
-// His own Missive sidebar (SPEC "Missive and Control Room as one place", item 6): the pure rules. Node only (main
+// His own Missive sidebar (SPEC "Missive and Switchboard as one place", item 6): the pure rules. Node only (main
 // and the phone server); the sidebar page has its own small scripts (door-sidebar.js, and
 // a partner add-on's chat half when one is on).
 // 🚨 No Mac powers. Nothing here acts on his Mac: it checks the key, reads what his two writes carry (a message to the

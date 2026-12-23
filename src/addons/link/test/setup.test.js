@@ -55,7 +55,7 @@ test("an agent that was there first: any session, and a window name tmux changes
     pane("Studio Graphics Mac", 2, "claude", { auto: 1, cmd: "claude", dir: "/home/sam/web" }),
     pane("Studio Graphics Mac", 3, "notes", { cmd: "vim" }), pane("a.b", 4, "x", { cmd: "claude" }), pane("idle", 5, "sh"),
   ].join("\n"));
-  assert.deepEqual(S.sessionsOf(wins), { names: ["Studio Graphics Mac"], odd: ["a.b"] }, "only sessions with an agent; a name Control Room can't use is told apart");
+  assert.deepEqual(S.sessionsOf(wins), { names: ["Studio Graphics Mac"], odd: ["a.b"] }, "only sessions with an agent; a name Switchboard can't use is told apart");
   const found = S.windowsOf(wins, "Studio Graphics Mac", []);
   assert.deepEqual(found, [{ pane: "%1", was: "2.1.336", dir: "/home/sam/Pro Songs" }, { pane: "%2", was: "claude", dir: "/home/sam/web" }, { key: "notes", name: "notes", dir: "/home/sam/x" }]);
   const taken = S.takenOf(wins, "Studio Graphics Mac", [{ key: "listed" }]);
@@ -83,8 +83,8 @@ test("the first-open page's form: what stops it, which session, the checklist, a
   const ok = { bundle: "/Applications/Control Room.app", temp: false, cfg: {}, ts: "/x/tailscale", net: { state: "Running", host: HOST }, serve: SERVE };
   assert.equal(S.problemOf(ok), "");
   assert.equal(S.problemOf({ ...ok, serve: "No serve config\n" }), "", "an address not served yet is Set Up's own step");
-  assert.match(S.problemOf({ ...ok, bundle: "" }), /Drag Control Room to Applications/);
-  assert.match(S.problemOf({ ...ok, temp: true }), /Drag Control Room to Applications/);
+  assert.match(S.problemOf({ ...ok, bundle: "" }), /Drag Switchboard to Applications/);
+  assert.match(S.problemOf({ ...ok, temp: true }), /Drag Switchboard to Applications/);
   assert.match(S.problemOf({ ...ok, cfg: { watchdogDir: "/x" } }), /its own program that restarts agents/);
   assert.match(S.problemOf({ ...ok, ts: "" }), /Tailscale isn't on this Mac/);
   assert.match(S.problemOf({ ...ok, net: { state: "NeedsLogin", host: "" } }), /signed out/);
@@ -260,20 +260,20 @@ test("what stops it before anything changes", async () => {
   assert.match(noTty.text(), /Run this yourself in a Terminal window/);
   const src = fakeMac({ answers: [] }); src.d.appDir = "/home/sam/src/control-room";
   assert.equal(await main(src.d), 1);
-  assert.match(src.text(), /Put Control Room in Applications first/);
+  assert.match(src.text(), /Put Switchboard in Applications first/);
 });
 
 test("a Mac older than the app's oldest macOS stops before step 1, with nothing changed", async () => {
-  assert.equal(S.tooOld("27.0", "26.6.2"), "Control Room needs macOS 27 or newer. This Mac has macOS 26.6.2. Nothing was changed.");
-  assert.equal(S.tooOld("26.0", "15.7.3"), "Control Room needs macOS 26 or newer. This Mac has macOS 15.7.3. Nothing was changed.");
+  assert.equal(S.tooOld("27.0", "26.6.2"), "Switchboard needs macOS 27 or newer. This Mac has macOS 26.6.2. Nothing was changed.");
+  assert.equal(S.tooOld("26.0", "15.7.3"), "Switchboard needs macOS 26 or newer. This Mac has macOS 15.7.3. Nothing was changed.");
   assert.equal(S.tooOld("26.0", "26.6.2"), "", "the Mac of the 2026-12-11 report is new enough now");
-  assert.equal(S.tooOld("27.1", "27.0\n"), "Control Room needs macOS 27.1 or newer. This Mac has macOS 27.0. Nothing was changed.");
+  assert.equal(S.tooOld("27.1", "27.0\n"), "Switchboard needs macOS 27.1 or newer. This Mac has macOS 27.0. Nothing was changed.");
   for (const [min, have] of [["27.0", "27.0"], ["27.0", "27.2.1\n"], ["27.0", "28"], ["27.1", "27.1"], ["", "26.0"], ["27.0", ""], [null, undefined], ["x", "26"], ["27.0", "beta"]]) assert.equal(S.tooOld(min, have), "", `${min} / ${have}`);
   const withOs = (have, min = "26.0\n") => { const m = fakeMac({ answers: ["y", "", "y", "y", "y", "y", "y"], serve: ["No serve config\n", SERVE] }); const run = m.d.run;
     m.d.run = async (bin, args) => { if (/plutil$/.test(bin)) { m.ran.push(args.join(" ")); return min; } if (/sw_vers$/.test(bin)) return have; return run(bin, args); }; return m; };
   const old = withOs("15.7.3\n");
   assert.equal(await main(old.d), 1);
-  assert.match(old.text(), /^Control Room needs macOS 26 or newer\. This Mac has macOS 15\.7\.3\. Nothing was changed\.$/, "the only line said");
+  assert.match(old.text(), /^Switchboard needs macOS 26 or newer\. This Mac has macOS 15\.7\.3\. Nothing was changed\.$/, "the only line said");
   assert.deepEqual(old.ran, ["-extract LSMinimumSystemVersion raw -o - /Applications/Control Room.app/Contents/Info.plist"], "the app's own number; nothing else run");
   assert.ok(!old.disk.has(CFG) && !old.disk.has(SET) && old.asked.length === 0);
   const ok = withOs("26.6.2\n");
@@ -283,12 +283,12 @@ test("a Mac older than the app's oldest macOS stops before step 1, with nothing 
   assert.equal(await main(unread.d), 0, "an app with no stated minimum goes on");
 });
 
-test("a Control Room with a window is restarted only on a y", async () => {
+test("a Switchboard with a window is restarted only on a y", async () => {
   const B = "/Applications/Control Room.app";
   const no = fakeMac({ answers: ["", "n", "n", "y", "n"], ps: `  10 ${B}/Contents/MacOS/Electron\n` });
   assert.equal(await main(no.d), 1);
   assert.ok(!no.ran.some((r) => /^osascript|^open/.test(r)));
-  assert.match(no.text(), /Quit Control Room and open it again when you are ready/);
+  assert.match(no.text(), /Quit Switchboard and open it again when you are ready/);
 });
 
 test("the code never passes through the setup command", () => {

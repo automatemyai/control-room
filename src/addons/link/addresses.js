@@ -1,5 +1,5 @@
 "use strict";
-// A linked Mac's tailnet addresses, by its name (SPEC "Linked Control Rooms" › the door's address check): one DNS
+// A linked Mac's tailnet addresses, by its name (SPEC "Linked Switchboards" › the door's address check): one DNS
 // lookup of the peer's host, kept about a minute; a failed lookup is kept a few seconds so a dead name is not asked
 // for on every request. Measured 2026-12-11: a ts.net name answers that Mac's one 100.x address in under 10 ms.
 // → addressesOf(host): the addresses (a non-empty list) or null when the name could not be looked up.

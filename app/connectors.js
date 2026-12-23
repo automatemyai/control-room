@@ -60,7 +60,7 @@ async function reconnectTools(k, only) {
   if (connRun[k].done) setTimeout(() => drawConn(k), CONN_DONE_MS + 50);
 }
 
-// The Connectors sheet (SPEC § "/mcp in Control Room"; both doors): /mcp sent from the composer opens it for that lane.
+// The Connectors sheet (SPEC § "/mcp in Switchboard"; both doors): /mcp sent from the composer opens it for that lane.
 // One row per server of the lane's process — ✔ up · ⏳ trying · ⚠ down (code, Central time) — and Reconnect on a down
 // or up row. Servers that need sign-in write no log, so they are not here; sign-in stays in the terminal.
 let connSheetKey = null;

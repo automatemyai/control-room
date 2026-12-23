@@ -1,5 +1,5 @@
 "use strict";
-// His own Missive sidebar (SPEC "Missive and Control Room as one place", item 6): the key (made once, 0600, constant-time
+// His own Missive sidebar (SPEC "Missive and Switchboard as one place", item 6): the key (made once, 0600, constant-time
 // check, a new key ends the old one, accepted on /missive/ only), the page's headers (framable by Missive only, no
 // cookies), the page holding no Mac powers (two writes, lane C's own, from its own origin), and the
 // [missive-thread:<uuid>] marker.
@@ -152,7 +152,7 @@ test("/missive/: missing or wrong key refused (not framable); the right key serv
   const r = await request(ctx.port, "GET", "/missive/?key=" + key);
   assert.equal(r.status, 200);
   assert.equal(r.text, pageHtml("dusk", PARTNER));
-  assert.match(r.text, /<html lang="en" data-mail="null" data-skin="dusk" data-fish="\{\}" data-desk="Assistant">/, "his Control Room theme; no config fish, no table; the partner half's desk agent");
+  assert.match(r.text, /<html lang="en" data-mail="null" data-skin="dusk" data-fish="\{\}" data-desk="Assistant">/, "his Switchboard theme; no config fish, no table; the partner half's desk agent");
   assert.match(pageHtml("dusk", null), /data-fish="\{\}">/, "no partner half: no desk fish");
   assert.match(pageHtml("dusk", { deskAgent: 'a"<b' }), /data-desk="a&quot;&lt;b">/, "the desk key, attribute-escaped");
   require("../../../lib/aquarium").setAssign({ A: "tang" });
@@ -705,7 +705,7 @@ test("a selection or a field he is in survives the sidebar's redraw", () => {
 
 test("Settings: this add-on words its parts of the shared page (core names neither the page nor a heading)", () => {
   const rd = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), S = require("../../../lib/settingsmenu");
-  assert.match(rd("page-sidebar.js"), /settingsSection\(\{ id: "mailsidebar", label: "Missive sidebar", page: "Missive", head: "Control Room in Missive",/);
+  assert.match(rd("page-sidebar.js"), /settingsSection\(\{ id: "mailsidebar", label: "Missive sidebar", page: "Missive", head: "Switchboard in Missive",/);
   assert.match(rd("page-aquarium.js"), /settingsSection\(\{ id: "sidetank", label: "Missive Aquarium", page: "Missive", head: "Aquarium",/);
   assert.deepEqual([S.pageOf("mailsidebar"), S.pageOf("sidetank")], ["mail", "mail"]);
 });

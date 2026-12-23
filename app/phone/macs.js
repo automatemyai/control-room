@@ -15,7 +15,7 @@ const pmNameOf = (host) => { const m = pmMac(), hit = m ? m.macs().find((x) => x
 // The home Mac's `link`, only while the home Mac is the one in view (the snapshot is then its own).
 const pmHomeLink = () => { const m = pmMac(); return m && !m.view && typeof crAddonSnap !== "undefined" && crAddonSnap ? crAddonSnap.link || null : null; };
 
-// A Mac marked "Update Control Room" stays marked until it is asked again, and a linked one's tap goes through the
+// A Mac marked "Update Switchboard" stays marked until it is asked again, and a linked one's tap goes through the
 // home Mac (no ask). So each picker draw re-asks every marked Mac (at most once a minute each); one that now answers
 // with this page's API loses the mark (shim.js askMac), and an open picker is drawn again.
 const pmAsked = {};
@@ -59,7 +59,7 @@ async function pmShow(host) {
   const name = pmNameOf(host), a = await m.show(host);
   if (a === "old") {
     if (leave) leave.remove("mac-leave");
-    pmToast(`Update Control Room on ${name}`);
+    pmToast(`Update Switchboard on ${name}`);
     // Still linked to the home Mac in view: its view through the home Mac, as before.
     const link = pmHomeLink(), p = link ? CRLinkDevices.peersOf(link).find((x) => String(x.host || "").toLowerCase() === host) : null;
     if (p && typeof lkPick === "function") lkPick(p.name);
@@ -249,7 +249,7 @@ function pmShowAdd() {
       busy = true;
       const a = await pmMac().show(mac.host); // ok: the page reloads onto it
       busy = false;
-      if (body.isConnected && a !== "ok" && a !== "signedout") say(a === "old" ? `Update Control Room on ${mac.name}` : `Can't reach ${mac.name}.`);
+      if (body.isConnected && a !== "ok" && a !== "signedout") say(a === "old" ? `Update Switchboard on ${mac.name}` : `Can't reach ${mac.name}.`);
       return;
     }
     const go = e.target.closest("[data-pm-go]");

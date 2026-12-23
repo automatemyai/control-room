@@ -289,7 +289,7 @@ test("keeperAsk: measures again first; a still-failing check (or the signals che
   assert.equal(sc.details().keeper, "H");
   const a = await sc.keeperAsk("start-caps");
   assert.equal(a.key, "H");
-  assert.match(a.text, /^Control Room's self-check found a problem: .*\(Claude Code 2\.1\.322\)\. .*\nDetails: ~\/M\.md is 1,533 characters, cap 1,500\n.*touch ~\/\.control-room\/selfcheck-recheck/);
+  assert.match(a.text, /^Switchboard's self-check found a problem: .*\(Claude Code 2\.1\.322\)\. .*\nDetails: ~\/M\.md is 1,533 characters, cap 1,500\n.*touch ~\/\.control-room\/selfcheck-recheck/);
   assert.equal(store.get("selfcheck").trigger, "recheck");
   assert.match((await sc.keeperAsk("signals")).text, /Details: r2/); // its own run, not a recheck
   chars = 1056; // fixed since the stored run
@@ -626,7 +626,7 @@ test("Phone opens each Mac directly: a row only when config phoneDirect is set a
   const c = SC.phoneDirectCheck(off);
   assert.equal(c.id, "phone-direct");
   assert.equal(c.result, "fail");
-  assert.match(c.reason, /not a Tailscale name \(name.example.ts.net\), so it is ignored: fix that and restart Control Room, or take phoneDirect out of config$/);
+  assert.match(c.reason, /not a Tailscale name \(name.example.ts.net\), so it is ignored: fix that and restart Switchboard, or take phoneDirect out of config$/);
   assert.equal(SC.phoneDirectCheck(D.mode({ flag: true, host: "mac.local" }).why).result, "fail", "not a Tailscale name");
   assert.equal(D.mode({ flag: true, host: "mac.example.ts.net" }).why, "", "set and working: no words, so no row");
   // The runner carries it through its dep, and leaves it out without one.

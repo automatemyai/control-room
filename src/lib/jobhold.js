@@ -66,7 +66,7 @@ function holdJobs(dest, deps) {
     release() {
       for (const { label, plist } of held) {
         try { d.launchctl(["bootstrap", domain, plist]); }
-        catch { d.log(`${label} couldn't be started again; opening Control Room starts it.`); }
+        catch { d.log(`${label} couldn't be started again; opening Switchboard starts it.`); }
       }
     },
   };

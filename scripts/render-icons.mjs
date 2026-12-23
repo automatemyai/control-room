@@ -1,7 +1,7 @@
 // Renders every app icon variant (src/lib/appicons.js) into src/icons/<id>/: mac.png (1024, the Dock's shape),
 // phone-512.png and phone-180.png (full-bleed), tile.png (128, the Settings picker); and the menu bar glyph into
-// src/icons/menubar/ (menubarTemplate.png 18, menubarTemplate@2x.png 36). A dev tool: run it after changing
-// a variant, then commit the pictures. Needs macOS (build/render.swift draws the SVG with AppKit; sips scales).
+// src/icons/menubar/ (menubarTemplate.png 18, menubarTemplate@2x.png 36, and menubar-<state>.png with its @2x per coloured state). A dev tool: run it after changing
+// a variant, then commit the pictures. Also writes the bundle's icon: build/icon.svg, icon-phone.svg, icon.png, icon.icns. Needs macOS (build/render.swift draws the SVG with AppKit; sips scales).
 // Usage: node scripts/render-icons.mjs
 import fs from "node:fs";
 import os from "node:os";
@@ -36,5 +36,24 @@ const bar = path.join(root, "src/icons/menubar");
 fs.mkdirSync(bar, { recursive: true });
 render(Icons.menubarSvg(), path.join(bar, "menubarTemplate.png"), 18);
 render(Icons.menubarSvg(), path.join(bar, "menubarTemplate@2x.png"), 36);
+// A state's picture (one colour, never tinted by macOS): menubar-<state>.png and its @2x beside it.
+for (const [state, colour] of Object.entries(Icons.MENUBAR_STATES)) {
+  render(Icons.menubarSvg(colour), path.join(bar, `menubar-${state}.png`), 18);
+  render(Icons.menubarSvg(colour), path.join(bar, `menubar-${state}@2x.png`), 36);
+}
 console.log("rendered menubar");
+// The bundle's own icon (the default variant; scripts/build-app.mjs copies build/icon.icns in) and its sources.
+const build = path.join(root, "build");
+fs.writeFileSync(path.join(build, "icon.svg"), Icons.svg(Icons.DEFAULT, { mac: true }) + "\n");
+fs.writeFileSync(path.join(build, "icon-phone.svg"), Icons.svg(Icons.DEFAULT) + "\n");
+fs.copyFileSync(path.join(root, "src/icons", Icons.DEFAULT, "mac.png"), path.join(build, "icon.png"));
+const set = path.join(build, "icon.iconset");
+fs.rmSync(set, { recursive: true, force: true });
+fs.mkdirSync(set);
+for (const px of [16, 32, 128, 256, 512]) {
+  scale(path.join(build, "icon.png"), px, path.join(set, `icon_${px}x${px}.png`));
+  scale(path.join(build, "icon.png"), px * 2, path.join(set, `icon_${px}x${px}@2x.png`));
+}
+execFileSync("iconutil", ["-c", "icns", set, "-o", path.join(build, "icon.icns")], { stdio: "inherit" });
+console.log("rendered bundle icon");
 fs.rmSync(tmp, { recursive: true, force: true });

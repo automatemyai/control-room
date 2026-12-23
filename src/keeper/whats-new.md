@@ -8,6 +8,12 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.115
+- [everyone] The app is now called Switchboard, with a new logo. The app in Applications, its settings and its sign-ins keep their old names for now, so nothing has to be set up again.
+- [everyone] App icon choices are redrawn with the new logo: Default is now light, and the old dark look is the new Dark choice.
+- [everyone] The menu bar icon turns orange while an agent waits on you and green while one works; it is plain when all is quiet.
+- [phone] The Home Screen app shows the new name and logo once it is removed and added again.
+
 ## 0.1.114
 - [settings] Settings stays open on Updates when you click Update there.
 

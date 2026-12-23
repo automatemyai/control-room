@@ -33,25 +33,25 @@ test("masking: secret-shaped strings are hidden, ordinary output is kept", () =>
 test("the note: one line when it worked; the masked last 15 lines when it failed", () => {
   const base = { startedAt: T0, endedAt: T0 + 65000, command: "npm run build", head: "npm run build" };
   assert.equal(N.noteText({ ...base, status: "done", exit: 0, text: "lots\nof output" }),
-    "The user ran `npm run build` from Control Room: OK (exit 0) in 1 min 5 s.");
+    "The user ran `npm run build` from Switchboard: OK (exit 0) in 1 min 5 s.");
   const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).concat("API_TOKEN=supersecretvalue");
   const bad = N.noteText({ ...base, status: "done", exit: 2, text: lines.join("\n") });
-  assert.match(bad, /^The user ran `npm run build` from Control Room: failed \(exit 2\) in 1 min 5 s\. Last 15 lines \(secrets masked\):/);
+  assert.match(bad, /^The user ran `npm run build` from Switchboard: failed \(exit 2\) in 1 min 5 s\. Last 15 lines \(secrets masked\):/);
   assert.ok(bad.includes("line 40") && !bad.includes("line 26\n") && bad.includes("line 27"));
   assert.ok(!bad.includes("supersecretvalue") && bad.includes("API_TOKEN=•••"));
   assert.match(bad, /full output if you need it\.$/);
   // Window closed with no exit code; a command with more lines; a secret in the command itself.
   const gone = N.noteText({ ...base, status: "gone", exit: null, command: "export PGPASSWORD=abcd1234xyz\npsql -c 'select 1'", text: "" });
-  assert.match(gone, /^The user ran `export PGPASSWORD=•••` \(\+1 lines\) from Control Room: the window closed before it finished/);
+  assert.match(gone, /^The user ran `export PGPASSWORD=•••` \(\+1 lines\) from Switchboard: the window closed before it finished/);
   assert.ok(!gone.includes("```"), "no empty output block");
 });
 
 test("the note for a Run all: all OK, or which command failed and how many were skipped", () => {
   const out = { startedAt: T0, endedAt: T0 + 4000, steps: ["echo a", "false", "echo c"], status: "done" };
   assert.equal(N.noteText({ ...out, steps: ["echo a", "echo b"], stepExits: [0, 0], exit: 0, text: "" }),
-    "The user ran your 2 commands from Control Room: all OK in 4 s.");
+    "The user ran your 2 commands from Switchboard: all OK in 4 s.");
   assert.equal(N.noteText({ ...out, steps: ["echo a", "echo b"], stepExits: [0, 0], exit: 0, text: "" }, "Sam"),
-    "Sam ran your 2 commands from Control Room: all OK in 4 s.");
+    "Sam ran your 2 commands from Switchboard: all OK in 4 s.");
   const t = N.noteText({ ...out, stepExits: [0, 1], exit: 1, text: `${RC.stepMark(1, 3)}\na\n${RC.stepMark(2, 3)}\nboom` });
   assert.match(t, /command 2 failed \(exit 1\) in 4 s: `false`; 1 after it skipped\. Last 15 lines of it/);
   assert.ok(t.includes("boom") && !t.includes("\na\n"));
@@ -118,7 +118,7 @@ test("main: the note goes once the run ends and the lane is free; nothing while 
   assert.equal(s.notes.get(s.run.id).phase, "held");
   s.laneState.v = { status: "read" };
   await s.notes.look();
-  assert.deepEqual(s.sends, [{ key: "B", text: "The user ran `ls` from Control Room: OK (exit 0) in 3 s." }]);
+  assert.deepEqual(s.sends, [{ key: "B", text: "The user ran `ls` from Switchboard: OK (exit 0) in 3 s." }]);
   assert.equal(s.notes.get(s.run.id).phase, "sent");
   await s.notes.look(); s.tick(N.RETRY_MS); await s.notes.look();
   assert.equal(s.sends.length, 1, "never twice");

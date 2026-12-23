@@ -78,23 +78,59 @@ test("the update row follows the update's state, and only a real step is clickab
 });
 
 test("Check for Updates answers in a dialog only when the menu's own row has nothing to say", () => {
-  assert.deepEqual(M.checkAnswer({ ok: true, update: { kind: "none", source: { state: "none" } } }, "0.1.22"), { message: "Control Room is up to date", detail: "Version 0.1.22" });
+  assert.deepEqual(M.checkAnswer({ ok: true, update: { kind: "none", source: { state: "none" } } }, "0.1.22"), { message: "Switchboard is up to date", detail: "Version 0.1.22" });
   assert.equal(M.checkAnswer({ ok: true, update: { kind: "none", source: { state: "available", id: "0.1.23" } } }, "0.1.22"), null);
   assert.deepEqual(M.checkAnswer({ ok: false, error: "offline" }, "0.1.22"), { message: "Couldn't check for updates", detail: "offline" });
 });
 
-test("the glyph: black and alpha only, 18 and 36 px, named as a template image", () => {
+test("the glyph: black and alpha only, 18 and 36 px, named as a template image; a state's picture is one colour", () => {
   const svg = Icons.menubarSvg();
   assert.match(svg, /viewBox="0 0 18 18" fill="#000000"/);
-  assert.equal((svg.match(/<circle/g) || []).length, 3);
-  assert.equal((svg.match(/<rect/g) || []).length, 3);
+  assert.equal((svg.match(/<circle/g) || []).length, 3); // the cord's two jacks and the lit one; no spare jacks at this size
+  assert.equal((svg.match(/<path/g) || []).length, 1);
   assert.deepEqual([...new Set(svg.match(/#[0-9a-fA-F]{6}/g))], ["#000000"]); // never a colour: macOS tints it
-  for (const [f, px] of [["menubarTemplate.png", 18], ["menubarTemplate@2x.png", 36]]) {
+  assert.deepEqual(Object.keys(Icons.MENUBAR_STATES), ["needs", "working"]);
+  assert.equal(Icons.menubarSvg("red"), svg, "anything but a hex colour draws the plain glyph");
+  const files = [["menubarTemplate.png", 18], ["menubarTemplate@2x.png", 36]];
+  for (const [state, colour] of Object.entries(Icons.MENUBAR_STATES)) {
+    assert.deepEqual([...new Set(Icons.menubarSvg(colour).match(/#[0-9a-fA-F]{6}/g))], [colour], state);
+    files.push([`menubar-${state}.png`, 18], [`menubar-${state}@2x.png`, 36]);
+  }
+  for (const [f, px] of files) {
     const b = fs.readFileSync(path.join(DIR, f));
     assert.equal(b.subarray(1, 4).toString(), "PNG", f);
     assert.deepEqual(pngSize(b), [px, px], f);
     assert.equal(b[25], 6, f + ": RGBA"); // colour type 6: it carries alpha
   }
+});
+
+test("the icon's state: needs when an agent waits on the user, else working, else plain; offline agents never count", () => {
+  assert.equal(M.iconState({}), "");
+  assert.equal(M.iconState({ agents: { A: { running: true, status: "idle" }, B: {} } }), "");
+  assert.equal(M.iconState({ agents: { A: { running: true, status: "working" } } }), "working");
+  assert.equal(M.iconState({ agents: { A: { running: true, status: "working" }, B: { status: "needs" } } }), "needs");
+  assert.equal(M.iconState({ agents: { A: { running: false, status: "needs" }, B: { running: false, status: "working" } } }), "");
+});
+
+test("the tray's picture: set only when the state moved; a coloured one is not a template; a missing one keeps the plain glyph", () => {
+  const set = [];
+  class Tray { constructor(img) { this.img = img; } setToolTip() {} setContextMenu() {} setImage(img) { set.push([path.basename(img.p), img.template]); } destroy() {} }
+  const Menu = { buildFromTemplate: (t) => t };
+  const mk = (missing) => ({ createFromPath: (p) => ({ p, template: false, isEmpty: () => !fs.existsSync(p) || p.includes(missing), setTemplateImage(v) { this.template = v; } }) });
+  const bar = createMenuBar({ Tray, Menu, nativeImage: mk("\0"), iconFile: path.join(DIR, "menubarTemplate.png") });
+  bar.start({ agents: { A: { running: true } } });
+  assert.deepEqual(set, [], "nobody works or waits: the picture it started with");
+  bar.refresh({ agents: { A: { running: true, status: "working" } } });
+  bar.refresh({ agents: { A: { running: true, status: "working" } }, link: { peers: [] } });
+  assert.deepEqual(set, [["menubar-working.png", false]]);
+  bar.refresh({ agents: { A: { running: true, status: "needs" } } });
+  bar.refresh({ agents: { A: { running: true, status: "idle" } } });
+  assert.deepEqual(set.slice(1), [["menubar-needs.png", false], ["menubarTemplate.png", true]]);
+  bar.stop();
+  const bare = createMenuBar({ Tray, Menu, nativeImage: mk("menubar-needs"), iconFile: path.join(DIR, "menubarTemplate.png") });
+  set.length = 0;
+  bare.start({ agents: { A: { running: true, status: "needs" } } });
+  assert.deepEqual(set, [["menubarTemplate.png", true]]);
 });
 
 test("the tray: a template image, the menu set again only when its words moved, each click handed on by id", () => {
@@ -108,7 +144,7 @@ test("the tray: a template image, the menu set again only when its words moved, 
   assert.equal(bar.start({ agents: { A: { running: true } }, link: null, update: { kind: "none", source: { state: "none" } } }), true);
   assert.equal(made.length, 1);
   assert.equal(made[0].img.template, true);
-  assert.equal(made[0].tip, "Control Room");
+  assert.equal(made[0].tip, "Switchboard");
   assert.equal(menus.length, 1);
   assert.equal(menus[0][0].label, "1 agent running · Not linked yet");
   assert.equal(menus[0][0].enabled, false);
@@ -139,7 +175,7 @@ test("a Mac with a window: status with the waiting count, Open, Quit; the title 
   const rows = M.fullMenuModel({ agents });
   assert.deepEqual(rows.map((r) => (r.sep ? "-" : r.id)), ["status", "-", "open", "-", "quit"]);
   assert.equal(rows[0].enabled, false);
-  assert.equal(rows[2].label, "Open Control Room");
+  assert.equal(rows[2].label, "Open Switchboard");
   assert.match(M.CLOSE_NOTICE.message, /still running/);
   assert.match(M.CLOSE_NOTICE.detail, /⌘Q/);
   assert.match(M.CLOSE_NOTICE.detail, /Settings › Quit and restart/);

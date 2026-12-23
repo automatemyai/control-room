@@ -1,5 +1,5 @@
 "use strict";
-// Control Room renderer: the sidebar of agents and 1–8 chat panes (two rows at most, CRSizes grid). The chat log is chat.js, the composer
+// Switchboard renderer: the sidebar of agents and 1–8 chat panes (two rows at most, CRSizes grid). The chat log is chat.js, the composer
 // compose.js, the permission/question card card.js, the broadcast sheet bcast.js and its replies bcast-replies.js; shared helpers are util.js. Markup and interactions follow the
 // approved mockup (lane-deck.html). Everything shown from a transcript is untrusted text and goes through esc().
 
@@ -24,7 +24,7 @@ let focusedId = null;
 let lastWorking = {};      // key -> working flag last drawn in its pane
 let lastSubs = {};         // key -> running sub-agent ids (and peers waited on) last drawn in its pane
 
-// A linked Mac's view (the link add-on, SPEC "Linked Control Rooms" › Stage 2 piece C): null = This Mac. While set, the
+// A linked Mac's view (the link add-on, SPEC "Linked Switchboards" › Stage 2 piece C): null = This Mac. While set, the
 // sidebar and panes show that Mac's agents (reads and the user's message, nothing else), under keys "<key>@<Mac>" (addons/link/renderer.js lkApply).
 let linkView = null;
 const isLinked = (k) => !!linkView && typeof k === "string" && k.length > linkView.length + 1 && k.endsWith("@" + linkView);

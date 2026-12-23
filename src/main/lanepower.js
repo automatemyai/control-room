@@ -1,7 +1,7 @@
 "use strict";
 // Settings › Quit and restart (SPEC "Quit and restart"): this Mac's two choices, mirrored to
 // ~/.control-room/lane-power.json for the lanes watchdog, which alone starts and stops lanes and reads this file each
-// tick and at boot. Control Room only writes it. Shape: { whenQuit: "keep"|"stop", afterRestart: "resume"|"wait",
+// tick and at boot. Switchboard only writes it. Shape: { whenQuit: "keep"|"stop", afterRestart: "resume"|"wait",
 // remoteControl?: "on"|"off", remoteControlAgents?: { key: "on"|"off" }, changedAt: ISO }; no file or a bad value =
 // keep + resume (the watchdog's default), Remote Control as before the setting. Atomic: temp file + rename, mode 600.
 

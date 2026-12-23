@@ -75,7 +75,7 @@ for (const [key, val] of [["CFBundleName", "Control Room"], ["CFBundleDisplayNam
 // and stops the build on a newer one), so Finder refuses an older Mac up front instead of the app opening with agents
 // that can never start. Keep the number equal to MIN_MACOS above and install.sh's MIN_OS (a test reads all three).
 run("plutil", ["-replace", "LSMinimumSystemVersion", "-string", "26.0", plist]);
-run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Control Room checks whether your laptop is here and opens links on it.", plist]);
+run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Switchboard checks whether your laptop is here and opens links on it.", plist]);
 // Deep links (SPEC "Deep links"): macOS opens controlroom://… in this app. Navigation only; main checks every link.
 run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);
 // Signed by "Control Room Local" once scripts/make-signing-cert.mjs has added it (one identity across builds, so macOS keeps his

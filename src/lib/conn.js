@@ -4,7 +4,7 @@
 // phone page (shim.js, reconnect.js), the offline screen (offline.js, from the service worker's cache) and node tests.
 //
 // Modes: "online" · "offline" (a probe failed: reason "net" = the Mac can't be reached, which also covers Tailscale
-// off on the phone; "app" = the Mac answered through Tailscale but Control Room did not (a 502/503/504); "phone" = the
+// off on the phone; "app" = the Mac answered through Tailscale but Switchboard did not (a 502/503/504); "phone" = the
 // phone itself has no network) · "restarting" (an update relaunch the phone asked for; update.js shows its own veil) ·
 // "signedout" (the server answered 401: the Face ID sheet, never the offline banner).
 
@@ -32,7 +32,7 @@ function streamRetry(quickDrops, openedAt, at) {
 function backoff(attempt) { return Math.min(MAX_MS, BASE_MS * 2 ** Math.max(0, Math.min(10, attempt | 0))); }
 
 // One probe's outcome → "ok" | "signedout" | "app" | "net" | "phone". threw: fetch rejected or timed out.
-// Any other HTTP answer (200, 403, 500…) means Control Room itself answered.
+// Any other HTTP answer (200, 403, 500…) means Switchboard itself answered.
 function classify({ status = 0, threw = false, phoneOnline = true } = {}) {
   if (threw || !status) return phoneOnline === false ? "phone" : "net";
   if (status === 401) return "signedout";
@@ -82,7 +82,7 @@ function connAsOf(ms, now = Date.now()) {
 // cannot tell an asleep Mac from Tailscale being off here).
 const WORDS = {
   net: { title: "Can't reach your Mac", banner: "Can't reach your Mac", tip: "Is the Mac awake, and this phone on Tailscale?" },
-  app: { title: "Control Room isn't open", banner: "Control Room isn't answering", tip: "Is Control Room open on the Mac?" },
+  app: { title: "Switchboard isn't open", banner: "Switchboard isn't answering", tip: "Is Switchboard open on the Mac?" },
   phone: { title: "This phone is offline", banner: "This phone is offline", tip: "Check Wi-Fi or cellular on this phone." },
 };
 const words = (reason) => WORDS[reason] || WORDS.net;

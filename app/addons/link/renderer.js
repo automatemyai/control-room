@@ -1,5 +1,5 @@
 "use strict";
-// The link add-on's page half (SPEC "Linked Control Rooms" › Stage 2 piece B): Settings › Macs, in the Mac's window
+// The link add-on's page half (SPEC "Linked Switchboards" › Stage 2 piece B): Settings › Macs, in the Mac's window
 // only. Each linked Mac (online, or when it was last seen) with Unlink; "Link a Mac…" shows this Mac's address and a
 // 6-digit code for 2 minutes (held in that screen only: never logged, never saved; leaving the screen closes the
 // pairing window in main); "Enter a code…" takes the other Mac's address and its code. Every one is the user's click
@@ -155,7 +155,7 @@ function lkShowUnlink(name) {
   };
 }
 
-// ---------- The picker and a linked Mac's view (SPEC "Linked Control Rooms" › Stage 2 piece C; the phone: piece D) ----------
+// ---------- The picker and a linked Mac's view (SPEC "Linked Switchboards" › Stage 2 piece C; the phone: piece D) ----------
 // app.js holds `linkView` (null = This Mac) and asks here by name: lkApply (takeState's last step), lkAfterState (after
 // each push is drawn), lkRailDraw (after the sidebar), lkEmpty, lkNewest (a chat opening), lkHasOlder / lkOlder (a
 // scroll to its top), lkPick, lkMark, lkMute. The writes are the user's message, files, mode and model picks ("A message to a linked agent" below), the user's
@@ -514,7 +514,7 @@ if (typeof document.addEventListener === "function") {
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lksend]"); if (b) { sendDraft(b.dataset.lksend); if (!window.CR_PHONE) lkBoxOf(b.dataset.lksend, "ta")?.focus({ preventScroll: true }); } });
 }
 
-// ---------- Update a linked Mac from here (both doors; SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+// ---------- Update a linked Mac from here (both doors; SPEC "Linked Switchboards" › Update a linked Mac) ----------
 // The user's tap only, no confirm (as this Mac's own Update). A refusal's words show in that Mac's row for a minute.
 const LK_SAID_MS = 60 * 1000;
 const lkUpdBusy = new Set(); // Macs whose Update tap has not been answered yet

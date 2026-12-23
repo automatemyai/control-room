@@ -28,7 +28,7 @@
     try {
       r = await fetch(path, { method: "POST", credentials: "same-origin", cache: "no-store",
         headers: { "Content-Type": "application/json", "X-CR": "1" }, body: JSON.stringify(body) });
-    } catch { throw new Error("The Mac is not answering. Is Control Room open on it?"); }
+    } catch { throw new Error("The Mac is not answering. Is Switchboard open on it?"); }
     let j = null;
     try { j = await r.json(); } catch { /* not JSON */ }
     if (!r.ok) throw new Error((j && j.error) || `The Mac answered ${r.status}.`);

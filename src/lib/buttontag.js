@@ -32,7 +32,7 @@ const BUTTONS = {
   emailSent: { name: "Email sent", line: "Email sent" },
   boards: { name: "Work board posts", line: "Read and answer unread board posts",
     lineFrom: (body) => { const m = /^Work your (\d+) unread/.exec(body); return m ? `Read and answer ${m[1]} unread board post${m[1] === "1" ? "" : "s"}` : null; } },
-  // Typed with no click (source "automatic"): Control Room's own notes to a lane, through the same door.
+  // Typed with no click (source "automatic"): Switchboard's own notes to a lane, through the same door.
   run: { name: "Run", line: "Run note sent" },
   visibleWindow: { name: "Visible window", line: "Visible window note", source: "automatic" },
   chromeRefused: { name: "Chrome refused", line: "Chrome refused", source: "automatic" },
@@ -59,7 +59,7 @@ function btnClean(button) {
 const head = (button) => `[Control Room · ${button.source || "button click"}: ${button.name}${button.his ? ", his words" : ""}]`;
 // The text as typed into the lane. button: of()/clean()'s; null → the text as it is.
 const tag = (button, text) => (button ? head(button) + "\n" + String(text ?? "").replace(/^\s+/, "") : String(text ?? ""));
-// The one label every Control Room line moves to (his 12-17 2:54 PM; SPEC § Button-sent messages): first line exactly
+// The one label every Switchboard line moves to (his 12-17 2:54 PM; SPEC § Button-sent messages): first line exactly
 // "[Control Room · <source>: <Name>]" or "…: <Name>, his words]", a newline, then the text. source says what started it:
 // "button click", "automatic" (a robot, a script, the restarter), or "from <agent> on <Mac>" (another agent's words).
 // The old "[button: <Name>]" form stays readable (older transcripts).

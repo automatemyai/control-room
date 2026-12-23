@@ -3,7 +3,7 @@
 // Read at first use, then again whenever the file is saved (watchConfig): a few keys take effect at once, the rest
 // show "Settings changed" with Restart (lib/configlive.js LIVE). Missing or broken → {} and whatever needs a setting stays quiet.
 //   project          the repo the shared-repo pieces watch (flush queue, mail scripts, self-check self-tests)
-//   sourceDir        Control Room's source folder (self-check starts its throwaway sessions there: claude trusts it)
+//   sourceDir        Switchboard's source folder (self-check starts its throwaway sessions there: claude trusts it)
 //   robotOwnersFile  the JSON owner rows for the Mac robots
 //   appOrigin        the web app the Inbox reads (https://host, no path): the sidebar link's host, the desk, sidebar chat
 //                    and Inbox routes. Unset → the Inbox is off and no link is taken.
@@ -49,12 +49,12 @@
 //   restarterShadow  true: where watchdogDir is set, the background restarter's job runs anyway in plan-only mode (SPEC
 //                    "Background restarter" › Shadow run): it reads the Mac and logs what it WOULD do, driving nothing.
 //                    Anything else → no job beside the watchdog.
-//   keeper           the agent that keeps Control Room: a roster key. It owns Control Room's own robot rows (the
+//   keeper           the agent that keeps Switchboard: a roster key. It owns Switchboard's own robot rows (the
 //                    Self-check, Claude Code signals) and gets their "Have X fix it" asks. Unset → those rows have no owner.
 //   browsersDir      the folder the project's browser launcher registers its held Chromes in (<pid>-<login>.json each,
-//                    SPEC "Browser live view"); Control Room's hand-over marks go under it too. Unset → no live view and
+//                    SPEC "Browser live view"); Switchboard's hand-over marks go under it too. Unset → no live view and
 //                    no "Unlisted Chrome" rows.
-//   userName         the user's first name, as agents read it in Control Room's notes to them ("Sam ran your 2
+//   userName         the user's first name, as agents read it in Switchboard's notes to them ("Sam ran your 2
 //                    commands…", "Sam declined this…") and on the phone's passkey. Unset → "The user".
 //   loginWords       how a browser login's parts are written: { "acme": "Acme", "homedepot": "Home Depot" } (a
 //                    lower-cased part, or all of a login's parts joined). Unset → each part capitalized.
@@ -70,7 +70,7 @@
 //                    upper-cased). Unset → no weather watch: the tank draws plain.
 //   robots           the robots add-on's catalog (robotsCatalog checks it): { prefix (the launchd label prefix listed,
 //                    "com.example."), runDir (the robots' own run files, absolute), ownerKey (robotOwnersFile's key for a
-//                    robot, "{label}" filled in), names, words, purposes, runLogs }. Unset → only Control Room's own rows.
+//                    robot, "{label}" filled in), names, words, purposes, runLogs }. Unset → only Switchboard's own rows.
 //   workflows        the workflows add-on's list (addons/workflows/lib.js parseWorkflows checks it): up to 12 of
 //                    { id, name (the strip's words), dir (absolute: the folder the lead writes its run files in) }.
 //   screenshotsDir   the user's screenshots folder (absolute; src/keeper/screenshots.md is how the keeper sets it up).
@@ -92,14 +92,14 @@
 //                    Unset or malformed → "local".
 //   tmuxSession      the tmux session holding the agents' windows (letters, digits, _ and -, spaces inside; at most 40).
 //                    Unset or anything else → "cc" (lib/agents.js TMUX_SESSION).
-//   devServers       shared dev servers Control Room runs outside every agent (SPEC "Dev servers"): [{ id (letters,
+//   devServers       shared dev servers Switchboard runs outside every agent (SPEC "Dev servers"): [{ id (letters,
 //                    digits, -), name (the project's own name), dir (absolute: the folder holding node_modules/next), port,
 //                    readyPath ("/" when unset), stopLock (absolute: the build lock a stop takes first) }]. lib/devservers.js
 //                    parseDevServers checks the rows. Unset → no Dev servers area and no lane command.
-//   macName          what the user calls this Mac, shown under "Control Room" on the phone's sign-in page ("Office
+//   macName          what the user calls this Mac, shown under "Switchboard" on the phone's sign-in page ("Office
 //                    Mac"): letters, digits, spaces, . ' -; at most 40. Unset or anything else → no line there.
 
-//   deviceOnly       true: this Mac runs Control Room with no window and no Dock icon (SPEC "Device-only mode"), for a
+//   deviceOnly       true: this Mac runs Switchboard with no window and no Dock icon (SPEC "Device-only mode"), for a
 //                    Mac the user does not sit at. Read only with the link add-on on; anything else → a window as usual.
 //   linkAgentMessages  Unset or true: this Mac's agents message agents on a linked Mac and take theirs, once a Mac is linked.
 //                    false: they do not (on by default, his 2026-12-20 11:34 AM CST; the old key linkAgentSends, saved
@@ -365,7 +365,7 @@ const selfTestsFrom = (cfg) => (Array.isArray(cfg && cfg.selfTests) ? cfg.selfTe
 const selfTests = () => selfTestsFrom(config());
 const screenshotsDir = () => absPath(config(), "screenshotsDir");
 // A tmux session name (letters, digits, _ and -, not starting with -; spaces inside, never first or last: a session
-// made before Control Room keeps its own name; tmux itself forbids . and :), else "".
+// made before Switchboard keeps its own name; tmux itself forbids . and :), else "".
 const TMUX_NAME_RE = /^[A-Za-z0-9_](?:[A-Za-z0-9_ -]{0,38}[A-Za-z0-9_-])?$/;
 function tmuxName(c, key) {
   const v = c && c[key];

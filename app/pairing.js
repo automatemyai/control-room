@@ -92,8 +92,8 @@ function showPairing(r) {
   // The neutral page on (config phonePages): main hands the QR as a data: SVG; scanning it needs no typing.
   const qr = typeof r.qrImage === "string" && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(r.qrImage) ? r.qrImage : "";
   const el = openOverlay(`<div class="run-title">Pair your phone</div><div data-pair-body>
-    ${qr ? `<div class="run-quiet">Scan with your iPhone camera, or in Control Room: Settings › Macs › Pair a Mac…</div>
-    <img class="pair-qr" alt="Pairing QR code" src="${qr}"><div class="run-quiet">Or enter this code:</div>` : `<ol class="pair-steps"><li>On your phone, in Control Room: Settings › Macs › Add a Mac…, then <b>${esc(String(r.url).replace(/^https:\/\//, "").split(".")[0])}</b>. No app on the phone yet: open <b>${esc(r.url)}</b> in Safari and tap <b>Pair this phone</b>.</li>
+    ${qr ? `<div class="run-quiet">Scan with your iPhone camera, or in Switchboard: Settings › Macs › Pair a Mac…</div>
+    <img class="pair-qr" alt="Pairing QR code" src="${qr}"><div class="run-quiet">Or enter this code:</div>` : `<ol class="pair-steps"><li>On your phone, in Switchboard: Settings › Macs › Add a Mac…, then <b>${esc(String(r.url).replace(/^https:\/\//, "").split(".")[0])}</b>. No app on the phone yet: open <b>${esc(r.url)}</b> in Safari and tap <b>Pair this phone</b>.</li>
       <li>Enter this code:</li></ol>`}
     <div class="pair-code" aria-label="Pairing code">${esc(shown)}</div>
     <div class="run-quiet" data-pair-left></div>

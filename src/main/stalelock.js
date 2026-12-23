@@ -1,5 +1,5 @@
 "use strict";
-// A Control Room left over from before the Mac's display server restarted (SPEC "Deep links" › Leftover copy).
+// A Switchboard left over from before the Mac's display server restarted (SPEC "Deep links" › Leftover copy).
 // Seen 2026-11-19: WindowServer restarted 2026-11-18 1:29 PM CST and the copy started 11-14 lived on with no window,
 // still holding the single-instance lock, so every Dock click started a new copy that deferred to it and quit.
 // A launch that is refused the lock therefore looks for a holder OLDER than the running WindowServer: such a copy can
@@ -19,7 +19,7 @@ function parseRow(line) {
   return Number.isFinite(started) ? { pid: Number(m[1]), started, args: m[3].trimEnd() } : null;
 }
 
-// A main Control Room process: this executable alone, or followed only by switches or a controlroom:// link. Its
+// A main Switchboard process: this executable alone, or followed only by switches or a controlroom:// link. Its
 // helpers carry --type=, and a script it runs as Node (an add-on's helper) carries a path: neither is a holder.
 function isMain(args, exe) {
   if (args !== exe && !args.startsWith(exe + " ")) return false;

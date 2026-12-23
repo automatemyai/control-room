@@ -13,7 +13,7 @@ const { execFile } = require("child_process");
 const { findBin } = require("../lib/signalcheck");
 
 const SCRIPT = path.join("web", "scripts", "lane-compact.mjs");
-// Control Room's own runner (SPEC "Self-clear"), used where the project has no script of its own and selfClear is on.
+// Switchboard's own runner (SPEC "Self-clear"), used where the project has no script of its own and selfClear is on.
 const CR_SCRIPT = path.join(__dirname, "..", "..", "hooks", "cr-clear.mjs");
 const NODE_CANDIDATES = ["/opt/homebrew/bin/node", "/usr/local/bin/node"];
 const TIMEOUT_MS = 8 * 60 * 1000; // the script's own waits after a sign-off: ~60 s for /clear, up to 3 min for the wake
@@ -31,11 +31,11 @@ function clearEnv(env) {
   return e;
 }
 
-// Does this agent's project have the self-clear script, or is Control Room's own self-clear on (deps.selfClearOn)? The page draws Clear only then (compact.js): without it the
+// Does this agent's project have the self-clear script, or is Switchboard's own self-clear on (deps.selfClearOn)? The page draws Clear only then (compact.js): without it the
 // button would send the notes message and then fail. Asked on every push, so one answer per folder is kept 30 s.
 const CAN_TTL_MS = 30 * 1000;
 const canMemo = new Map(); // cwd -> { at, ok }
-// → "project" (its own script runs, its own note path), "cr" (Control Room's runner, note under ~/.control-room/handoff)
+// → "project" (its own script runs, its own note path), "cr" (Switchboard's runner, note under ~/.control-room/handoff)
 // or null (no Clear). The project's script wins, as in clearLane.
 function clearKind(cwd, deps = {}) {
   if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return null;
@@ -47,7 +47,7 @@ function clearKind(cwd, deps = {}) {
     own = !!exists(path.join(cwd, SCRIPT));
     memo.set(cwd, { at: now, ok: own });
   }
-  // A project listed in selfClear.projects (deps.listed) is Control Room's even where its own script still sits.
+  // A project listed in selfClear.projects (deps.listed) is Switchboard's even where its own script still sits.
   if (deps.listed && deps.selfClearOn) return "cr";
   return own ? "project" : deps.selfClearOn ? "cr" : null;
 }
@@ -71,7 +71,7 @@ function clearLane({ pane, cwd }, deps = {}) {
     if (!found && node === process.execPath && process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
     exec(node, clearArgs(script, pane), { cwd, env, timeout: TIMEOUT_MS, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       const code = err ? (Number.isInteger(err.code) ? err.code : null) : 0;
-      const line = lastLine(stdout) || lastLine(stderr) || (err && err.killed ? "TIMEOUT Control Room stopped waiting" : "");
+      const line = lastLine(stdout) || lastLine(stderr) || (err && err.killed ? "TIMEOUT Switchboard stopped waiting" : "");
       resolve({ code, line });
     });
   });

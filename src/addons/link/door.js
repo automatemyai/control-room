@@ -1,5 +1,5 @@
 "use strict";
-// The link door (SPEC "Linked Control Rooms"): the routes another of the user's Macs calls on this one, served by the
+// The link door (SPEC "Linked Switchboards"): the routes another of the user's Macs calls on this one, served by the
 // phone server under /link/ (server.js hands every request here first; this answers only its own paths).
 // 🚨 READS AND FIVE WRITES (the third, the user's tap on Update: see `takeUpdate`; the fourth, the user's Run: see `takeRun`; the fifth, the user's read mark: see `takeMark`). A linked Mac may read what the phone reads of the agent list and a chat (lib.js LOOK),
 // may send the user's message to an agent (lib.js SEND: a key and the words, nothing else; ruled 2026-12-11), and may

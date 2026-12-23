@@ -1,5 +1,5 @@
 "use strict";
-// Shared dev servers (SPEC § "Dev servers"): one `next dev` per project folder, run by Control Room outside every
+// Shared dev servers (SPEC § "Dev servers"): one `next dev` per project folder, run by Switchboard outside every
 // lane. Used by main (the rail's Start/Stop, the idle stop) and by the lane command (src/bin/devserver.js), so both
 // start a server the same way and two callers start one.
 //
@@ -124,7 +124,7 @@ function createDevServers(d) {
         return r.ok ? { ...r, line: `restarted: it answered ${code} · ${r.line.replace(/^started: /, "")}` } : r;
       }
       if (st.ours) { const o = readState(id); if (o) writeState(id, { ...o, lastUsed: d.now() }); }
-      const how = st.ours ? `running ${ago(d.now() - st.startedAt)}` : "running (an agent started it, not Control Room)";
+      const how = st.ours ? `running ${ago(d.now() - st.startedAt)}` : "running (an agent started it, not Switchboard)";
       return { ok: true, already: true, line: `up: ${s.name} · ${url(s, st)} · ${how}` };
     }
     return start(id);
@@ -134,7 +134,7 @@ function createDevServers(d) {
     const s = byId.get(id);
     if (!s) return { ok: false, line: `No dev server named ${id}.` };
     if (status(id).running) return { ok: false, line: `${s.name} is already running.` };
-    if (!d.nodeBin) return { ok: false, line: "Node isn't installed where Control Room looks (/opt/homebrew/bin, /usr/local/bin, PATH)." };
+    if (!d.nodeBin) return { ok: false, line: "Node isn't installed where Switchboard looks (/opt/homebrew/bin, /usr/local/bin, PATH)." };
     const nextBin = `${s.dir}/node_modules/next/dist/bin/next`;
     if (d.read(nextBin) == null) return { ok: false, line: `Next isn't installed in ${s.dir}.` };
     // Two callers start one: the second waits for the first's server instead.

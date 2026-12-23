@@ -72,7 +72,7 @@ test("tmux that won't run names macOS 26; opened from the disk image, only the A
   const { html } = make();
   assert.ok(html({ ...BASE, tmux: null, tmuxBroken: true }).includes("needs macOS 26 or newer"));
   const out = html({ ...BASE, misplaced: true });
-  assert.ok(out.includes("Drag Control Room to Applications, then open it from there."));
+  assert.ok(out.includes("Drag Switchboard to Applications, then open it from there."));
   assert.ok(!out.includes("data-ob-hooks") && !out.includes("data-ob-start"));
 });
 
@@ -149,7 +149,7 @@ test("from the disk image the Applications line wins over the question and over 
   const { html } = make();
   for (const v of [{ ...BASE, mode: null, misplaced: true }, dev({}, { misplaced: true })]) {
     const h = html(v);
-    assert.ok(h.includes("Drag Control Room to Applications, then open it from there."));
+    assert.ok(h.includes("Drag Switchboard to Applications, then open it from there."));
     assert.ok(!h.includes("data-ob-choose") && !h.includes("data-ob-dev-setup"));
   }
 });
@@ -189,7 +189,7 @@ test("the form: the Mac's own answers drawn, text escaped, and what Set Up will 
   assert.ok(h.includes("A window tmux names by itself gets a name that stays."));
   assert.ok(/role="switch" aria-checked="false" data-ob-dev-restarter/.test(h));
   const will = [...h.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1]);
-  assert.deepEqual(will, ["Turn on this Mac&#39;s private address, mac.example.ts.net, for your own Tailscale devices", "Add Control Room&#39;s hooks to ~/.claude/settings.json (backed up)",
+  assert.deepEqual(will, ["Turn on this Mac&#39;s private address, mac.example.ts.net, for your own Tailscale devices", "Add Switchboard&#39;s hooks to ~/.claude/settings.json (backed up)",
     "Name 1 agent window in tmux", "Save this Mac&#39;s settings (backed up) and restart with no window", "Show the code that links your other Mac"]);
   assert.ok(has(h, "data-ob-dev-setup"));
   assert.ok(!h.includes("data-ob-dev-session"), "one session: nothing to pick");
@@ -208,7 +208,7 @@ test("the form waits while it sets up, and says it is restarting when done", () 
   assert.ok(html(dev({}, { error: "no <b>" })).includes('<div class="ob-err">no &lt;b&gt;</div>'));
 });
 
-test("agents in several tmux sessions: one is picked; a session Control Room can't watch is said", () => {
+test("agents in several tmux sessions: one is picked; a session Switchboard can't watch is said", () => {
   const { html, click, calls } = make();
   const h = html(dev({ sessions: ["cc", "te<am"], odd: ["a.b"] }));
   assert.ok(/class="btn on" data-ob-dev-session="cc" aria-pressed="true"/.test(h) && /class="btn" data-ob-dev-session="te&lt;am" aria-pressed="false"/.test(h));

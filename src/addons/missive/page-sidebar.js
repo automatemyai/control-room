@@ -1,10 +1,10 @@
 "use strict";
-// Settings › Missive (SPEC "Missive and Control Room as one place", item 6), the Mac only: the address of his
+// Settings › Missive (SPEC "Missive and Switchboard as one place", item 6), the Mac only: the address of his
 // own Missive sidebar, to paste into Missive as a personal integration, with Copy, and Make a new key (the
 // old address stops working). The address carries the key, so it is asked from main when the page opens and never
 // kept on the page.
 
-settingsSection({ id: "mailsidebar", label: "Missive sidebar", page: "Missive", head: "Control Room in Missive",
+settingsSection({ id: "mailsidebar", label: "Missive sidebar", page: "Missive", head: "Switchboard in Missive",
   html: () => (window.CR_PHONE ? "" : `<div class="sm-form" data-ms-body><div class="run-quiet">Loading…</div></div>`),
   fill: (el) => { const body = el.querySelector("[data-ms-body]"); if (body) ivMissiveSidebar(body); },
   click: () => "keep", // the page's own buttons (below)

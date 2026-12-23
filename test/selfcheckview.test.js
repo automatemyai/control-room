@@ -133,10 +133,10 @@ test("Send to <keeper>: only with no robot fix, never on a card only the user ca
 
 test("the keeper's ask: plain name, version, meaning, the raw line, and what to do", () => {
   assert.equal(V.keeperAsk(fail("events", "2 events lack field_x"), "2.1.322", null),
-    "Control Room's self-check found a problem: Status messages read correctly (Claude Code 2.1.322). Status messages changed; some states may show wrong.\n" +
+    "Switchboard's self-check found a problem: Status messages read correctly (Claude Code 2.1.322). Status messages changed; some states may show wrong.\n" +
     "Details: 2 events lack field_x\nPlease find the cause, fix it, and tell me what happened. " +
     "Fixed, or already fine? Run `touch ~/.control-room/selfcheck-recheck`: the self-check measures again within a minute and the card clears if it passes.");
-  assert.match(V.keeperAsk({ id: "hooks", result: "fail" }, null, { one: "lane", many: "lanes" }), /^Control Room's self-check found a problem: Lanes report what they're doing\. .*\nDetails: none\n/);
+  assert.match(V.keeperAsk({ id: "hooks", result: "fail" }, null, { one: "lane", many: "lanes" }), /^Switchboard's self-check found a problem: Lanes report what they're doing\. .*\nDetails: none\n/);
 });
 
 test("never run: Not checked yet, no time line", () => {

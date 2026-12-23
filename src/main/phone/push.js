@@ -101,7 +101,7 @@ function createPush({ dir, subject, webpush, homes = null, log = (m) => console.
     const h = typeof home === "string" ? home.toLowerCase() : "";
     if (!h || h === me) return save(s, cred, "");
     if (!HOST_RE.test(h) || !homes || typeof homes.trusted !== "function" || !homes.trusted(h)) return { ok: false, error: "This Mac isn't linked to the phone's home Mac." };
-    return homeKey(h).then((k) => (k ? save(s, cred, h) : { ok: false, error: "This Mac couldn't get the alert key from the phone's home Mac. Update Control Room on both." }));
+    return homeKey(h).then((k) => (k ? save(s, cred, h) : { ok: false, error: "This Mac couldn't get the alert key from the phone's home Mac. Update Switchboard on both." }));
   }
   function unsubscribe(endpoint) {
     const list = subs(), next = list.filter((x) => x.endpoint !== endpoint);

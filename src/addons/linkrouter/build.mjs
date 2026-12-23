@@ -1,11 +1,11 @@
-// The link router add-on's install step: scripts/build-app.mjs runs install() after Control Room is installed, only
+// The link router add-on's install step: scripts/build-app.mjs runs install() after Switchboard is installed, only
 // when the user's config turns this add-on on.
 
-// ctx: { fs, path, run(cmd, args), signId (the identity Control Room itself was signed with), root (the source folder),
+// ctx: { fs, path, run(cmd, args), signId (the identity Switchboard itself was signed with), root (the source folder),
 //   idPrefix (the app ids' prefix, lib/appid.js) }
 export function install({ fs, path, run, signId, root, idPrefix = "local" }) {
   // Link Router (SPEC "Links"): this Mac's default browser once the user makes it so in Settings › Laptop. A Dock-less Swift
-  // app that hands each link to Control Room (or Dia, else Safari, when Control Room does not answer). Same bundle id across
+  // app that hands each link to Switchboard (or Dia, else Safari, when Switchboard does not answer). Same bundle id across
   // builds, so macOS keeps it as the default browser.
   const lr = "/Applications/Link Router.app", lrMac = path.join(lr, "Contents", "MacOS");
   const lrBuilt = path.join(root, "dist", "Link Router");

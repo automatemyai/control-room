@@ -1,9 +1,9 @@
 "use strict";
-// Aquarium inside Missive's own window (SPEC "Missive and Control Room as one place", Aquarium in Missive): the one
+// Aquarium inside Missive's own window (SPEC "Missive and Switchboard as one place", Aquarium in Missive): the one
 // stylesheet the pipe holder (addons/missive/missive-pipe.mjs) applies to Missive's page. CSS only, never script: Missive's
 // colors are channel variables under <html data-theme="dark|light">, so the theme recolors them, paints the water on
 // the root, turns the big panels into frosted glass, and swims up to three fish plus the inbox crowd (sprites drawn by AquaDraw in the
-// Control Room window, data: PNGs) on fixed pseudo-elements: the crowd at z-index -1, behind every panel and every line
+// Switchboard window, data: PNGs) on fixed pseudo-elements: the crowd at z-index -1, behind every panel and every line
 // of text; visitors (trips, the cleaner, meetups) at -1 too, never over his text.
 // Moods come from lib/aquarium.js behaviour(); a new sheet replaces the old one when they change.
 {
@@ -39,7 +39,7 @@ const BARS = [".top-bar", ".conversation-title-content"];
 const PANES = [".missive-view-inbox", ".missive-view-conversation", ".missive-slider"];
 // Keep Missive's search/header surfaces opaque. Clearing every direct child of the sidebar also cleared the
 // search row and exposed the layer beneath it, producing a stray translucent band under the search box.
-// The integration rail clears too: Control Room's /missive/ page inside it is see-through glass of its own.
+// The integration rail clears too: Switchboard's /missive/ page inside it is see-through glass of its own.
 const CLEAR = [".conversation-preview", ".message-info-content", ".integration-container"];
 const PLATES = [".message.conversation-entry"];
 const FRAME = ".integration-container iframe";
@@ -51,7 +51,7 @@ const MAX_FISH = SLOTS.length - 1, CROWD_SLOT = SLOTS[MAX_FISH];
 // The floor picture's size in CSS px (AquaSprites.floor draws it): wide enough that most windows never show a seam.
 const FLOOR_W = 2560, FLOOR_H = 134;
 
-// The water: Control Room's own (AquaSprites.make's water, the gradient draw.js paints its tank with), laid over the
+// The water: Switchboard's own (AquaSprites.make's water, the gradient draw.js paints its tank with), laid over the
 // whole window. Before the pictures arrive, a CSS stand-in. No rays in either: the light is lightRule's moving shafts.
 const CAUSTIC = { dark: "rgba(150,230,240,0.11)", light: "rgba(255,255,255,0.5)" };
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
@@ -86,17 +86,17 @@ function themeBlock(mode, sprites) {
   ].join("\n");
 }
 
-// The sand, rocks, shell and seaweed along the window's bottom: Control Room's own art (AquaSprites.floor, the same
+// The sand, rocks, shell and seaweed along the window's bottom: Switchboard's own art (AquaSprites.floor, the same
 // draw.js the Mac's tank paints), one data PNG laid over the water. Paint only: no element or page geometry is read.
-// Anchored at the right: Missive sits left of Control Room, so the picture's right end, whose sand line lands within a
-// few px of Control Room's at its x = 0, meets Control Room's sand at the shared edge.
+// Anchored at the right: Missive sits left of Switchboard, so the picture's right end, whose sand line lands within a
+// few px of Switchboard's at its x = 0, meets Switchboard's sand at the shared edge.
 function floorRule(sprites) {
   const url = sprites && sprites.floor;
   if (!url || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url)) return "";
   return `:root { --cr-floor: url("${url}") right bottom / ${FLOOR_W}px ${FLOOR_H}px repeat-x; }`;
 }
 
-// Control Room's caustics (scene.js caustics()): two tiles drifting different ways over the water, strongest near the
+// Switchboard's caustics (scene.js caustics()): two tiles drifting different ways over the water, strongest near the
 // surface, under the fish. <head> is the one element Missive never shows: shown as a fixed box, its own children stay
 // hidden (the browser's display:none on them), so its two pseudo-elements carry the tiles. Fixed names: the drift
 // runs on across sheet rewrites.
@@ -212,20 +212,20 @@ function tripRule(trip, i, sprites, gen = 0) {
 @keyframes ${name} { ${frames} }`;
 }
 
-// A working fish's swim through Missive's window, by Control Room's own steering (scene.js step and drawFish): in
-// through the shared edge where Control Room's copy left it (its nose at the edge, at y0 and moving vx0, vy0, in
+// A working fish's swim through Missive's window, by Switchboard's own steering (scene.js step and drawFish): in
+// through the shared edge where Switchboard's copy left it (its nose at the edge, at y0 and moving vx0, vy0, in
 // Missive's px), two or three roam targets within reach, then out the same edge. Returns the samples, every STEP s,
-// as [x, y, facing, tilt rad], and the depth and opacity Control Room draws it with (far, or near when `near`).
-// ONE fish, one path (ruled 2026-11-13, "ONE giant tank"): Control Room's copy plays this same path
+// as [x, y, facing, tilt rad], and the depth and opacity Switchboard draws it with (far, or near when `near`).
+// ONE fish, one path (ruled 2026-11-13, "ONE giant tank"): Switchboard's copy plays this same path
 // while any of the fish shows in its window (main sends it; scene.js ride), so the two halves at the seam are one fish
 // at one angle. Nothing is bent level at the seam: the path starts from the fish's real place, velocity and turn and
-// ends only when it is wholly inside Control Room again (its centre 0.6 lengths past Control Room's edge).
+// ends only when it is wholly inside Switchboard again (its centre 0.6 lengths past Switchboard's edge).
 // gap (px): the space between the two windows; the fish swims through it unseen instead of skipping it.
 // x0 (px): start there instead of at the edge (the handoff, or a re-steered trip). chase { x, y }: his cursor in Missive's px; the fish
-// follows it as Control Room's follower does (scene.js target: 22 px to its side, 1.8× speed), stays CHASE_S s once there
+// follows it as Switchboard's follower does (scene.js target: 22 px to its side, 1.8× speed), stays CHASE_S s once there
 // (CHASE_MAX s at most), then goes home.
 const STEP = 0.2, SIM_DT = 0.05, SIM_MAX = 60, SIM_HOME = 35, SAND_PX = 54, CHASE_S = 6, CHASE_MAX = 25;
-// With x0 the path continues a fish already drawn (Control Room's at the handoff, or the old path's on a re-steer)
+// With x0 the path continues a fish already drawn (Switchboard's at the handoff, or the old path's on a re-steer)
 // without a jump: faceA0 is the drawn turn it had, t0 the old path's clock (s; the bob and the jelly's pulse run on
 // t0 + t), and y0 is then the DRAWN height (the bob at t0 is taken back off).
 // door { top, bottom } (Missive's px): the doorway's height (doorway(): the height both windows share, above the higher
@@ -240,7 +240,7 @@ function simulateTrip({ key, side, width, height, x0, y0, vx0, vy0, faceA0, t0 =
   const upright = sp.id === "jelly" || sp.id === "octopus";
   const reach = Math.min(W - L, rand(0.3, 0.6) * W, sp.speed * 14);
   const clock = Number.isFinite(t0) ? t0 : 0, bob = (s) => Math.sin((clock + s) * 1.1 + seed) * 1.6, resumed = Number.isFinite(x0);
-  const out = Number.isFinite(gap) ? clamp(gap, 0, GAP_MAX) : 0;   // Control Room's edge, px past Missive's
+  const out = Number.isFinite(gap) ? clamp(gap, 0, GAP_MAX) : 0;   // Switchboard's edge, px past Missive's
   const doored = !!door && Number.isFinite(door.top) && Number.isFinite(door.bottom) && door.bottom > door.top;
   const dTop = doored ? Math.min(door.top + 8, door.bottom - 5) : 8, dLow = doored ? door.bottom - 4 : height - 4;
   const inDoor = (v) => v >= dTop && v <= dLow, inside = (v) => (side === "left" ? W - v : v);   // px inside Missive from the shared edge
@@ -265,7 +265,7 @@ function simulateTrip({ key, side, width, height, x0, y0, vx0, vy0, faceA0, t0 =
       if (gone()) break;
     }
     if (t > SIM_HOME) goal = goals.length;
-    // Home: on into Control Room, through the doorway. At a height with no doorway it first lines up inside Missive.
+    // Home: on into Switchboard, through the doorway. At a height with no doorway it first lines up inside Missive.
     const g = goals[goal];
     if (!g && exitY === null) exitY = clamp(clamp(y + rand(-40, 40), top, low), Math.min(dTop + 12, dLow), Math.max(dLow - 12, dTop));
     const p = !g ? { x: doored && !inDoor(y) ? at(L * 2) : at(-out - L * 3), y: exitY }
@@ -274,7 +274,7 @@ function simulateTrip({ key, side, width, height, x0, y0, vx0, vy0, faceA0, t0 =
     if (g && (g.chase ? t > reached + CHASE_S || t > CHASE_MAX : t > retarget || Math.hypot(p.x - x, p.y - y) < 14)) { goal++; retarget = t + rand(3.5, 8); }
     let speed = sp.speed * b.speed * (g && g.chase ? 1.8 : 1);
     if (upright) speed *= 0.35 + Math.max(0, Math.sin((clock + t) * 2.2 + seed)) * 1.3;
-    // Control Room's own steering (lib/aquarium.js steer, the one copy): chasing, it looks at his cursor.
+    // Switchboard's own steering (lib/aquarium.js steer, the one copy): chasing, it looks at his cursor.
     const st = A.steer({ x, y, vx, vy, face, faceA }, p, { speed, dt: SIM_DT, len: L, look: g && g.chase ? (chase.x > x ? 1 : -1) : 0, turns: !upright });
     vx = st.vx; vy = st.vy; face = st.face; faceA = st.faceA;
     const nx = x + vx * SIM_DT;
@@ -283,7 +283,7 @@ function simulateTrip({ key, side, width, height, x0, y0, vx0, vy0, faceA0, t0 =
     y = clamp(y + vy * SIM_DT, crossing ? Math.min(dTop, y) : 8, crossing ? Math.max(dLow, y) : height - 4); t += SIM_DT;
   }
   const P = A.PALETTE.dark, alpha = Math.round(P.fishAlpha * (0.8 + 0.2 * b.depth) * 100) / 100;
-  // near: its chat is open, so it stays as near and sharp as Control Room draws it (A.focusOf: depth × 1.35, sharp sprite).
+  // near: its chat is open, so it stays as near and sharp as Switchboard draws it (A.focusOf: depth × 1.35, sharp sprite).
   const depth = Math.round(b.depth * (near ? A.focusOf(key, new Set([key])).depth : 1) * 1000) / 1000;
   return { frames, step: STEP, duration: Math.max(1, (frames.length - 1) * STEP), depth, alpha, near: !!near, t0: clock };
 }
@@ -306,7 +306,7 @@ function sinkPath({ key, at, near = false } = {}) {
 }
 
 // The doorway between the two windows (SPEC item 7 "The doorway"; ruled 2026-11-13), in screen px:
-// { side: which side of Control Room Missive sits on, top, floor: the swimmable height (the height both windows share,
+// { side: which side of Switchboard Missive sits on, top, floor: the swimmable height (the height both windows share,
 // above the HIGHER sand), gap: the space between them }. null when there is none: the windows overlap sideways by more
 // than a quarter of the narrower, sit more than GAP_MAX apart, or share under DOOR_MIN of height. With b.displays (each
 // display's work area) also: the two windows are on different displays, the strip between them is off the screen, or
@@ -332,11 +332,11 @@ function doorway(b) {
   if (bottom - top < DOOR_MIN) return null;
   return { side, top, floor: Math.min(bottom, sand), gap: Math.max(0, -overlapX) };
 }
-// The neighbour's sand, for Control Room's dune (lib/aquarium.js duneOf): { side, rise }, rise = how many px Missive's
-// bottom (so its sand) sits above Control Room's. null when there is no doorway.
+// The neighbour's sand, for Switchboard's dune (lib/aquarium.js duneOf): { side, rise }, rise = how many px Missive's
+// bottom (so its sand) sits above Switchboard's. null when there is no doorway.
 function neighbourFloor(b) { const d = doorway(b); if (!d) return null;
   return { side: d.side, rise: Math.round(b.controlRoom.y + b.controlRoom.height - (b.missive.y + b.missive.height)) }; }
-// Which side of Control Room Missive sits on ("left" | "right"), or null when there is no doorway.
+// Which side of Switchboard Missive sits on ("left" | "right"), or null when there is no doorway.
 function sideOf(b) { const d = doorway(b); return d ? d.side : null; }
 
 // A trip for one fish: its side, a height inside the band both windows share (as vh of Missive), how far in it swims

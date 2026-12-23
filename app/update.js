@@ -4,7 +4,7 @@
 // or relaunches the app (main changed). Phone: a page-only change reloads this page; when the Mac's main is newer the
 // tap asks the Mac to relaunch (the same function as the Mac's button), the page stays loaded while the Mac is down,
 // polls every 1 s for up to 90 s and reloads itself into the new build once it answers. Either way a calm full-screen
-// "Updating Control Room…" shows meanwhile, and the new page fades in. × hides the bar until the next build (Mac:
+// "Updating Switchboard…" shows meanwhile, and the new page fades in. × hides the bar until the next build (Mac:
 // kept in main; phone: kept on the phone). Drafts survive (phone/drafts.js saves every keystroke).
 /* global CRUpdatePlan, CRViewCarry, esc, renderNotice, updCapture, updStash, updTakeStash, updRestore, updPulseT0 */
 
@@ -47,8 +47,8 @@ const updQuietRedraw = () => { if (typeof menuEl !== "undefined" && menuEl) updP
 function updateBarHtml() {
   const b = updBarNow();
   if (!b) return "";
-  const go = b.go === "settings" ? `<button type="button" class="ub-go" data-upd-go="settings" title="Restart Control Room to use the new settings">Restart</button>`
-    : b.go === "fetch" ? `<button type="button" class="ub-go" data-upd-go="fetch" title="Get the new version; Control Room restarts into it when it is ready">Update</button>`
+  const go = b.go === "settings" ? `<button type="button" class="ub-go" data-upd-go="settings" title="Restart Switchboard to use the new settings">Restart</button>`
+    : b.go === "fetch" ? `<button type="button" class="ub-go" data-upd-go="fetch" title="Get the new version; Switchboard restarts into it when it is ready">Update</button>`
     : b.go ? `<button type="button" class="ub-go" data-upd-go title="Load the new version">Update</button>` : "";
   const x = b.x === "settings" ? `<button type="button" class="ub-x" data-upd-settings-x aria-label="Hide until settings change again">×</button>`
     : b.x === "restart" ? `<button type="button" class="ub-x" data-upd-restart-x aria-label="Hide">×</button>`
@@ -69,8 +69,8 @@ function renderUpdateModal() {
   m.dataset.id = id;
   const set = id.startsWith("settings:");
   const title = set ? "Settings changed" : "New version ready";
-  const sub = set ? "Restart Control Room to use them." : "Control Room restarts in a moment.";
-  const go = set ? `<button type="button" class="ub-go um-go" data-upd-go="settings" title="Restart Control Room to use the new settings">Restart</button>`
+  const sub = set ? "Restart Switchboard to use them." : "Switchboard restarts in a moment.";
+  const go = set ? `<button type="button" class="ub-go um-go" data-upd-go="settings" title="Restart Switchboard to use the new settings">Restart</button>`
     : `<button type="button" class="ub-go um-go" data-upd-go title="Load the new version">Update</button>`;
   m.innerHTML = `<div class="um-veil" data-upd-later></div><div class="um-card" role="dialog" aria-modal="true" aria-labelledby="um-t">` +
     `<div class="um-t" id="um-t">${title}</div><div class="um-sub">${sub}</div>` +
@@ -131,7 +131,7 @@ function updVeil(state = "updating", message = "", instant = false) {
     : state === "error"
       ? `<div class="upd-title">Couldn't update</div><div class="upd-sub">${esc(message || "The Mac didn't answer.")}</div>` +
         `<button type="button" class="upd-act" data-upd-close>Close</button>`
-      : `<div class="upd-title">${updWord} Control Room…</div>`;
+      : `<div class="upd-title">${updWord} Switchboard…</div>`;
   v.dataset.state = state;
   const html = `<div class="upd-card">${state === "updating" ? updSceneHtml() : ""}${body}</div>`;
   if (v.dataset.html !== state) { v.dataset.html = state; v.innerHTML = html; } // a redraw would restart the pulse
@@ -346,7 +346,7 @@ function updPageHtml() {
   const p = updPageNow();
   const btn = p.go ? `<button type="button" class="ub-go up-go" data-upd-go${p.go === "fetch" ? '="fetch"' : ""}>Update</button>`
     : p.check ? `<button type="button" class="btn up-check" data-upd-check${updChecking ? " disabled" : ""}>Check for updates</button>` : "";
-  return `<div class="up-page"><div class="up-id"><b>Control Room</b>${p.version ? `<span>Version ${esc(p.version)}</span>` : ""}</div>` +
+  return `<div class="up-page"><div class="up-id"><b>Switchboard</b>${p.version ? `<span>Version ${esc(p.version)}</span>` : ""}</div>` +
     `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${p.note ? `<div class="up-note">${esc(p.note)}</div>` : ""}${btn}</div>` +
     (typeof lkUpdPageHtml === "function" ? lkUpdPageHtml() : ""); // Your other Macs (the link add-on)
 }
@@ -366,7 +366,7 @@ function updAfterState() {
 }
 async function updCheckNow(el) {
   if (updChecking) return;
-  if (!window.cr || typeof window.cr.updateCheck !== "function") { updCheck = { ok: false, error: "restart Control Room once." }; updPageDraw(el); return; }
+  if (!window.cr || typeof window.cr.updateCheck !== "function") { updCheck = { ok: false, error: "restart Switchboard once." }; updPageDraw(el); return; }
   updChecking = true; updCheck = null; updPageDraw(el);
   let r = null;
   try { r = await window.cr.updateCheck(); } catch { r = null; }

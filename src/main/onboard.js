@@ -1,7 +1,7 @@
 "use strict";
 // The first-open page's reads, writes and runs (SPEC "First open"; the pure parts are lib/onboard.js). Shown until the
 // config names a keeper. Each step runs only on the user's click: install Claude Code (Anthropic's own installer), sign
-// in (account-io.js startLogin, the same flow as the account card), let Control Room see the agents (its hooks merged
+// in (account-io.js startLogin, the same flow as the account card), let Switchboard see the agents (its hooks merged
 // into ~/.claude/settings.json, a backup beside it first), start the keeper (a tmux window in the keeper's own folder;
 // Claude's folder-trust screen answered Yes on the user's click), then the config gains the keeper and the app restarts.
 // deps (tests pass fakes): { home, appDir, execPath, configFile, tmuxBin: string|null, intel, session, findClaude() →
@@ -41,7 +41,7 @@ function createOnboard(d) {
   const folders = { desktop: null, documents: null, downloads: null }; // true (opened) | false (macOS said no) | null (not asked)
   let tmuxRuns = null;          // true | false (`tmux -V` failed: e.g. a macOS older than the bundled copy needs) | null
   const misplaced = OB.runsFromTempPlace(d.appDir);
-  const MISPLACED = "Drag Control Room to Applications, then open it from there.";
+  const MISPLACED = "Drag Switchboard to Applications, then open it from there.";
   let phase = "idle";           // idle | one of BUSY | trust | done
   let url = "", error = "", installOut = "";
   let login = null;
@@ -128,7 +128,7 @@ function createOnboard(d) {
     return { ok: true };
   }
 
-  // The user's click is the yes. A backup beside the file first; the merge adds only Control Room's own entries.
+  // The user's click is the yes. A backup beside the file first; the merge adds only Switchboard's own entries.
   async function wireHooks() {
     if (busy()) return fail("Wait for the step that's running.");
     if (misplaced) return fail(MISPLACED);
@@ -180,7 +180,7 @@ function createOnboard(d) {
     if (!claude || signed !== true) return fail("Install and sign in to Claude Code first.");
     if (misplaced) return fail(MISPLACED);
     if (!d.tmuxBin || tmuxRuns === false) return fail("tmux isn't working on this Mac.");
-    if (!wired) return fail("Let Control Room see your agents first.");
+    if (!wired) return fail("Let Switchboard see your agents first.");
     set("starting");
     try {
       d.mkdir(keeperDir);
@@ -256,7 +256,7 @@ function createOnboard(d) {
     return m === "device" ? deviceCheck() : { ok: true };
   }
 
-  // Control Room's hooks against ~/.claude/settings.json as it is now → { settings, added, repointed }. Throws on a
+  // Switchboard's hooks against ~/.claude/settings.json as it is now → { settings, added, repointed }. Throws on a
   // settings file that isn't JSON.
   function hooksPlan() {
     const node = OB.nodeCmd(d.execPath);

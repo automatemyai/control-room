@@ -1,5 +1,5 @@
 "use strict";
-// The link add-on's log file (SPEC "Linked Control Rooms" › The link log): `link.log` in ~/.control-room, 0600,
+// The link add-on's log file (SPEC "Linked Switchboards" › The link log): `link.log` in ~/.control-room, 0600,
 // restarted at 200 KB (the old one kept as `link.log.1`). One line per event, the Mac's own clock and zone. What the
 // add-on already says in a line and nothing more: a Mac's name, a tailnet address, an error's code. Never a key, a
 // pairing code, a request body or a chat line. Best effort: a log that cannot be written never breaks the link.

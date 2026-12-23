@@ -53,7 +53,7 @@ test("sends name who they went to; an ask's wait reads past tense where the answ
 });
 
 test("the Sent note draws as a quiet 'Email sent' line, tagged or from before the tag, never his bubble", () => {
-  const late = "Sam sent the email you drafted ✓. Control Room noticed it at 9:05 AM; it may have gone any time after 8:37 AM.";
+  const late = "Sam sent the email you drafted ✓. Switchboard noticed it at 9:05 AM; it may have gone any time after 8:37 AM.";
   const blocks = fold([{ kind: "user", text: late, id: "u1", ts: 1 }, { kind: "user", text: "Sam sent the email you drafted ✓ (Re: roof).", button: { name: "Email sent", his: false }, id: "u2", ts: 2 },
     { kind: "user", text: "I sent the email you drafted yesterday", id: "u3", ts: 3 }]);
   assert.deepEqual(blocks.map((b) => [b.type, b.label]), [["sent", "Email sent"], ["sent", "Email sent"], ["user", undefined]]);
@@ -61,10 +61,10 @@ test("the Sent note draws as a quiet 'Email sent' line, tagged or from before th
 });
 
 test("his Run note draws as a quiet 'Sam ran' line that keeps the note to open, never his bubble", () => {
-  const ok = "Sam ran `cd \"/x\" && node a.ts` from Control Room: OK (exit 0) in 1 s.";
-  const bad = "Sam ran `npm test` (+2 lines) from Control Room: failed (exit 1) in 4 s. Last 20 lines (secrets masked):\n\n```\nboom\n```";
-  const many = "Sam ran your 3 commands from Control Room: all OK in 9 s.";
-  const lost = "Sam ran `sleep 9` from Control Room: the window closed before it finished (no exit code).";
+  const ok = "Sam ran `cd \"/x\" && node a.ts` from Switchboard: OK (exit 0) in 1 s.";
+  const bad = "Sam ran `npm test` (+2 lines) from Switchboard: failed (exit 1) in 4 s. Last 20 lines (secrets masked):\n\n```\nboom\n```";
+  const many = "Sam ran your 3 commands from Switchboard: all OK in 9 s.";
+  const lost = "Sam ran `sleep 9` from Switchboard: the window closed before it finished (no exit code).";
   const blocks = fold([ok, bad, many, lost, "Sam ran out of time, sorry"].map((text, i) => ({ kind: "user", text, id: "u" + i, ts: 1000 + i })));
   assert.deepEqual(blocks.map((b) => b.type), ["ran", "ran", "ran", "ran", "user"]);
   assert.deepEqual(blocks.slice(0, 4).map((b) => b.label),
@@ -158,7 +158,7 @@ test("a message sent during a compact sits under the Compacting line, dimmed, un
   assert.deepEqual(b.slice(-3).map((x) => x.type), ["note", "live", "user"]);
   assert.equal(b[b.length - 2].label, "Compacting…");
   assert.deepEqual(b[b.length - 1], { type: "user", text: "Go", images: 0, queued: true, after: "Sends after compact" });
-  // A held one (Control Room's own hold) stays last with its caption and its × id, never "Sends after compact".
+  // A held one (Switchboard's own hold) stays last with its caption and its × id, never "Sends after compact".
   const h = fold(items, { pending: [{ text: "Go", at: 6000 }, { text: "later", at: Infinity, held: "Waiting · sends when A finishes", hid: "h1" }] });
   assert.deepEqual(h.slice(-2).map((x) => x.text), ["Go", "later"]);
   assert.equal(h[h.length - 1].hid, "h1");
@@ -292,7 +292,7 @@ test("a self-clear's wake line with no divider above it becomes the Cleared divi
   assert.deepEqual(lone.map((x) => [x.text, !!x.divider]), [["Cleared", true]]);
   const withDiv = fold([{ kind: "note", text: "New session", divider: true, ts: 1, id: "d" }, { kind: "note", text: "/clear", ts: 2, id: "c" }, { kind: "user", text: WAKE, ts: 3, id: "w" }]).filter((x) => x.type === "note");
   // Under the divider the wake folds to one line that opens to its words (his 12-18).
-  assert.deepEqual(withDiv.map((x) => [x.text, !!x.divider]), [["/clear", false], ["Cleared", true], ["Wake-up from Control Room", false]]);
+  assert.deepEqual(withDiv.map((x) => [x.text, !!x.divider]), [["/clear", false], ["Cleared", true], ["Wake-up from Switchboard", false]]);
   assert.equal(withDiv[2].body, WAKE);
   // A task notice woke the fresh session before the wake line: its reply between them must not draw a second divider.
   const earlyWake = fold([{ kind: "note", text: "New session", divider: true, ts: 1, id: "d" }, { kind: "note", text: "/clear", ts: 2, id: "c" },
@@ -311,7 +311,7 @@ test("a sent bubble whose draft held invisible marks clears once the transcript 
   assert.equal(blocks.filter((b) => b.type === "user").length, 1, "one bubble, not a hung second copy");
 });
 test("a Run note under the default name or any configured name draws the same quiet line", () => {
-  const blocks = fold(["The user ran your 2 commands from Control Room: all OK in 4 s.", "Sam ran `ls` from Control Room: OK (exit 0) in 1 s."]
+  const blocks = fold(["The user ran your 2 commands from Switchboard: all OK in 4 s.", "Sam ran `ls` from Switchboard: OK (exit 0) in 1 s."]
     .map((text, i) => ({ kind: "user", text, id: "n" + i, ts: 2000 + i })));
   assert.deepEqual(blocks.map((b) => b.type), ["ran", "ran"]);
   assert.deepEqual(blocks.map((b) => b.label), ["The user ran 2 commands ✓", "Sam ran a command ✓"]);
@@ -330,7 +330,7 @@ test("an agent's wake-up typed into the pane is a quiet line that opens, not his
   const text = "continue D — the Mac rebooted. Read your notes (tmp/handoff/d.md) and do your NEXT STEP.";
   // The label names who typed it, from the line's own words (ruled 2026-12-11).
   for (const [t, who] of [[text, "an agent"], ["continue — the Mac rebooted and agent-watchdog brought you back.", "the watchdog"], ["continue Integrator — restarted by agent-watchdog (x).", "the watchdog"],
-    ["continue — the Mac rebooted and Control Room's restarter brought you back. Read your notes.", "Control Room"], ["continue — your last turn was cut off by the usage limit, which has now reset (Control Room's restarter).", "Control Room"]]) {
+    ["continue — the Mac rebooted and Switchboard's restarter brought you back. Read your notes.", "Switchboard"], ["continue — your last turn was cut off by the usage limit, which has now reset (Switchboard's restarter).", "Switchboard"]]) {
     const b = fold([{ kind: "user", text: t, ts: 1, id: "w" }]);
     assert.deepEqual(b.map((x) => [x.type, x.text, x.body]), [["note", `Wake-up from ${who}`, t]]);
   }

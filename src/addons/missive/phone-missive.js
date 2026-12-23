@@ -1,5 +1,5 @@
 "use strict";
-// The user's own Missive sidebar's routes on the phone server (SPEC "Missive and Control Room as one place", item 6), added
+// The user's own Missive sidebar's routes on the phone server (SPEC "Missive and Switchboard as one place", item 6), added
 // as a PERSONAL Missive integration at https://<config phoneHost>/missive/?key=<key>.
 // Why a key and not his phone sign-in: measured on his iPhone 2026-11-06 (/missive/probe), Missive's frame gets no
 // third-party cookies and no storage access, so a cookie or passkey session cannot work there (his ruling: a secret
@@ -7,11 +7,11 @@
 // 🚨 The key opens /missive/ only, never /phone/ or /api/ (server.js reads only its own session cookie there). The page
 // needs it in the address (?key=, the first load); every call after that carries it in X-CR-Key, never the query.
 // Compared in constant time (missive.js). No cookies are set or read. Never logged.
-// The page is drawn by Control Room itself (ruled 2026-11-06: one backend, three views): no website
+// The page is drawn by Switchboard itself (ruled 2026-11-06: one backend, three views): no website
 // frame, so the desk token never leaves main. 🚨 NO Mac powers: reads of lane C's chats and the lanes on a thread, and
 // writes that are lane C's own, each from his click: his message to the desk or a thread's agent (with files he
 // attached), an ask's tap, Stop, and the composer's controls C serves (that agent's model for its next turns, a file
-// upload; 2026-11-19), and ONE write of Control Room's own: "Note this email" adds a note to his list
+// upload; 2026-11-19), and ONE write of Switchboard's own: "Note this email" adds a note to his list
 // (2026-11-20; ADD-ONLY, no read of his notes ever goes through this door). TWO reads of his Mac for the + menu
 // (his yes 2026-12-01 9:18 AM CST): the newest 8 screenshots (name, when, thumbnail; a tap attaches one through C's upload) and his saved prompts. No Run, typing into or sending to lanes, lane switch, restart or live browser frames. Missive may frame the page; nothing
 // else here may be.
@@ -87,7 +87,7 @@ const mailAttr = () => attrEsc(JSON.stringify(ChatFiles.mailApp()));
 // The desk agent's roster key (a partner page half's `deskAgent`) for the tank's always-there fish; none without one.
 const deskAttr = (page) => (page && typeof page.deskAgent === "string" && page.deskAgent ? ` data-desk="${attrEsc(page.deskAgent)}"` : "");
 
-// The page, in the user's Control Room theme (skin: a theme id from lib/themes.js; light or dark follows the device).
+// The page, in the user's Switchboard theme (skin: a theme id from lib/themes.js; light or dark follows the device).
 // page: a partner add-on's half (pageParts), or null: then the page shows This thread's lanes, Note this email and the tank.
 function pageHtml(skin, page = null) {
   const parts = pageParts(page);
@@ -98,7 +98,7 @@ function pageHtml(skin, page = null) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 ${ZONE_META}
-<title>Control Room</title>
+<title>Switchboard</title>
 <link rel="stylesheet" href="/missive/themes/themes.css">
 <link rel="stylesheet" href="/missive/styles.css">
 ${parts.styles.map((u) => `<link rel="stylesheet" href="${u}">\n`).join("")}<link rel="stylesheet" href="/missive/files.css">
@@ -215,7 +215,7 @@ function handleMissive(req, res, sidebar) {
     if (p === UPLOAD) {
       let name = "";
       try { name = decodeURIComponent(String(req.headers["x-cr-name"] || "")).slice(0, 300); } catch { name = ""; }
-      if (!sidebar.upload) { json(res, 200, { ok: false, error: "Control Room's inbox isn't running." }); req.resume(); return true; }
+      if (!sidebar.upload) { json(res, 200, { ok: false, error: "Switchboard's inbox isn't running." }); req.resume(); return true; }
       if (Number(req.headers["content-length"]) > MAX_UPLOAD) { json(res, 200, { ok: false, error: "That file is too big (10 MB at most)." }); req.resume(); return true; }
       readBytes(req, MAX_UPLOAD).then((buf) => {
         if (!buf || !buf.length) { refuse(res, 400, "Not something the sidebar can send."); return; }
@@ -225,7 +225,7 @@ function handleMissive(req, res, sidebar) {
     }
     readJson(req).then((body) => {
       if (!body) { refuse(res, 400, "Not something the sidebar can send."); return; }
-      const off = () => ({ ok: false, error: "Control Room's inbox isn't running." });
+      const off = () => ({ ok: false, error: "Switchboard's inbox isn't running." });
       answer(() => (p === "/missive/api/say" ? sidebar.say(body) : p === "/missive/api/stop" ? sidebar.stop(body)
         : p === "/missive/api/model" ? (sidebar.model ? sidebar.model(body) : off())
         : p === "/missive/api/clear" ? (sidebar.clear ? sidebar.clear(body) : off())

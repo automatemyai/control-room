@@ -1,5 +1,5 @@
 "use strict";
-// Times shown to the user are in the MAC's zone (the one Control Room runs on), never the viewing device's: the phone and
+// Times shown to the user are in the MAC's zone (the one Switchboard runs on), never the viewing device's: the phone and
 // the mail sidebar page are handed it in a stamped tag, <meta name="cr-zone">, by the Mac's server (script-free: the pages' CSP stays as it is).
 // The one copy of the small formatters every door used to repeat. Shared with the renderer, the phone and the mail sidebar, which load this
 // file as a plain script BEFORE any lib file that reads it (globalThis.CRCentral); Node requires it.

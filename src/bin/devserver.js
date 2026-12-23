@@ -13,7 +13,7 @@ async function main(argv) {
   const [verb, id] = argv;
   if (verb !== "up") return fail("Usage: devserver.js up [<id>]");
   const servers = CONFIG.devServers();
-  if (!servers.length) return fail("No dev servers are set up in Control Room (config devServers).");
+  if (!servers.length) return fail("No dev servers are set up in Switchboard (config devServers).");
   let pick = id;
   if (!pick) {
     if (servers.length > 1) return fail(`Name one: ${servers.map((s) => s.id).join(", ")}.`);

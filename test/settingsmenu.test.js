@@ -197,7 +197,7 @@ test("quit and restart: unset or unknown = keep + resume; the row's value names 
   assert.equal(S.powerValue({ lanesWhenQuit: "stop", lanesAfterRestart: "wait" }), "Only while open");
   const g = S.powerGroups({ one: "lane", many: "lanes" });
   assert.deepEqual(g.map(([h, k, o]) => [h, k, o.map(([v]) => v)]), [
-    ["When Control Room quits", "lanesWhenQuit", ["keep", "stop"]],
+    ["When Switchboard quits", "lanesWhenQuit", ["keep", "stop"]],
     ["After this Mac restarts", "lanesAfterRestart", ["resume", "wait"]],
   ]);
   assert.equal(g[0][2][0][1], "Keep lanes running");
@@ -341,7 +341,7 @@ test("Remote Control: the switches as drawn, a flipped agent, and the rows' word
   assert.equal(w.label, "Reachable from the Claude app");
   assert.equal(w.agents, "Lanes");
   assert.match(w.why, /^Open any of your lanes at claude\.ai or in the Claude phone app/);
-  assert.equal(w.alone, "Your lanes keep running while Control Room is closed, but you can't reach them until it reopens.");
+  assert.equal(w.alone, "Your lanes keep running while Switchboard is closed, but you can't reach them until it reopens.");
   assert.equal(S.rcWords(null, false).alone, "", "agents stop on quit: nothing to warn of");
   assert.equal(S.rcWords(null, false).agents, "Agents");
 });
@@ -363,7 +363,7 @@ test("closing the window: keep running in the menu bar unless Quit was chosen; i
   assert.equal(S.closePick({ whenClosed: "nonsense", lanesWhenQuit: "stop" }), "menubar");
   assert.equal(S.closePick({ whenClosed: "quit" }), "quit");
   const [head, key, opts] = S.closeGroup();
-  assert.deepEqual([head, key, opts.map(([v, l]) => [v, l])], ["When I close the window", "whenClosed", [["menubar", "Keep running in the menu bar"], ["quit", "Quit Control Room"]]]);
+  assert.deepEqual([head, key, opts.map(([v, l]) => [v, l])], ["When I close the window", "whenClosed", [["menubar", "Keep running in the menu bar"], ["quit", "Quit Switchboard"]]]);
   assert.ok(!S.powerGroups(null).some(([, k]) => k === "whenClosed"));
 });
 

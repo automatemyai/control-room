@@ -160,7 +160,7 @@ function drawSend(k) {
   if ((l.act === "stop" && draft(k).stopping) || l.wait) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
 }
 
-// The note above the draft. d.clear: main said the lane's box holds only what Control Room typed there and left (a send
+// The note above the draft. d.clear: main said the lane's box holds only what Switchboard typed there and left (a send
 // stopped partway): "Clear the box" takes it back, on the user's click only (composer.js clearBox).
 function compMsgHtml(k) {
   const d = draft(k);
@@ -276,7 +276,7 @@ function fillDraft(k, text, id) {
 // anyway: the user's "Send now" past the flush friction (sendpop.js). Otherwise a locked lane's Enter and ⌘Enter hold it until free.
 async function sendDraft(k, afterTurn = false, anyway = false) {
   const d = draft(k), linked = isLinked(k);
-  // /mcp opens Control Room's Connectors sheet (connectors.js), never Claude Code's menu, busy or not (SPEC § "/mcp in Control Room").
+  // /mcp opens Switchboard's Connectors sheet (connectors.js), never Claude Code's menu, busy or not (SPEC § "/mcp in Switchboard").
   if (!linked && !d.files.length && /^\s*\/mcp\s*$/i.test(d.text)) {
     d.text = ""; d.msg = "";
     const ta = document.querySelector(`[data-ta="${CSS.escape(k)}"]`); if (ta) ta.value = "";

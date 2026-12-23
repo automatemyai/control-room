@@ -27,7 +27,7 @@ function fileRule(p, { home }) {
   // Claude Code's own sign-in: ~/.claude.json, and under ~/.claude anything named like credentials, auth or a token.
   if (low.length === 1 && name.startsWith(".claude.json")) return NO("blocked");
   if (low[0] === ".claude" && low.slice(1).some((s) => s.startsWith(".credentials") || /credential|auth|token/.test(s))) return NO("blocked");
-  // Control Room's own data (keys, the desk link, passkeys): only the user's attachments' folder is open.
+  // Switchboard's own data (keys, the desk link, passkeys): only the user's attachments' folder is open.
   if (low[0] === ".control-room" && !(low[1] === "uploads" && low.length > 2)) return NO("blocked");
   if (low[0] === "library" && low.slice(1).some((s) => LIBRARY_STORE.test(s))) return NO("blocked");
   return { ok: true };

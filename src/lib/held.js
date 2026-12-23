@@ -1,5 +1,5 @@
 "use strict";
-// Pulling back a message Control Room still holds (SPEC "Sub-agents, + menu…" · Pull back a waiting message): a
+// Pulling back a message Switchboard still holds (SPEC "Sub-agents, + menu…" · Pull back a waiting message): a
 // "Send when free" / ⌘Enter message, or the ring's held /compact. Pure; the renderer loads it as a plain script.
 // The hold lives in the page of the door that made it (chat.js `held`), so that page decides any race: an entry its
 // flushHeld is typing right now, or one no longer held (typed or dropped), answers "Already sent".

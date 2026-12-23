@@ -1,6 +1,6 @@
 "use strict";
 // A deliberately small Aquarium scene for Missive's integration frame. It is decoration only: no fetches, storage,
-// messages or Missive actions. Shared Control Room fish art and species assignments; calm motion because /missive/
+// messages or Missive actions. Shared Switchboard fish art and species assignments; calm motion because /missive/
 // does not receive Mac agent state. The desktop position only phases the paths so adjacent windows feel continuous.
 // The open fish (This thread's fry, or the desk fish on Desk) swims near, larger and sharp; the rest recede, softer
 // and dimmer, easing over the Mac's 2.2 s (A.focusOf, A.focusEase).

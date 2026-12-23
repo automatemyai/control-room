@@ -4,7 +4,7 @@
 
 const FILE_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 // What the lane reads on Deny. who: the user's name (config userName), else "The user".
-const denyMessage = (who) => `${who || "The user"} declined this in Control Room.`;
+const denyMessage = (who) => `${who || "The user"} declined this in Switchboard.`;
 const DENY_MESSAGE = denyMessage();
 const JSON_MAX = 4000, LINES_MAX = 400;
 

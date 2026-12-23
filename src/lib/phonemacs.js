@@ -121,7 +121,7 @@ function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, onlin
     const p = home ? peerOf(m) : null, on = view === m.host, stale = !!old[m.host];
     const up = on ? online !== false : p ? !!p.online && !p.gone : answered(m.host);
     rows.push({ mac: m.host, go: stale && home && p ? p.name : "direct:" + m.host, name: m.name, on: on || (stale && !!p && linkView === p.name), off: !up, dot: up ? "on" : "off",
-      line: stale ? `Update Control Room on ${m.name}` : up ? "" : "Offline", look: false,
+      line: stale ? `Update Switchboard on ${m.name}` : up ? "" : "Offline", look: false,
       quiet: on || !up ? 0 : p ? Number(p.quiet) || 0 : Number(quiets[m.host]) || 0 });
   }
   if (home) for (const r of (linkRows || []).slice(1)) {

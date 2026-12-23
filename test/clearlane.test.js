@@ -38,7 +38,7 @@ test("clearLane passes the exit code and the last output line through", async ()
   const err = Object.assign(new Error("x"), { code: 65 });
   assert.deepEqual(await clearLane({ pane: "%1", cwd: REPO }, fake([err, "SKIP a flush is running\n", ""]).deps), { code: 65, line: "SKIP a flush is running" });
   const killed = Object.assign(new Error("t"), { killed: true, code: null });
-  assert.deepEqual(await clearLane({ pane: "%1", cwd: REPO }, fake([killed, "", ""]).deps), { code: null, line: "TIMEOUT Control Room stopped waiting" });
+  assert.deepEqual(await clearLane({ pane: "%1", cwd: REPO }, fake([killed, "", ""]).deps), { code: null, line: "TIMEOUT Switchboard stopped waiting" });
 });
 
 test("canClear: only a project folder holding the script, one look per folder per 30 s", () => {
@@ -71,7 +71,7 @@ test("the ring draws Clear and sends its notes message only where the project ha
 });
 
 test("clearNote: one plain sentence per outcome", () => {
-  assert.equal(clearNote("H Control Room", { code: 0, line: "CLEARED H a -> b, woken" }), "", "a clean clear shows no note");
+  assert.equal(clearNote("H Switchboard", { code: 0, line: "CLEARED H a -> b, woken" }), "", "a clean clear shows no note");
   assert.equal(clearNote("C Mail", { code: 0, line: "CLEARED C a -> b (idle note, not woken)" }), "", "left idle: no note either");
   assert.equal(clearNote("H", { code: 0, line: "STARTED pid 9: runs once this turn ends; result in x.log" }), "Clear of H didn't finish: STARTED pid 9: runs once this turn ends; result in x.log", "a detached start is never 'cleared'");
   assert.equal(clearNote("I", { code: 65, line: "SKIP this pane's session changed (1bc79ded -> 51bb0a7e) without this run's clear" }), "", "cleared another way meanwhile: no note");
@@ -105,7 +105,7 @@ test("compactVerdict with the clear sign-off sends on Ready to clear. and drops 
 });
 
 test("a cancelled held clear says Clear", () => {
-  assert.equal(H.compactCancelNote("Control Room", "Clear"), "Clear cancelled. Nothing more goes to Control Room.");
+  assert.equal(H.compactCancelNote("Switchboard", "Clear"), "Clear cancelled. Nothing more goes to Switchboard.");
 });
 
 test("readySignOff for clear: a lane already signed off Ready to clear. clears with no second note", () => {
@@ -135,7 +135,7 @@ test("node is found on the PATH when it is in neither usual folder; found nowher
   assert.equal(await run((p) => p === script, "/usr/bin"), "node");
 });
 
-test("clearKind: the project's script wins, then Control Room's runner when self-clear is on, else none", () => {
+test("clearKind: the project's script wins, then Switchboard's runner when self-clear is on, else none", () => {
   const { clearKind } = require("../src/main/clearlane");
   const has = (p) => p === path.join(REPO, SCRIPT);
   assert.equal(clearKind(REPO, { exists: has, memo: new Map(), selfClearOn: true }), "project");

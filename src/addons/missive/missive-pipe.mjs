@@ -1,4 +1,4 @@
-// Detached CSS-only holder. It owns Missive's debugging pipe so a Control Room update cannot close Missive.
+// Detached CSS-only holder. It owns Missive's debugging pipe so a Switchboard update cannot close Missive.
 // This module deliberately exports the complete command gate; tests assert every send crosses it.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -19,7 +19,7 @@ export function start({ dir, executable = "/Applications/Missive.app/Contents/Ma
   const sheetFile = path.join(dir, "missive-aquarium.css"), logFile = path.join(dir, "missive-aquarium.log");
   const log = (s) => { try { fs.appendFileSync(logFile, new Date().toISOString() + " " + s + "\n", { mode: 0o600 }); } catch {} };
   const child = spawnImpl(executable, ["--remote-debugging-pipe"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: true });
-  // Control Room reads this to know the tank is open (missive-aquarium.js holderUp); gone when Missive quits.
+  // Switchboard reads this to know the tank is open (missive-aquarium.js holderUp); gone when Missive quits.
   const pidFile = path.join(dir, "missive-aquarium.pid");
   try { fs.writeFileSync(pidFile, String(process.pid), { mode: 0o600 }); } catch {}
   const output = child.stdio[3], input = child.stdio[4]; let buf = "", seq = 1, sheet = "", stamp = 0;

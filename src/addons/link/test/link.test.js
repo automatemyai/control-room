@@ -1,8 +1,8 @@
 "use strict";
-// Linked Control Rooms (SPEC "Linked Control Rooms"), stage 1: pairing by a 6-digit code, the pair key kept behind
+// Linked Switchboards (SPEC "Linked Switchboards"), stage 1: pairing by a 6-digit code, the pair key kept behind
 // a locked file, the look-only door and each linked Mac's watcher; stage 2 piece A: a linked Mac's rows re-keyed for
 // this Mac's page and the three reads both doors reach; piece B: Settings > Devices; piece C: the picker and a
-// linked Mac's look-only view. Two Control Rooms stand on 127.0.0.1 with a
+// linked Mac's look-only view. Two Switchboards stand on 127.0.0.1 with a
 // scratch folder: no Electron, no tailnet.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -45,7 +45,7 @@ const served = (ip, seen = () => {}) => async (url, o = {}) => {
   return res;
 };
 
-// One Control Room: its link add-on behind a bare server on 127.0.0.1. `ports` maps a host name to that Mac's port.
+// One Switchboard: its link add-on behind a bare server on 127.0.0.1. `ports` maps a host name to that Mac's port.
 async function mac(t, name, host, ports, api = {}, deps = {}) {
   const logs = [];
   const link = createLink({ dir: tmp(t), api: { snapshot: () => snap(), ...api }, macName: name, host, addressesOf, fetch: served(() => IPS[host]), ...deps,
@@ -864,14 +864,14 @@ test("a message to a Mac on the older protocol: refused here with the update wor
   };
   // Its number is not known yet (no watcher): one try, and its answer's number gives the words.
   const cold = createLinkClient({ store, me: () => ({ name: "Laptop", host: "laptop.example.ts.net" }), fetch: fetchOld, log: (m) => logs.push(m) });
-  assert.deepEqual(await cold.send("Desk", "A", "hello"), { ok: false, update: true, error: "Not sent: update Control Room on Desk first." });
+  assert.deepEqual(await cold.send("Desk", "A", "hello"), { ok: false, update: true, error: "Not sent: update Switchboard on Desk first." });
   assert.equal(asked.filter(([u]) => u.endsWith("/link/call/send")).length, 1);
   // Known from its stream: never tried at all.
   const warm = createLinkClient({ store, me: () => ({ name: "Laptop", host: "laptop.example.ts.net" }), fetch: fetchOld, log: (m) => logs.push(m), retryMs: 10000 });
   t.after(() => warm.stop());
   warm.start();
   assert.ok(await until(() => warm.view()[0].update === true));
-  assert.deepEqual(await warm.send("Desk", "A", "hello"), { ok: false, update: true, error: "Not sent: update Control Room on Desk first." });
+  assert.deepEqual(await warm.send("Desk", "A", "hello"), { ok: false, update: true, error: "Not sent: update Switchboard on Desk first." });
   assert.equal(asked.filter(([u]) => u.endsWith("/link/call/send")).length, 1, "an older Mac is never sent to once its number is known");
   assert.ok(logs.some((l) => l.startsWith("message to Desk: not tried (that Mac needs an update), 5 bytes, ")));
 });
@@ -997,7 +997,7 @@ test("a card answer to a Mac on an older link: refused here with the update word
   const b = await mac(t, "Laptop", "laptop.example.ts.net", ports, {}, { fetch: fetchOld });
   assert.deepEqual(await b.link.pairWith("desk.example.ts.net", "123456"), { ok: true, name: "Desk" });
   assert.ok(await until(() => b.link.view()[0].update));
-  assert.deepEqual(await b.link.sends.linkAnswer("A@Desk", "fp1", { option: 1 }), { ok: false, update: true, error: "Not answered: update Control Room on Desk first." });
+  assert.deepEqual(await b.link.sends.linkAnswer("A@Desk", "fp1", { option: 1 }), { ok: false, update: true, error: "Not answered: update Switchboard on Desk first." });
   assert.deepEqual(posts, [], "its number was known: nothing went out");
   assert.ok(b.logs.includes("card answer to Desk: not tried (that Mac needs an update), option 1, to A"));
 });
@@ -1011,7 +1011,7 @@ test("Devices, the words: how many Macs, a peer's line, the code as read aloud, 
   const peer = (o) => ({ name: "Laptop", host: "laptop.example.ts.net", online: false, lastSeen: null, quiet: 0, update: false, gone: false, ...o });
   assert.deepEqual([D.value(null), D.value({ peers: [] }), D.value({ peers: [peer()] }), D.value({ peers: [peer(), peer({ name: "Church" })] })], ["None", "None", "1 Mac", "2 Macs"]);
   assert.equal(D.peerLine(peer({ online: true, lastSeen: now }), now), "Online");
-  assert.equal(D.peerLine(peer({ online: true, update: true }), now), "Online · Update Control Room on Laptop");
+  assert.equal(D.peerLine(peer({ online: true, update: true }), now), "Online · Update Switchboard on Laptop");
   assert.equal(D.peerLine(peer({ lastSeen: new Date(2026, 11, 11, 14, 14).getTime() }), now), "Offline · last seen 2:14 PM");
   assert.equal(D.peerLine(peer({ lastSeen: new Date(2026, 11, 10, 9, 5).getTime() }), now), "Offline · last seen Dec 10, 9:05 AM");
   assert.equal(D.peerLine(peer(), now), "Offline", "never heard from: no time");
@@ -1193,7 +1193,7 @@ test("the picker, the words: This Mac first, a count only for a Mac not in view,
   assert.equal(here[1].line, "", "a Mac that is simply online says nothing");
   assert.equal(here[2].line, D.peerLine(link.peers[1], now));
   assert.match(here[2].line, /2:00 PM/);
-  assert.equal(here[3].line, "Update Control Room on Old");
+  assert.equal(here[3].line, "Update Switchboard on Old");
   assert.deepEqual(D.pickerHead(here), { name: "Desk", off: false, line: "This Mac", dot: "", tag: "", quiet: 3 });
   assert.deepEqual(here.map((r) => r.dot), ["on", "on", "off", "on"], "green = online now, grey = offline; a Mac that needs an update is still online");
   const away = D.pickerRows(link, "Laptop", now, 4);
@@ -1805,7 +1805,7 @@ test("a linked chat on the phone: the link's foot holds the box; a linked row an
   assert.match(css, /\.app\.lk-away \.pfab \{ visibility: hidden; \}/);
 });
 
-// ---------- Update a linked Mac from here (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+// ---------- Update a linked Mac from here (SPEC "Linked Switchboards" › Update a linked Mac) ----------
 
 test("update, the words: versions compare as numbers; a row's line and button; Your other Macs; Update all", () => {
   const now = new Date(2026, 11, 12, 9, 0, 0).getTime();
@@ -1823,14 +1823,14 @@ test("update, the words: versions compare as numbers; a row's line and button; Y
   assert.deepEqual(D.updateOf(up("failed"), "0.1.28"), { line: "Couldn't update.", button: true });
   for (const none of [null, up("available", {}) && { ...up("available"), online: false }, { ...up("available"), gone: true }, peer({ version: "0.1.27", upd: null })]) assert.equal(D.updateOf(none, "0.1.28"), null);
   assert.equal(D.peerLine(up("available"), now, "0.1.28"), "Online · Update available");
-  assert.equal(D.peerLine(peer({ update: true, upd: { state: "available" } }), now, "0.1.28"), "Online · Update Control Room on Laptop", "another protocol: its own line wins");
+  assert.equal(D.peerLine(peer({ update: true, upd: { state: "available" } }), now, "0.1.28"), "Online · Update Switchboard on Laptop", "another protocol: its own line wins");
   assert.equal(D.pickerRows({ me: "Desk", version: "0.1.28", peers: [up("available")] }, null, now)[1].line, "Update available");
   assert.notEqual(D.sig({ version: "0.1.28", peers: [peer()] }, now), D.sig({ version: "0.1.28", peers: [up("available")] }, now));
   // Settings › Updates › Your other Macs: every linked Mac with its version number.
   const link = { me: "Desk", version: "0.1.28", all: null, peers: [up("available", {}) && { ...up("available"), version: "0.1.27" }, peer({ name: "Church" }), peer({ name: "Source", version: "0.1.28", upd: null }),
     peer({ name: "Old", version: "", upd: null }), peer({ name: "Away", online: false, lastSeen: null, version: "0.1.26" })] };
   assert.deepEqual(D.updRows(link, now), [{ name: "Laptop", version: "0.1.27", line: "Update available", button: true, tone: "due" }, { name: "Church", version: "0.1.28", line: "Up to date", button: false, tone: "ok" },
-    { name: "Source", version: "0.1.28", line: "Up to date", button: false, tone: "ok" }, { name: "Old", version: "", line: "Update Control Room at Old once", button: false, tone: "due" },
+    { name: "Source", version: "0.1.28", line: "Up to date", button: false, tone: "ok" }, { name: "Old", version: "", line: "Update Switchboard at Old once", button: false, tone: "due" },
     { name: "Away", version: "0.1.26", line: "Offline", button: false, tone: "off" }]);
   // The newest release known, not this Mac's own version, is what a linked Mac is measured against (a report 2026-12-14:
   // a Mac on 0.1.43 read "Up to date" on a Mac that was itself on 0.1.43 and getting 0.1.46).
@@ -1933,14 +1933,14 @@ test("update over the link: a Mac from before it answers 403 (updated there once
   let cur = snap();
   const { a, b } = await pair(t, { snapshot: () => cur }, {}, { fetch: counted, version: "0.1.28" });
   assert.ok(await until(() => hits >= 1));
-  assert.deepEqual(await b.link.update("Desk"), { ok: false, update: true, error: "Desk runs an older Control Room. Update it at that Mac once." });
+  assert.deepEqual(await b.link.update("Desk"), { ok: false, update: true, error: "Desk runs an older Switchboard. Update it at that Mac once." });
   assert.ok(b.logs.includes("update to Desk: refused"));
   const before = hits;
   cur = snap("needs"); a.link.changed(cur);
   assert.ok(await until(() => b.link.view()[0].quiet === 1));
   assert.equal(hits, before, "its 403 is remembered: the status is not asked with every refresh");
   assert.deepEqual([b.link.view()[0].version, b.link.view()[0].upd], ["", null]);
-  assert.deepEqual(D.updRows(b.link.snapshotView(), Date.now()), [{ name: "Desk", version: "", line: "Update Control Room at Desk once", button: false, tone: "due" }]);
+  assert.deepEqual(D.updRows(b.link.snapshotView(), Date.now()), [{ name: "Desk", version: "", line: "Update Switchboard at Desk once", button: false, tone: "due" }]);
   // Heard from, then quiet: no request is left waiting on a sleeping Mac.
   a.link.stop(); a.server.close(); a.server.closeAllConnections();
   assert.ok(await until(() => !b.link.view()[0].online));
@@ -2027,7 +2027,7 @@ test("Update all: a Mac whose row still reads failed from its last try is asked,
   assert.ok(await until(() => church.asked === 1), "Laptop is back on 0.1.28: Church is next");
 });
 
-test("update over the link: a tap refused for this Mac's address is said as that, never as an older Control Room", async (t) => {
+test("update over the link: a tap refused for this Mac's address is said as that, never as an older Switchboard", async (t) => {
   const desk = updater({ release: true, version: "0.1.28", state: "available", to: "0.1.29", error: "" });
   const f = (url, o) => served(() => (/\/call\/update$/.test(url) ? "100.64.0.9" : IPS["laptop.example.ts.net"]))(url, o);
   const { b } = await pair(t, {}, {}, { fetch: f, version: "0.1.28" }, desk.deps);
@@ -2341,7 +2341,7 @@ test("a run to a Mac that is away: no answer to a start is 'may have started', n
   a.link.changed();
   assert.ok(await until(() => b.link.view()[0].update === true));
   const n = seen.filter((s) => s.startsWith("call/run")).length;
-  assert.deepEqual(await b.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, update: true, error: "Nothing ran: update Control Room on Desk first." });
+  assert.deepEqual(await b.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, update: true, error: "Nothing ran: update Switchboard on Desk first." });
   assert.equal(seen.filter((s) => s.startsWith("call/run")).length, n);
   // Offline (heard from before, quiet now): not tried.
   oldProto = false;
@@ -2349,7 +2349,7 @@ test("a run to a Mac that is away: no answer to a start is 'may have started', n
   assert.ok(await until(() => b.link.view()[0].online === false));
   const r = await b.link.sends.linkRunPrepare("A@Desk", "ls");
   assert.equal(r.ok, false);
-  assert.match(r.error, /^Nothing ran: (Desk is offline|update Control Room on Desk first)\.$/);
+  assert.match(r.error, /^Nothing ran: (Desk is offline|update Switchboard on Desk first)\.$/);
 });
 
 test("the phone's routes for a run over the link: the phone's own pair only, each with its exact arguments", () => {
@@ -2406,11 +2406,11 @@ test("mute over the link (ruled 2026-12-15): the owning Mac's own setMuted takes
   assert.equal(got.length, 2);
 });
 
-test("mute to a Mac from before it took one: its plain refusal becomes \"Update Control Room on <Mac> first.\", and the page turns the row back and says so", async (t) => {
+test("mute to a Mac from before it took one: its plain refusal becomes \"Update Switchboard on <Mac> first.\", and the page turns the row back and says so", async (t) => {
   const { b } = await pair(t);
   const main = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
   assert.match(main, /L\.isMute\(what\) && r\.error === "Not allowed over the link\." \? L\.boxUpdate\(k\.mac\) : r\.error/);
-  assert.equal(L.boxUpdate("Desk"), "Update Control Room on Desk first.");
+  assert.equal(L.boxUpdate("Desk"), "Update Switchboard on Desk first.");
   // Desk's api holds no setMuted here: refused there, in words.
   assert.deepEqual(await b.link.sends.linkMark("A@Desk", "mute"), { ok: false, error: "no answer." });
   const page = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
@@ -2510,7 +2510,7 @@ test("a file over the link leaves this Mac only from its own uploads folder: a p
 
 test("the box to a Mac from before these calls: its usual 403 reads as \"update it first\", and its command list is empty", async (t) => {
   const { b } = await pair(t); // Desk: no box, no commands
-  const upd = { ok: false, update: true, error: "Update Control Room on Desk first." };
+  const upd = { ok: false, update: true, error: "Update Switchboard on Desk first." };
   assert.deepEqual(await b.link.sends.linkSetMode("A@Desk", "auto"), upd);
   assert.deepEqual(await b.link.sends.linkSetModel("A@Desk", PICK), upd);
   assert.deepEqual(await b.link.sends.linkCommands("A@Desk"), []);
@@ -2599,7 +2599,7 @@ test("the ring over the link (ruled 2026-12-16): Compact and Clear run on the ow
   for (const args of [[], ["A", "now"], [5]]) assert.deepEqual(await b.link.call("Desk", "compact", args), { ok: false, error: "Not allowed over the link." }, JSON.stringify(args));
   assert.equal(got.length, 2);
   const old = await pair(t); // a Mac from before: its usual 403 reads as "update it first"
-  assert.deepEqual(await old.b.link.sends.linkRing("A@Desk", "clear"), { ok: false, update: true, error: "Update Control Room on Desk first." });
+  assert.deepEqual(await old.b.link.sends.linkRing("A@Desk", "clear"), { ok: false, update: true, error: "Update Switchboard on Desk first." });
 });
 
 test("the phone-direct switch: drawn only with a Tailscale phone address, and its flip redraws the page", () => {

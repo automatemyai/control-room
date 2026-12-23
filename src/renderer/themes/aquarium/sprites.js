@@ -5,7 +5,7 @@
 
 globalThis.AquaSprites = (() => {
   const SCALE = 2;
-  // Control Room's far-canvas blur (scene.js SOFT, 1.6 CSS px) at SCALE: the mail app's copies are as soft as the tank's fish.
+  // Switchboard's far-canvas blur (scene.js SOFT, 1.6 CSS px) at SCALE: the mail app's copies are as soft as the tank's fish.
   const BLUR = "blur(3.2px)";
   function one(id, sp, mode, filter = BLUR) {
     const w = Math.round(sp.len * 1.6), h = Math.round(sp.len * 1.1), c = document.createElement("canvas");

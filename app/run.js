@@ -277,7 +277,7 @@ const SEND_LINES = 150;
 // One command's output, or a Run all's every command labelled 1, 2, 3 (lib/runcard.js).
 const outputMessage = (out) => CRRunCard.sendMessage(out, SEND_LINES);
 
-// A refused send: the reason, and "Clear the box" when main says the lane's box holds only what Control Room typed and
+// A refused send: the reason, and "Clear the box" when main says the lane's box holds only what Switchboard typed and
 // left there (composer.js clearBox; the user's click only).
 function runSendRefused(el, k, r, lead = "Not sent: ") {
   const m = el.querySelector("[data-run-msg]");

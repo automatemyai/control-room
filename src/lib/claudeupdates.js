@@ -1,5 +1,5 @@
 "use strict";
-// Settings › Claude Code updates (SPEC "Settings menu"): Off / Stable / Latest, the pure half. Control Room's setting
+// Settings › Claude Code updates (SPEC "Settings menu"): Off / Stable / Latest, the pure half. Switchboard's setting
 // decides whether and from which channel Claude Code updates itself, so nobody edits ~/.claude/settings.json by hand.
 // It writes only Claude Code's own keys (measured on 2.1.352; code.claude.com/docs/en/setup):
 //   autoUpdatesChannel  "latest" (Claude Code's default when unset) | "stable" (about a week behind, skips regressions)
@@ -11,7 +11,7 @@
 const { compareVersions } = require("./selfcheck");
 
 const PICKS = ["off", "stable", "latest"];
-const DEFAULT_PICK = "stable"; // Control Room's default (his ruling 2026-12-22 4:55 PM); Claude Code's own is "latest"
+const DEFAULT_PICK = "stable"; // Switchboard's default (his ruling 2026-12-22 4:55 PM); Claude Code's own is "latest"
 const OFF_KEYS = ["DISABLE_AUTOUPDATER", "DISABLE_UPDATES"];
 const CHANNEL_URL = {
   stable: "https://downloads.claude.ai/claude-code-releases/stable",

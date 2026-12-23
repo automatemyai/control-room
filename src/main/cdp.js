@@ -1,5 +1,5 @@
 "use strict";
-// The ONLY code in Control Room that talks to a Chrome DevTools port (SPEC "Browser live view"). 🚨 A DevTools port can
+// The ONLY code in Switchboard that talks to a Chrome DevTools port (SPEC "Browser live view"). 🚨 A DevTools port can
 // drive a signed-in browser (a business site, banks), so this module can do exactly three things:
 //  - read two HTTP endpoints, /json/version (is it answering) and /json/list (its page targets),
 //  - screencast one page target: Page.startScreencast, Page.screencastFrameAck, Page.stopScreencast, and

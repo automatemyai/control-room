@@ -1,5 +1,5 @@
 "use strict";
-// Control Room main process:
+// Switchboard main process:
 // - polls `tmux list-panes` (the agents' session only: config tmuxSession, default cc) to learn which pane is which agent,
 // - tails ~/.control-room/events/events.jsonl (written by hooks/cr-hook.mjs) to drive agent states,
 // - tails each agent's session transcript to feed its chat pane and activity line,
@@ -83,7 +83,7 @@ const { startPermit } = require("./permit");
 const { startNotesDoor } = require("./notesdoor");
 const { clearLane, clearNote, clearKind } = require("./clearlane");
 const { ringCtx, noteName, projectsOf, projectFor, notePathFor } = require("../lib/selfclear");
-// The selfClear.projects entry an agent's folder is in (move list R1), and the note Control Room's runner reads for it.
+// The selfClear.projects entry an agent's folder is in (move list R1), and the note Switchboard's runner reads for it.
 const scProjectOf = (key) => projectFor(projectsOf(CONFIG.config()), (sessionInfo.get(key) || {}).cwd);
 const crNoteOf = (key) => notePathFor({ home: os.homedir(), name: noteName((tmuxAgents.get(key) || {}).windowName), project: scProjectOf(key) });
 const StartRead = require("../lib/startread");
@@ -163,7 +163,7 @@ const SETTINGS = { theme: Themes.ids(), appearance: Themes.APPEARANCES, railWidt
   alertStuck: [true, false], alertDone: [true, false], alertNeeds: [true, false], alertWaiting: [true, false], alertNotify: [true, false], alertProposal: [true, false], alertSignedOut: [true, false], ...(MailOnScreen ? { [MailOnScreen.SETTING]: [true, false] } : {}),
   notesOpen: [true, false], notesWidth: null, paneWeights: null, rowShare: null, zoom: null, sideSplit: null, sideFold: ["", "notes", "shots", "notes shots"], sideOrder: ["notes", "shots"],
   lanesWhenQuit: ["keep", "stop"], lanesAfterRestart: ["resume", "wait"], restarter: [true, false],
-  openAtLogin: [true, false], // open Control Room when the user logs in to this Mac (SPEC "Quit and restart" › Open at login; loginjob.js); Mac only, unset = off
+  openAtLogin: [true, false], // open Switchboard when the user logs in to this Mac (SPEC "Quit and restart" › Open at login; loginjob.js); Mac only, unset = off
   macNotify: [true, false], quietHours: [true, false], quietFrom: null, quietTo: null, // Settings › Alerts: this Mac's own notifications (unset = off; macnotify.js) and quiet hours ("HH:MM", lib/alerts.js validClock; both doors)
   whenClosed: ["menubar", "quit"], // closing the window: keep running in the menu bar (unset) or quit (SPEC "Menu bar icon" › "A Mac with a window"); Mac only
   remoteControl: ["on", "off"], remoteControlAgents: null, appIcon: require("../lib/appicons").IDS }; // Remote Control as the user's choice (SPEC "Remote Control"): the app's answer and each agent's exception, mirrored to lane-power.json too; // restarter: the background restarter's job on or off (restarterjob.js; never where watchdogDir is set); lanes*: Settings › Quit and restart, mirrored to lane-power.json (main/lanepower.js)
@@ -789,7 +789,7 @@ const tmuxPoll = serial(() => pollTmux(), (e) => console.error("tmux:", e && e.m
 const UNSEEN_EVERY = 7;
 let unseenTick = 0;
 // The Claude in Chrome offer ("Claude wants to use your browser"): no lane may ever use that extension (ruled
-// 2026-11-24). Control Room picks "Don't ask again" itself, draws no card, keeps the lane out of needs-you (so nothing
+// 2026-11-24). Switchboard picks "Don't ask again" itself, draws no card, keeps the lane out of needs-you (so nothing
 // is held for it) and tells the lane (CHROME_REFUSED). true = d is that offer and is being handled; after CHROME_TRIES
 // failed refusals of one lane it falls back to the ordinary card, so a lane is never stuck on a prompt nobody sees.
 const chromeBusy = new Set(), chromeFails = {}, CHROME_TRIES = 3;
@@ -957,11 +957,11 @@ function setModelPin(key, lock) {
 }
 
 function requestModel(key, model) {
-  if (!MODEL_REQ_DIR && !selfSwitch) throw new Error("Control Room is still starting.");
+  if (!MODEL_REQ_DIR && !selfSwitch) throw new Error("Switchboard is still starting.");
   if (!modelPick.isPick(model)) throw new Error("Pick one of the listed models.");
   const info = sessionInfo.get(key) || {}, picks = store.get("modelPicks") || {};
   if (!picks[key] && modelMatches(model, laneModel(key))) throw new Error("Already on that model.");
-  if (!MODEL_REQ_DIR) { // no lanes watchdog: Control Room restarts the lane itself once it is idle (selfSwitch)
+  if (!MODEL_REQ_DIR) { // no lanes watchdog: Switchboard restarts the lane itself once it is idle (selfSwitch)
     if (!info.sessionId) throw new Error("This lane's session is not known yet. Try again in a minute.");
     picks[key] = { want: model, file: null, requestedAt: Date.now(), self: true };
     store.set("modelPicks", picks);
@@ -1067,7 +1067,7 @@ function snapshot() {
       modelPick: (store.get("modelPicks") || {})[a.key] || null, // ui.js modelPickShown
       pin: pinOf(a.key), // the lane's model lock (lib/modelpin.js): the picker shows it and asks before a pick that differs
       modelSwitches: modelPick.switchNotes((store.get("modelSwitches") || {})[a.key]), // note lines in the chat (chat.js logHtml)
-      dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, clearHold: actionsApi ? actionsApi.clearHoldOf(a.key) : null, clearSaid: actionsApi ? actionsApi.clearSaidOf(a.key) : null, // Clear: the project's self-clear script, or Control Room's own when selfClear is on (clearlane.js); crNote: the note that runner reads
+      dialog: dialogs[a.key] || null, canClear: !!devSnapshot.snapshotMode() || !!ck, clearNotePath: crNote, clearHold: actionsApi ? actionsApi.clearHoldOf(a.key) : null, clearSaid: actionsApi ? actionsApi.clearSaidOf(a.key) : null, // Clear: the project's self-clear script, or Switchboard's own when selfClear is on (clearlane.js); crNote: the note that runner reads
       live: liveOf(t, rec.status === "working"),
       ctx: withStart(ringCtx((statuses[a.key] && statuses[a.key].ctx) || transcriptCtx(t), { ...SC, bands: (scProjectOf(a.key) || {}).bands || null }), a.key), // one scale for label and percent (lib/selfclear.js ringCtx)
       subagents: t ? listSubs(t.subs) : [],
@@ -1079,7 +1079,7 @@ function snapshot() {
       lastSeq: lastSeqOf(t), // the newest chat item's seq: the phone refetches an open chat that falls behind it (shim.js)
       tripAway: (sideTank && sideTank.away(a.key)) || false, // "left" | "right": the edge its fish swims out of
       connectors: (connectorsWatch && connectorsWatch.of(a.key)) || null, // { iso, servers, missing }: names and states only
-      tripPath: (sideTank && sideTank.trip(a.key)) || null, // the path its fish swims in the mail app: Control Room's copy plays it at the seam
+      tripPath: (sideTank && sideTank.trip(a.key)) || null, // the path its fish swims in the mail app: Switchboard's copy plays it at the seam
       tripAim: (sideTank && sideTank.aim(a.key)) || null, // { x, fromBottom }: the user's cursor in the mail app, where a fish sent after it heads
       tripDoor: (sideTank && sideTank.door(a.key)) || null, // { hi, lo }: the doorway's heights above this window's bottom, while its fish swims out
       tripSunk: !!(sideTank && sideTank.sunk(a.key)), // the doorway is gone: its fish is shrinking into the background
@@ -1238,11 +1238,11 @@ const stateApi = createStateApi({
     try { text = fs.readFileSync(path.join(__dirname, "..", "keeper", "whats-new.md"), "utf8"); } catch {}
     return { version, news: require("../lib/whatsnew").news(text, { version, addons: [...ADDON_ON], phone: !!CONFIG.phoneHost() }) };
   },
-  claudeAct: (act) => (claudeAct ? claudeAct(act) : { ok: false, error: "Control Room is still starting." }),
+  claudeAct: (act) => (claudeAct ? claudeAct(act) : { ok: false, error: "Switchboard is still starting." }),
   // why: the found copy's install state (claudebin.install(): null = keeps itself up to date, "npm" / "other" / "off" /
   // "missing"); the row offers the switch when a channel is chosen and the copy can't update itself.
   claudeUpdatesGet: () => {
-    if (!claudeUpdates) return { ok: false, error: "Control Room is still starting." };
+    if (!claudeUpdates) return { ok: false, error: "Switchboard is still starting." };
     const g = claudeUpdates.get();
     if (!g.ok) return g;
     let why = null;
@@ -1250,7 +1250,7 @@ const stateApi = createStateApi({
     return { ...g, why };
   },
   claudeUpdatesSet: async (pick) => {
-    if (!claudeUpdates) return { ok: false, error: "Control Room is still starting." };
+    if (!claudeUpdates) return { ok: false, error: "Switchboard is still starting." };
     const r = await claudeUpdates.set(pick);
     if (r.ok && selfCheck) selfCheck.run("manual").catch(() => {}); // the up-to-date card compares against the chosen channel
     return r;
@@ -1258,7 +1258,7 @@ const stateApi = createStateApi({
   get robots() { return robots; },
   get outside() { return outside; },
   fed, notes,
-  sendToLane: (key, text, button) => (actionsApi ? actionsApi.send(key, text, { button }) : { ok: false, error: "Control Room is still starting." }),
+  sendToLane: (key, text, button) => (actionsApi ? actionsApi.send(key, text, { button }) : { ok: false, error: "Switchboard is still starting." }),
   laneLabel: (key) => { const a = AGENTS.find((x) => x.key === key); return a ? a.letter || a.name : key; },
   laneKey: (label) => { const a = AGENTS.find((x) => (x.letter || x.name) === label); return a ? a.key : null; },
   letters: LETTERS, lead: LEAD,
@@ -1294,7 +1294,7 @@ const stateApi = createStateApi({
 });
 registerStateIpc(ipcMain, stateApi, { fromApp: (e) => fromAppWindow(e, win), clipboard });
 registerShotsIpc(ipcMain, shots, { fromApp: (e) => fromAppWindow(e, win) });
-// ⌘W with one pane (keys.js): the window closes only where that keeps Control Room running; else nothing, as before.
+// ⌘W with one pane (keys.js): the window closes only where that keeps Switchboard running; else nothing, as before.
 ipcMain.handle("cr:close-window", (e) => {
   if (!fromAppWindow(e, win) || !menuBar || require("../lib/settingsmenu").closePick(store.get("settings")) !== "menubar") return { ok: false };
   win.close();
@@ -1303,7 +1303,7 @@ ipcMain.handle("cr:close-window", (e) => {
 ipcMain.handle("cr:side-tank-open", (e) => fromAppWindow(e, win) && sideTank ? sideTank.launch() : { ok: false, error: "Not available." });
 ipcMain.handle("cr:side-tank-sprites", (e, value) => fromAppWindow(e, win) && sideTank ? { ok: sideTank.setSprites(value) } : { ok: false });
 // from: { fromBottom, vx, vy } as the fish's nose reaches the edge, each a bounded finite number, else ignored; x (its
-// centre, Control Room's px) and faceA (its drawn turn) ride along when they are bounded numbers too.
+// centre, Switchboard's px) and faceA (its drawn turn) ride along when they are bounded numbers too.
 const goneFrom = (f) => f && typeof f === "object" && [f.fromBottom, f.vx, f.vy].every(Number.isFinite) && Math.abs(f.fromBottom) < 10000
   && Math.abs(f.vx) < 1000 && Math.abs(f.vy) < 1000 ? { fromBottom: f.fromBottom, vx: f.vx, vy: f.vy, near: f.near === true,
     x: Number.isFinite(f.x) && Math.abs(f.x) < 20000 ? f.x : NaN, faceA: Number.isFinite(f.faceA) && Math.abs(f.faceA) <= 1 ? f.faceA : NaN } : null;
@@ -1328,7 +1328,7 @@ function createWindow() {
     // Shown on ready-to-show: a transparent window shows bare vibrancy until the page paints.
     show: false,
     ...savedBounds(), minWidth: MIN_W, minHeight: MIN_H,
-    title: "Control Room",
+    title: "Switchboard",
     titleBarStyle: "hiddenInset",
     trafficLightPosition: require("../lib/sizes").zoomLights(savedZoom()),
     // Frosted sidebar: native vibrancy behind a transparent page. The page paints everything but the
@@ -1382,7 +1382,7 @@ function createWindow() {
   const tank = () => { if (sideTank) sideTank.refresh(); };
   for (const ev of ["resize", "move", "minimize", "restore", "enter-full-screen", "leave-full-screen", "show", "hide"]) win.on(ev, tank);
   // ⌘W: caught here before the default menu's Close Window. The page closes the focused split, or with one pane asks
-  // for the window to close (cr:close-window: only where that keeps Control Room running).
+  // for the window to close (cr:close-window: only where that keeps Switchboard running).
   win.webContents.on("before-input-event", (e, input) => {
     if (input.type === "keyDown" && input.meta && !input.control && !input.alt && !input.shift && String(input.key).toLowerCase() === "w") {
       e.preventDefault();
@@ -1425,7 +1425,7 @@ const deepLinks = createDeepLinks({
 // macOS hands a clicked link to the running app (or the launching one, before ready): registered at once.
 app.on("open-url", (e, url) => { e.preventDefault(); deepLinks.handle(url); });
 if (isBuiltApp() && !devSnapshot.snapshotMode()) {
-  // Another Control Room is running: it gets the link and this launch quits. Unless that copy is older than the
+  // Another Switchboard is running: it gets the link and this launch quits. Unless that copy is older than the
   // display server (it can never draw again, stalelock.js): then it is ended and this launch takes the lock.
   if (!app.requestSingleInstanceLock()) {
     const cleared = clearStaleHolders({ exec: (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", timeout: 5000, maxBuffer: 16 * 1024 * 1024 }),
@@ -1682,7 +1682,7 @@ app.whenReady().then(async () => {
     };
   }
   // Settings › Claude Code updates (SPEC "Settings menu"): Claude Code's own channel keys in ~/.claude/settings.json.
-  // A Mac where nobody chose yet gets Control Room's default, Stable, once (his ruling 2026-12-22 4:55 PM).
+  // A Mac where nobody chose yet gets Switchboard's default, Stable, once (his ruling 2026-12-22 4:55 PM).
   if (!devSnapshot.snapshotMode() && !DEVICE_ONLY) {
     claudeUpdates = require("./claudeupdates").createClaudeUpdates({ home: os.homedir(), files: require("./account-io").files,
       exists: (p) => fs.existsSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
@@ -1698,7 +1698,7 @@ app.whenReady().then(async () => {
     acting = true;
     try {
       // The folder card (SPEC "Folder access"): the macOS asks, one folder at a time, now that the user is here.
-      if (act === "fsettings") { shell.openExternal(FA.FOLDER_SETTINGS).catch(() => {}); return { ok: true, note: "Turn on each folder for Control Room under Files and Folders, then Run again." }; }
+      if (act === "fsettings") { shell.openExternal(FA.FOLDER_SETTINGS).catch(() => {}); return { ok: true, note: "Turn on each folder for Switchboard under Files and Folders, then Run again." }; }
       if (act === "folders") {
         const got = await askFoldersNow();
         const no = FA.names(got, false);
@@ -1753,7 +1753,7 @@ app.whenReady().then(async () => {
     saveLong: (name, bytes) => require("./uploads").saveBlob(name, bytes),
     stopLog: path.join(os.homedir(), ".control-room", "composer-stops.log"),
     // The feedback-draft card sends no hook, so nothing else marks the lane needs-you: without this the user's held message
-    // waited on a prompt Control Room never showed (2026-11-11). promptWatch clears it once the box is back.
+    // waited on a prompt Switchboard never showed (2026-11-11). promptWatch clears it once the box is back.
     onCard: (key) => {
       const r = records[key];
       if (!r || r.status === "needs") return;
@@ -2134,7 +2134,7 @@ app.whenReady().then(async () => {
       // Never typed into an agent whose part in a running flush is open (the flush add-on; off: nobody is held).
       blocked: (key) => (flushWatch ? flushWatch.holdOf(key) : ""),
       type: (key, line) => typeAgentLine(key, line) },
-    // The user's tap on Update on a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac): this Mac's own update, nothing named by the caller.
+    // The user's tap on Update on a linked Mac (SPEC "Linked Switchboards" › Update a linked Mac): this Mac's own update, nothing named by the caller.
     update: () => updates.remote(), updateStatus: () => updates.status(), version: (updates.view() || {}).version || "",
     // Run over the link (SPEC "Run over the link"). `runs`: this Mac's own run calls, for a linked Mac's Run of a block
     // in one of this Mac's chats. `touchId`: asked on THIS Mac before its window runs anything on a linked one.
@@ -2261,7 +2261,7 @@ app.whenReady().then(async () => {
     const pairPanel = require("../addons/link/pairpanel").createPairPanel({ BrowserWindow, ipcMain, app, nativeTheme, link, phone: phonePairing(),
       me: () => ({ name: CONFIG.macName(), host: CONFIG.phoneHost() }) });
     const say = (a) => { if (!a) return; app.focus({ steal: true }); dialog.showMessageBox({ type: "none", message: a.message, detail: a.detail || "", buttons: ["OK"] }).catch(() => {}); };
-    const failed = (r) => { if (r && r.ok === false) say({ message: "Couldn't update Control Room", detail: r.error || "" }); };
+    const failed = (r) => { if (r && r.ok === false) say({ message: "Couldn't update Switchboard", detail: r.error || "" }); };
     let checking = false, asking = false;
     const phonesNow = () => (phone && phone.auth ? phone.auth.phones() : null);
     // Paired Devices › a device › Unlink… / Remove…: the user's yes in a native dialog, one at a time, then the removal.
@@ -2328,8 +2328,8 @@ app.whenReady().then(async () => {
     // Set up from the first-open page ("This Mac only runs agents"): its last step is the code, shown once.
     if (store.get("pairOnStart")) { store.set("pairOnStart", null); pairPanel.show(); }
   }
-  // A Mac with a window: while closing the window keeps Control Room running (setting whenClosed, unset = it does), the
-  // same glyph sits in the menu bar with the waiting count beside it: a status line, Open Control Room, Quit (SPEC
+  // A Mac with a window: while closing the window keeps Switchboard running (setting whenClosed, unset = it does), the
+  // same glyph sits in the menu bar with the waiting count beside it: a status line, Open Switchboard, Quit (SPEC
   // "Menu bar icon" › "A Mac with a window"). Drawn by macOS; nothing of ours draws while the window is closed.
   if (!DEVICE_ONLY && !devSnapshot.snapshotMode()) {
     const { Tray, Menu, nativeImage } = require("electron");
@@ -2420,7 +2420,7 @@ app.whenReady().then(async () => {
   // 30-minute idle stop. The lane command (src/bin/devserver.js) starts them the same way.
   if (!devSnapshot.snapshotMode() && CONFIG.devServers().length) {
     const DS = require("../lib/devservers");
-    devServers = DS.createDevServers(DS.nodeDeps({ servers: CONFIG.devServers(), home: os.homedir(), launchMarks: CONFIG.launchMarks(), selfCmd: "Control Room dev server stop" }));
+    devServers = DS.createDevServers(DS.nodeDeps({ servers: CONFIG.devServers(), home: os.homedir(), launchMarks: CONFIG.launchMarks(), selfCmd: "Switchboard dev server stop" }));
     let ticking = false;
     setInterval(() => {
       if (ticking) return;
@@ -2461,7 +2461,7 @@ const relaunchApp = createRelaunch({ app, spawn,
 
 app.on("before-quit", () => { leaving = true; shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });
 // The last window closed. Device-only: its one window is the pairing panel, and closing that never quits. A Mac with
-// a window: Control Room stays in the menu bar while its icon is up (setting whenClosed; the page's process is gone,
+// a window: Switchboard stays in the menu bar while its icon is up (setting whenClosed; the page's process is gone,
 // the phone, links and agents are untouched), and says so once; else it quits, as it always did. ⌘Q is a real quit:
 // Electron never sends this event for one.
 app.on("window-all-closed", () => {

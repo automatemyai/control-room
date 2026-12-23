@@ -124,7 +124,7 @@ test("page-inbox: badge with 500+, guest rows say (no access), the phone row is 
 
 test("Settings: this add-on words its part of the shared page (core names neither the page nor a heading), and its dialog rows carry a chevron", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "renderer.js"), "utf8");
-  assert.match(src, /settingsSection\(\{ id: "desk", label: "Inbox", page: "Missive", head: "Inbox in Control Room",/);
+  assert.match(src, /settingsSection\(\{ id: "desk", label: "Inbox", page: "Missive", head: "Inbox in Switchboard",/);
   for (const w of ["Missive API token…", "Missive rules…"]) assert.ok(new RegExp("smNav\\([^\\n]*" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(src), w);
   assert.equal(require("../../../lib/settingsmenu").pageOf("desk"), "mail");
 });

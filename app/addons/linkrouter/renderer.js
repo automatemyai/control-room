@@ -2,7 +2,7 @@
 // Links out of the page (SPEC "Links"): a link's right-click menu (Mac), its long-press menu (phone), Settings › Laptop
 // (Mac). A plain click
 // opens through main (main.js openLink: in its Dia profile). Open on laptop goes to main's laptop.js, which only asks the
-// laptop to open the link; Control Room never acts on the laptop otherwise.
+// laptop to open the link; Switchboard never acts on the laptop otherwise.
 
 (function () {
   // A link's right-click (SPEC "Links"), the Mac: Open (in its Dia profile, main.js openLink), Open on laptop

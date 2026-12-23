@@ -33,12 +33,17 @@ test("a stored value outside the list is the default; names for the Settings row
   assert.equal(Icons.nameOf("nope"), "Default");
 });
 
-test("the SVG: the Mac's has the Dock's margin and clip, the phone's is full-bleed; the same three dots on every ground", () => {
+test("the SVG: the Mac's has the Dock's margin and clip, the phone's is full-bleed; the same cord and jacks on every ground, in the variant's own colours", () => {
   for (const id of Icons.IDS) {
     const mac = Icons.svg(id, { mac: true }), phone = Icons.svg(id);
     assert.match(mac, /clipPath id="c"><rect x="100" y="100" width="824" height="824" rx="185"/);
     assert.doesNotMatch(phone, /clipPath/);
-    for (const s of [mac, phone]) for (const c of ["#3ddc97", "#ff9f43", "#4ea8ff"]) assert.ok(s.includes(c), `${id} ${c}`);
+    const v = Icons.byId(id);
+    for (const s of [mac, phone]) {
+      assert.ok(s.includes('<path d="M76 24H50a13 13 0 0 0 0 26a13 13 0 0 1 0 26H24" fill="none"'), `${id} cord`);
+      assert.equal((s.match(/<circle cx="(24|50|76)" cy="(24|50|76)"/g) || []).length, 6, `${id}: three jacks on the cord's board, three spare`);
+      for (const c of [v.ink, v.a, v.b, v.c]) assert.ok(s.includes(c), `${id} ${c}`);
+    }
   }
 });
 

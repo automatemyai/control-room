@@ -68,7 +68,7 @@ function frameAbove(p, end) {
 
 // The digit card at the bottom of plain lines p, wherever the box under it is: → { from, to, keys } or null.
 // Above an idle box (❯ under a top rule), or with the box pushed below the pane's last row by a tall card (the screen
-// then ends in the box's top rule, often named: "──── H: Control Room ─", 2.1.322 on a 24-row pane).
+// then ends in the box's top rule, often named: "──── H: Switchboard ─", 2.1.322 on a 24-row pane).
 // from/to: the card's text rows; keys: its keys text (one row, or the frame's inner rows joined).
 function cardAt(p) {
   let i = -1;
@@ -161,7 +161,7 @@ function inputBox(screen) {
     ...(j === p.length ? { clipped: true } : {}), ...(SCROLLED_TOP.test(p[top]) ? { scrolled: true } : {}) };
 }
 
-// The box inputBox could not find, read as OURS when its last rows are the end of what Control Room typed (squashed).
+// The box inputBox could not find, read as OURS when its last rows are the end of what Switchboard typed (squashed).
 // Text we typed is never a prompt, whatever it quotes (Integrator's ask 2026-12-09 10:24 AM CST: pasted captures holding a
 // dialog's rows, a "❯ /rename" line or a rule, read as "a prompt opened" and every send of them stopped). Needs the box's
 // bottom rule at the pane's edge (a dialog draws none) with at most FOOTER_MAX rows under it, and the rows above it back to

@@ -1,7 +1,7 @@
 "use strict";
 // Main's side of links to the laptop (SPEC "Links"; rules lib/linkrouter.js). Link Router.app (linkrouter/main.swift),
-// this Mac's default browser, POSTs each link here; so does a click inside Control Room. Main decides and opens it:
-// on the laptop (laptop.js), else in this Mac's browser (config `linkBrowser`, else Safari; openOnMac). Control Room down →
+// this Mac's default browser, POSTs each link here; so does a click inside Switchboard. Main decides and opens it:
+// on the laptop (laptop.js), else in this Mac's browser (config `linkBrowser`, else Safari; openOnMac). Switchboard down →
 // the helper opens that browser itself. 🚨 The door is 127.0.0.1 only and wants the token in ~/.control-room/link-router/ (this user only).
 
 const fs = require("fs");

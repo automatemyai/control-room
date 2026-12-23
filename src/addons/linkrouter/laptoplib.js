@@ -1,7 +1,7 @@
 "use strict";
 // "Open on laptop" (SPEC "Links"): this Mac asks the user's laptop, over SSH (Remote
 // Login on the laptop), to open one web link, in its Dia profile (lib/linkroute.js) when it has one.
-// 🚨 The trust link is as narrow as SSH allows: Control Room's own key (~/.control-room/laptop/, never the user's keys), and
+// 🚨 The trust link is as narrow as SSH allows: Switchboard's own key (~/.control-room/laptop/, never the user's keys), and
 // on the laptop that key is `restrict`ed to one forced command (LAPTOP_SCRIPT) that opens an http(s) link and nothing
 // else, whatever this Mac sends. The laptop script checks the link again; this Mac only ever sends "<url> <space>".
 
@@ -35,7 +35,7 @@ function laptopHost(s) {
 // A named space tries Dia's profile of that name first (the laptop's browser), then plain (the laptop's default browser). No Arc.
 const LAPTOP_SCRIPT = [
   "#!/bin/zsh",
-  "# Control Room's Open on laptop: the only thing its key may do on this Mac is open a web link.",
+  "# Switchboard's Open on laptop: the only thing its key may do on this Mac is open a web link.",
   'c=$SSH_ORIGINAL_COMMAND; u=${c%% *}; s=""',
   "[[ $c == *' '* ]] && s=${c#* }",
   "[[ $u =~ '^https?://[^[:space:][:cntrl:]]+$' ]] || { print -u2 'Not a web link.'; exit 2; }",

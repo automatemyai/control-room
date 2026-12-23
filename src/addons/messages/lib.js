@@ -1,7 +1,7 @@
 "use strict";
 // Outside messages (SPEC "Outside messages"; § Proposals (l), ruled yes 2026-12-16 1:51 PM CST): whatever message service
 // the user's partners already post to, read through a connector in config, each message sorted to one of the user's
-// agents by its tag, counted per sending PERSON on that agent's row. Control Room runs no message service and writes
+// agents by its tag, counted per sending PERSON on that agent's row. Switchboard runs no message service and writes
 // nothing to one: a connector only reads. Pure; the tests and main use it.
 
 const SERVICE_ID = /^[a-z][a-z0-9-]{0,39}$/;

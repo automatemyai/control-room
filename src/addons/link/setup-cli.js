@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 "use strict";
-// Set up a Mac nobody sits at (SPEC "Device-only mode" › The setup command): Control Room with no window, linked to
+// Set up a Mac nobody sits at (SPEC "Device-only mode" › The setup command): Switchboard with no window, linked to
 // the user's other Mac. Run by the user in a Terminal window on that Mac, by install.sh's `no-window` or by hand:
 //
 //   ELECTRON_RUN_AS_NODE=1 "/Applications/Control Room.app/Contents/MacOS/Electron" \
 //     "/Applications/Control Room.app/Contents/Resources/app/src/addons/link/setup-cli.js"
 //
 // A fixed list of named steps (lib-setup.js STEPS), each said before it is done and done only on a typed y. It
-// changes: `tailscale serve` (one line), ~/.claude/settings.json (Control Room's own hook entries, a backup first),
+// changes: `tailscale serve` (one line), ~/.claude/settings.json (Switchboard's own hook entries, a backup first),
 // the name of a tmux window an agent runs in (only one tmux renames by itself; the agent keeps running),
 // ~/.control-room/config.json (a backup first), and it starts the app. Nothing else, and nothing over the link.
 // Run again any time: a step already done says so and asks nothing. Exit 0 set up (linked or not), 1 stopped.
@@ -50,7 +50,7 @@ async function main(d = realDeps()) {
   const step = (id) => { const i = S.STEPS.findIndex((s) => s.id === id); say(`\n${i + 1} of ${S.STEPS.length}  ${S.STEPS[i].title}`); };
   if (!d.tty) return stop("Run this yourself in a Terminal window on this Mac.");
   const bundle = S.bundleOf(d.appDir);
-  if (!bundle || OB.runsFromTempPlace(d.appDir)) return stop("Put Control Room in Applications first, then run this again.");
+  if (!bundle || OB.runsFromTempPlace(d.appDir)) return stop("Put Switchboard in Applications first, then run this again.");
 
   // An app that can't open on this macOS: said before step 1, not found at step 8 with everything else already changed.
   const old = S.tooOld(await d.run("/usr/bin/plutil", ["-extract", "LSMinimumSystemVersion", "raw", "-o", "-", path.join(bundle, "Contents", "Info.plist")]).catch(() => ""),
@@ -66,7 +66,7 @@ async function main(d = realDeps()) {
   const no = S.refusal(cfg);
   if (no) return stop(no);
 
-  say("Control Room with no window: this Mac's agents show on your other Mac, and nothing opens on this screen.");
+  say("Switchboard with no window: this Mac's agents show on your other Mac, and nothing opens on this screen.");
   say("Each step waits for your y. Ctrl-C stops; what is done stays done, and running this again picks up from there.");
 
   step("tailscale");
@@ -113,7 +113,7 @@ async function main(d = realDeps()) {
   } catch { return stop("~/.claude/settings.json isn't valid JSON, so nothing was changed there. Fix it, then run this again."); }
   if (!hooks.added.length && !hooks.repointed) say("   Already set.");
   else {
-    say("   Adds Control Room's own lines to ~/.claude/settings.json (a backup is kept beside it). Without them your other Mac shows the chats but not who is working or waiting.");
+    say("   Adds Switchboard's own lines to ~/.claude/settings.json (a backup is kept beside it). Without them your other Mac shows the chats but not who is working or waiting.");
     if (yes(await d.ask("   Add them? [y/N] "))) {
       if (d.exists(settingsFile)) d.write(`${settingsFile}.before-cr-setup-${d.now()}`, d.read(settingsFile), 0o600);
       d.write(settingsFile, JSON.stringify(hooks.settings, null, 2) + "\n", 0o600);
@@ -132,7 +132,7 @@ async function main(d = realDeps()) {
     const ss = S.sessionsOf(wins);
     for (const n of ss.odd) say(`   Agents in the tmux session "${S.plain(n)}" can't be shown: its name needs to be letters, digits, spaces, _ and - only.`);
     if (ss.names.length > 1) {
-      say("   Control Room shows the agents of one tmux session. Agents are running in:");
+      say("   Switchboard shows the agents of one tmux session. Agents are running in:");
       ss.names.forEach((n, i) => say(`     ${i + 1}  ${n}`));
       for (let tries = 0; !session; tries++) {
         const typed = String(await d.ask("   Which one? [1] ")).trim();
@@ -148,7 +148,7 @@ async function main(d = realDeps()) {
   for (const r of found) {
     if (r.key) { if (yes(await d.ask(`   Show "${r.key}" (${r.dir})? [y/N] `))) { rows.push(r); taken.add(r.key); } continue; }
     // An agent that was here first, in a window tmux names by itself: the name is the only thing changed.
-    say(`   An agent is running in ${r.dir}. Its window is called "${S.plain(r.was)}", a name tmux changes by itself, so Control Room can't follow it.`);
+    say(`   An agent is running in ${r.dir}. Its window is called "${S.plain(r.was)}", a name tmux changes by itself, so Switchboard can't follow it.`);
     if (!yes(await d.ask("   Show it? Its window gets a name that stays; the agent keeps running. [y/N] "))) continue;
     const offer = S.suggestKey(r, taken);
     let key = "";
@@ -193,22 +193,22 @@ async function main(d = realDeps()) {
   const stale = up && d.exists(sock) && saved && (rows.length > 0 || session !== before);
   let reopen = false;
   if (up && (stale || !d.exists(sock))) {
-    say(stale ? "   Control Room is running and has to start again to show what you added. Agents keep running."
-      : "   Control Room is open on this Mac and has to start again to drop its window. Agents keep running.");
+    say(stale ? "   Switchboard is running and has to start again to show what you added. Agents keep running."
+      : "   Switchboard is open on this Mac and has to start again to drop its window. Agents keep running.");
     const go = yes(await d.ask("   Restart it now? [y/N] "));
-    if (!go && !stale) return stop("Stopped. Quit Control Room and open it again when you are ready, then run this again to link.");
+    if (!go && !stale) return stop("Stopped. Quit Switchboard and open it again when you are ready, then run this again to link.");
     if (!go) say("   Not restarted. What you added shows after Restart in its menu bar icon.");
     else {
       await d.run("/usr/bin/osascript", ["-e", `tell application ${JSON.stringify(bundle)} to quit`]).catch(() => "");
       for (let i = 0; i < 40 && (await running()).length; i++) await d.wait(500);
-      if ((await running()).length) return stop("Control Room didn't quit. Quit it yourself, then run this again.");
+      if ((await running()).length) return stop("Switchboard didn't quit. Quit it yourself, then run this again.");
       reopen = true;
     }
   }
   if (reopen || !d.exists(sock)) {
     await d.run("/usr/bin/open", ["-g", "-j", "-a", bundle]).catch(() => "");
     for (let i = 0; i < 60 && !(d.exists(sock) && (await running()).length); i++) await d.wait(500);
-    if (!d.exists(sock)) return stop("Control Room didn't start with no window. Run this again; if it stops here twice, ask your keeper.");
+    if (!d.exists(sock)) return stop("Switchboard didn't start with no window. Run this again; if it stops here twice, ask your keeper.");
   }
   say("   Running, with no window. It starts by itself at each login.");
 

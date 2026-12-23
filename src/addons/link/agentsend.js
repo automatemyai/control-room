@@ -58,7 +58,7 @@ function createAgentOutbox({ on = () => true, me, peers, roster, procs, owners, 
   async function ask(req) {
     // The agent list's read ({ list: true }; hooks/cr-agents.mjs): this Mac's name and each linked Mac with its agents,
     // as known this moment. A read, so any command of the user's may ask; nothing is stored or logged.
-    // Off: said by the app itself (`off`), so a command can tell "off on this Mac" from "Control Room is not running".
+    // Off: said by the app itself (`off`), so a command can tell "off on this Mac" from "Switchboard is not running".
     if (on() !== true) return { ok: false, off: true, error: A.WORDS.offHere };
     if (req && typeof req === "object" && req.list === true) return { ok: true, me: me().name, macs: macs() };
     if (!req || typeof req !== "object" || !Number.isInteger(req.pid)) return { ok: false, error: A.WORDS.notAgent };

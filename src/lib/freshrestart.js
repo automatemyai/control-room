@@ -18,7 +18,7 @@ function refusal({ remote, running, claude, pane }) {
   return null;
 }
 
-const queuedLine = (name) => `Queued: when this turn ends, Control Room starts ${name || "you"} over in a new chat. End your turn now.`;
+const queuedLine = (name) => `Queued: when this turn ends, Switchboard starts ${name || "you"} over in a new chat. End your turn now.`;
 const refusedLine = (name, why) => `Can't start ${name || "it"} over: ${why}`;
 
 // One tick's decision for a queued request q = { at, sessionId, blockedSince? }.

@@ -109,7 +109,7 @@ test("wantsNudge: only a fresh, unanswered pick hurries the watchdog", () => {
   assert.equal(M.wantsNudge({ a: { want: "fable", file: "a.json", requestedAt: t - M.NUDGE_FOR_MS }, b: { want: "opus", file: "b.json", requestedAt: t - 1 } }, t), true);
 });
 
-test("no watchdogDir: Control Room restarts the lane itself (selfSwitch); only while it starts does neither door offer the menu", () => {
+test("no watchdogDir: Switchboard restarts the lane itself (selfSwitch); only while it starts does neither door offer the menu", () => {
   const src = (rel) => fs.readFileSync(path.join(__dirname, "../src", rel), "utf8");
   assert.match(src("main/main.js"), /modelSwitch: !!\(MODEL_REQ_DIR \|\| selfSwitch\), restarts: !!MODEL_REQ_DIR \|\| restarterOn\(\), restarterOffer: !MODEL_REQ_DIR,/);
   assert.match(src("renderer/app.js"), /modelSwitch = s\.modelSwitch !== false;/);
@@ -120,7 +120,7 @@ test("no watchdogDir: Control Room restarts the lane itself (selfSwitch); only w
   assert.doesNotMatch(comp, /the lane restarts on it/);
   assert.match(comp, /the \$\{esc\(CRUi\.agentWords\(groupNames\)\.one\)\} restarts on it when idle/);
   assert.match(src("phone/phone.js"), /canSwitchModel\(k\) \? plusRow\(`data-pm-model data-ps-open="model"`/);
-  assert.match(U.MODEL_FIXED, /^Switchable after Control Room starts\./);
+  assert.match(U.MODEL_FIXED, /^Switchable after Switchboard starts\./);
 });
 
 test("each ok switch is logged once per lane and shows as a note line 'Switched to Fable' at its time", () => {

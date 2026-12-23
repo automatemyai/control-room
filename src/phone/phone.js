@@ -137,7 +137,7 @@ function renderFlushStrip() {
 
 function renderFlushView() {
   const el = document.getElementById("pflushview");
-  if (el) el.innerHTML = `<header class="ptop sub"><button type="button" class="pback" data-pv-back>${P_ICON.back}<span>Control Room</span></button></header><div class="empty">No flush is running.</div>`;
+  if (el) el.innerHTML = `<header class="ptop sub"><button type="button" class="pback" data-pv-back>${P_ICON.back}<span>Switchboard</span></button></header><div class="empty">No flush is running.</div>`;
 }
 
 function showFlush(fromHistory) {

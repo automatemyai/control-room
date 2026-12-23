@@ -1,6 +1,6 @@
 "use strict";
-// registry.json (SPEC § Proposals (g) › Registry; step 1 of linked Control Rooms, his yes 2026-12-10 7:21 PM CST):
-// which roster agent is which live Claude Code session on this Mac, written by Control Room alone each time its
+// registry.json (SPEC § Proposals (g) › Registry; step 1 of linked Switchboards, his yes 2026-12-10 7:21 PM CST):
+// which roster agent is which live Claude Code session on this Mac, written by Switchboard alone each time its
 // tmux poll maps the sessions (main.js adoptSessionTranscripts). For a script or hook that cannot run cr-agents (no
 // node, no tmux access) and for the link to come. Written only when an agent's session changes, never on a timer, so
 // `updated` is the time of the last change. Agents never store an address from it: they resolve one when they send.

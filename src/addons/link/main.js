@@ -1,5 +1,5 @@
 "use strict";
-// Linked Control Rooms, main's side (SPEC "Linked Control Rooms"): the saved peers (store.js), the door another Mac
+// Linked Switchboards, main's side (SPEC "Linked Switchboards"): the saved peers (store.js), the door another Mac
 // calls (door.js: reads, the user's message, the user's card answer, the user's tap on Update, the user's Run and the user's read mark) and the watcher of each linked Mac (client.js). Off unless config `addons` lists "link".
 // Only the user's click on this Mac opens pairing or unlinks (registerIpc: the app window's top frame); the phone and
 // the window both reach the three reads (`reads`) and the writes (`sends`: a message, a card answer, Update for a linked Mac, Run in a linked agent's chat: runs.js,
@@ -11,7 +11,7 @@
 //         (saves the switch), roster(), isRunning(key), statusOf(key), blocked?(key), type(key, line), paneOf?(key) };
 //         none: off both ways, and no socket),
 //         update?() (this Mac's own updates.js remote(), for a linked Mac's tap on Update), updateStatus?() (its
-//         status()), version? (this Mac's Control Room version, for the rows' "older than mine"),
+//         status()), version? (this Mac's Switchboard version, for the rows' "older than mine"),
 //         box? (this Mac's own attach, mode and model calls, for a linked Mac's message box: door.js `box`),
 //         uploadsRoot? (the one folder a file may leave this Mac from, for linkAttach; tests),
 //         runs? (this Mac's own run calls, for a linked Mac's Run: door.js `runs`), touchId? { can(), prompt(reason) }

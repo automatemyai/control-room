@@ -147,7 +147,7 @@ test("problems sort first; the summary counts problems and alerts only on failed
   [{ id: "x", name: "X", health: "failed", line: "C is fixing…", purpose: "" }], "a fix under way shows its words; OK and test-run robots stay out");
 });
 
-test("owners: roster keys from the owner file rows; the keeper owns Control Room's rows; no row (or a bad value) means none, never a guess", () => {
+test("owners: roster keys from the owner file rows; the keeper owns Switchboard's rows; no row (or a bad value) means none, never a guess", () => {
   const reg = { "web/scripts/com.example.example-com-bills.plist": "C", "web/scripts/com.example.agent-watchdog.plist": "INTEGRATOR",
     "web/scripts/com.example.tourly-box-code.plist": "G", "web/scripts/com.example.odd.plist": "Z" };
   assert.equal(R.ownerOf("com.example.example-com-bills", reg), "C");
@@ -160,7 +160,7 @@ test("owners: roster keys from the owner file rows; the keeper owns Control Room
   assert.equal(R.ownerOf("com.example.odd", { "web/scripts/com.example.odd.plist": "researcher" }), "Researcher", "any roster key, any case");
   R.setOwners({ keys: ROSTER_KEYS });
   try {
-    assert.equal(R.ownerOf("control-room.selfcheck"), null, "no keeper: Control Room's own rows have no owner");
+    assert.equal(R.ownerOf("control-room.selfcheck"), null, "no keeper: Switchboard's own rows have no owner");
     assert.equal(R.ownerOf("com.example.example-com-bills", reg), "C");
     R.setOwners({ keys: ROSTER_KEYS, keeper: "Nobody" });
     assert.equal(R.ownerOf("control-room.signals"), null, "a keeper not in the roster is none");
@@ -188,8 +188,8 @@ test("the fix ask: plain words, label, log paths, the Central time; none when he
   assert.match(R.fixAsk({ ...base, health: "failed", exit: 1, lastRun: null }), /failed: its last run ended with code 1\./);
   assert.equal(R.fixAsk({ ...base, health: "ok" }), "");
   assert.equal(R.fixAsk({ ...base, health: "running" }), "");
-  const sc = R.fixAsk({ id: "control-room.selfcheck", name: "Control Room self-check", app: true, health: "stale", schedule: "Mon 3:30 AM", lastRun: null });
-  assert.equal(sc, "The Control Room self-check robot (in Control Room, not launchd) is stale: it has never run (schedule: Mon 3:30 AM)." + tail);
+  const sc = R.fixAsk({ id: "control-room.selfcheck", name: "Switchboard self-check", app: true, health: "stale", schedule: "Mon 3:30 AM", lastRun: null });
+  assert.equal(sc, "The Switchboard self-check robot (in Switchboard, not launchd) is stale: it has never run (schedule: Mon 3:30 AM)." + tail);
 });
 
 test("main's reader: an owned robot that failed carries its owner and an ask with its log paths", async (t) => {
@@ -226,7 +226,7 @@ test("main's reader: an owned robot that failed carries its owner and an ask wit
   const sc = f.robots.find((x) => x.id === "control-room.selfcheck");
   assert.equal(sc.health, "failed");
   assert.equal(sc.owner, "H");
-  assert.equal(sc.ask, "The Control Room self-check robot (in Control Room, not launchd) failed: after Claude Code 2.1.322, " +
+  assert.equal(sc.ask, "The Switchboard self-check robot (in Switchboard, not launchd) failed: after Claude Code 2.1.322, " +
     "1 check needs a look: Event shapes (13125 events; missing or wrong: event ×21). Please read its log, find the cause, fix it, and tell me what happened.");
   assert.ok(!JSON.stringify(r).includes("secret-arg"));
 });

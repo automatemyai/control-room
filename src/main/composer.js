@@ -65,7 +65,7 @@ const SUBMIT_WAIT_MS = 3000; // after Enter, the box must empty within this (202
 const PASTE_END = ["1b", "5b", "32", "30", "31", "7e"];
 const graphemesOf = (s) => Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (g) => g.segment);
 
-// clearable: the box holds only what Control Room typed (or the start of it): the page offers "Clear the box".
+// clearable: the box holds only what Switchboard typed (or the start of it): the page offers "Clear the box".
 class SendError extends Error {
   constructor(message, { clearable = false } = {}) { super(message); if (clearable) this.clearable = true; }
 }
@@ -226,7 +226,7 @@ class Composer {
     return { cleared: false, ours };
   }
 
-  // "Clear the box" (the user's click, either door): takes back what Control Room typed into this box and left there, by
+  // "Clear the box" (the user's click, either door): takes back what Switchboard typed into this box and left there, by
   // Backspace; any other text, by wipe (one Ctrl+C on an idle agent) or backOut (Backspace on a working one).
   clearBox(key) {
     return this.exclusive(key, async () => {
@@ -303,7 +303,7 @@ class Composer {
     throw new SendError(WIPE_FAILED);
   }
 
-  // Empties a WORKING agent's box of text Control Room has no record of (ruled 2026-11-13 3:48 PM CST: lane A's box
+  // Empties a WORKING agent's box of text Switchboard has no record of (ruled 2026-11-13 3:48 PM CST: lane A's box
   // had text, the send was refused and nothing offered to clear it). Same ruling as wipe (never the user's draft), but Ctrl+C
   // would stop the turn, so Backspace alone, as erase does: the box re-read before every batch, a batch no longer than
   // the characters it shows, a dialog → not one more key. Blank space shows no change when it goes, so a batch may

@@ -487,7 +487,7 @@ test("update bar: what shows (words never say reload or relaunch), × per build 
   assert.equal(updateBar({ update: u, plan: "relaunch", dismissedId: "b2" }).go, "b2", "the Mac's × lives in main (macPlan none)");
   const r = updateBar({ update: u, plan: "relaunch", restart: true });
   assert.equal(r.go, null); assert.equal(r.x, "restart"); assert.match(r.text, /quit \(⌘Q\)/);
-  assert.equal(updateBar({ restart: true, phone: true }).text, "Restart Control Room on the Mac once");
+  assert.equal(updateBar({ restart: true, phone: true }).text, "Restart Switchboard on the Mac once");
   for (const b of [updateBar({ update: u, plan: "page", phone: true }), r]) assert.doesNotMatch(b.text, /reload|relaunch/i);
 });
 
@@ -498,7 +498,7 @@ test("update bar placement, both doors: Mac right under the rail's foot, phone r
   assert.match(mac, /<div class="railfoot">\n\s*<div class="usage" id="usage"[^>]*><\/div>\n\s*<button type="button" class="ghost" id="settings"[^\n]*<\/button>\n\s*<\/div>\n\s*<div class="updbar" id="updbar" hidden><\/div>/);
   const ph = read("phone/index.html");
   assert.match(ph, /<header class="ptop">\n\s*<div class="usage" id="usage" hidden><\/div>/, "the phone's usage chip heads the header (tidy-up 3+4)");
-  assert.doesNotMatch(ph, /<h1>Control Room<\/h1>/, "the big title is gone");
+  assert.doesNotMatch(ph, /<h1>Switchboard<\/h1>/, "the big title is gone");
   const scroll = ph.slice(ph.indexOf('<div class="pscroll">'), ph.indexOf('<div class="updbar"'));
   assert.ok(!scroll.includes("updbar") && ph.indexOf('<div class="updbar"') > ph.indexOf('<div class="pscroll">'), "not inside the scrolling list");
   const sc = read("renderer/selfcheck.js");
@@ -534,7 +534,7 @@ function fakeExec({ upstream = SHA("b"), ancestor = true, fail = {} } = {}) {
   };
   return { exec, calls };
 }
-const SRC_STAMP = { id: "x", files: {}, source: { dir: "/Users/someone/Control Room", commit: SHA("a") } };
+const SRC_STAMP = { id: "x", files: {}, source: { dir: "/Users/someone/Switchboard", commit: SHA("a") } };
 const flush = () => new Promise((r) => setImmediate(r));
 
 test("source: only a stamp with an absolute dir and a full sha has one; his own app (no source) does nothing", async () => {
@@ -759,7 +759,7 @@ test("Settings › Updates: the page's line and its one button", () => {
   assert.match(read("phone/shim.js"), /updateCheck: \(\) => call\("phoneUpdateCheck", \[\]\)/);
 });
 
-// ---------- an update asked for from a linked Mac (SPEC "Linked Control Rooms" › Update a linked Mac) ----------
+// ---------- an update asked for from a linked Mac (SPEC "Linked Switchboards" › Update a linked Mac) ----------
 
 const REL_FEED = "https://api.example.com/repos/someone/cr-releases/releases/latest";
 // An app folder inside a .app, installed from a release, with a source the test moves by hand.

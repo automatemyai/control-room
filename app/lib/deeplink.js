@@ -1,5 +1,5 @@
 "use strict";
-// Deep links into Control Room (SPEC "Deep links"): the mail app (lane C's sidebar) → the Mac app (controlroom://<target>)
+// Deep links into Switchboard (SPEC "Deep links"): the mail app (lane C's sidebar) → the Mac app (controlroom://<target>)
 // or the phone (https://<config phoneHost>/phone/#open=<target>). Pure, shared by main, both pages and the tests.
 // 🚨 A link only NAVIGATES: it opens the Inbox pane, a lane's chat, or nothing. It never sends, approves, answers,
 // runs, stops or switches anything, and it never carries text into a composer. Anything not on the allowlist
@@ -65,7 +65,7 @@ function plan(link) {
   if (!link) return { open: null };
   if (link.kind === "inbox") return { open: INBOX_KEY, view: "desk", thread: null };
   if (link.kind === "thread") return { open: INBOX_KEY, view: "next", thread: link.id };
-  // A proposal opens the Drafts tab, where its card waits (the mail app's "Open in Control Room"); it never confirms.
+  // A proposal opens the Drafts tab, where its card waits (the mail app's "Open in Switchboard"); it never confirms.
   if (link.kind === "proposal") return { open: INBOX_KEY, view: "drafts", thread: null, proposal: link.id };
   if (link.kind === "lane") return { open: link.key };
   return { open: null };

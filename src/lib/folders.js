@@ -1,5 +1,5 @@
 "use strict";
-// Folder access (SPEC "Folder access"): the agents run under Control Room (tmux is its child), so macOS charges their
+// Folder access (SPEC "Folder access"): the agents run under Switchboard (tmux is its child), so macOS charges their
 // reads of Desktop, Documents and Downloads to the app and asks mid-work, on a screen nobody may be watching, while the
 // agent waits. Reading each folder here, on the user's click only, brings those asks forward. Used by the first-open
 // page (onboard.js), the self-check card and Settings › Folder access on any copy. Nothing here runs on its own: a read

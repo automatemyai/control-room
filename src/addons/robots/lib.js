@@ -13,7 +13,7 @@ const WATCH_SLACK = 30000;     // launchd fires an interval robot a little late;
 const SLACK = 2 * HOUR;        // daily → 26 h, weekly → 7 d 2 h (a run missed while asleep fires on wake)
 
 // The user's robots, from config `robots` (main/config.js robotsCatalog checks it; main.js sets it at createRobots):
-//   prefix    the launchd label prefix listed ("com.example."); "" → no launchd robots, only Control Room's own rows
+//   prefix    the launchd label prefix listed ("com.example."); "" → no launchd robots, only Switchboard's own rows
 //   ownerKey  the owner file's key for a robot, "{label}" filled in (e.g. "scripts/{label}.plist"); "" → the label itself
 //   names     clearer names than the label gives, by short id (the label without the prefix); the rest are derived
 //   words     how a label's parts are written ("hvac" → "HVAC")
@@ -26,7 +26,7 @@ let CAT = EMPTY;
 function setCatalog(cat) { CAT = { ...EMPTY, ...(cat || {}) }; }
 const prefix = () => CAT.prefix;
 
-// Control Room's own two rows: their purposes; their owner is the keeper (setOwners).
+// Switchboard's own two rows: their purposes; their owner is the keeper (setOwners).
 const OWN_PURPOSES = {
   "control-room.selfcheck": "Weekly check that Claude Code output still reads.",
   "control-room.signals": "Checks Claude Code's status signals after each update.",
@@ -34,8 +34,8 @@ const OWN_PURPOSES = {
 const purposeOf = (id) => OWN_PURPOSES[id] || (isRobot(id) && CAT.purposes[short(id)]) || "";
 
 // The agent that owns each robot comes from the owner file (config robotOwnersFile: one row per tracked robot, key →
-// agent): a roster key, matched without case ("INTEGRATOR" → "Integrator"). Control Room's own rows belong to config
-// `keeper` (the agent that keeps Control Room). A robot with no row, or a value no roster agent has, gets no
+// agent): a roster key, matched without case ("INTEGRATOR" → "Integrator"). Switchboard's own rows belong to config
+// `keeper` (the agent that keeps Switchboard). A robot with no row, or a value no roster agent has, gets no
 // "Have X fix it" button and reads "Owner unregistered", never a guess. setOwners: { keys: roster keys, keeper } (main.js).
 const OWN_IDS = new Set(["control-room.selfcheck", "control-room.signals"]);
 let OWNERS = { keys: [], keeper: null };
@@ -187,7 +187,7 @@ function centralWhen(ms) {
 // "" when the robot is healthy or nobody owns it.
 function fixAsk(r) {
   if (!r || !NEEDS_FIX.has(r.health)) return ""; // the caller drafts it only for an owned robot (main/robots.js withOwner)
-  const where = r.app ? "in Control Room, not launchd" : `launchd ${r.label || r.id}`;
+  const where = r.app ? "in Switchboard, not launchd" : `launchd ${r.label || r.id}`;
   const when = r.lastRun ? `, ${centralWhen(r.lastRun)} ${CTZ.label},` : "";
   let what;
   if (r.health === "notloaded") what = r.why === "Turned off in its plist" ? "is not loaded: it is turned off in its plist."

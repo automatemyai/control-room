@@ -16,7 +16,7 @@ const BUILTINS = [
   ["recap", "A one-line summary of this session"],
   ["list-agents", "List the agents and sessions it can message"],
   ["reload-skills", "Re-scan skills and commands changed on disk"],
-  // Control Room's own: opens the Connectors sheet, never sent to the agent (SPEC § "/mcp in Control Room").
+  // Switchboard's own: opens the Connectors sheet, never sent to the agent (SPEC § "/mcp in Switchboard").
   ["mcp", "Connectors"],
 ].map(([name, description]) => ({ name, description, kind: "built-in" }));
 

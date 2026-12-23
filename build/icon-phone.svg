@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f38"/><stop offset="1" stop-color="#14171c"/></linearGradient></defs>
-  <rect width="1024" height="1024" fill="url(#g)"/>
-  <circle cx="270" cy="330" r="62" fill="#3ddc97"/><rect x="380" y="306" width="400" height="48" rx="24" fill="#e8ecf2" fill-opacity=".9"/>
-  <circle cx="270" cy="512" r="62" fill="#ff9f43"/><rect x="380" y="488" width="300" height="48" rx="24" fill="#e8ecf2" fill-opacity=".9"/>
-  <circle cx="270" cy="694" r="62" fill="#4ea8ff"/><rect x="380" y="670" width="350" height="48" rx="24" fill="#e8ecf2" fill-opacity=".55"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8f3e8"/><stop offset="1" stop-color="#ebe3d2"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#g)"/><g transform="translate(143.36 143.36) scale(7.3728)"><circle cx="24" cy="50" r="5.5" fill="#12494b" fill-opacity=".40"/><circle cx="76" cy="50" r="5.5" fill="#12494b" fill-opacity=".40"/><circle cx="76" cy="76" r="5.5" fill="#12494b" fill-opacity=".40"/><path d="M76 24H50a13 13 0 0 0 0 26a13 13 0 0 1 0 26H24" fill="none" stroke="#12494b" stroke-width="8.5" stroke-linecap="round"/><circle cx="76" cy="24" r="10" fill="#17a877"/><circle cx="24" cy="76" r="10" fill="#e8701a"/><circle cx="24" cy="24" r="7.5" fill="#3a72e8"/></g></svg>

@@ -120,7 +120,7 @@ function terminalScript(id, tmuxBin) {
   return ["-e", 'tell application "Terminal"', "-e", `do script "exec ${bin} -L ${RUN_SOCKET} attach-session -t '${target(id)}'"`, "-e", "activate", "-e", "end tell"];
 }
 
-// Terminal.app showing a LANE's window, for a prompt Control Room can't read (the field report of 2026-12-08: an
+// Terminal.app showing a LANE's window, for a prompt Switchboard can't read (the field report of 2026-12-08: an
 // AskUserQuestion dialog sat unanswered). A grouped session of its own (new-session -t), so the window it selects is
 // never the current window of any other view of the lanes' session; it goes when Terminal closes (destroy-unattached).
 // The user's click only. Lanes run on tmux's default server: no -L.

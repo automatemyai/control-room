@@ -1,5 +1,5 @@
 "use strict";
-// Linked Control Rooms, the pure half (SPEC "Linked Control Rooms"): the pairing code, a peer's shape, the reads and
+// Linked Switchboards, the pure half (SPEC "Linked Switchboards"): the pairing code, a peer's shape, the reads and
 // the five writes a linked Mac may make (the user's message, the user's answer to a card, the user's tap on Update, the user's Run, the user's read mark),
 // the message box's four calls (its commands, an attachment, Mode, Model: BOX below), and the words. No file, no network, no clock of its own.
 // 🚨 A pair key is a secret: 32 random bytes, base64url. Nothing here logs one or puts one in a view.
@@ -108,7 +108,7 @@ const notRelease = (mac) => `${mac} isn't updated from a release. Update it ther
 const updateOffline = (mac) => `Not updated: ${mac} is offline.`;
 const updateUnsure = (mac) => `${mac} stopped answering, so the update may not have started.`;
 const updateNotFrom = (mac) => `${mac} didn't take it: this Mac reached it from an address it doesn't know. Try again.`;
-const updateOld = (mac) => `${mac} runs an older Control Room. Update it at that Mac once.`;
+const updateOld = (mac) => `${mac} runs an older Switchboard. Update it at that Mac once.`;
 
 // The fourth write: the user's Run of a command block in a linked agent's chat (ruled 2026-12-12). The command runs
 // on the Mac that owns the agent, through that Mac's own run engine, in two calls as its own Run takes: a prepare
@@ -135,7 +135,7 @@ const RUN = {
 const runArgs = (name, list) => (Object.prototype.hasOwnProperty.call(RUN, name) && Array.isArray(list) ? RUN[name](list) : null);
 const isRun = (name) => Object.prototype.hasOwnProperty.call(RUN, name);
 const runOffline = (mac) => `Nothing ran: ${mac} is offline.`;
-const runUpdate = (mac) => `Nothing ran: update Control Room on ${mac} first.`;
+const runUpdate = (mac) => `Nothing ran: update Switchboard on ${mac} first.`;
 // The start went out and no answer came back: it may be running there.
 const runUnsure = (mac) => `${mac} stopped answering, so the command may have started. Check its chat before running it again.`;
 const runNoTouch = (mac) => `This Mac has no Touch ID to confirm with. Run it at ${mac}, or from your phone.`;
@@ -198,7 +198,7 @@ function commandsOf(list) {
 // What a log may say of a file: its size and its hash, never its name or a byte.
 const attachMark = (bytes) => `${bytes.length} bytes, sha256 ${crypto.createHash("sha256").update(bytes).digest("hex")}`;
 const boxOffline = (mac) => `${mac} is offline.`;
-const boxUpdate = (mac) => `Update Control Room on ${mac} first.`;
+const boxUpdate = (mac) => `Update Switchboard on ${mac} first.`;
 const boxUnsure = (mac) => `${mac} stopped answering, so this may not have changed. Check its chat.`;
 const attachUnsure = (mac) => `${mac} stopped answering, so the file wasn't added. Try again.`;
 const attachNotHere = (mac) => `Only a file added in this box can go to ${mac}.`;
@@ -239,7 +239,7 @@ function parsePeers(v) {
 // May a Mac called `name` at `host` pair with this one? → "" (yes) or the refusal's words.
 // The same host pairing again replaces its old row, so its own old name is no collision.
 function pairRefusal({ name, host }, me, peers) {
-  if (!validName(name) || !validHost(host)) return "That Mac sent a name or address Control Room can't use.";
+  if (!validName(name) || !validHost(host)) return "That Mac sent a name or address Switchboard can't use.";
   if (host === me.host) return "A Mac can't be linked to itself.";
   if (sameName(name, me.name)) return `Both Macs are named ${me.name}. Rename one in Settings, then link again.`;
   const others = peers.filter((p) => p.host !== host);
@@ -267,13 +267,13 @@ function callerOf(headers) {
 
 const notOverLink = (mac) => `${mac} takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link.`;
 const answerOffline = (mac) => `Not answered: ${mac} is offline.`;
-const answerUpdate = (mac) => `Not answered: update Control Room on ${mac} first.`;
+const answerUpdate = (mac) => `Not answered: update Switchboard on ${mac} first.`;
 const answerUnsure = (mac) => `${mac} stopped answering, so this may not have gone through. Check its chat before answering again.`;
 const sendOffline = (mac) => `Not sent: ${mac} is offline. Your message is still here.`;
-const sendUpdate = (mac) => `Not sent: update Control Room on ${mac} first.`;
+const sendUpdate = (mac) => `Not sent: update Switchboard on ${mac} first.`;
 // The request went out and no answer came back: it may have been typed there.
 const sendUnsure = (mac) => `${mac} stopped answering, so this may not have been sent. Check its chat before sending again.`;
-const updateLine = (mac) => `Update Control Room on ${mac}`;
+const updateLine = (mac) => `Update Switchboard on ${mac}`;
 
 // A snapshot's three parts a row is drawn from, each checked: roster [{ key, name, letter? }], agents { key: record },
 // muted { key: bool }; and its `fish` ({ key: creature id }, the aquarium's table: a row's creature). Anything else in a
@@ -441,7 +441,7 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
   const st = c && c.upd && typeof c.upd === "object" ? c.upd : null;
   return { name: peer.name, host: peer.host, online, lastSeen: seen, quiet: online ? c.quiet || 0 : 0,
     update: !!(c && Number.isFinite(c.proto) && c.proto !== PROTO), gone: !!(c && c.gone),
-    // That Mac's Control Room version, and where its own update stands (only for a copy installed from a release).
+    // That Mac's Switchboard version, and where its own update stands (only for a copy installed from a release).
     version: st ? st.version : "", upd: st && st.release ? { state: st.state, to: st.to, error: st.error } : null };
 }
 

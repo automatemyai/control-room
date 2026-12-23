@@ -51,7 +51,7 @@ function authStatus(configDir) {
 
 // Does a config dir's sign-in actually work (null = the default, the lanes' own)? `claude auth status` cannot say: it
 // reads ~/.claude.json only, so a dead token still reports the email (2026-12-04: a switch moved an expired account
-// login live and stranded every lane). One real, tiny request instead, from Control Room's own process, which reads
+// login live and stranded every lane). One real, tiny request instead, from Switchboard's own process, which reads
 // the same keychain items as the lanes: haiku, no tools, no MCP, no user hooks, no transcript (measured 2026-12-04:
 // signed in → "OK", exit 0, ~1.5 s; signed out → "Not logged in · Please run /login", exit 1). An expired access token
 // is refreshed by that call, as the lanes' own next call would. → { ok: true } | { ok: false, why }
@@ -123,7 +123,7 @@ function signedIn() {
   });
 }
 
-// Every status reading Control Room's status hook left (~/.control-room/status/<session>.json): [{ usage, ts }], the
+// Every status reading Switchboard's status hook left (~/.control-room/status/<session>.json): [{ usage, ts }], the
 // plan-usage fields only (lib/status.js parseStatus). For the account screen's backfill of an account with no kept reading.
 const STATUS_DIR = path.join(HOME, ".control-room", "status");
 function statusReadings() {

@@ -34,7 +34,7 @@ function createPhoneDoor({ ipc, fromApp, store, api, off, dir, build, mailDoor =
   if (auth && alerts) {
     const subscribe = alerts.subscribe;
     // Each subscription keeps the phone that made it; the neutral page's own alert key is taken only with phonePages on.
-    alerts.subscribe = (raw, home, key) => (key !== undefined && key !== null ? (auth.pages ? subscribe(raw, auth.currentCred(), null, key) : { ok: false, error: "This Mac doesn't take the phone app's alert key yet. Update Control Room." })
+    alerts.subscribe = (raw, home, key) => (key !== undefined && key !== null ? (auth.pages ? subscribe(raw, auth.currentCred(), null, key) : { ok: false, error: "This Mac doesn't take the phone app's alert key yet. Update Switchboard." })
       : subscribe(raw, auth.currentCred(), home));
     auth.onSignOut((one) => { if (typeof one === "string") alerts.dropFor(one); else if (one === undefined) alerts.clear(); }); // false: a session with no passkey kept
   }

@@ -4,7 +4,7 @@
 // No file, no network, no clock of its own.
 // 🚨 The line is typed into the other agent's pane, so it lands in the transcript as a USER message. Its first
 // characters are always the tag "[From <agent> on <Mac>] ": the Mac is the paired Mac's saved name and the agent is
-// named by that Mac's Control Room from the caller's pane, never from what the sender wrote.
+// named by that Mac's Switchboard from the caller's pane, never from what the sender wrote.
 
 const crypto = require("crypto");
 const L = require("./lib");
@@ -38,7 +38,7 @@ function splitAddress(v) {
   return validTo(agent) && L.validName(mac) ? { agent, mac } : null;
 }
 
-// The line as typed: Control Room's label line naming the sender (his 12-17), then the text. A sender or Mac name the
+// The line as typed: Switchboard's label line naming the sender (his 12-17), then the text. A sender or Mac name the
 // label cannot carry (a colon) keeps the old "[From <sender> on <Mac>] " line. The tag is the only thing a hook or a
 // project's own check may trust about where it came from.
 const Button = require("../../lib/buttontag");
@@ -125,7 +125,7 @@ function createRate({ max = RATE_MAX, windowMs = RATE_MS, now = Date.now } = {})
 const WORDS = {
   off: (mac) => `${mac} doesn't take agents' messages. Its user turns that on there (Settings › Devices).`,
   offHere: "Agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Devices).",
-  notAgent: "cr-send runs from an agent's own session: Control Room found no agent above this command.",
+  notAgent: "cr-send runs from an agent's own session: Switchboard found no agent above this command.",
   address: 'Name the agent and its Mac: cr-send "<agent>@<Mac>" --file <text file>.',
   sameMac: (agent) => `${agent} is on this Mac: use SendMessage (cr-agents resolve ${agent} names the session).`,
   notLinked: (mac) => `No linked Mac is called ${mac}.`,

@@ -1,28 +1,32 @@
 "use strict";
-// App icon variants (SPEC "App icon"): one base icon (three status dots and their lines), drawn on a different
-// ground per variant, so two Macs' Control Rooms — and the two phone apps they serve — tell apart at a glance.
+// App icon variants (SPEC "App icon"): one base mark (a patch cord drawn as an S on a three-by-three board of
+// jacks), drawn on a different ground per variant, so two Macs' apps — and the phone apps they serve — tell apart
+// at a glance.
 // Chosen per Mac (the app's own settings, setting `appIcon`). Pure; a plain script in the pages (the block keeps
 // names out of global scope), required by main, the phone server, the tests and scripts/render-icons.mjs.
 // The pictures are rendered once into src/icons/<id>/ (mac.png 1024 with the Dock's margin, phone-180.png and
 // phone-512.png full-bleed, tile.png 128 for the picker) by scripts/render-icons.mjs; change a variant → re-render.
 
 {
-// ground: [top, bottom] of the vertical gradient. ink: the lines' colour. ring: a ring round each dot so a dot keeps
-// off a ground of its own colour (null = none). extra: shapes drawn over the ground, under the dots (the 1024 box).
+// ground: [top, bottom] of the vertical gradient. ink: the cord's colour. a, b, c: the cord's two jacks (working,
+// needs you) and the lit one (unread). dim: the spare jacks' opacity, in the ink. edge: the Dock shape's hairline.
+// extra: shapes drawn over the ground, under the mark (the 1024 box).
+const W = "#ffffff";
+const mono = { ink: W, a: W, b: W, c: W, dim: ".56", edge: W };
 const VARIANTS = [
-  { id: "default", name: "Default", ground: ["#2a2f38", "#14171c"], ink: "#e8ecf2", ring: null },
-  { id: "aquarium", name: "Aquarium", ground: ["#1f7fa0", "#0a2642"], ink: "#eaf6fb", ring: null,
+  { id: "default", name: "Default", ground: ["#f8f3e8", "#ebe3d2"], ink: "#12494b", a: "#17a877", b: "#e8701a", c: "#3a72e8", dim: ".40", edge: "#000000" },
+  { id: "dark", name: "Dark", ground: ["#2a2f38", "#14171c"], ink: "#e8ecf2", a: "#3ddc97", b: "#ff9f43", c: "#4ea8ff", dim: ".46", edge: W },
+  { id: "aquarium", name: "Aquarium", ground: ["#1f7fa0", "#0a2642"], ink: "#eaf6fb", a: "#4ff0b0", b: "#ffb05c", c: "#9fd0ff", dim: ".50", edge: W,
     extra: '<path d="M0 0h1024v300C800 360 600 250 400 300S120 330 0 290z" fill="#ffffff" fill-opacity=".07"/>' +
-      '<circle cx="860" cy="820" r="26" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="7"/>' +
-      '<circle cx="900" cy="730" r="16" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="6"/>' +
-      '<circle cx="872" cy="660" r="10" fill="none" stroke="#ffffff" stroke-opacity=".25" stroke-width="5"/>' },
-  { id: "frosted", name: "Frosted", ground: ["#f7f9fc", "#d9e1ea"], ink: "#27303c", ring: null,
+      '<circle cx="900" cy="900" r="26" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="7"/>' +
+      '<circle cx="932" cy="820" r="16" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="6"/>' },
+  { id: "frosted", name: "Frosted", ground: ["#f7f9fc", "#d9e1ea"], ink: "#27303c", a: "#12a874", b: "#ee7a1c", c: "#3577ee", dim: ".40", edge: "#000000",
     extra: '<path d="M0 0h1024v470C700 540 330 420 0 500z" fill="#ffffff" fill-opacity=".55"/>' },
-  { id: "blue", name: "Blue", ground: ["#3b82f6", "#1d4ed8"], ink: "#ffffff", ring: "#ffffff" },
-  { id: "green", name: "Green", ground: ["#22a06b", "#0f6b46"], ink: "#ffffff", ring: "#ffffff" },
-  { id: "purple", name: "Purple", ground: ["#8b5cf6", "#5b21b6"], ink: "#ffffff", ring: "#ffffff" },
-  { id: "red", name: "Red", ground: ["#ef4444", "#b91c1c"], ink: "#ffffff", ring: "#ffffff" },
-  { id: "orange", name: "Orange", ground: ["#f59e0b", "#c2570c"], ink: "#ffffff", ring: "#ffffff" },
+  { id: "blue", name: "Blue", ground: ["#3b82f6", "#1d4ed8"], ...mono },
+  { id: "green", name: "Green", ground: ["#22a06b", "#0f6b46"], ...mono },
+  { id: "purple", name: "Purple", ground: ["#8b5cf6", "#5b21b6"], ...mono },
+  { id: "red", name: "Red", ground: ["#ef4444", "#b91c1c"], ...mono },
+  { id: "orange", name: "Orange", ground: ["#f59e0b", "#c2570c"], ...mono },
 ];
 const DEFAULT = "default";
 const IDS = VARIANTS.map((v) => v.id);
@@ -32,36 +36,41 @@ const pick = (id) => (IDS.includes(id) ? id : DEFAULT);
 // The row's value in Settings: the variant's name.
 const nameOf = (id) => byId(pick(id)).name;
 
-// The base mark on a 1024 box: the dots and their lines, as build/icon-phone.svg draws it.
-function mark(v) {
-  const dot = (cy, fill) => `<circle cx="270" cy="${cy}" r="62" fill="${fill}"${v.ring ? ` stroke="${v.ring}" stroke-width="14"` : ""}/>`;
-  const line = (y, w, o) => `<rect x="380" y="${y}" width="${w}" height="48" rx="24" fill="${v.ink}" fill-opacity="${o}"/>`;
-  return dot(330, "#3ddc97") + line(306, 400, ".9") + dot(512, "#ff9f43") + line(488, 300, ".9") + dot(694, "#4ea8ff") + line(670, 350, ".55");
+// The base mark on a 100 box, its nine jacks on 24 / 50 / 76: the cord is an S of two half circles down the middle
+// column, from the top-right jack to the bottom-left one; the top-left jack is lit; three spare jacks sit dimmed.
+// small (the menu bar): no spare jacks and a thicker cord, so it holds at 18 points.
+const CORD = "M76 24H50a13 13 0 0 0 0 26a13 13 0 0 1 0 26H24";
+function mark(p, { small = false } = {}) {
+  return (small ? [] : [[24, 50], [76, 50], [76, 76]]).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.5" fill="${p.ink}" fill-opacity="${p.dim}"/>`).join("") +
+    `<path d="${CORD}" fill="none" stroke="${p.ink}" stroke-width="${small ? 11.5 : 8.5}" stroke-linecap="round"/>` +
+    `<circle cx="76" cy="24" r="10" fill="${p.a}"/><circle cx="24" cy="76" r="10" fill="${p.b}"/><circle cx="24" cy="24" r="${small ? 8.5 : 7.5}" fill="${p.c}"/>`;
 }
 
-// The SVG for one variant. mac: the Dock's squircle with its margin and hairline edge (build/icon.svg's shape);
-// else full-bleed for the phone (iOS rounds the corners itself).
+// The SVG for one variant. mac: the Dock's squircle with its margin and hairline edge; else full-bleed for the
+// phone (iOS rounds the corners itself). The mark fills 72% of the ground.
 function svg(id, { mac = false } = {}) {
   const v = byId(id);
   const defs = `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v.ground[0]}"/><stop offset="1" stop-color="${v.ground[1]}"/></linearGradient>` +
     (mac ? `<clipPath id="c"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>` : "") + `</defs>`;
-  const body = `<rect width="1024" height="1024" fill="url(#g)"/>${v.extra || ""}${mark(v)}`;
-  const edge = v.id === "frosted" ? "#000000" : "#ffffff";
+  const body = `<rect width="1024" height="1024" fill="url(#g)"/>${v.extra || ""}<g transform="translate(143.36 143.36) scale(7.3728)">${mark(v)}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">${defs}` + (mac
     ? `<g clip-path="url(#c)"><g transform="translate(100 100) scale(0.8047)">${body}</g></g>` +
-      `<rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="${edge}" stroke-opacity=".12" stroke-width="3"/>`
+      `<rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="${v.edge}" stroke-opacity=".12" stroke-width="3"/>`
     : body) + `</svg>`;
 }
 
-// The menu bar glyph (SPEC "Menu bar icon"): the same three dots and lines on an 18 pt box, black and alpha only, so
-// macOS tints it for a light or a dark bar (a template image; the file name ends "Template"). Whole and half points
-// only: sharp at 1x and 2x. The third line keeps the app icon's lighter weight.
-function menubarSvg() {
-  const row = (cy, w, o) => `<circle cx="2.75" cy="${cy}" r="1.75"/><rect x="6.5" y="${cy - 1}" width="${w}" height="2" rx="1"${o ? ` fill-opacity="${o}"` : ""}/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="#000000">${row(4, 10.5)}${row(9, 8)}${row(14, 9.5, ".55")}</svg>`;
+// The menu bar glyph (SPEC "Menu bar icon"): the small mark on an 18 pt box. Plain (no colour given): black and
+// alpha only, so macOS tints it for a light or a dark bar (a template image; the file name ends "Template").
+// With a colour: the whole mark in that one colour, for a state (MENUBAR_STATES). macOS does not tint a coloured
+// picture and the app cannot read the bar's own shade, so a state's colour is one that reads on a light and a dark bar.
+const MENUBAR_STATES = { needs: "#f0810f", working: "#1fae7c" };
+function menubarSvg(colour) {
+  const K = /^#[0-9a-f]{6}$/.test(String(colour || "")) ? colour : "#000000";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="${K}"><g transform="scale(.25) translate(-14 -14)">` +
+    mark({ ink: K, a: K, b: K, c: K, dim: "1" }, { small: true }) + `</g></svg>`;
 }
 
-const api = { VARIANTS, DEFAULT, IDS, byId, pick, nameOf, svg, menubarSvg };
+const api = { VARIANTS, DEFAULT, IDS, byId, pick, nameOf, mark, svg, menubarSvg, MENUBAR_STATES };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRAppIcons = api;
 }

@@ -1,7 +1,7 @@
 "use strict";
 // A lane's model lock (SPEC § Model switch › Locked lanes; his yes 2026-12-22 to § Proposals (m)). The lock is Claude
 // Code's own setting: "model" in the project's .claude/settings.local.json (else .claude/settings.json), read at each
-// start. Control Room reads it to show the lock and to ask before a pick that differs; "Lock" and "Unlock" (his click
+// start. Switchboard reads it to show the lock and to ask before a pick that differs; "Lock" and "Unlock" (his click
 // only) write settings.local.json, every other key kept as it was.
 
 const fs = require("fs");

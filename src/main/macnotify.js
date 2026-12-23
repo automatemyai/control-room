@@ -1,6 +1,6 @@
 "use strict";
 // This Mac's own notifications (SPEC "Settings menu" › Alerts › This Mac). alertwatch.js decides when one goes (the user
-// at the Mac, Control Room behind another app, outside quiet hours); this only shows it. A notification is its alert's
+// at the Mac, Switchboard behind another app, outside quiet hours); this only shows it. A notification is its alert's
 // title and body, never message text; a click brings the window forward and opens what the alert names. macOS asks
 // the user to allow notifications at the first one, which is why turning the switch on shows one at once (hello):
 // the question comes at the user's own click, never later out of nowhere.
@@ -14,7 +14,7 @@ function createMacNotify(d) {
   function show(title, body, target) {
     if (!supported()) return { ok: false, error: "This Mac does not show notifications" };
     try {
-      const n = new N({ title: String(title || "Control Room"), body: String(body || "") });
+      const n = new N({ title: String(title || "Switchboard"), body: String(body || "") });
       live.add(n);
       const done = () => live.delete(n);
       n.on("click", () => { done(); try { d.open(target || ""); } catch { log("a click did nothing"); } });
@@ -29,7 +29,7 @@ function createMacNotify(d) {
     // One alert from lib/alerts.js nextAlerts: { title, body, open }.
     send: (a) => show(a && a.title, a && a.body, a && a.open),
     // The switch was just turned on.
-    hello: () => show("Control Room", "Notifications are on.", ""),
+    hello: () => show("Switchboard", "Notifications are on.", ""),
   };
 }
 

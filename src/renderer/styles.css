@@ -955,7 +955,7 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .lt-line { font: 11px/1.4 var(--mono, ui-monospace, monospace); white-space: pre-wrap; word-break: break-all; max-height: 140px;
   overflow: auto; padding: 8px 10px; border-radius: 8px; background: var(--panel, rgba(127,127,127,.08)); user-select: text; }
 
-/* Connectors sheet (connectors.js; SPEC § "/mcp in Control Room"), both doors. */
+/* Connectors sheet (connectors.js; SPEC § "/mcp in Switchboard"), both doors. */
 :is(#conn-sheet, #bgt-sheet)[hidden] { display: none; }
 :is(#conn-sheet, #bgt-sheet) .cs-veil { position: fixed; inset: 0; z-index: 900; background: var(--bc-veil); }
 :is(#conn-sheet, #bgt-sheet) .cs-sheet { position: fixed; z-index: 901; left: 50%; top: 12vh; transform: translateX(-50%); width: min(440px, calc(100vw - 32px)); max-height: 70vh; display: flex; flex-direction: column; background: var(--menu); border-radius: var(--sheet-radius); box-shadow: var(--shadow); color: var(--fg); }

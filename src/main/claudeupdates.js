@@ -46,7 +46,7 @@ function createClaudeUpdates(d) {
     return { ok: true, pick };
   }
 
-  // Control Room's default (his ruling 2026-12-22): a Mac where nobody chose yet gets Stable, once. A chosen value,
+  // Switchboard's default (his ruling 2026-12-22): a Mac where nobody chose yet gets Stable, once. A chosen value,
   // even Latest or Off, is never overwritten; an unreadable file is left alone.
   async function ensureDefault() {
     const g = get();

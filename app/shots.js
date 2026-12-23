@@ -407,7 +407,7 @@ async function shPhotos(id) {
 }
 
 // A picture's tap on the phone: full screen over the Notes screen. Under it "Send to" and the lane letters, always
-// there (one tap attaches and opens that lane), then Photos, Keep, Delete. A video shows its thumbnail (Control Room's
+// there (one tap attaches and opens that lane), then Photos, Keep, Delete. A video shows its thumbnail (Switchboard's
 // page does not play video): Save to Photos saves it, Photos plays it.
 function shView(id) {
   if (!shFind(id)) return;

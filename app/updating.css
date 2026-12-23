@@ -1,4 +1,4 @@
-/* Updates (update.js, SPEC "Updates"): the calm full-screen "Updating Control Room…" veil on both doors. Aquarium: a
+/* Updates (update.js, SPEC "Updates"): the calm full-screen "Updating Switchboard…" veil on both doors. Aquarium: a
    soft dim over the live tank (the scene keeps swimming behind it); other themes: a soft pulse. It fades out over the
    new page once the view is back. */
 .upd-veil { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 16px;

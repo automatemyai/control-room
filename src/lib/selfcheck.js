@@ -515,7 +515,7 @@ function tailnetCheck(t) {
 // name. why: phone/direct.js mode's words for that, or "" → no row (the switch unset, or set and working).
 function phoneDirectCheck(why) {
   if (typeof why !== "string" || !why) return null;
-  return check("phone-direct", "Phone opens each Mac directly", "fail", why.replace(/\.$/, "") + ": fix that and restart Control Room, or take phoneDirect out of config");
+  return check("phone-direct", "Phone opens each Mac directly", "fail", why.replace(/\.$/, "") + ": fix that and restart Switchboard, or take phoneDirect out of config");
 }
 
 // Tools up to date (ruled 2026-12-15 4:19 PM CST): the few command-line tools the app and its agents lean on, where

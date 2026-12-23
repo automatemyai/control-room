@@ -59,7 +59,7 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   self.addEventListener("push", (e) => {
     let p = {};
     try { p = e.data ? e.data.json() : {}; } catch { p = {}; }
-    const title = String(p.title || "Control Room").slice(0, 80);
+    const title = String(p.title || "Switchboard").slice(0, 80);
     const open = OPEN.test(String(p.open || "")) ? p.open : "";
     const mac = MAC.test(String(p.mac || "")) ? p.mac : ""; // the Mac that sent it: a tap opens that Mac
     e.waitUntil(self.registration.showNotification(title, {

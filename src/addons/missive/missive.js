@@ -1,5 +1,5 @@
 "use strict";
-// His own Missive sidebar, main's side (SPEC "Missive and Control Room as one place", item 6): the key in his personal
+// His own Missive sidebar, main's side (SPEC "Missive and Switchboard as one place", item 6): the key in his personal
 // integration's address, and what the sidebar page asks of main: lane C's desk chat and a thread's chat (read through
 // main, so the desk token never reaches the page), the lanes on a thread, and his two writes to C's chat route.
 // 🚨 The key is a secret, like the desk token (desk.js DESK_STORE "file"): a plain file only his account can read
@@ -129,7 +129,7 @@ function createMissiveSettings({ keys, origin }) {
 
 // What the sidebar page asks of main (phone-missive.js, after the key and origin checks).
 // deps: { keys, origin (the page's own origin: a write must come from it), inbox (inboxapi.js), chat (sidechat.js),
-//   agents [{ key, letter, name }], itemsOf(key), skin() (his Control Room theme id), steps (missivesteps.js: the agents'
+//   agents [{ key, letter, name }], itemsOf(key), skin() (his Switchboard theme id), steps (missivesteps.js: the agents'
 //   thinking and tool calls from their local transcripts, read only), replies (createMissiveReplies, or null: off) }
 //   files (main/chatfiles.js, or null: off): files an agent's reply shows him, by id. /missive/ serves only ids it handed
 //   out in a desk or chat answer, and the bytes only with a ticket (HMAC of the id under a key made at each launch).
@@ -155,7 +155,7 @@ function createMissiveSidebar({ keys, origin, inbox, chat, agents, itemsOf, step
   const ticketOk = (id, t) => typeof t === "string" && /^[0-9a-f]{32}$/.test(t) && crypto.timingSafeEqual(Buffer.from(ticketOf(id)), Buffer.from(t));
   const known = (id) => !!files && CF.validId(id) && issued.has(id);
   const roster = (agents || []).map((a) => ({ key: a.key, name: a.letter ? `${a.letter} ${a.name}` : a.name }));
-  const OFF = { ok: false, error: "Control Room's inbox isn't running." };
+  const OFF = { ok: false, error: "Switchboard's inbox isn't running." };
   let hereAt = 0; // his last tap or key in the page (here())
   return {
     check: (given) => keys.check(given),

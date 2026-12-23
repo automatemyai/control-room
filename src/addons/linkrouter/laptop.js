@@ -1,5 +1,5 @@
 "use strict";
-// Main's side of "Open on laptop" (SPEC "Links"; rules lib/laptop.js). Control Room's own SSH key lives in
+// Main's side of "Open on laptop" (SPEC "Links"; rules lib/laptop.js). Switchboard's own SSH key lives in
 // ~/.control-room/laptop/ (made at the first Set up click, never the user's ~/.ssh keys); the laptop's host key is kept in
 // that folder too. 🚨 The only remote action is "open this link": the laptop's forced command ignores anything else.
 
@@ -36,7 +36,7 @@ function createLaptop({ store, rules = [] }) { // rules: the Dia profile rules (
       if (!h) return { ok: false, error: "That is not a computer name (like My-MacBook-Air.local)." };
       const k = await pubKey(true);
       const line = k && L.setupLine(k);
-      if (!line) return { ok: false, error: "Could not make Control Room's key." };
+      if (!line) return { ok: false, error: "Could not make Switchboard's key." };
       store.set("laptopHost", h);
       return { ok: true, host: h, line };
     },
@@ -49,7 +49,7 @@ function createLaptop({ store, rules = [] }) { // rules: the Dia profile rules (
       const r = await run("/usr/bin/ssh", ["-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
         "-o", "StrictHostKeyChecking=accept-new", "-o", `UserKnownHostsFile=${path.join(DIR, "known_hosts")}`, "-T", "--", host, cmd], 15000);
       if (!r.err) return { ok: true };
-      if (/Permission denied/i.test(r.stderr)) return { ok: false, error: "The laptop did not accept Control Room's key: run the setup line on it again." };
+      if (/Permission denied/i.test(r.stderr)) return { ok: false, error: "The laptop did not accept Switchboard's key: run the setup line on it again." };
       if (/timed out|No route|Could not resolve|Connection refused/i.test(r.stderr)) return { ok: false, error: "Laptop not reachable: is it awake, on this network, with Remote Login on?" };
       return { ok: false, error: "The laptop could not open it." };
     },
