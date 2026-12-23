@@ -1,0 +1,152 @@
+"use strict";
+// The move's switch on main's side (SPEC "The move: the switch"; the parts with no Electron are lib/move.js).
+//   old app   start(): check, back up, place the new app beside this one, pause the jobs, write the ticket, start the
+//             detached shell, exit. Nothing of the old app's is changed before the new one has answered.
+//   new app   firstStart() before Electron is ready (takes the settings in), then afterStart(): the hook commands
+//             that named the old app, and, once healthy() says so, the old app steps aside.
+//   old app   cameBack() at a start after the shell put it back: one sentence saying why.
+// Its own code path: the updater (release.js) stays exactly as strict about the app's name and id.
+// Nothing here stops, clears or types into an agent.
+const fs = require("fs");
+const path = require("path");
+const M = require("../lib/move");
+const { bundleOf } = require("../addons/link/lib-setup");
+const { runsFromTempPlace } = require("../lib/onboard");
+const { backstopScript } = require("./relaunch");
+
+const HEALTH_EVERY_MS = 5000, HEALTH_MAX_MS = 5 * 60 * 1000;
+const FLAG = "--cr-move-from="; // hidden, for rehearsals: the built new app to move to (main.js)
+const line = (e) => String((e && e.message) || e).split("\n")[0].slice(0, 200);
+
+// Before Electron is ready, first thing in main.js. An app that is not the ticket's `to` returns at once.
+// exit(code) is called only when the take-in failed: the shell then puts the old app back.
+function firstStart({ home, appData, appDir, version = "", exit, take = M.takeIn }) {
+  const bundle = bundleOf(appDir);
+  if (!bundle) return { ok: true, took: false };
+  let r;
+  try { r = take({ home, appData, bundle, version }); } catch (e) { r = { ok: false, error: line(e) }; }
+  if (!r.ok) exit(1);
+  return r;
+}
+
+// The new app named on the command line, or "" (only an absolute path to a .app).
+const flagApp = (argv) => { const a = (argv || []).find((x) => typeof x === "string" && x.startsWith(FLAG)); const p = a ? a.slice(FLAG.length) : ""; return p.startsWith("/") && p.endsWith(".app") ? p : ""; };
+
+// deps (tests pass fakes for all of them):
+//   home, appData, appDir, execPath, uid, port, hidden (a Mac with no window), version, installDir? (where the new app
+//   goes: beside this one unless set), settingsFile (~/.claude/settings.json),
+//   check() → Promise<{ ready, fix }> (the readiness check), verify(newApp) → Promise<void> (throws with the reason),
+//   swap(src, dest) (lib/swapinstall.js with ditto), hold(bundle) → { jobs: [{ label, plist }], release() },
+//   spawn (child_process), save() (as the Update's relaunch), exit(code), onMoving() (the window says "Moving…"),
+//   healthy() → { ok, why? } (hooks firing, agents reporting), openApp(bundle), log(line), now, timers
+function createMove(d) {
+  const bundle = bundleOf(d.appDir);
+  const now = d.now || Date.now, timers = d.timers || globalThis, log = d.log || (() => {});
+  let going = false, said = null, health = null;
+
+  const readSettings = () => { try { return JSON.parse(fs.readFileSync(d.settingsFile, "utf8")); } catch (e) { if (e && e.code === "ENOENT") return null; throw e; } };
+  // A backup beside the file first, then the whole file in one rename. → how many commands changed.
+  function repoint(from, to, fromExec, toExec) {
+    const before = readSettings();
+    if (!before) return 0;
+    const { settings, repointed } = M.repointHooks(before, { from, to, fromExec, toExec });
+    if (!repointed) return 0;
+    fs.copyFileSync(d.settingsFile, `${d.settingsFile}.before-cr-move-${now()}`);
+    fs.writeFileSync(d.settingsFile + ".tmp", JSON.stringify(settings, null, 2) + "\n", { mode: 0o600 });
+    fs.renameSync(d.settingsFile + ".tmp", d.settingsFile);
+    return repointed;
+  }
+
+  // Steps 1-5. → { ok: true } (this app is about to exit) | { ok: false, error } (one sentence; nothing was changed
+  // but, past step 3, a Switchboard.app left beside this one, which the next try replaces).
+  async function start({ newApp } = {}) {
+    if (going) return { ok: false, error: "The move is already under way." };
+    if (!bundle || runsFromTempPlace(d.appDir)) return { ok: false, error: "Drag the app to Applications and open it from there, then move." };
+    if (path.basename(bundle) === M.NEW_APP) return { ok: false, error: "This Mac has already moved." };
+    if (typeof newApp !== "string" || !newApp.startsWith("/") || !newApp.endsWith(".app")) return { ok: false, error: "There is no new app to move to yet." };
+    going = true;
+    let held = null;
+    try {
+      const c = await d.check();
+      if (!c || c.ready !== true) return { ok: false, error: (c && c.fix) || "This Mac is not ready to move." };
+      const kept = M.backup({ home: d.home, appData: d.appData, stamp: now() });
+      log(`backup at ${kept}`);
+      await d.verify(newApp);
+      const dest = path.join(d.installDir || path.dirname(bundle), M.NEW_APP);
+      if (path.resolve(newApp) !== dest) d.swap(newApp, dest);
+      log(`new app at ${dest}`);
+      held = d.hold(bundle);
+      const ticket = { v: 1, state: "going", from: bundle, to: dest, fromExec: d.execPath, at: now(), pid: d.pid || process.pid, uid: d.uid, port: d.port,
+        paused: held.jobs || [], hidden: d.hidden === true };
+      const script = M.shellScript(ticket, { home: d.home, appData: d.appData });
+      if (!script) throw new Error("the move's ticket did not read whole");
+      M.dropTicket(d.home);
+      M.writeTicket(d.home, ticket);
+      d.spawn("/bin/sh", ["-c", script], { detached: true, stdio: "ignore" }).unref();
+      held = null; // from here the shell starts the jobs again if it has to put this app back
+      log(`handed over: ${bundle} → ${dest}`);
+      try { d.onMoving(); } catch { /* no window: the move still goes */ }
+      d.save();
+      d.spawn("/bin/sh", ["-c", backstopScript(ticket.pid)], { detached: true, stdio: "ignore" }).unref();
+      d.exit(0);
+      return { ok: true };
+    } catch (e) {
+      log(`stopped: ${line(e)}`);
+      if (held) { try { held.release(); } catch { /* opening the app starts them */ } }
+      return { ok: false, error: `The move stopped: ${line(e)}. Nothing was changed.` };
+    } finally { going = false; }
+  }
+
+  // The new app, once it is up (main.js has rewritten the job files by then). Step 8's hooks, then step 9 when healthy.
+  function afterStart() {
+    let t = M.readTicket(d.home);
+    if (!t || t.state !== "taken" || t.to !== bundle) return false;
+    try {
+      if (t.toExec !== d.execPath) { t = { ...t, toExec: d.execPath }; M.writeTicket(d.home, t); } // the way back needs this app's binary name
+      const n = repoint(t.from, t.to, t.fromExec, d.execPath); log(`hooks: ${n} command(s) now name ${t.to}`);
+    } catch (e) { said = { state: "taken", why: `The hook commands couldn't be changed (${line(e)}).` }; log(`hooks: ${line(e)}`); return true; }
+    const until = now() + HEALTH_MAX_MS;
+    const look = () => {
+      let h;
+      try { h = d.healthy(); } catch (e) { h = { ok: false, why: line(e) }; }
+      if (h && h.ok === true) return settle(t);
+      said = { state: "taken", why: (h && h.why) || "Not every check has passed yet." };
+      if (now() < until) health = timers.setTimeout(look, HEALTH_EVERY_MS); else log(`not settled: ${said.why}`);
+    };
+    look();
+    return true;
+  }
+  function settle(t) {
+    const r = M.settleOld({ home: d.home, from: t.from, to: t.to });
+    if (!r.ok) { said = { state: "taken", why: `The old app couldn't be set aside (${r.error}).` }; log(`settle: ${r.error}`); return; }
+    M.writeTicket(d.home, { ...t, state: "done", doneAt: now(), ...(r.oldApp ? { oldApp: r.oldApp } : {}) });
+    said = { state: "done" };
+    log(`done: the old app is at ${r.oldApp || "(already set aside)"}`);
+  }
+
+  // The old app's start. → the sentence to show once, or null. The shell put this app back (its mark is there), or a
+  // try died before the new app ever started (a ticket past its time): the hook commands name this app again and the
+  // ticket goes.
+  function cameBack() {
+    const t = M.readTicket(d.home);
+    if (!t || t.from !== bundle || t.state === "done") return null;
+    const back = fs.existsSync(M.backFile(d.home));
+    if (!back && (t.state === "taken" || Math.abs(now() - t.at) <= M.FRESH_MS)) return null; // under way, or moved and not yet settled: not this start's to undo
+    try { repoint(t.to, t.from, typeof t.toExec === "string" ? t.toExec : "", t.fromExec || ""); } catch { /* the readiness check names a hook that points nowhere */ }
+    M.dropTicket(d.home);
+    const why = typeof t.why === "string" && t.why ? `${t.why[0].toUpperCase()}${t.why.slice(1)}` : back ? "Switchboard didn't start" : "The move didn't finish";
+    said = { state: "back", why: `${why.replace(/\.$/, "")}, so this Mac is back as it was. Nothing was changed.` };
+    log(`back: ${said.why}`);
+    return said.why;
+  }
+
+  // An old app opened by hand after the move (from its kept copy): the new app to open instead, or "".
+  function supersededBy() {
+    const t = M.readTicket(d.home);
+    return t && t.state === "done" && t.oldApp === bundle && fs.existsSync(t.to) ? t.to : "";
+  }
+
+  return { start, afterStart, cameBack, supersededBy, view: () => said, stop: () => { timers.clearTimeout(health); health = null; } };
+}
+
+module.exports = { createMove, firstStart, flagApp, FLAG, HEALTH_EVERY_MS, HEALTH_MAX_MS };

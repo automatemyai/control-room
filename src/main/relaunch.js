@@ -9,7 +9,8 @@ const UPDATED_FLAG = "--cr-updated"; // the new window fades in (main.js freshFr
 const BACKSTOP_S = 8;
 
 // The next app's arguments: this one's, with the flag exactly once however many relaunches came before.
-const relaunchArgs = (argv) => argv.slice(1).filter((a) => a !== UPDATED_FLAG).concat(UPDATED_FLAG);
+// The move's rehearsal flag (move.js FLAG) is never carried: it is for the one start it was typed on.
+const relaunchArgs = (argv) => argv.slice(1).filter((a) => a !== UPDATED_FLAG && !String(a).startsWith("--cr-move-from=")).concat(UPDATED_FLAG);
 
 // The backstop's shell line: only this pid, never a name or a group.
 const backstopScript = (pid) => `sleep ${BACKSTOP_S}; kill -9 ${Number(pid)} 2>/dev/null`;

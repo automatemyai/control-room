@@ -34,13 +34,17 @@ if (!process.env.LC_ALL && !process.env.LC_CTYPE && !process.env.LANG) process.e
 const { app, BrowserWindow, ipcMain, screen, shell, clipboard, powerMonitor, safeStorage, session, dialog, protocol, nativeImage, systemPreferences } = require("electron");
 // First, before any module of ours: a dev snapshot never shows an error dialog (snapshot-guard.js).
 require("./snapshot-guard").install({ dialog, exit: (code) => app.exit(code) });
+const path = require("path");
+const os = require("os");
+// The move's first start (move.js; SPEC "The move: the switch"): the new app, opened by the move's shell, takes the
+// settings in HERE, before anything of ours reads a folder. Any other start returns at once. A take-in that failed
+// has put everything back and exits non-zero: the shell then reopens the old app.
+if (!process.env.CR_SNAPSHOT) require("./move").firstStart({ home: os.homedir(), appData: app.getPath("appData"), appDir: path.join(__dirname, "..", ".."), version: app.getVersion(), exit: (c) => app.exit(c) });
 // A moved Mac keeps its settings under the new name (lib/home.js); an unmoved one is left on Electron's own choice.
 const { crHome, movedDataDir, SCHEMES } = require("../lib/home"); // the app's home folder and link schemes
 { const moved = movedDataDir(app.getPath("appData")); if (moved) app.setPath("userData", moved); }
-const path = require("path");
 const Button = require("../lib/buttontag");
 const Broadcast = require("../lib/broadcast");
-const os = require("os");
 const fs = require("fs");
 const { execFile, execFileSync, spawn } = require("child_process");
 
@@ -1430,6 +1434,45 @@ const deepLinks = createDeepLinks({
 });
 // macOS hands a clicked link to the running app (or the launching one, before ready): registered at once.
 app.on("open-url", (e, url) => { e.preventDefault(); deepLinks.handle(url); });
+// The move to the app's new identity (move.js; SPEC "The move: the switch"). Built app only. Reachable in this round
+// only by the hidden flag (whenReady); no page or menu row starts it yet.
+const moveLog = (m) => { try { fs.appendFileSync(path.join(crHome(os.homedir()), "move.log"), `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }); } catch { /* log only */ } };
+const move = !isBuiltApp() || devSnapshot.snapshotMode() ? null : (() => {
+  const Mv = require("../lib/move"), appDir = path.join(__dirname, "..", ".."), home = os.homedir();
+  const settingsFile = path.join(home, ".claude", "settings.json");
+  const bundleId = (bundle) => execFileSync("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", path.join(bundle, "Contents", "Info.plist")], { encoding: "utf8", timeout: 5000 }).trim();
+  return require("./move").createMove({ home, appData: app.getPath("appData"), appDir, execPath: process.execPath, uid: process.getuid(), version: app.getVersion(),
+    port: require("./phone/server").PORT, hidden: DEVICE_ONLY, installDir: process.env.CR_INSTALL_TO || "", settingsFile,
+    // The readiness check, by the app's own runtime (hooks/cr-move.mjs: read-only, exit 0 whether ready or not).
+    check: () => new Promise((resolve, reject) => execFile(process.execPath, [path.join(appDir, "hooks", "cr-move.mjs"), "check", "--json"],
+      { timeout: 60000, maxBuffer: 4 << 20, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
+      (err, out) => { if (err) return reject(new Error("the readiness check did not run")); try { const r = JSON.parse(String(out)); resolve({ ready: r.ready === true, fix: typeof r.fix === "string" ? r.fix : "" }); } catch { reject(new Error("the readiness check did not answer")); } })),
+    // The new app is the new identity and not this one. (The pinned certificate is checked from round M3b on.)
+    verify: async (newApp) => {
+      if (!fs.existsSync(path.join(newApp, "Contents", "Info.plist"))) throw new Error("the new app is not there");
+      const ours = bundleId(path.join(appDir, "..", "..", "..")), theirs = bundleId(newApp);
+      if (!/\.switchboard$/.test(theirs) || theirs === ours) throw new Error("the new app is not Switchboard");
+    },
+    swap: (src, dest) => require("../lib/swapinstall").swapInstall(src, dest, (from, to) => execFileSync("/usr/bin/ditto", [from, to], { timeout: 180000 }), moveLog),
+    hold: (bundle) => require("../lib/jobhold").holdJobs(bundle, { log: moveLog }),
+    spawn, save: () => saveToLeave(), exit: (c) => app.exit(c), onMoving: () => {}, log: moveLog,
+    // Healthy enough for the old app to step aside: no hook command still names it, and every hook script named is
+    // there. ("Agents reporting" joins this before a real Mac moves.)
+    healthy: () => {
+      const t = Mv.readTicket(home);
+      let s = null;
+      try { s = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch (e) { if (!e || e.code !== "ENOENT") return { ok: false, why: "Claude Code's settings file couldn't be read." }; }
+      const cmds = Mv.hookCommands(s);
+      if (t && cmds.some((c) => c.includes(t.from + "/"))) return { ok: false, why: "A hook command still names the old app." };
+      const gone = cmds.flatMap(Mv.hookScripts).find((f) => !fs.existsSync(f));
+      return gone ? { ok: false, why: `A hook's script is missing: ${path.basename(gone)}.` } : { ok: true };
+    } });
+})();
+if (move) {
+  // The kept old app, opened by hand after this Mac moved: the new app opens instead.
+  const now = move.supersededBy();
+  if (now) { try { spawn("/usr/bin/open", [now], { detached: true, stdio: "ignore" }).unref(); } catch { /* it still must not run */ } app.exit(0); }
+}
 if (isBuiltApp() && !devSnapshot.snapshotMode()) {
   // Another Switchboard is running: it gets the link and this launch quits. Unless that copy is older than the
   // display server (it can never draw again, stalelock.js): then it is ended and this launch takes the lock.
@@ -1473,27 +1516,39 @@ app.whenReady().then(async () => {
       log: (m) => console.error("app icon: " + m) });
     appIcon.start((store.get("settings") || {}).appIcon).catch(() => {}); // an install or Update dropped Finder's mark: put it back
   }
+  const jobsSet = []; // the restarter's and the no-window login job's reconcile: the move's after-start waits for them (those job files name the new app by then)
   if (!devSnapshot.snapshotMode()) {
     const job = require("./restarterjob").createRestarterJob({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), execPath: process.execPath, cfg: CONFIG.config(), uid: process.getuid(),
       run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
       files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } });
     if (!MODEL_REQ_DIR) {
       restarterJob = job;
-      restarterJob.reconcile(restarterOn()).then((r) => { if (!r.ok) { restarterError = r.error || ""; schedulePush(); } }, () => {}); // the job follows the setting (an app moved or updated gets its plist rewritten)
-    } else job.reconcile(CONFIG.restarterShadow()).catch(() => {}); // beside a lanes watchdog: only the plan-only shadow run (config restarterShadow), never the setting; off → a former shadow job removed
+      jobsSet.push(restarterJob.reconcile(restarterOn()).then((r) => { if (!r.ok) { restarterError = r.error || ""; schedulePush(); } }, () => {})); // the job follows the setting (an app moved or updated gets its plist rewritten)
+    } else jobsSet.push(job.reconcile(CONFIG.restarterShadow()).catch(() => {})); // beside a lanes watchdog: only the plan-only shadow run (config restarterShadow), never the setting; off → a former shadow job removed
   }
   if (!devSnapshot.snapshotMode()) { // start at login follows device-only mode (loginjob.js): on there, a former job removed on a Mac with a window
     const loginDeps = { home: os.homedir(), appDir: path.join(__dirname, "..", ".."), cfg: CONFIG.config(), uid: process.getuid(),
       run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
       files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } };
-    require("./loginjob").createLoginJob(loginDeps)
-      .reconcile(DEVICE_ONLY).then((r) => { if (!r.ok) console.error("link: start at login: " + r.error); }, () => {});
+    jobsSet.push(require("./loginjob").createLoginJob(loginDeps)
+      .reconcile(DEVICE_ONLY).then((r) => { if (!r.ok) console.error("link: start at login: " + r.error); }, () => {}));
     // A Mac with a window: Open at login is the user's switch (Settings › Quit and restart). The job follows the setting
     // at every start (an app that moved gets its plist rewritten; off or never chosen removes a former job).
     if (!DEVICE_ONLY) {
       openLoginJob = require("./loginjob").createLoginJob({ ...loginDeps, name: "login", flags: ["-g"] });
       openLoginJob.reconcile((store.get("settings") || {}).openAtLogin === true).then((r) => { if (!r.ok) { loginError = r.error || ""; schedulePush(); } }, () => {});
     }
+  }
+  if (move) {
+    // The move (move.js). The old app put back by the move's shell: its hook commands name it again, and the one
+    // sentence saying why is kept in move.view() (no page shows it yet). The new app at its first start: the hook
+    // commands, then the old app steps aside once healthy. Each does nothing on any other start.
+    try { move.cameBack(); } catch (e) { moveLog(`came back: ${String((e && e.message) || e).split("\n")[0]}`); }
+    Promise.allSettled(jobsSet).then(() => { try { move.afterStart(); } catch (e) { moveLog(`after start: ${String((e && e.message) || e).split("\n")[0]}`); } });
+    // The hidden flag (rehearsals only): this process's own arguments, never a second launch's. relaunch.js drops it
+    // from an Update's relaunch.
+    const moveTo = require("./move").flagApp(process.argv);
+    if (moveTo) setTimeout(() => { move.start({ newApp: moveTo }).then((r) => moveLog(`flag: ${r.ok ? "handed over" : r.error}`), (e) => moveLog(`flag: ${String((e && e.message) || e).split("\n")[0]}`)); }, 5000);
   }
   for (const [k, rec] of Object.entries(store.get("agents") || {})) if (validKey(k)) records[k] = { ...initialRecord(), ...rec };
   // Chips saved before only reply-wanted asks counted (2026-11-04) were mostly FYIs: drop them once.
@@ -2463,7 +2518,9 @@ const relaunchApp = createRelaunch({ app, spawn,
   // Only after an update a linked Mac asked for (updates.js comeback: the kept old app and its note are both there).
   // That request came in through the link door, which rides the phone server: its port answering is the new app's sign of life.
   comeback: () => { const c = updates && updates.comeback(); return c ? { ...c, port: require("./phone/server").PORT, hidden: DEVICE_ONLY } : null; },
-  save: () => { leaving = true; if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (link) link.stop(); if (phone) phone.close(); } });
+  save: () => saveToLeave() });
+// What a relaunch and the move's hand-over both do before this process ends.
+function saveToLeave() { leaving = true; if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); if (link) link.stop(); if (phone) phone.close(); }
 
 app.on("before-quit", () => { leaving = true; shots.stop(); if (chat) chat.flush(); if (store) store.flush(); fed.flush(); notes.flush(); });
 // The last window closed. Device-only: its one window is the pairing panel, and closing that never quits. A Mac with

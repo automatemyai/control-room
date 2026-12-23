@@ -24,6 +24,7 @@ test("the next app's arguments carry --cr-updated exactly once, after one relaun
   for (let i = 0; i < 3; i++) argv = ["electron", ...relaunchArgs(argv)];
   assert.deepEqual(argv, ["electron", ".", "--cr-updated"]);
   assert.deepEqual(relaunchArgs(["electron", "--cr-updated=1"]), ["--cr-updated=1", "--cr-updated"], "only the exact flag is dropped");
+  assert.deepEqual(relaunchArgs(["electron", "--cr-move-from=/tmp/Switchboard.app", "--inspect"]), ["--inspect", "--cr-updated"], "the move's rehearsal flag is for one start only");
 });
 
 test("order: save, relaunch, the detached 8 s kill -9 backstop for THIS pid, and only then exit(0)", () => {

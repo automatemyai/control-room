@@ -63,6 +63,7 @@ function holdJobs(dest, deps) {
   }
   return {
     held: held.map((h) => h.label),
+    jobs: held.map((h) => ({ label: h.label, plist: h.plist })), // the move's ticket names them, for the shell that may have to start them again
     release() {
       for (const { label, plist } of held) {
         try { d.launchctl(["bootstrap", domain, plist]); }

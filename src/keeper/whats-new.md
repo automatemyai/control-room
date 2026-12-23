@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.121
+- [everyone] More getting ready for the app becoming Switchboard under the hood: the code that will move a Mac is in the app, switched off. Nothing can start it yet, so nothing moves and there is nothing to do.
+
 ## 0.1.120
 - [everyone] More getting ready for the app becoming Switchboard under the hood: the app now looks up where its own files live in one place. Nothing moves and nothing looks different. If an agent's hooks, the phone or a sign-in act up right after this update, tell the maker through your keeper's report line.
 
