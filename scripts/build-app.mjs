@@ -51,6 +51,18 @@ fs.copyFileSync(path.join(root, "scripts/add-listen-hooks.mjs"), path.join(res, 
 // tmux somewhere else to run agents at all). MIN_MACOS is also the Info.plist's LSMinimumSystemVersion below.
 const MIN_MACOS = "26.0";
 if (!bundleTmux(out, { run, minOs: MIN_MACOS }) && process.argv.includes("--release")) throw new Error("A release needs the tmux downloads (scripts/bundle-tmux.mjs); this build could not get them.");
+// Voice dictation's speech helper (build/dictate.swift → Contents/Helpers/dictate; src/main/dictate.js runs it), built
+// for MIN_MACOS with Xcode's compiler. A release must carry it; a Mac building for itself without the compiler goes
+// without, and its app draws no mic (the state's `dictate` is false).
+const dictateOut = path.join(out, "Contents/Helpers/dictate");
+try {
+  fs.mkdirSync(path.dirname(dictateOut), { recursive: true });
+  execFileSync("xcrun", ["swiftc", "-O", "-parse-as-library", "-target", `arm64-apple-macos${MIN_MACOS}`, path.join(root, "build/dictate.swift"), "-o", dictateOut], { stdio: ["ignore", "ignore", "pipe"] });
+} catch (e) {
+  fs.rmSync(dictateOut, { force: true });
+  if (process.argv.includes("--release")) throw new Error("A release needs the speech helper (build/dictate.swift), and it did not compile: " + String((e && e.stderr) || e).slice(0, 2000));
+  console.log("No speech helper (Xcode's swiftc did not build it): this copy has no voice dictation.");
+}
 fs.copyFileSync(path.join(root, "build/icon.icns"), path.join(res, "electron.icns"));
 // The version stamp (SPEC "Updates"): the running app watches it and offers Reload or Relaunch; it never restarts itself.
 // A copy built from the shared repo (no shared.private.json: it never ships) also records where it came from, so it can
@@ -78,6 +90,8 @@ for (const [key, val] of [["CFBundleName", "Control Room"], ["CFBundleDisplayNam
 // that can never start. Keep the number equal to MIN_MACOS above and install.sh's MIN_OS (a test reads all three).
 run("plutil", ["-replace", "LSMinimumSystemVersion", "-string", "26.0", plist]);
 run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Switchboard checks whether your laptop is here and opens links on it.", plist]);
+// Voice dictation (SPEC "Voice dictation"): macOS shows this the first time the user clicks the mic.
+run("plutil", ["-replace", "NSMicrophoneUsageDescription", "-string", "Switchboard listens only while you dictate a message. The words are made on this Mac.", plist]);
 // Deep links (SPEC "Deep links"): macOS opens controlroom://… in this app. Navigation only; main checks every link.
 run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);
 // Signed by "Control Room Local" once scripts/make-signing-cert.mjs has added it (one identity across builds, so macOS keeps his

@@ -16,6 +16,7 @@ const { UUID_RE } = require("../../lib/deeplink");
 
 const MAX_JSON = 1 << 20;
 const MAX_BLOB_JSON = 72 << 20; // a 50 MB photo as base64, plus room
+const MAX_WAV_JSON = 16 << 20; // five minutes of dictation (lib/dictate.js MAX_WAV, 9.7 MB) as base64, plus room
 const MAX_COMMAND = 100000;
 const str = (v, max) => typeof v === "string" && v.length <= max;
 // A mail thread id, or null/absent for the desk.
@@ -263,6 +264,9 @@ const ROUTES = {
   // The phone's attachFile: a photo's bytes (base64 in JSON), saved like a pasted file on the Mac.
   attachBlob: { channel: "cr:attach-blob", maxBody: MAX_BLOB_JSON,
     args: (l) => (typeof l[1] === "string" ? [String(l[0] ?? ""), Buffer.from(l[1], "base64")] : null) },
+  // The phone's dictation (the user's tap on the mic, then on stop): one WAV as base64, read by this Mac's speech helper.
+  transcribe: { channel: "cr:transcribe", maxBody: MAX_WAV_JSON,
+    args: (l) => (l.length === 1 && typeof l[0] === "string" && l[0] ? [Buffer.from(l[0], "base64")] : null) },
 };
 
 module.exports = { ROUTES, MAX_JSON };

@@ -120,6 +120,7 @@ function composerHtml(k) {
     <div class="comp-row">
       ${compTools(k)}
       <span class="ctx-slot" data-ctx="${esc(k)}">${ctxSlotHtml(k)}</span>
+      ${typeof dictBtnHtml === "function" ? dictBtnHtml(k) : ""}
       ${sendButtonHtml(k)}
     </div>
   </div>`;

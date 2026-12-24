@@ -12,4 +12,7 @@ function pickTmux(fixed, deps) {
   return findBin(fixed, "tmux", deps) || (deps.isFile(own) ? own : null);
 }
 
-module.exports = { bundledTmux, pickTmux };
+// The speech helper (scripts/build-app.mjs compiles build/dictate.swift there; main/dictate.js runs it).
+const bundledDictate = (execPath) => path.resolve(path.dirname(String(execPath || "")), "..", "Helpers", "dictate");
+
+module.exports = { bundledTmux, pickTmux, bundledDictate };

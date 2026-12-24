@@ -27,7 +27,7 @@
 .lk-foot { flex: none; padding: 10px 16px 14px; text-align: center; font-size: 12px; line-height: 18px; color: var(--faint-text); }
 /* A linked chat's box (renderer.js lkFootInner): the chat composer itself, "On <Mac>" beside its Send, never Stop. */
 .lk-slot { display: contents; }
-.lk-comp .send { margin-left: 0; }
+.lk-comp .send, .lk-comp .mic { margin-left: 0; }
 .lk-on { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; font-size: 12px; line-height: 16px; color: var(--faint-text); }
 .app.lk-away .bcbtn { visibility: hidden; }
 .app.lk-away .bcpill { display: none; }

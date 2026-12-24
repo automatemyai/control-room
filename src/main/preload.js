@@ -183,6 +183,8 @@ contextBridge.exposeInMainWorld("cr", {
     if (p) return ipcRenderer.invoke("cr:attach-path", p);
     return file.arrayBuffer().then((buf) => ipcRenderer.invoke("cr:attach-blob", file.name, new Uint8Array(buf)));
   },
+  // Voice dictation (SPEC "Voice dictation"): the page's recording (a WAV's bytes) → { ok, text } | { ok: false, error }.
+  transcribe: (bytes) => ipcRenderer.invoke("cr:transcribe", bytes),
   // Screenshots (SPEC "Screenshots"), the Mac's right sidebar: the list → { items: [{ name, kind, at, kept, cloud, thumb }] };
   // shotAct(action, name, kept) for open | copy | keep | unkeep | reveal | trash | attach (→ { path }), the user's clicks;
   // shotDrag starts a native drag of that file. A bare name and Keep/ or not, never a path.

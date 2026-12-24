@@ -1122,6 +1122,7 @@ function snapshot() {
     browsersUnlisted: browsers ? browsers.unlisted() : [], // Chromes no registry entry covers: profile name, memory, age only
     emailDrafts: emailDrafts ? emailDrafts.view() : [], // Drafts waiting: ids, lanes and times only, never content
     notes: { ...notes.counts(), rev: notes.rev() }, // { mine, lanes, rev }: open counts and a change stamp only, never a note's words
+    dictate: dictate.on, // voice dictation: this Mac has its speech helper (dictate.js); false = no view draws the mic
     shots: shots.on ? { rev: shots.rev() } : null, // the Screenshots folder's change stamp only: an open tab reads the list again. null = Screenshots is off: the page draws none of it
     account: account ? account.view() : null, // emails and words only, never a sign-in
     devServers: devServers ? devServers.view() : null, // names, ports and words only: the rail's Dev servers area
@@ -1220,6 +1221,9 @@ const notes = createNotes({ file: devSnapshot.snapshotMode() ? path.join(os.tmpd
 // read or watched); the dev snapshot gets an empty folder of its own.
 const shots = createShots({ dir: devSnapshot.snapshotMode() ? path.join(os.tmpdir(), `cr-snapshot-shots-${process.pid}`) : CONFIG.screenshotsDir(),
   nativeImage, shell, clipboard, copyIn: require("./uploads").copyIn, fileId: (p) => chatFiles.idFor(p), spawn, onChange: () => schedulePush() });
+// Voice dictation (SPEC "Voice dictation"): the helper inside the app reads a recording the page made; no helper = off.
+const dictate = require("./dictate").makeDictate({ helper: require("../lib/bundled").bundledDictate(process.execPath), fs, tmpDir: os.tmpdir(),
+  execFile: require("child_process").execFile, random: () => require("crypto").randomBytes(8).toString("hex") });
 let actionsApi = null;   // actions.js, made in whenReady: Send to lane reaches the composer's own send through it
 const stateApi = createStateApi({
   snapshot, validKey, commandReader, records, schedulePush, settings: SETTINGS,
@@ -2068,7 +2072,7 @@ app.whenReady().then(async () => {
   }
   const mcpDrive = new McpDrive({ run: runTmux, session: SESSION, locks: paneLocks, status: (key) => laneStatus(key), watch: connectorsWatch });
   actionsApi = registerActions({
-    composer, cardAnswered, permit, fileId: (p) => chatFiles.idFor(p),
+    composer, cardAnswered, permit, fileId: (p) => chatFiles.idFor(p), dictate,
     answerer,
     fromApp: (e) => fromAppWindow(e, win),
     commandsOf: (key) => { try { return commandReader.list((sessionInfo.get(key) || {}).cwd || null); } catch { return null; } },

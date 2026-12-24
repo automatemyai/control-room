@@ -820,6 +820,12 @@
       try { b64 = await base64Of(file); } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
       return call("attachBlob", [file.name || "photo", b64]);
     },
+    // Voice dictation: the recording (a WAV's bytes) as base64 to the Mac in view, whose engine reads it.
+    transcribe: async (bytes) => {
+      let b64;
+      try { b64 = await base64Of(new Blob([bytes])); } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+      return call("transcribe", [b64]);
+    },
     pairPhone: notHere,
     forgetPhones: notHere,
     phones: notHere,

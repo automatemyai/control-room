@@ -17,6 +17,7 @@
 // CR_SNAPSHOT_NOTES=1 drops comment pins on a scrolling page in the viewer by real clicks, scrolls it, catches the Send (snapshot-notes.js; needs CR_SNAPSHOT_OPEN).
 // CR_SNAPSHOT_OWN=1 shoots what an agent does on its own: its notification, review findings, a plan, published pages (snapshot-own.js; needs CR_SNAPSHOT_OPEN).
 // CR_SNAPSHOT_COMPOSER=1 shoots the composer's attachments, held messages and a send during a compact (snapshot-composer.js).
+// CR_SNAPSHOT_DICTATE=1 shoots voice dictation's mic (idle, recording, transcribing; faked, no microphone), every theme, Mac and phone (snapshot-dictate.js; needs CR_SNAPSHOT_OPEN).
 // CR_SNAPSHOT_COMPACT=1 shoots the compact confirm's "already said Ready to compact" shortcut, Mac and phone (snapshot-compact.js).
 // CR_SNAPSHOT_SPACING=1 shoots the real phone page's chat and lane list at 390×844 with their spacing measured (snapshot-spacing.js).
 // CR_SNAPSHOT_OFFLINE=1 shoots the phone page losing the Mac mid-use, coming back, and the offline screen (snapshot-offline.js).
@@ -185,6 +186,12 @@ async function run(win, app, { chatFiles = null } = {}) {
   // CR_SNAPSHOT_COMPACT=1: the compact confirm's "already said Ready to compact" shortcut, Mac and phone, light and dark.
   if (process.env.CR_SNAPSHOT_COMPACT && open[0]) {
     await require("./snapshot-compact").runCompactSteps({ win, wait, shot, errors, dir, k: open[0] });
+    fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
+    return app.quit();
+  }
+  // CR_SNAPSHOT_DICTATE=1: voice dictation's mic, every state faked in the page, every theme, Mac and phone (snapshot-dictate.js).
+  if (process.env.CR_SNAPSHOT_DICTATE && open[0]) {
+    await require("./snapshot-dictate").runDictateSteps({ win, wait, errors, dir, k: open[0] });
     fs.writeFileSync(path.join(dir, "errors.txt"), errors.join("\n") || "none");
     return app.quit();
   }

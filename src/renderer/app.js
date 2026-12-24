@@ -618,6 +618,7 @@ function takeState(s) {
   aquaTake(s); smNotifyTake(s); smLoginTake(s); smAgentsTake(s); addonsTake(s); if (typeof robotsTake === "function") robotsTake(s); bvTake(s); if (typeof accountTake === "function") accountTake(s); if (typeof devsrvTake === "function") devsrvTake(s); if (typeof workflowsTake === "function") workflowsTake(s); if (typeof linkTake === "function") linkTake(s);
   if (typeof ntTake === "function") ntTake(s); // notes.js: the Mac window only
   if (typeof obTake === "function") obTake(s); // onboard.js: the Mac window only
+  if (typeof dictTake === "function") dictTake(s); // dictate.js: whether this Mac reads a recording (the mic beside Send)
   if (typeof shTake === "function") shTake(s); // shots.js: the sidebar's Screenshots tab, after ntTake (it reads nt.open)
   if (typeof lkApply === "function") lkApply(); // a linked Mac in view: its rows stand in for this Mac's (the link add-on)
 }

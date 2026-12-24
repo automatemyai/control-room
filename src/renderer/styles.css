@@ -262,6 +262,17 @@ body:not(.phone) .composer textarea { field-sizing: content; max-height: min(35v
 .send { margin-left: auto; flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); transition: background .15s; }
 .send:disabled { background: var(--line-strong); color: var(--faint-text); }
 .send[hidden] { display: none; }
+/* Voice dictation's mic, left of Send (dictate.js): a quiet icon; recording = a red dot, the time and a stop square. */
+.mic { margin-left: auto; flex: none; height: 24px; min-width: 24px; padding: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--faint-text); }
+.mic:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.mic:disabled { opacity: .45; }
+.mic + .send { margin-left: 0; }
+.mic.is-rec { padding: 0 8px; color: var(--fg); background: color-mix(in srgb, var(--red) 14%, transparent); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.mic.is-rec:hover { background: color-mix(in srgb, var(--red) 22%, transparent); }
+.mic-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: mic-pulse 1.2s ease-in-out infinite; }
+@keyframes mic-pulse { 50% { opacity: .35; } }
+.mic.is-busy { opacity: 1; }
+.mic.is-busy .spin { width: 14px; height: 14px; border-width: 2px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
 /* Busy states (his 12-09): the button that started it shows the app's one ring spinner; no text, no motion beyond it. */
 .send.is-wait:disabled { background: var(--primary); color: var(--on-primary); opacity: .6; }
 .send.is-wait .spin { width: 14px; height: 14px; border-width: 2px; }

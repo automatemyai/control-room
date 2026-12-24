@@ -423,7 +423,7 @@ const ownerOf = (d, name) => [d.stateApi, d.actionsApi, d.runApi, d.updateApi, d
 const SAMPLE = {
   snapshot: [], transcriptItems: ["A"], commands: ["A"], phoneFocus: ["A"], markRead: ["A"], markUnread: ["A"], snooze: ["A"], activity: [], phonePresence: [true, 1000], phoneScrollNote: [["A open top=0"]], setMuted: ["A", true],
   setSetting: ["alertStuck", false], send: ["A", "hello"], stop: ["A"], background: ["A"], clearBox: ["A"], clearLane: ["A"], unholdClear: ["A"], restartAgent: ["A"], reconnectTools: ["A"], setMode: ["A", "acceptEdits"], setModel: ["A", "fable"], setModelPin: ["A", true],
-  answer: ["A", "fp1", { option: 2 }], broadcast: ["wrap", "Wrap-up", ["A"]], broadcasts: [], broadcastSeen: ["b1", "A"], attachBlob: ["p.png", "AQID"],
+  answer: ["A", "fp1", { option: 2 }], broadcast: ["wrap", "Wrap-up", ["A"]], broadcasts: [], broadcastSeen: ["b1", "A"], attachBlob: ["p.png", "AQID"], transcribe: ["AQID"],
   transcriptPage: ["A", 5, 80], searchChats: ["hello"], dailyRecap: [], robots: [], robotFix: ["com.example.hvac-nightly"], outsideAsk: ["A"], emailDraft: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
   emailDraftStatus: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", false],
   emailSend: ["01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", { hash: "abc123def4567890", bodyHtml: "<p>Hi</p>", save: true }],
@@ -486,7 +486,7 @@ test("every phone route runs the very function its IPC door runs, with the same 
         if (route.oneWay) assert.equal(viaPhone.status, 204, name); else assert.deepEqual(viaPhone.json, { ok: true, from: name });
         continue;
       }
-      const ipcArgs = name === "attachBlob" ? ["p.png", new Uint8Array([1, 2, 3])] : SAMPLE[name];
+      const ipcArgs = name === "attachBlob" ? ["p.png", new Uint8Array([1, 2, 3])] : name === "transcribe" ? [new Uint8Array([1, 2, 3])] : SAMPLE[name];
       const viaIpc = await d.handlers[route.channel]({ fromApp: true }, ...ipcArgs);
       const viaPhone = await callApi(ctx, sid, name, SAMPLE[name]);
       assert.equal(calls.length, 2, name);

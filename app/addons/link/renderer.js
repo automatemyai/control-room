@@ -443,7 +443,7 @@ function lkFootInner(k) {
     <div class="comp-row">
       ${compTools(k)}
       <span class="ctx-slot" data-ctx="${esc(k)}">${typeof ctxSlotHtml === "function" ? ctxSlotHtml(k) : ""}</span>
-      <span class="lk-on">On ${esc(linkView)}</span>${lkSendBtn(k)}</div>
+      <span class="lk-on">On ${esc(linkView)}</span>${typeof dictBtnHtml === "function" ? dictBtnHtml(k) : ""}${lkSendBtn(k)}</div>
   </div>`;
 }
 // app.js and phone.js paneHtml: where This Mac's chat has its cards and composer.

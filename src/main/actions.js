@@ -25,7 +25,7 @@ const isSwitchNote = (b) => !!b && (b.kind === "switch" || /^Account switch comi
 // deps: { composer, answerer, fromApp(event), validKey, records, isRunning, transcripts, store,
 //         setLiveMode(key, mode), requestModel(key, model), dialogChanged(key), clearNeeds(key), changed()?, ipc?, pickDialog?, clearLane?(key), restartAgent?(key), reconnectTools?(key),
 //         commandsOf?(key) → the agent's slash-command list, cardAnswered?(key, "Send" | "Dismiss"),
-//         chatItems?(key) → its chat with earlier sessions (main.js) }
+//         chatItems?(key) → its chat with earlier sessions (main.js), dictate? (dictate.js: { on, transcribe(bytes) }) }
 function registerActions(deps) {
   const fileId = (p) => (deps.fileId && deps.fileId(p)) || null;
   const attached = (p) => { const id = fileId(p); return id ? { path: p, id } : { path: p }; };
@@ -297,6 +297,13 @@ function registerActions(deps) {
     attachPath: wrap(async (p) => attached(uploads.copyIn(p))),
     attachBlob: wrap(async (name, bytes) => attached(uploads.saveBlob(name, bytes))),
 
+    // ---------- voice dictation ----------
+    // A recording the page made (a WAV; lib/dictate.js) → { text }: its words, for the draft. Sends nothing to any agent.
+    transcribe: wrap(async (bytes) => {
+      if (!deps.dictate || !deps.dictate.on) throw new Error("Dictation is off on this Mac.");
+      return { text: await deps.dictate.transcribe(bytes) };
+    }),
+
     // ---------- broadcast ----------
     // onEach(key, result) (the account switch only, account.js): told as each lane's send finishes, so a lane that
     // already got the note stops showing "Sending…" while the rest are still being typed.
@@ -359,6 +366,7 @@ function registerActions(deps) {
   ipc.handle("cr:pick-files", () => api.pickFiles());
   ipc.handle("cr:attach-path", (_e, ...a) => api.attachPath(...a));
   ipc.handle("cr:attach-blob", (_e, ...a) => api.attachBlob(...a));
+  ipc.handle("cr:transcribe", (_e, ...a) => api.transcribe(...a));
   ipc.handle("cr:broadcast", (_e, ...a) => api.broadcast(...a));
   ipc.handle("cr:broadcasts", () => api.broadcasts());
   ipc.handle("cr:broadcast-seen", (_e, ...a) => api.broadcastSeen(...a));

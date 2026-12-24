@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.123
+- [everyone] New: voice dictation. A mic sits beside Send in a chat's message box, on the Mac and the phone. Tap it, talk, tap again: your words land in the box for you to edit and send. Nothing is sent by itself, and the words are made on your Mac, not sent anywhere. The Mac asks for the microphone on your first click; Esc cancels a recording.
+
 ## 0.1.122
 - [everyone] Fixed: the menu bar icon could turn white on a light menu bar and all but vanish (a Mac in Dark Mode over a light wallpaper). Its cord now follows the menu bar's real shade, and catches up within half a minute when the wallpaper changes.
 
