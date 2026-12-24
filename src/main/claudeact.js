@@ -106,8 +106,10 @@ async function waitFor(d, test) {
 
 // The pane's input box is on screen and empty (no text of the user's, no dialog or card over it): a caller that must not
 // /exit over a half-typed line (the model switch) waits until this is true. A capture that fails reads as not clear.
+// Captured WITH styling (-e): Claude Code's grey suggested reply is told from typed text only by its dim escape, and a
+// plain capture read it as text, so a pick on an idle agent waited for ever (the keeper's report 2026-12-23 9:18 PM CST).
 async function boxClear(d, pane) {
-  const scr = await d.tmux(["capture-pane", "-p", "-t", pane]).catch(() => null);
+  const scr = await d.tmux(["capture-pane", "-p", "-e", "-t", pane]).catch(() => null);
   if (scr === null) return false;
   const b = inputBox(String(scr));
   return b.found && b.empty;

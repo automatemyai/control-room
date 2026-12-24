@@ -39,7 +39,8 @@ const os = require("os");
 // The move's first start (move.js; SPEC "The move: the switch"): the new app, opened by the move's shell, takes the
 // settings in HERE, before anything of ours reads a folder. Any other start returns at once. A take-in that failed
 // has put everything back and exits non-zero: the shell then reopens the old app.
-if (!process.env.CR_SNAPSHOT) require("./move").firstStart({ home: os.homedir(), appData: app.getPath("appData"), appDir: path.join(__dirname, "..", ".."), version: app.getVersion(), exit: (c) => app.exit(c) });
+if (!process.env.CR_SNAPSHOT) require("./move").firstStart({ home: os.homedir(), appData: app.getPath("appData"), appDir: path.join(__dirname, "..", ".."), version: app.getVersion(), exit: (c) => app.exit(c),
+  refuse: (why) => dialog.showErrorBox("Switchboard", why) }); // Switchboard opened by hand on a Mac whose Control Room has not moved
 // A moved Mac keeps its settings under the new name (lib/home.js); an unmoved one is left on Electron's own choice.
 const { crHome, movedDataDir, SCHEMES } = require("../lib/home"); // the app's home folder and link schemes
 { const moved = movedDataDir(app.getPath("appData")); if (moved) app.setPath("userData", moved); }
@@ -1455,11 +1456,13 @@ const move = !isBuiltApp() || devSnapshot.snapshotMode() ? null : (() => {
     check: () => new Promise((resolve, reject) => execFile(process.execPath, [path.join(appDir, "hooks", "cr-move.mjs"), "check", "--json"],
       { timeout: 60000, maxBuffer: 4 << 20, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
       (err, out) => { if (err) return reject(new Error("the readiness check did not run")); try { const r = JSON.parse(String(out)); resolve({ ready: r.ready === true, fix: typeof r.fix === "string" ? r.fix : "" }); } catch { reject(new Error("the readiness check did not answer")); } })),
-    // The new app is the new identity and not this one. (The pinned certificate is checked from round M3b on.)
+    // The new app is this app's own new identity, signed by the certificate this build names (move.js verifyNew).
     verify: async (newApp) => {
       if (!fs.existsSync(path.join(newApp, "Contents", "Info.plist"))) throw new Error("the new app is not there");
-      const ours = bundleId(path.join(appDir, "..", "..", "..")), theirs = bundleId(newApp);
-      if (!/\.switchboard$/.test(theirs) || theirs === ours) throw new Error("the new app is not Switchboard");
+      let stamp = {};
+      try { stamp = JSON.parse(fs.readFileSync(path.join(appDir, "build.json"), "utf8")) || {}; } catch { /* no stamp: no certificate named */ }
+      require("./move").verifyNew({ ownId: bundleId(path.join(appDir, "..", "..", "..")), newId: bundleId(newApp), leaf: stamp.move && stamp.move.leaf, release: !!stamp.release, newApp,
+        codesign: (args) => execFileSync("/usr/bin/codesign", args, { stdio: "ignore", timeout: 180000 }) });
     },
     swap: (src, dest) => require("../lib/swapinstall").swapInstall(src, dest, (from, to) => execFileSync("/usr/bin/ditto", [from, to], { timeout: 180000 }), moveLog),
     hold: (bundle) => require("../lib/jobhold").holdJobs(bundle, { log: moveLog }),
@@ -1744,7 +1747,8 @@ app.whenReady().then(async () => {
               logs[key] = modelPick.logSwitch(logs[key], results[key]);
               store.set("modelSwitches", logs);
             })
-            .catch((e) => { if (String((e && e.message) || e) === WAIT) return; results[key] = { model: p.want, ok: false, at: new Date().toISOString(), error: `Couldn't restart it: ${String((e && e.message) || e)}` }; })
+            // A pane lock held for a moment (a send being typed) is a wait too, never a final "failed" (same report).
+            .catch((e) => { const why = String((e && e.message) || e); if (why === WAIT || /^busy \(/.test(why)) return; results[key] = { model: p.want, ok: false, at: new Date().toISOString(), error: `Couldn't restart it: ${String((e && e.message) || e)}` }; })
             .finally(() => { running.delete(key); dirty = true; schedulePush(); });
         }
       },

@@ -3,6 +3,8 @@
 // in the page; the next tap stops it, the Mac's speech helper reads it (window.cr.transcribe), and the words go into
 // the draft at the caret for the user to edit. Nothing is ever sent by it. Esc drops a recording unread. One recording
 // at a time. The button is drawn only when this Mac has the helper (state.dictate) and the view has a microphone API.
+// A box that is not a lane chat's (an add-on's own composer) is a host: it names its mics with
+// its own prefix and brings where a line is said and where the words go (dictHost).
 
 const DICT_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 let dictHas = false;  // main's word: this Mac can read a recording
@@ -10,6 +12,12 @@ let dictRec = null;   // the one recording: { k, phase: "ask" | "rec" | "busy", 
 
 const dictCan = () => dictHas && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
   && !!(window.AudioContext || window.webkitAudioContext) && !!window.cr && typeof window.cr.transcribe === "function";
+const dictHosts = [];
+function dictHost(prefix, h) { dictHosts.push({ prefix, h }); }
+const dictHostOf = (k) => { const x = dictHosts.find((y) => String(k).startsWith(y.prefix)); return x ? x.h : null; };
+const dictSay = (k, m) => { const h = dictHostOf(k); if (h) h.say(k, m); else say(k, m); };
+// What chat k's mic shows now, in one word ("" = no mic): a host redraws its button only when this changes.
+const dictSig = (k) => (!dictCan() ? "" : !dictRec ? "idle" : dictRec.k !== k || dictRec.phase === "ask" ? "other" : dictRec.phase);
 // app.js takeState.
 function dictTake(s) { dictHas = !!(s && s.dictate); }
 
@@ -46,7 +54,7 @@ async function dictStart(k) {
     if (!r.ctx) throw new Error("no sound context");
     r.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false });
   } catch (e) {
-    if (dictRec === r) { dictRec = null; dictDraw(); say(k, CRDictate.micError(e)); }
+    if (dictRec === r) { dictRec = null; dictDraw(); dictSay(k, CRDictate.micError(e)); }
     dictRelease(r);
     return;
   }
@@ -61,7 +69,7 @@ async function dictStart(k) {
     if (Date.now() - r.t0 >= CRDictate.MAX_MS) { dictStop(); return; }
     const t = document.querySelector(`[data-mic="${CSS.escape(k)}"] [data-mic-t]`); if (t) t.textContent = CRDictate.clock(Date.now() - r.t0);
   }, 500);
-  say(k, "");
+  dictSay(k, "");
   dictDraw();
 }
 
@@ -82,13 +90,14 @@ async function dictStop() {
   catch (e) { res = { ok: false, error: String((e && e.message) || e) }; }
   r.chunks = [];
   dictRec = null; dictDraw();
-  if (!res || !res.ok) { say(k, (res && res.error) || "Dictation did not answer."); return; }
-  if (!String(res.text || "").trim()) { say(k, "No words were heard."); return; }
+  if (!res || !res.ok) { dictSay(k, (res && res.error) || "Dictation did not answer."); return; }
+  if (!String(res.text || "").trim()) { dictSay(k, "No words were heard."); return; }
   dictInsert(k, res.text);
 }
 
 // The words into the draft where the caret is; the box keeps focus on the Mac. Never sends.
 function dictInsert(k, words) {
+  const h = dictHostOf(k); if (h) { h.insert(k, words); return; }
   const d = draft(k), ta = document.querySelector(`[data-ta="${CSS.escape(k)}"]`);
   const live = ta && ta.value === d.text;
   const out = CRDictate.insertAt(d.text, live ? ta.selectionStart : null, live ? ta.selectionEnd : null, words);
@@ -105,7 +114,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-mic]"); if (!b) return;
   e.stopPropagation();
   const k = b.dataset.mic;
-  if (typeof paneFocus === "function" && !window.CR_PHONE) paneFocus(k);
+  if (typeof paneFocus === "function" && !window.CR_PHONE && !dictHostOf(k)) paneFocus(k);
   if (dictRec && dictRec.k === k && dictRec.phase === "rec") dictStop(); else if (!dictRec) dictStart(k);
 }, true);
 document.addEventListener("keydown", (e) => {

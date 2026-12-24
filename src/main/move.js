@@ -10,6 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const M = require("../lib/move");
+const Identity = require("../lib/identity");
 const { bundleOf } = require("../addons/link/lib-setup");
 const { runsFromTempPlace } = require("../lib/onboard");
 const { backstopScript } = require("./relaunch");
@@ -19,14 +20,33 @@ const FLAG = "--cr-move-from="; // hidden, for rehearsals: the built new app to 
 const line = (e) => String((e && e.message) || e).split("\n")[0].slice(0, 200);
 
 // Before Electron is ready, first thing in main.js. An app that is not the ticket's `to` returns at once.
-// exit(code) is called only when the take-in failed: the shell then puts the old app back.
-function firstStart({ home, appData, appDir, version = "", exit, take = M.takeIn }) {
+// exit(1) is called only when the take-in failed: the shell then puts the old app back.
+// The NEW identity with no move to take in (SPEC "The move: two builds"): a Mac that never had the old app gets its
+// folders made and marked; a Mac whose old app has not moved is told so (refuse) and this app quits, exit(0).
+function firstStart({ home, appData, appDir, version = "", exit, take = M.takeIn, fresh = M.freshStart, refuse = () => {} }) {
   const bundle = bundleOf(appDir);
   if (!bundle) return { ok: true, took: false };
   let r;
   try { r = take({ home, appData, bundle, version }); } catch (e) { r = { ok: false, error: line(e) }; }
-  if (!r.ok) exit(1);
-  return r;
+  if (!r.ok) { exit(1); return r; }
+  if (r.took || Identity.ofBundle(bundle).key !== "new") return r;
+  let was;
+  try { was = fresh({ home, appData, version }); } catch { was = "unmoved"; } // folders that could not be made: never run half set up
+  if (was === "unmoved") { try { refuse(M.UNMOVED); } catch { /* it still must not run */ } exit(0); }
+  return { ...r, fresh: was };
+}
+
+// Step 3's check, by the old app: the new app is this app's own new identity (the same id prefix) and is signed by
+// the certificate this build names (build.json move.leaf, written by scripts/build-app.mjs). A release must name
+// one; a Mac that built for itself with no such certificate can only check the signature is whole.
+// codesign(args) throws when the check fails. Throws with the reason.
+function verifyNew({ ownId, newId, leaf, release, newApp, codesign }) {
+  const want = Identity.movedId(ownId);
+  if (!want || newId !== want) throw new Error("the new app is not Switchboard");
+  const req = Identity.requirement(want, leaf);
+  if (!req && release) throw new Error("this version does not know Switchboard's certificate");
+  try { codesign(["--verify", "--deep", "--strict", ...(req ? [`-R=${req}`] : []), newApp]); }
+  catch { throw new Error(req ? "the new app is not signed by Switchboard's certificate" : "the new app's signature does not check out"); }
 }
 
 // The new app named on the command line, or "" (only an absolute path to a .app).
@@ -149,4 +169,4 @@ function createMove(d) {
   return { start, afterStart, cameBack, supersededBy, view: () => said, stop: () => { timers.clearTimeout(health); health = null; } };
 }
 
-module.exports = { createMove, firstStart, flagApp, FLAG, HEALTH_EVERY_MS, HEALTH_MAX_MS };
+module.exports = { createMove, firstStart, verifyNew, flagApp, FLAG, HEALTH_EVERY_MS, HEALTH_MAX_MS };

@@ -340,10 +340,10 @@ test("the install line: https only, checked before it is copied, no sudo", () =>
   const sh = fs.readFileSync(path.join(ROOT, "install.sh"), "utf8");
   assert.match(sh, /^set -euo pipefail$/m);
   assert.ok(!/\bsudo\b(?! *\.)/.test(sh.replace(/^#.*$/gm, "")), "no sudo outside comments");
-  const order = ["shasum -a 256", "hdiutil verify", 'codesign --verify --deep --strict "$MNT', 'mv "$TMP/Control Room.app" "$APP"'].map((s) => sh.indexOf(s));
+  const order = ["shasum -a 256", "hdiutil verify", 'codesign --verify --deep --strict "$MNT', 'mv "$TMP/$NAME.app" "$APP"'].map((s) => sh.indexOf(s));
   assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), "SHA-256, image, signature, then the copy");
   // An app already there is never replaced; one that cannot open (built for a newer macOS, or damaged) stops with the remedy.
-  assert.match(sh, /\n  say "Control Room is already in Applications; left as it is\. If it won't open: \$REDO"\nelse\n/);
+  assert.match(sh, /\n  say "\$NAME is already in Applications; left as it is\. If it won't open: \$REDO"\nelse\n/);
   const there = sh.slice(sh.indexOf('if [ -d "$APP" ]; then'), sh.lastIndexOf("left as it is"));
   assert.match(there, /LSMinimumSystemVersion[\s\S]*stop "[^"]*\$REDO"[\s\S]*-x "\$APP\/Contents\/MacOS\/Electron" \]? ?\|\| stop "[^"]*\$REDO"/);
   assert.ok(!/\brm\b|\bmv\b/.test(there), "the existing app is never removed or moved by the line");
@@ -353,6 +353,10 @@ test("the install line: https only, checked before it is copied, no sudo", () =>
   assert.equal(min, "26");
   assert.equal(/^const MIN_MACOS = "(\d+)\.0";$/m.exec(fs.readFileSync(path.join(ROOT, "scripts", "build-app.mjs"), "utf8"))[1], min, "and nothing put inside the app may need a newer one");
   assert.ok(sh.indexOf("sw_vers -productVersion") > 0 && sh.indexOf("sw_vers -productVersion") < sh.indexOf("curl -fsSL -H"), "before anything is downloaded");
-  assert.match(sh, /stop "Control Room needs macOS \$MIN_OS or newer\. This Mac has macOS \$HAVE_OS\. Nothing was installed or changed\."/);
+  assert.match(sh, /stop "\$NAME needs macOS \$MIN_OS or newer\. This Mac has macOS \$HAVE_OS\. Nothing was installed or changed\."/);
   assert.match(fs.readFileSync(path.join(ROOT, "README.md"), "utf8"), /raw\.githubusercontent\.com\/automatemyai\/control-room\/main\/install\.sh/);
+  // Either identity by one word (SPEC "The move: two builds"): the old name unless `switchboard` is given, and never beside an unmoved Control Room.
+  assert.match(sh, /^NAME="Control Room"; REPO="control-room"; MODE=""$/m);
+  assert.match(sh, /switchboard\) NAME="Switchboard"; REPO="switchboard";;/);
+  assert.ok(sh.indexOf('[ -d "$DIR/Control Room.app" ] && [ ! -L "$DIR/Control Room.app" ]') > 0 && sh.indexOf('[ ! -L "$DIR/Control Room.app" ]') < sh.indexOf("curl -fsSL -H"), "refused before anything is downloaded");
 });

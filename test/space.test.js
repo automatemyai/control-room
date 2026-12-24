@@ -142,6 +142,10 @@ test("phone CSS: the composer is one column of explicit rows (lock, note, sugges
   assert.match(flushCss, /\.lock-slot\.full \.lockbar > span \{ white-space: normal; \}/);
   for (const f of ["phone/phone.css", "addons/flush/flush.css", "renderer/styles.css", "renderer/compose.js", "phone/phone.js", "addons/flush/renderer.js"]) assert.doesNotMatch(read(f), /lock-acts|data-send-anyway|data-send-free/, f);
   assert.match(block, /\.phone \.composer:has\(\.send\[hidden\]\) textarea/, "a held lane's draft takes Send's column");
+  // The mic is the one thing inside the draft's pill (his 2026-12-24 7:29 AM CST): the draft's own cell, its right end, and the draft keeps room for it.
+  assert.match(block, /\.phone \.comp-row > \.mic \{ grid-row: 5; grid-column: 2; justify-self: end; align-self: end;/);
+  assert.match(block, /\.phone \.composer:has\(\.mic\) textarea \{ padding-right: 46px; \}/);
+  assert.match(block, /\.phone \.composer:has\(\.mic\.is-rec\) textarea \{ padding-right: 108px; \}/);
   assert.match(css, /\.phone \.log-wrap \{ min-height: var\(--log-min, calc\(var\(--vvh\) \/ 3\)\); \}/);
   assert.match(css, /\.phone \.ask-slot:not\(:empty\) \{ min-height: calc\(var\(--vvh\) \* \.2\); \}/);
   // The old auto-placed rows and the hover-only remove x are gone.

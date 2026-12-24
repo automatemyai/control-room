@@ -25,7 +25,7 @@ const FEED_MS = 30 * 1000;
 const DOWNLOAD_MS = 20 * 60 * 1000;
 const TOOL_MS = 5 * 60 * 1000;
 const MAX_BYTES = 1024 * 1024 * 1024;
-const APP_NAME = "Control Room.app";
+const { ofBundle } = require("../lib/identity"); // the disk image must hold THIS app's own name (either identity updates only itself)
 
 // "1.2.3" or "v1.2.3" → [1, 2, 3]; anything else → null.
 function parseVersion(v) {
@@ -153,8 +153,8 @@ function createRelease({ stamp, bundle, feed = "", workDir = path.join(crHome(os
       fs.mkdirSync(mount);
       await exec("hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount, dmg]);
       attached = true;
-      const app = path.join(mount, APP_NAME);
-      if (!fs.existsSync(app)) throw new Error("the disk image holds no " + APP_NAME);
+      const appName = ofBundle(bundle).app, app = path.join(mount, appName);
+      if (!fs.existsSync(app)) throw new Error("the disk image holds no " + appName);
       await exec("codesign", ["--verify", "--deep", "--strict", app]);
       const idOf = async (b) => (await exec("plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", path.join(b, "Contents", "Info.plist")])).stdout.trim();
       const [newId, oldId] = [await idOf(app), await idOf(bundle)];

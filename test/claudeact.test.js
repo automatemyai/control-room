@@ -123,6 +123,16 @@ test("boxClear (fix 2, the model switch's gate): only an on-screen, empty box is
   assert.equal(await CA.boxClear(at(`x\n${RULE}\n${E}[39m❯ half-typed\n${RULE}\n  ⏵⏵ auto mode on\n`), "%1"), false);
   assert.equal(await CA.boxClear(at(" Do you want to proceed?\n ❯ 1. Yes\n   2. No\n"), "%1"), false);
   assert.equal(await CA.boxClear({ tmux: async () => { throw new Error("no pane"); } }, "%1"), false);
+  // Claude Code's grey suggested reply is dim text, not the user's: the box is clear, and the capture must keep styling.
+  let asked = null;
+  const dim = { tmux: async (args) => { asked = args; return args.includes("-e") ? `x\n${RULE}\n${E}[39m❯ ${E}[2mrun the tests${E}[22m\n${RULE}\n  ⏵⏵ auto mode on\n` : `x\n${RULE}\n❯ run the tests\n${RULE}\n  ⏵⏵ auto mode on\n`; } };
+  assert.equal(await CA.boxClear(dim, "%1"), true);
+  assert.deepEqual(asked, ["capture-pane", "-p", "-e", "-t", "%1"]);
+});
+
+test("the model switch waits out a busy pane lock, as it waits on a box that is not clear", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "main", "main.js"), "utf8");
+  assert.match(src, /if \(why === WAIT \|\| \/\^busy \\\(\/\.test\(why\)\) return;/);
 });
 
 // Start yourself over (SPEC "Restart agent" › Start yourself over): the same line without --resume, both pane shapes.

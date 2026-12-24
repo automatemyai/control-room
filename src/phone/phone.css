@@ -447,15 +447,17 @@ body.phone { background: var(--bg); font-size: 15px; line-height: 20px; -webkit-
   background: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
 .phone .composer textarea { grid-row: 5; grid-column: 2; margin-top: 6px; min-height: 44px; max-height: none; padding: 10px 14px; box-sizing: border-box; border-radius: 22px;
   border: .5px solid var(--line-strong); background: var(--panel); font-size: 16px; line-height: 21px; user-select: text; }
-/* Voice dictation's mic (dictate.js): its own column between the draft and Send, only when there is a mic; nothing layered. */
-.phone .composer:has(.mic) { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
-.phone .comp-row > .mic { grid-row: 5; grid-column: 3; margin: 6px 0 0; height: 44px; min-width: 40px; border-radius: 22px; }
+/* Voice dictation's mic (dictate.js): INSIDE the draft's pill, at its right end on its last row, as in Messages (his
+   2026-12-24 7:29 AM CST: "inside the text pill"; before, a column of its own between the draft and Send). It shares the
+   draft's grid cell, and the draft keeps that much room on its right, so no text ever runs under it. */
+.phone .composer:has(.mic) textarea { padding-right: 46px; }
+.phone .composer:has(.mic.is-rec) textarea { padding-right: 108px; }
+.phone .comp-row > .mic { grid-row: 5; grid-column: 2; justify-self: end; align-self: end; margin: 0; height: 44px; min-width: 44px; border-radius: 22px; } /* after the draft in the page, so it paints over it with no stacking rule */
 .phone .comp-row > .mic svg { width: 20px; height: 20px; }
-.phone .comp-row > .mic.is-rec { padding: 0 12px; gap: 7px; font-size: 14px; line-height: 19px; }
+.phone .comp-row > .mic.is-rec { margin: 0 4px 4px 0; height: 36px; padding: 0 10px; gap: 6px; font-size: 14px; line-height: 19px; }
 .phone .comp-row > .mic.is-rec svg { width: 14px; height: 14px; }
-.phone .composer:has(.mic) .comp-row > .send { grid-column: 4; }
-/* No Send button at all (hidden): the draft takes its column. */
-.phone .composer:has(.send[hidden]) textarea { grid-column: 2 / -1; }
+/* No Send button at all (hidden): the draft takes its column, and the mic stays at the pill's right end. */
+.phone .composer:has(.send[hidden]) textarea, .phone .composer:has(.send[hidden]) .comp-row > .mic { grid-column: 2 / -1; }
 .phone .comp-row > .send { grid-row: 5; grid-column: 3; width: 44px; height: 44px; margin: 0; background: var(--primary); color: var(--on-primary); }
 .phone .comp-row > .send:disabled { background: var(--line-strong); color: var(--faint-text); }
 .phone .comp-row > .send.is-stop:disabled { background: var(--primary); color: var(--on-primary); opacity: .5; }

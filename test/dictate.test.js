@@ -138,6 +138,20 @@ test("the helper lives beside tmux in the app, is built with it, and both pages 
   assert.doesNotMatch(page, /sendDraft|pressSend|window\.cr\.send\b/);
 });
 
+test("the Inbox page's box has the same mic: a host with its own names, its own message row and its own draft", () => {
+  const page = read("src", "renderer", "dictate.js"), inbox = read("src", "addons", "desk", "page-inboxview.js");
+  // Every line the mic says goes through the host's door, never straight to a lane chat's say().
+  assert.equal((page.match(/[^.\w]say\(k,/g) || []).length, 1, "only dictSay itself calls say(k, …)");
+  assert.match(page, /const h = dictHostOf\(k\); if \(h\) \{ h\.insert\(k, words\); return; \}/);
+  assert.match(inbox, /dictHost\(IV_MIC, \{ say: .*insert: ivMicInsert \}\)/);
+  assert.match(inbox, /send\.insertAdjacentHTML\("beforebegin", dictBtnHtml\(mk\)\)/);
+  assert.match(inbox, /if \(have === sig\) return;/); // never swapped under a press
+  assert.match(inbox, /if \(dictRec\.k !== IV_MIC \+ \(k \|\| ""\)\) dictCancel\(\);/); // the box moved on: dropped unread
+  // The words only ever go into the draft: the mic's code never reaches the Inbox's send.
+  const mic = inbox.slice(inbox.indexOf("const IV_MIC"), inbox.indexOf("function ivDrawComp()"));
+  assert.ok(mic.length > 200); assert.doesNotMatch(mic, /ivSend|inboxSay/);
+});
+
 // The real helper on a spoken file the Mac makes itself (`say`): no microphone. Skipped where Xcode's compiler, `say`
 // or the on-device model is missing.
 test("the real helper reads a spoken file", { timeout: 180000 }, async (t) => {

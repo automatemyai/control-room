@@ -8,6 +8,12 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.124
+- [everyone] On the phone, the mic now sits inside the message box, at its right end, where other chat apps put it. Before, it stood outside the box beside Send.
+- [everyone] Fixed: picking a model for an idle agent could sit on "Switching to…" for ever when Claude Code was showing a grey suggested reply in the message box; the suggestion was read as your own typing. And a pick made while a message was being sent now waits its turn instead of saying the switch failed.
+- [everyone] Voice dictation: the Inbox page's message box now has the mic too, on the Mac and the phone. It works as in a chat: tap, talk, tap again, and your words land in the box to edit and send.
+- [everyone] More getting ready for the app becoming Switchboard under the hood: each version is now also made as Switchboard, at its own download address, and this app knows how to check that a Switchboard it is handed is the real one. Nothing can start a move yet, so nothing moves and there is nothing to do.
+
 ## 0.1.123
 - [everyone] New: voice dictation. A mic sits beside Send in a chat's message box, on the Mac and the phone. Tap it, talk, tap again: your words land in the box for you to edit and send. Nothing is sent by itself, and the words are made on your Mac, not sent anywhere. The Mac asks for the microphone on your first click; Esc cancels a recording.
 

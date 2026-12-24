@@ -145,6 +145,23 @@ function takeIn({ home, appData, bundle, version = "", alive = pidAlive, now = D
   }
 }
 
+// ---------- a new-identity app started with no move under way (SPEC "The move: two builds") ----------
+// → "moved"    a mark is there: this Mac moved, or was set up as Switchboard. Nothing to do.
+//   "unmoved"  the old app's folders are here and unmarked: this app must not run over them (the caller says so and quits).
+//   "fresh"    a Mac that never had the old app: both folders are made under their new names and marked, so every
+//              caller of lib/home.js gets them from this first start on.
+// An unmarked folder already under a new name is some other program's: set aside, never deleted, as in takeIn.
+function freshStart({ home, appData, version = "", now = Date.now }) {
+  const newHome = newHomeOf(home), newData = path.join(appData, H.NEW_DATA);
+  if (fs.existsSync(path.join(newHome, H.MARK)) || fs.existsSync(path.join(newData, H.MARK))) return "moved";
+  if (lst(oldHomeOf(home)) || lst(path.join(appData, H.OLD_DATA))) return "unmoved";
+  for (const dir of [newData, newHome]) if (lst(dir)) fs.renameSync(dir, `${dir}.before-move-${now()}`);
+  const mark = JSON.stringify({ from: "", at: now(), version: String(version) }) + "\n";
+  for (const dir of [newData, newHome]) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(dir, H.MARK), mark, { mode: 0o600 }); }
+  return "fresh";
+}
+const UNMOVED = "This Mac still has Control Room and its settings. Open Control Room: it becomes Switchboard from there, keeping everything. Switchboard will now quit.";
+
 // ---------- steps 6 and R: the detached shell ----------
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const reEsc = (s) => String(s).replace(/[.[\]{}()*+?^$|\\]/g, "\\$&");
@@ -220,4 +237,4 @@ function settleOld({ home, from, to }) {
 }
 
 module.exports = { TICKET, BACK, BACKUPS, OLD_APP, NEW_APP, EXIT_S, ANSWER_S, FRESH_MS, SKIP, ticketFile, backFile, validTicket, readTicket, writeTicket,
-  dropTicket, copyOwn, backup, mergeStray, takeIn, shellScript, repointHooks, hookCommands, hookScripts, settleOld, pidAlive };
+  dropTicket, copyOwn, backup, mergeStray, takeIn, freshStart, UNMOVED, shellScript, repointHooks, hookCommands, hookScripts, settleOld, pidAlive };

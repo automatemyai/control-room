@@ -1,4 +1,5 @@
 // Builds "Control Room.app" from the local Electron runtime and copies it into /Applications.
+// `--identity new --no-install` builds the app's other identity, dist/Switchboard.app, from the same files (src/lib/identity.js).
 // Run with `npm run install-app` after each finished step; the running app shows "New version ready" and he
 // relaunches from that pill (SPEC "Updates").
 // (electron-packager dies silently while extracting on this Mac, so the bundle is assembled by hand.)
@@ -15,17 +16,22 @@ import Addons from "../src/main/addons.js";
 import AppId from "../src/lib/appid.js";
 import { createRequire as homeRequire } from "node:module";
 const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the app's home folder (src/lib/home.js)
+const Identity = homeRequire(import.meta.url)("../src/lib/identity.js"); // the app's two identities
 
 const root = path.resolve(import.meta.dirname, "..");
-const out = path.join(root, "dist", "Control Room.app");
-const dest = "/Applications/Control Room.app";
+// Which identity this build is: its folder name, its id's last part and its certificate (SPEC "The move: two builds").
+const ID = Identity.pick(process.argv);
+const out = path.join(root, "dist", ID.app);
+const dest = "/Applications/" + ID.app;
+// The new identity reaches a Mac only through the move (src/main/move.js), never by this script's install.
+if (ID.key === "new" && !process.argv.includes("--no-install")) throw new Error("--identity new builds with --no-install: a Mac gets Switchboard through the move.");
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 // The user's config, read once: the app ids' prefix (lib/appid.js) and, after install, the add-ons list. Unreadable = {}.
 // A release build (scripts/release.mjs passes --release) reads no config: the download carries the neutral ids.
 let cfg = {}, cfgRead = false;
 if (!process.argv.includes("--release")) try { cfg = JSON.parse(fs.readFileSync(path.join(crHome(os.homedir()), "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
 const idPrefix = AppId.appIdPrefix(cfg);
-const URL_TYPES = [{ CFBundleURLName: `${idPrefix}.controlroom.link`, CFBundleURLSchemes: ["controlroom", "switchboard"] }]; // both names read (src/lib/home.js SCHEMES)
+const URL_TYPES = [{ CFBundleURLName: `${idPrefix}.${ID.id}.link`, CFBundleURLSchemes: ["controlroom", "switchboard"] }]; // both names read (src/lib/home.js SCHEMES)
 
 // Electron 45+ has no install script: `npm install` leaves its runtime undownloaded until first use, so a fresh
 // checkout has no Electron.app to copy. Its own install.js fetches it, and exits at once when it is already there.
@@ -75,13 +81,17 @@ if (process.argv.includes("--release")) {
 } else if (!fs.existsSync(path.join(root, "shared.private.json"))) {
   try { stamp.source = { dir: root, commit: execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() }; } catch { /* not a git checkout: no source */ }
 }
+// An old-identity build names the certificate the app it moves to must be signed by (src/main/move.js checks it): a
+// release carries the pinned one; a Mac building for itself carries its own "Switchboard Local", or none ("").
+const certLeaf = (name) => { try { const m = /SHA-1 hash: ([0-9A-F]{40})/i.exec(execFileSync("security", ["find-certificate", "-c", name, "-Z"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); return m ? m[1].toLowerCase() : ""; } catch { return ""; } };
+if (ID.key === "old") stamp.move = { leaf: process.argv.includes("--release") ? Identity.NEW_LEAF : certLeaf(Identity.NEW.cert) };
 fs.writeFileSync(path.join(res, "app/build.json"), JSON.stringify(stamp));
 
 const plist = path.join(out, "Contents/Info.plist");
 // The version Finder's Get Info shows is Control Room's own (package.json), not the Electron runtime's.
 const appVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
-for (const [key, val] of [["CFBundleName", "Control Room"], ["CFBundleDisplayName", "Control Room"],
-  ["CFBundleIdentifier", `${idPrefix}.controlroom`], ["CFBundleShortVersionString", appVersion], ["CFBundleVersion", appVersion]]) {
+for (const [key, val] of [["CFBundleName", ID.name], ["CFBundleDisplayName", ID.name],
+  ["CFBundleIdentifier", `${idPrefix}.${ID.id}`], ["CFBundleShortVersionString", appVersion], ["CFBundleVersion", appVersion]]) {
   run("plutil", ["-replace", key, "-string", val, plist]);
 }
 // Local Network (SPEC "Links"): reaching the laptop (its SSH port, then ssh) needs his Allow in Privacy › Local Network.
@@ -94,9 +104,9 @@ run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Switchb
 run("plutil", ["-replace", "NSMicrophoneUsageDescription", "-string", "Switchboard listens only while you dictate a message. The words are made on this Mac.", plist]);
 // Deep links (SPEC "Deep links"): macOS opens controlroom://… in this app. Navigation only; main checks every link.
 run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);
-// Signed by "Control Room Local" once scripts/make-signing-cert.mjs has added it (one identity across builds, so macOS keeps his
-// keychain Always Allow); ad hoc otherwise.
-const signId = process.env.CR_ADHOC ? "-" : (() => { try { execFileSync("security", ["find-certificate", "-c", "Control Room Local"], { stdio: "ignore" }); return "Control Room Local"; } catch { return "-"; } })();
+// Signed by the identity's own certificate ("Control Room Local" or "Switchboard Local") once scripts/make-signing-cert.mjs
+// has added it (one identity across builds, so macOS keeps his keychain Always Allow); ad hoc otherwise.
+const signId = process.env.CR_ADHOC ? "-" : (() => { try { execFileSync("security", ["find-certificate", "-c", ID.cert], { stdio: "ignore" }); return ID.cert; } catch { return "-"; } })();
 run("codesign", ["--force", "--deep", "--sign", signId, out]);
 
 if (!process.argv.includes("--no-install")) {
