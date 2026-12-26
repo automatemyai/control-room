@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.126
+- [self-clear] Fixed: Claude Code's grey suggested reply in an agent's message box was read as typed text, so a clear waited on "the input box has text" and gave up after 10 minutes. A box holding only the suggestion now reads as empty.
+
 ## 0.1.125
 - [self-clear] Fixed: after an agent cleared itself, the message that starts it again was sometimes typed into its box but never sent, so the agent sat idle while the log said it was woken. The app now checks the box and presses Enter again until the message has gone, and says so plainly when it could not. When a clear waits because the box has text, the log now says whether that text is one of the app's own unsent lines.
 

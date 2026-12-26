@@ -164,6 +164,14 @@ test("inputEmpty / plainScreen: a dim suggestion is empty, typed text is not", (
   assert.equal(S.inputEmpty(dim), false);
   assert.equal(S.inputEmpty(S.plainScreen(dim)), true);
   assert.equal(S.plainScreen("\x1b[1mbold\x1b[0m"), "bold");
+  // tmux's real shape: the reset starts the NEXT row, so the dim run spans the line break (it must stay a break).
+  const grey = "\x1b[38;5;244m";
+  const real = `${grey}${rule}\x1b[0m\n❯ \x1b[2mTry "fix the bug"\n\x1b[0m${grey}${rule}\x1b[0m`;
+  assert.equal(S.plainScreen(real), `${rule}\n❯ \n${rule}`);
+  assert.equal(S.inputEmpty(S.plainScreen(real)), true);
+  const wrapped = `${grey}${rule}\x1b[0m\n❯ \x1b[2mTry "fix the bug that\n  spans two rows"\n\x1b[0m${grey}${rule}\x1b[0m`;
+  assert.equal(S.inputEmpty(S.plainScreen(wrapped)), true, "a suggestion wrapped onto a second row");
+  assert.equal(S.inputEmpty(S.plainScreen(`${rule}\n❯ typed\x1b[2m ghost\n\x1b[0m${rule}`)), false, "typed text before a dim run is still text");
 });
 
 test("holdsOwn / boxKind / promptSince: a typed line whose Enter was lost is still ours in the box", () => {

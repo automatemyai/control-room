@@ -217,7 +217,11 @@ function lastHuman(lines) {
 }
 
 // Screen text without Claude Code's dim prompt suggestion, then without styling (needs capture-pane -e).
-const plainScreen = (s) => String(s).replace(/\x1b\[2m[^\x1b]*(?:\x1b\[(?:0|22)m)?/g, "").replace(/\x1b\[[0-9;]*m/g, "");
+// The dim run's LINE BREAKS stay: tmux puts the reset at the start of the NEXT row ("❯ ESC[2m<suggestion>\nESC[0m…────"),
+// so dropping the break joined the rule to the ❯ row and an empty box read as typed text (a keeper report 2026-12-26,
+// Claude Code 2.1.356: a self-clear gave up after 10 minutes on a box holding only the suggestion). A suggestion that
+// wraps keeps its rows' breaks the same way, each row left blank.
+const plainScreen = (s) => String(s).replace(/\x1b\[2m[^\x1b]*(?:\x1b\[(?:0|22)m)?/g, (m) => m.replace(/[^\n]/g, "")).replace(/\x1b\[[0-9;]*m/g, "");
 
 // The input box is empty: never type over something the user is writing.
 function inputEmpty(screen) {
