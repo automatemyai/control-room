@@ -229,6 +229,38 @@ function inputEmpty(screen) {
   return true;
 }
 
+// The box's rows (the ❯ row and those under it, down to the rule), trimmed; [] when no box is on screen.
+function boxRows(screen) {
+  const lines = String(screen).split("\n");
+  let i = -1;
+  for (let j = lines.length - 1; j >= 0; j--) if (lines[j].startsWith("❯")) { i = j; break; }
+  if (i < 0) return [];
+  const rows = [lines[i].slice(1).trim()];
+  for (let j = i + 1; j < lines.length && !lines[j].startsWith("─"); j++) rows.push(lines[j].trim());
+  return rows;
+}
+// The box still holds a line this run typed, unsent (an Enter sent right after the text can be lost: a keeper report
+// 2026-12-26, 5 of about 112 clears on one Mac logged "woken" with the wake line still in the box). Judged by the
+// box's first row against the typed text's first line; a narrow pane wraps the row, so either may be the shorter.
+function holdsOwn(screen, text) {
+  const first = String(text).split("\n")[0].trim(), row = boxRows(screen)[0] || "";
+  return row.length >= 8 && first.length >= 8 && (first.startsWith(row) || row.startsWith(first));
+}
+// What kind of text holds a clear, for the run log; never the text itself (it may be the user's).
+function boxKind(screen) {
+  const row = boxRows(screen)[0] || "";
+  return /^\[(?:Control Room|Switchboard) · /.test(row) ? "one of the app's own lines, unsent" : "other text";
+}
+// A prompt reached this session since then (any sender: the wake line's own counts).
+function promptSince(lines, sid, sinceIso) {
+  for (const l of lines) {
+    let e;
+    try { e = JSON.parse(l); } catch { continue; }
+    if (e && e.session_id === sid && e.event === "UserPromptSubmit" && e.ts >= sinceIso) return true;
+  }
+  return false;
+}
+
 // A reason to refuse outright, or null. Loop guard: a note rewritten since the last self-clear.
 function clearRefusal({ agent, note, lastClearMs, noteMs = 0 }) {
   if (!agent) return "this pane has no agent name";
@@ -424,6 +456,6 @@ module.exports = {
   steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
   DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, crWakeLine, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, clearRefusal, refusedLine, crRefusedLine, heldForNote, alreadyLine, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
+  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, boxRows, holdsOwn, boxKind, promptSince, clearRefusal, refusedLine, crRefusedLine, heldForNote, alreadyLine, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

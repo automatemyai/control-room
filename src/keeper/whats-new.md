@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.125
+- [self-clear] Fixed: after an agent cleared itself, the message that starts it again was sometimes typed into its box but never sent, so the agent sat idle while the log said it was woken. The app now checks the box and presses Enter again until the message has gone, and says so plainly when it could not. When a clear waits because the box has text, the log now says whether that text is one of the app's own unsent lines.
+
 ## 0.1.124
 - [everyone] On the phone, the mic now sits inside the message box, at its right end, where other chat apps put it. Before, it stood outside the box beside Send.
 - [everyone] Fixed: picking a model for an idle agent could sit on "Switching to…" for ever when Claude Code was showing a grey suggested reply in the message box; the suggestion was read as your own typing. And a pick made while a message was being sent now waits its turn instead of saying the switch failed.

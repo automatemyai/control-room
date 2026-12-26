@@ -166,6 +166,24 @@ test("inputEmpty / plainScreen: a dim suggestion is empty, typed text is not", (
   assert.equal(S.plainScreen("\x1b[1mbold\x1b[0m"), "bold");
 });
 
+test("holdsOwn / boxKind / promptSince: a typed line whose Enter was lost is still ours in the box", () => {
+  const rule = "─".repeat(20), wake = S.crWakeLine({ who: "H", note: "/n/h.md" });
+  const held = `❯ old message\n${rule}\n❯ [Control Room · automatic: Cleared]\n  You are H. Your handoff note is /n/h.md: read it\n${rule}`;
+  assert.equal(S.holdsOwn(held, wake), true);
+  assert.equal(S.holdsOwn(`${rule}\n❯ [Control Room · autom\n  atic: Cleared]\n${rule}`, wake), true, "a wrapped first row");
+  assert.equal(S.holdsOwn(`❯ [Control Room · automatic: Cleared]\n${rule}\n❯ \n${rule}`, wake), false, "sent: only the transcript shows it");
+  assert.equal(S.holdsOwn(`${rule}\n❯ my own words\n${rule}`, wake), false);
+  assert.equal(S.holdsOwn(`${rule}\n❯ [\n${rule}`, wake), false, "too short to call ours");
+  assert.equal(S.holdsOwn("no prompt here", wake), false);
+  assert.match(S.boxKind(held), /own lines, unsent/);
+  assert.equal(S.boxKind(`${rule}\n❯ my own words\n${rule}`), "other text");
+  const ev = (o) => JSON.stringify(o);
+  const lines = [ev({ session_id: "new", event: "UserPromptSubmit", ts: "2026-12-26T10:00:05Z" }), "junk", ev({ session_id: "new", event: "Stop", ts: "2026-12-26T10:00:09Z" })];
+  assert.equal(S.promptSince(lines, "new", "2026-12-26T10:00:00Z"), true);
+  assert.equal(S.promptSince(lines, "new", "2026-12-26T10:00:06Z"), false, "a Stop is not a prompt");
+  assert.equal(S.promptSince(lines, "other", "2026-12-26T10:00:00Z"), false);
+});
+
 test("lockHolder: a live pid that is not ours", () => {
   const alive = (p) => p === 42;
   assert.equal(S.lockHolder("42\n", alive, 1), 42);

@@ -116,6 +116,25 @@ function noteCheck(agent, r) {
 // A labelled line: its line breaks typed as C-j (a new line in the box, never Enter), then one Enter.
 function type(pane, text) { String(text).split("\n").forEach((l, i) => { if (i) tmux("send-keys", "-t", pane, "C-j"); if (l) tmux("send-keys", "-t", pane, "-l", "--", l); }); tmux("send-keys", "-t", pane, "Enter"); }
 
+// type(), then make sure it was sent: that one Enter can be lost, and the line then sits in the box for good (the agent
+// never woken, and its next clear held by "the input box has text"). While the box still holds our own line, press
+// Enter again (4 at most). landed(): the session got a prompt. → "prompt" | "gone" (box no longer ours) | "stuck".
+async function typeSure(pane, text, landed = () => false) {
+  type(pane, text);
+  for (let i = 0; i < 4; i++) {
+    await sleep(1500);
+    if (landed()) return "prompt";
+    let screen = null;
+    try { screen = screenOf(pane); } catch {}
+    if (screen === null) continue;
+    if (!S.holdsOwn(screen, text)) { await sleep(1500); return landed() ? "prompt" : "gone"; }
+    tmux("send-keys", "-t", pane, "Enter");
+  }
+  await sleep(1500);
+  if (landed()) return "prompt";
+  try { return S.holdsOwn(screenOf(pane), text) ? "stuck" : "gone"; } catch { return "gone"; }
+}
+
 // "/clear" opens the slash menu; an Enter sent in the same instant can be lost.
 async function typeSlash(pane, text) {
   tmux("send-keys", "-t", pane, "-l", text);
@@ -133,7 +152,7 @@ async function tellPane(pane, sid, text, pid = 0) {
     const r = record(pane, pid);
     let screen = "";
     try { screen = screenOf(pane); } catch {}
-    if (r && r.sessionId === sid && (r.status === "idle" || r.status === "shell") && S.inputEmpty(screen)) return type(pane, text);
+    if (r && r.sessionId === sid && (r.status === "idle" || r.status === "shell") && S.inputEmpty(screen)) return typeSure(pane, text);
     await sleep(2000);
   }
 }
@@ -181,6 +200,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
       r = record(pane, r0.pid);
       wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: S.inputEmpty(screen), turn: S.lastTurn(events(), sid) });
       if (!wait) break;
+      if (wait === "the input box has text") wait += ` (${S.boxKind(screen)})`;
     }
     idleSince = !flushWait && r && S.quiet(r.status, S.lastTurn(events(), sid)) ? idleSince || Date.now() : 0;
     if (Date.now() - saidAt >= 60_000) {
@@ -213,7 +233,13 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
     try { screen = screenOf(pane); } catch {}
     const atPrompt = r && (r.status === "idle" || r.status === "shell" || (r.status === "busy" && S.noPromptSince(events(), fresh, sentIso)));
     if (S.heSpokeSince(events(), fresh, sentIso)) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (user already spoke, not woken)`), 0;
-    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) { type(pane, S.crWakeLine({ who: windowOf(pane), note: notePath(agent, r0), dir: (projectOf(r0) || {}).dir || r0.cwd, waiting })); return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken${waiting ? " (the user was waiting)" : ""}`), 0; }
+    if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) {
+      // "woken" is said only once the line is out of the box; a prompt event in the fresh session is the proof.
+      const typedIso = new Date(Date.now() - 2000).toISOString();
+      const how = await typeSure(pane, S.crWakeLine({ who: windowOf(pane), note: notePath(agent, r0), dir: (projectOf(r0) || {}).dir || r0.cwd, waiting }), () => S.promptSince(events(), fresh, typedIso));
+      if (how === "stuck") return console.log(`CLEARED ${agent} ${sid} -> ${fresh}; NOT woken (the wake line was typed and is still in the input box after 4 more Enters)`), 1;
+      return console.log(`CLEARED ${agent} ${sid} -> ${fresh}, woken${waiting ? " (the user was waiting)" : ""}${how === "gone" ? " (the line left the box; no prompt event seen yet)" : ""}`), 0;
+    }
   }
   return console.log(`CLEARED ${agent} ${sid} -> ${fresh}; NOT woken (pane never idle with an empty input box)`), 1;
 }
