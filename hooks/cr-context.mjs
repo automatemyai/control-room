@@ -119,7 +119,7 @@ export function updateWaitFor(input, env = process.env) {
 export const RUN_HINT = "Control Room: to give the user a command to run, put it alone in a fenced ```bash block (one command " +
   "per block; quote any path with a space). Control Room shows a Run button on it; inline `code` gets Copy only. " +
   "A run may ask him for input: end the prompt with `:` or `?` and he gets an answer box (one line, 200 characters); " +
-  "for a secret use `read -rs -p \"<what> (secret): \" VAR` and he gets a hidden box.";
+  "for a secret use `read -rs \"VAR?<what> (secret): \"` and he gets a hidden box (runs are zsh: `read -p` fails there).";
 export function runHintFor(input, env = process.env) {
   if (!input || (input.hook_event_name || "UserPromptSubmit") !== "UserPromptSubmit" || !env.TMUX_PANE) return null;
   const sid = input.session_id;

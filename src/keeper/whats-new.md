@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.129
+- [phone] The phone app you add from a Mac's pairing code now gets the dark icon on the Home Screen. A phone that already has the app keeps its icon until you remove the app and add it again.
+
 ## 0.1.128
 - [phone] Fixed: the phone app you add from a Mac's pairing code got an old icon on the Home Screen. It now gets the app's real icon. A phone that already has the app keeps the old one until you remove it and add it again.
 - [everyone] On the phone, the keyboard should no longer offer to fill in a contact while you type a message to an agent.

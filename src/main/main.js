@@ -36,6 +36,11 @@ const { app, BrowserWindow, ipcMain, screen, shell, clipboard, powerMonitor, saf
 require("./snapshot-guard").install({ dialog, exit: (code) => app.exit(code) });
 const path = require("path");
 const os = require("os");
+// A rehearsal of the move on a scratch home (lib/rehearsal.js; CR_REHEARSAL): its own port, its own tmux servers, no
+// link schemes, launchd left alone. Read first: a switch that is not whole ends this start before anything is touched.
+const REHEARSAL = require("../lib/rehearsal").read();
+if (REHEARSAL.refused) { console.error("rehearsal: " + REHEARSAL.refused); process.exit(1); }
+if (REHEARSAL.on) { require("fs").mkdirSync(REHEARSAL.tmuxDir, { recursive: true, mode: 0o700 }); process.env.TMUX_TMPDIR = REHEARSAL.tmuxDir; }
 // The move's first start (move.js; SPEC "The move: the switch"): the new app, opened by the move's shell, takes the
 // settings in HERE, before anything of ours reads a folder. Any other start returns at once. A take-in that failed
 // has put everything back and exits non-zero: the shell then reopens the old app.
@@ -998,7 +1003,7 @@ function requestModel(key, model) {
 let nudgeTimer = null;
 function nudgeWatchdog() {
   const job = CONFIG.watchdogJob();
-  if (!job) return;
+  if (!job || REHEARSAL.on) return;
   const kick = () => execFile("/bin/launchctl", ["kickstart", `gui/${process.getuid()}/${job}`], { timeout: 5000 }, () => {});
   kick();
   if (nudgeTimer) return;
@@ -1011,9 +1016,14 @@ function nudgeWatchdog() {
 // The background restarter's pass now (the account swap), not at its next minute: kickstart without -k only starts a job
 // that is not running, and its tick holds its own lock (2026-12-09: the laptop's agents sat "restarts by" a full minute).
 function kickRestarter() {
-  if (!restarterJob) return;
+  if (!restarterJob || REHEARSAL.on) return;
   execFile("/bin/launchctl", ["kickstart", `gui/${process.getuid()}/${restarterJob.label}`], { timeout: 5000 }, () => {});
 }
+
+// launchctl for the app's own jobs (restarterjob.js, loginjob.js). A rehearsal loads, unloads and starts nothing:
+// launchd is one domain per user whatever HOME says, so a scratch copy's job would run beside the real ones.
+const jobRun = (bin, args) => (REHEARSAL.on ? Promise.reject(new Error("a rehearsal leaves launchd alone"))
+  : new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))));
 
 // ---------- renderer sync ----------
 
@@ -1465,7 +1475,8 @@ const move = !isBuiltApp() || devSnapshot.snapshotMode() ? null : (() => {
         codesign: (args) => execFileSync("/usr/bin/codesign", args, { stdio: "ignore", timeout: 180000 }) });
     },
     swap: (src, dest) => require("../lib/swapinstall").swapInstall(src, dest, (from, to) => execFileSync("/usr/bin/ditto", [from, to], { timeout: 180000 }), moveLog),
-    hold: (bundle) => require("../lib/jobhold").holdJobs(bundle, { log: moveLog }),
+    hold: (bundle) => (REHEARSAL.on ? { held: [], jobs: [], release() {} } : require("../lib/jobhold").holdJobs(bundle, { log: moveLog })), // a rehearsal loaded none
+    openEnv: REHEARSAL.on ? REHEARSAL.carry : [],
     spawn, save: () => saveToLeave(), exit: (c) => app.exit(c), onMoving: () => {}, log: moveLog,
     // Healthy enough for the old app to step aside: no hook command still names it, and every hook script named is
     // there. ("Agents reporting" joins this before a real Mac moves.)
@@ -1482,7 +1493,7 @@ const move = !isBuiltApp() || devSnapshot.snapshotMode() ? null : (() => {
 if (move) {
   // The kept old app, opened by hand after this Mac moved: the new app opens instead.
   const now = move.supersededBy();
-  if (now) { try { spawn("/usr/bin/open", [now], { detached: true, stdio: "ignore" }).unref(); } catch { /* it still must not run */ } app.exit(0); }
+  if (now) { try { spawn("/usr/bin/open", [...(REHEARSAL.on ? REHEARSAL.carry.flatMap((v) => ["--env", v]) : []), now], { detached: true, stdio: "ignore" }).unref(); } catch { /* it still must not run */ } app.exit(0); }
 }
 if (isBuiltApp() && !devSnapshot.snapshotMode()) {
   // Another Switchboard is running: it gets the link and this launch quits. Unless that copy is older than the
@@ -1494,7 +1505,7 @@ if (isBuiltApp() && !devSnapshot.snapshotMode()) {
     if (!cleared || !app.requestSingleInstanceLock()) app.exit(0);
   }
   app.on("second-instance", (_e, argv) => deepLinks.fromArgv(argv));
-  for (const scheme of SCHEMES) if (!app.isDefaultProtocolClient(scheme)) app.setAsDefaultProtocolClient(scheme); // both names read
+  if (!REHEARSAL.on) for (const scheme of SCHEMES) if (!app.isDefaultProtocolClient(scheme)) app.setAsDefaultProtocolClient(scheme); // both names read; a rehearsal never takes them from the real app
 }
 
 app.whenReady().then(async () => {
@@ -1530,7 +1541,7 @@ app.whenReady().then(async () => {
   const jobsSet = []; // the restarter's and the no-window login job's reconcile: the move's after-start waits for them (those job files name the new app by then)
   if (!devSnapshot.snapshotMode()) {
     const job = require("./restarterjob").createRestarterJob({ home: os.homedir(), appDir: path.join(__dirname, "..", ".."), execPath: process.execPath, cfg: CONFIG.config(), uid: process.getuid(),
-      run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
+      run: jobRun,
       files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } });
     if (!MODEL_REQ_DIR) {
       restarterJob = job;
@@ -1539,7 +1550,7 @@ app.whenReady().then(async () => {
   }
   if (!devSnapshot.snapshotMode()) { // start at login follows device-only mode (loginjob.js): on there, a former job removed on a Mac with a window
     const loginDeps = { home: os.homedir(), appDir: path.join(__dirname, "..", ".."), cfg: CONFIG.config(), uid: process.getuid(),
-      run: (bin, args) => new Promise((resolve, reject) => execFile(bin, args, { timeout: 10000 }, (err, out) => (err ? reject(err) : resolve(String(out))))),
+      run: jobRun,
       files: { read: (p) => fs.readFileSync(p, "utf8"), write: (p, t) => fs.writeFileSync(p, t, { mode: 0o644 }), unlink: (p) => fs.unlinkSync(p), mkdir: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }) } };
     jobsSet.push(require("./loginjob").createLoginJob(loginDeps)
       .reconcile(DEVICE_ONLY).then((r) => { if (!r.ok) console.error("link: start at login: " + r.error); }, () => {}));

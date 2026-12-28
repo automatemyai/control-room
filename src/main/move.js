@@ -58,7 +58,8 @@ const flagApp = (argv) => { const a = (argv || []).find((x) => typeof x === "str
 //   check() → Promise<{ ready, fix }> (the readiness check), verify(newApp) → Promise<void> (throws with the reason),
 //   swap(src, dest) (lib/swapinstall.js with ditto), hold(bundle) → { jobs: [{ label, plist }], release() },
 //   spawn (child_process), save() (as the Update's relaunch), exit(code), onMoving() (the window says "Moving…"),
-//   healthy() → { ok, why? } (hooks firing, agents reporting), openApp(bundle), log(line), now, timers
+//   healthy() → { ok, why? } (hooks firing, agents reporting), openApp(bundle), log(line), now, timers,
+//   openEnv? (a rehearsal only: what the shell's `open` carries on, lib/rehearsal.js)
 function createMove(d) {
   const bundle = bundleOf(d.appDir);
   const now = d.now || Date.now, timers = d.timers || globalThis, log = d.log || (() => {});
@@ -98,7 +99,7 @@ function createMove(d) {
       held = d.hold(bundle);
       const ticket = { v: 1, state: "going", from: bundle, to: dest, fromExec: d.execPath, at: now(), pid: d.pid || process.pid, uid: d.uid, port: d.port,
         paused: held.jobs || [], hidden: d.hidden === true };
-      const script = M.shellScript(ticket, { home: d.home, appData: d.appData });
+      const script = M.shellScript(ticket, { home: d.home, appData: d.appData, openEnv: d.openEnv || [] });
       if (!script) throw new Error("the move's ticket did not read whole");
       M.dropTicket(d.home);
       M.writeTicket(d.home, ticket);

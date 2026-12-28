@@ -21,7 +21,17 @@ const Identity = homeRequire(import.meta.url)("../src/lib/identity.js"); // the 
 const root = path.resolve(import.meta.dirname, "..");
 // Which identity this build is: its folder name, its id's last part and its certificate (SPEC "The move: two builds").
 const ID = Identity.pick(process.argv);
-const out = path.join(root, "dist", ID.app);
+// A rehearsal build (SPEC "The move: the switch" › Rehearsal): `--rehearsal-out <folder> --no-install` builds into that
+// folder, never dist or /Applications, under a throwaway id prefix, reading no config, and with NO link schemes in its
+// Info.plist (macOS reads them from the plist the moment it sees an app, whatever the running app registers).
+const REH = (() => {
+  const i = process.argv.indexOf("--rehearsal-out"), p = i < 0 ? "" : String(process.argv[i + 1] || "");
+  if (i < 0) return "";
+  if (!p.startsWith("/") || path.resolve(p) !== p || p.startsWith(root + "/") || p.startsWith("/Applications") || process.argv.includes("--release") || !process.argv.includes("--no-install")) throw new Error("--rehearsal-out takes a whole folder path outside this folder and /Applications, with --no-install, never with --release.");
+  return p;
+})();
+const REH_PREFIX = "local.rehearsal";
+const out = REH ? path.join(REH, ID.app) : path.join(root, "dist", ID.app);
 const dest = "/Applications/" + ID.app;
 // The new identity reaches a Mac only through the move (src/main/move.js), never by this script's install.
 if (ID.key === "new" && !process.argv.includes("--no-install")) throw new Error("--identity new builds with --no-install: a Mac gets Switchboard through the move.");
@@ -29,8 +39,8 @@ const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 // The user's config, read once: the app ids' prefix (lib/appid.js) and, after install, the add-ons list. Unreadable = {}.
 // A release build (scripts/release.mjs passes --release) reads no config: the download carries the neutral ids.
 let cfg = {}, cfgRead = false;
-if (!process.argv.includes("--release")) try { cfg = JSON.parse(fs.readFileSync(path.join(crHome(os.homedir()), "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
-const idPrefix = AppId.appIdPrefix(cfg);
+if (!process.argv.includes("--release") && !REH) try { cfg = JSON.parse(fs.readFileSync(path.join(crHome(os.homedir()), "config.json"), "utf8")) || {}; cfgRead = true; } catch { /* no config */ }
+const idPrefix = REH ? REH_PREFIX : AppId.appIdPrefix(cfg);
 const URL_TYPES = [{ CFBundleURLName: `${idPrefix}.${ID.id}.link`, CFBundleURLSchemes: ["controlroom", "switchboard"] }]; // both names read (src/lib/home.js SCHEMES)
 
 // Electron 45+ has no install script: `npm install` leaves its runtime undownloaded until first use, so a fresh
@@ -103,7 +113,7 @@ run("plutil", ["-replace", "NSLocalNetworkUsageDescription", "-string", "Switchb
 // Voice dictation (SPEC "Voice dictation"): macOS shows this the first time the user clicks the mic.
 run("plutil", ["-replace", "NSMicrophoneUsageDescription", "-string", "Switchboard listens only while you dictate a message. The words are made on this Mac.", plist]);
 // Deep links (SPEC "Deep links"): macOS opens controlroom://… in this app. Navigation only; main checks every link.
-run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);
+if (!REH) run("plutil", ["-replace", "CFBundleURLTypes", "-json", JSON.stringify(URL_TYPES), plist]);
 // Signed by the identity's own certificate ("Control Room Local" or "Switchboard Local") once scripts/make-signing-cert.mjs
 // has added it (one identity across builds, so macOS keeps his keychain Always Allow); ad hoc otherwise.
 const signId = process.env.CR_ADHOC ? "-" : (() => { try { execFileSync("security", ["find-certificate", "-c", ID.cert], { stdio: "ignore" }); return ID.cert; } catch { return "-"; } })();

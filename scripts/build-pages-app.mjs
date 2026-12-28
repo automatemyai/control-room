@@ -37,11 +37,14 @@ export function sourceOf(src, p) {
   let dir = "renderer", rel = p.slice(1);
   for (const d of ["phone", "lib", "addons"]) if (p.startsWith(`/${d}/`)) { dir = d; rel = p.slice(d.length + 2); }
   if (!ASSET.test(rel) || rel.split("/").some((s) => !s || s.startsWith("."))) return null;
-  if (ICONS[p]) return path.join(src, "icons", "default", ICONS[p]); // the Home Screen icon: the app's own (a Mac serves its pick at these addresses; the page has no Mac to ask)
+  if (ICONS[p]) return path.join(src, "icons", PAGE_ICON, ICONS[p]); // the Home Screen icon: the app's own (a Mac serves its pick at these addresses; the page has no Mac to ask)
   return path.join(src, dir, rel);
 }
 
-// The Home Screen icon's two addresses → the default icon's files (main/phone/server.js ICON_PATHS names the same pair).
+// The Home Screen icon's two addresses → the icon's files (main/phone/server.js ICON_PATHS names the same pair).
+// The page ships the Dark variant (his 2026-12-28: he prefers dark, and the default's cream ground read on the Home
+// Screen as white space around a too-small icon).
+export const PAGE_ICON = "dark";
 const ICONS = { "/phone/icon-180.png": "phone-180.png", "/phone/icon-512.png": "phone-512.png" };
 
 // Every URL the page needs, in a stable order.

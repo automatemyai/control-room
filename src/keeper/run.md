@@ -18,7 +18,7 @@ Nothing to set up. Read this when the user asks why an agent's command has no Ru
 Every agent in a Control Room pane hears one line at its first prompt, again after each clear, and again after each
 compact: put a command alone in a fenced bash block, one command per block, quote any path with a space; inline code
 gets Copy only; and that a run may ask the user for input (end the prompt with `:` or `?`; a secret through
-`read -rs -p "<what> (secret): " VAR`). Config `runHint: false` turns it off (`config.md` for how to change a setting).
+`read -rs "VAR?<what> (secret): "`, the zsh form: a run is zsh, where `read -p` fails). Config `runHint: false` turns it off (`config.md` for how to change a setting).
 
 ## When a run asks the user something
 

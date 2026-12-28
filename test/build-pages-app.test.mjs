@@ -98,13 +98,14 @@ test("the page's worker: only its own same-origin files are kept; a tap opens th
   assert.equal(W.keyOf("https://automatemyai.github.io/control-room/app/phone/shim.js?x=1", "https://automatemyai.github.io/control-room/app/"), null);
 });
 
-test("the Home Screen icon the page ships is the app's default icon, in both sizes the manifest names", async () => {
-  const { fileList } = await import("../scripts/build-pages-app.mjs");
+test("the Home Screen icon the page ships is the app's Dark icon, in both sizes the manifest names", async () => {
+  const { fileList, PAGE_ICON } = await import("../scripts/build-pages-app.mjs");
+  assert.equal(PAGE_ICON, "dark");
   const src = path.join(root, "src");
   const list = fileList(src);
   for (const [p, f] of [["/phone/icon-180.png", "phone-180.png"], ["/phone/icon-512.png", "phone-512.png"]]) {
     assert.ok(list.includes(p), p + " is shipped");
-    assert.equal(sourceOf(src, p), path.join(src, "icons", "default", f));
+    assert.equal(sourceOf(src, p), path.join(src, "icons", "dark", f));
   }
   const m = JSON.parse(fs.readFileSync(path.join(src, "phone", "manifest.webmanifest"), "utf8"));
   for (const i of m.icons) assert.ok(list.includes(i.src), i.src + " (in the manifest) is shipped");

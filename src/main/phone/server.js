@@ -28,7 +28,7 @@ const AppIcons = require("../../lib/appicons.js");
 const Direct = require("./direct");
 const Pages = require("./pages");
 
-const PORT = 4180;
+const PORT = require("../../lib/rehearsal").portOr(4180); // a rehearsal of the move answers on its own port (lib/rehearsal.js)
 const HOST = "127.0.0.1";
 const COOKIE = "__Host-cr";
 const SRC = path.join(__dirname, "..", "..");

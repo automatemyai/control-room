@@ -129,6 +129,8 @@ test("the Run line: said once per session at its first prompt, even with no one 
   const first = await prompt(m);
   assert.match(first.additionalContext, /fenced ```bash block/);
   assert.match(first.additionalContext, /inline `code` gets Copy only/);
+  assert.match(first.additionalContext, /read -rs "VAR\?/, "the secret form is zsh's");
+  assert.doesNotMatch(first.additionalContext, /read -rs -p/, "bash's -p fails in zsh, and a run is zsh");
   assert.equal(await prompt(m), null, "once per session");
   assert.match((await prompt(m, { session_id: "22222222-2222-4222-8222-222222222222" })).additionalContext, /Run button/, "a new session (a clear) hears it again");
   const off = mac(t, { roster: [ROSTER[0]] });

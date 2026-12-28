@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const H = require("./home");
+const { carryOk } = require("./rehearsal");
 
 const TICKET = "move-ticket.json"; // in the home folder: { v, state, from, to, fromExec, at, pid, uid, port, paused, hidden, why? }
 const BACK = "move-back";          // beside it, written by the shell when it put the old app back
@@ -166,10 +167,11 @@ const UNMOVED = "This Mac still has Control Room and its settings. Open Control 
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const reEsc = (s) => String(s).replace(/[.[\]{}()*+?^$|\\]/g, "\\$&");
 // "" when anything in the ticket is not what it should be: nothing is run from a ticket that does not read whole.
-function shellScript(t, { home, appData }) {
-  if (!validTicket(t) || !absPath(home) || !absPath(appData)) return "";
+// openEnv: "NAME=value" pairs every app opened here gets (a rehearsal's switch, lib/rehearsal.js carry); none otherwise.
+function shellScript(t, { home, appData, openEnv = [] }) {
+  if (!validTicket(t) || !absPath(home) || !absPath(appData) || !Array.isArray(openEnv) || !openEnv.every(carryOk)) return "";
   const oh = shq(oldHomeOf(home)), nh = shq(newHomeOf(home)), nd = shq(path.join(appData, H.NEW_DATA));
-  const ticket = shq(ticketFile(home)), to = shq(t.to), from = shq(t.from), open = `/usr/bin/open ${t.hidden === true ? "-g -j " : ""}`;
+  const ticket = shq(ticketFile(home)), to = shq(t.to), from = shq(t.from), open = `/usr/bin/open ${openEnv.map((v) => `--env ${shq(v)} `).join("")}${t.hidden === true ? "-g -j " : ""}`;
   const jobs = t.paused.map((j) => `/bin/launchctl bootstrap gui/${t.uid} ${shq(j.plist)} 2>/dev/null; `).join("");
   // R: end the new app, put the home folder back (it is ours only when the ticket is inside), drop the copied
   // settings (ours only when marked), start the paused jobs, leave the mark the old app reads, open the old app.

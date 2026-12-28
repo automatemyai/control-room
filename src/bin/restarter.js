@@ -37,7 +37,7 @@ const TRANSCRIPT_TAIL = 512 * 1024;
 const TMUX_CANDIDATES = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]; // main.js's list
 const EXIT_DIALOG = /Exit and stop tasks/;
 const BG_WORK = "background work running"; // main/claudeact.js
-const CR_PORT = 4180;
+const CR_PORT = require("../lib/rehearsal").portOr(4180); // main/phone/server.js PORT
 const SHELLS = new Set(["zsh", "bash", "sh", "fish", "-zsh", "-bash", "-sh", "login"]);
 // The screen of the session the user ran /login in, until someone presses Enter (it reads as busy).
 const LOGIN_DONE = /Login successful\. Press Enter to continue/;
