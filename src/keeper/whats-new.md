@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.134
+- [phone] Fixed: the new phone app listed a grey "This Mac, Offline" in its list of Macs. That app has no Mac of its own, so the row is gone; the list shows only the Macs you paired. Close the app and open it again.
+
 ## 0.1.133
 - [phone] Fixed: an iPhone still drew the app's icon small on a white tile when you add it to the Home Screen. The page now states the icon's size, which the iPhone needs to treat it as a full icon. Reload the page, then remove the app and add it again.
 

@@ -107,7 +107,8 @@ function addChoices(link, macs, homeHost) {
 // view: the host in view ("" = home). linkView: the linked Mac shown through the home Mac (null = none).
 // link: the HOME Mac's snapshot `link`, only while it is in view (else null: no waiting count, no linked rows).
 // linkRows: lib-devices.js pickerRows for that link (its rows after the first are the linked Macs).
-function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, online, hereQuiet = 0, asks = {}, quiets = {} }) {
+// noHome: the neutral page (crMac.pages) has no home Mac, so no home row once a Mac is paired.
+function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, online, hereQuiet = 0, asks = {}, quiets = {}, noHome = false }) {
   const peers = link && Array.isArray(link.peers) ? link.peers : [];
   const peerOf = (m) => peers.find((p) => p && String(p.host || "").toLowerCase() === m.host) || null;
   const home = !view;
@@ -117,6 +118,7 @@ function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, onlin
   const homeUp = home ? online !== false : answered("");
   const rows = [{ mac: null, go: "", name: homeName || "This Mac", line: homeUp ? "" : "Offline", on: home && !linkView, off: !homeUp, dot: homeUp ? "on" : "off",
     quiet: home ? (linkView ? hereQuiet || 0 : 0) : homeUp ? Number(quiets[""]) || 0 : 0 }];
+  if (noHome && macs.length) rows.length = 0;
   for (const m of macs) {
     const p = home ? peerOf(m) : null, on = view === m.host, stale = !!old[m.host];
     const up = on ? online !== false : p ? !!p.online && !p.gone : answered(m.host);
@@ -134,8 +136,8 @@ function pickerRows({ homeName, macs, view, linkView, link, linkRows, old, onlin
 
 // Every Mac of this phone but the one in view, read in the background for the picker's dots and counts (phone/macs.js):
 // the home Mac (host ""), then each direct Mac as stored.
-function others({ view, macs, homeName }) {
-  const all = [{ host: "", name: homeName || "Your Mac" }, ...macs.map((m) => ({ host: m.host, name: m.name }))];
+function others({ view, macs, homeName, noHome = false }) {
+  const all = [...(noHome ? [] : [{ host: "", name: homeName || "Your Mac" }]), ...macs.map((m) => ({ host: m.host, name: m.name }))];
   return all.filter((m) => m.host !== (view || ""));
 }
 

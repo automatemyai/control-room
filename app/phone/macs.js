@@ -38,7 +38,7 @@ function pmPickRows() {
   pmRecheck(m);
   return CRPhoneMacs.pickerRows({ homeName: m.homeName() || (link && link.me) || "", macs: m.macs(), view: m.view, linkView: link ? linkView : null, link,
     linkRows: link ? CRLinkDevices.pickerRows(link, linkView, Date.now(), quiet) : [], old: m.old(),
-    online: !(window.crConn && window.crConn.offline()), hereQuiet: quiet, asks: pmxAsk, quiets: pmxQuiets() });
+    online: !(window.crConn && window.crConn.offline()), hereQuiet: quiet, asks: pmxAsk, quiets: pmxQuiets(), noHome: !!m.pages });
 }
 
 function pmToast(text) {
@@ -129,7 +129,7 @@ async function pmxPoll() {
       const rows = CRPhoneMacs.sectionRows({ roster, agents, muted }, CRState);
       if (rows.length) pmxKeep(m.view, rows);
     }
-    await Promise.all(CRPhoneMacs.others({ view: m.view, macs: m.macs(), homeName: m.homeName() }).map(async (mac) => {
+    await Promise.all(CRPhoneMacs.others({ view: m.view, macs: m.macs(), homeName: m.homeName(), noHome: !!m.pages }).map(async (mac) => {
       const r = await m.read(mac.host).catch(() => ({ a: "off", snap: null }));
       pmxAsk[mac.host] = r.a;
       if (r.a === "ok" && r.snap) pmxRows[mac.host] = CRPhoneMacs.sectionRows(r.snap, CRState);

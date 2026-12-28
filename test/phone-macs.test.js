@@ -111,6 +111,14 @@ test("the picker, a direct Mac in view: only the phone's own list, never that Ma
   assert.deepEqual([off[1].off, off[1].line], [true, "Offline"]);
 });
 
+test("the neutral page has no home Mac: no home row once a Mac is paired, and none is read", () => {
+  const rows = M.pickerRows({ homeName: "", macs, view: LAP, linkView: null, link: null, linkRows: null, old: {}, online: true, noHome: true });
+  assert.deepEqual(rows.map((r) => [r.name, r.on]), [["Laptop", true]]);
+  assert.equal(M.pickerRows({ homeName: "", macs: [], view: "", linkView: null, link: null, linkRows: null, old: {}, online: true, noHome: true }).length, 1);
+  assert.deepEqual(M.others({ view: LAP, macs, homeName: "", noHome: true }), []);
+  assert.equal(M.others({ view: LAP, macs, homeName: "" }).length, 1);
+});
+
 test("a direct Mac on another phone API says so, and its tap goes through the home Mac when it is linked", () => {
   const link = { peers: [{ name: "Laptop", host: LAP, online: true }] };
   const linkRows = [{ mac: null, name: "Desk" }, { mac: "Laptop", name: "Laptop" }];
