@@ -369,7 +369,7 @@ function adoptSessionTranscripts() {
   let dirty = false;
   sessionInfo.clear();
   const remoteSessions = remoteNow ? [...remoteNow.sessions] : [];
-  for (const [key, info] of [...sessionsByKey(sockMap, SESSIONS_DIR), ...remoteSessions]) {
+  for (const [key, info] of [...sessionsByKey(sockMap, SESSIONS_DIR, new Map([...tmuxAgents].map(([k, a]) => [k, a && a.paneId]))), ...remoteSessions]) {
     if (!validKey(key)) continue;
     sessionInfo.set(key, info);
     // A restarted process took its sub-agents with it, even when it resumed the same transcript.

@@ -272,3 +272,22 @@ test("resolve <agent>@<linked Mac>: found with how to message it; busy said; not
     assert.match(r.err.trim(), words, to);
   }
 });
+
+test("a session file with no tmux field: the agent is found as its pane's process or that process's child", () => {
+  // A report, 2026-12-28: after a restart the laptop's keeper's file carried no tmux field and read "not running".
+  const panes = ["cc|hymnal|0|%1|4001|@1", "cc|web|0|%2|4002|@2", "cc|keeper|0|%3|4003|@3"];
+  const m = mac(panes, [{ pid: me, name: "Keeper", status: "idle" }]);
+  const child = run(m, ["resolve", "keeper", "--json"], { CR_PS_OUT: `  ${me} 4003\n  9 4002\n` });
+  assert.equal(child.status, 0, child.err);
+  const j = JSON.parse(child.out);
+  assert.deepEqual([j.running, j.pid, j.tmux, j.pane, j.session, j.status], [true, me, "cc:@3.%3", "%3", "Keeper", "idle"]);
+  assert.equal(run(m, ["who"], { TMUX_PANE: "%3", CR_PS_OUT: `${me} 4003\n` }).out, 'You are keeper (Keeper), session "Keeper" · tmux cc:@3.%3\n');
+  assert.equal(run(m, ["resolve", "keeper"], { CR_PS_OUT: `${me} 1\n` }).status, 3, "a process under no agent's pane is no agent");
+  assert.equal(run(m, ["resolve", "web"], { CR_PS_OUT: `${me} 4003\n` }).status, 3, "only the pane it runs under");
+  const own = mac(["cc|keeper|0|%3|" + me + "|@3"], [{ pid: me, name: "Keeper" }]);
+  assert.match(run(own, ["resolve", "keeper"], { CR_PS_OUT: "" }).out, /^keeper: send to "Keeper" · tmux cc:@3\.%3\n/, "the pane's own process");
+  const headless = mac(panes, [{ pid: me, name: "job", kind: "print" }]);
+  assert.equal(run(headless, ["resolve", "keeper"], { CR_PS_OUT: `${me} 4003\n` }).status, 3, "a headless run is not the agent");
+  const elsewhere = mac(panes, [{ pid: me, name: "x", tmux: "other:@5.%7" }]);
+  assert.equal(run(elsewhere, ["resolve", "keeper"], { CR_PS_OUT: `${me} 4003\n` }).status, 3, "a file naming another pane is never taken");
+});

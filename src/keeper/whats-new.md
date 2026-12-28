@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.135
+- [everyone] Fixed: after a restart, an agent whose Claude Code session did not record its tmux pane read "not running" in the agent lookup (`cr-agents`), so a message to it was refused, and `registry.json` gave it no pane. It is now found by its pane's process.
+
 ## 0.1.134
 - [phone] Fixed: the new phone app listed a grey "This Mac, Offline" in its list of Macs. That app has no Mac of its own, so the row is gone; the list shows only the Macs you paired. Close the app and open it again.
 

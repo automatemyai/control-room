@@ -24,7 +24,7 @@
 // 1 usage · 2 the settings file or tmux could not be read · 3 the agent is not running · 4 no such agent (or this
 // session, id or pid is no roster agent's) · 5 two agents match · 6 the agent is on another Mac that is not linked, no
 // longer linked, or cannot be read from here. A linked Mac that is offline is 3: a message would reach no one.
-// Tests: CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX, CR_SEND_SOCK.
+// Tests: CR_CONFIG_FILE, CR_SESSIONS_DIR, CR_TMUX, CR_SEND_SOCK, CR_PS_OUT (ps's answer).
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -38,7 +38,7 @@ const { crHome } = homeRequire(import.meta.url)("../src/lib/home.js"); // the ap
 
 const require = createRequire(import.meta.url);
 const { parseRoster, TMUX_SESSION } = require("../src/lib/agents.js");
-const { pidsFromSessionFiles, parseTmuxField } = require("../src/lib/sessions.js");
+const { pidsFromSessionFiles, pidsFromPanePids, parseTmuxField } = require("../src/lib/sessions.js");
 
 const TMUX_BINS = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux", "/Applications/Control Room.app/Contents/Helpers/tmux"];
 const norm = (s) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -55,17 +55,38 @@ export function panesToKeys(lines, session, keys) {
   }
   return new Map([...first].map(([name, v]) => [v.pane, name]));
 }
+// The same lines' 5th and 6th fields → Map(pane id -> { pid: the pane's process, window: "@7" }) for `session`.
+export function paneFacts(lines, session) {
+  const out = new Map();
+  for (const line of String(lines || "").split("\n")) {
+    const p = line.split("|");
+    if (p[0] !== session || !/^%\d+$/.test(p[3] || "")) continue;
+    out.set(p[3], { pid: /^\d+$/.test(p[4] || "") ? Number(p[4]) : null, window: /^@\d+$/.test(p[5] || "") ? p[5] : null });
+  }
+  return out;
+}
 
 // Roster rows joined to their live sessions. → [{ key, letter, name, label, live, session, tmux, status, sessionId, pid, cwd, shared }]
 // (label: "H: Hymnal" or the name; session: the session's own name, null when it has none; shared: another live row
 // here carries the same session name).
-export function lookup(roster, paneToKey, session, sessionsDir, alive) {
+// facts: paneFacts' map; ps: () => `ps -A -o pid=,ppid=`, read only when a pane's agent is named by no session file
+// (a file without the `tmux` field: a report, 2026-12-28, the laptop's keeper read "not running" after a restart).
+export function lookup(roster, paneToKey, session, sessionsDir, alive, { facts = new Map(), ps = null } = {}) {
   const pidToKey = pidsFromSessionFiles(sessionsDir, paneToKey, session, alive);
+  const named = new Set(pidToKey.values()), keyToPane = new Map([...paneToKey].map(([pane, key]) => [key, pane]));
+  const unnamed = new Map(); // pane pid -> key
+  for (const [pane, key] of paneToKey) { const f = facts.get(pane); if (!named.has(key) && f && f.pid) unnamed.set(f.pid, key); }
+  if (unnamed.size && ps) {
+    let out = "";
+    try { out = ps(); } catch { /* no ps: those agents stay unnamed */ }
+    for (const [pid, key] of pidsFromPanePids(sessionsDir, unnamed, out, alive)) pidToKey.set(pid, key);
+  }
   const byKey = new Map();
   for (const [pid, key] of pidToKey) {
     let s;
     try { s = JSON.parse(readFileSync(join(sessionsDir, `${pid}.json`), "utf8")); } catch { continue; }
-    const t = parseTmuxField(s.tmux);
+    let t = parseTmuxField(s.tmux);
+    if (!t) { const pane = keyToPane.get(key), f = facts.get(pane); if (pane && f && f.window) t = { session, window: f.window, pane }; }
     const name = typeof s.name === "string" && s.name.trim() && s.name.length <= 120 ? s.name.trim() : null;
     byKey.set(key, { session: name, tmux: t ? `${t.session}:${t.window}.${t.pane}` : null, status: typeof s.status === "string" ? s.status : null,
       sessionId: typeof s.sessionId === "string" ? s.sessionId : null, pid, cwd: typeof s.cwd === "string" ? s.cwd : null });
@@ -186,9 +207,10 @@ export function readRows(env) {
   const session = typeof cfg.tmuxSession === "string" && /^[A-Za-z0-9_](?:[A-Za-z0-9_ -]{0,38}[A-Za-z0-9_-])?$/.test(cfg.tmuxSession) ? cfg.tmuxSession : TMUX_SESSION;
   const tmux = env.CR_TMUX || TMUX_BINS.find((p) => existsSync(p)) || "tmux";
   let panes = "";
-  try { panes = execFileSync(tmux, ["list-panes", "-a", "-F", "#{session_name}|#{window_name}|#{pane_index}|#{pane_id}"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); }
+  try { panes = execFileSync(tmux, ["list-panes", "-a", "-F", "#{session_name}|#{window_name}|#{pane_index}|#{pane_id}|#{pane_pid}|#{window_id}"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); }
   catch (e) { if (!e || e.status !== 1) throw new LookupError(EXIT.unreadable, "tmux did not answer."); } // exit 1: no tmux server, so no agent runs
-  const rows = lookup(roster, panesToKeys(panes, session, new Set(roster.map((r) => r.key))), session, env.CR_SESSIONS_DIR || join(homedir(), ".claude", "sessions"));
+  const rows = lookup(roster, panesToKeys(panes, session, new Set(roster.map((r) => r.key))), session, env.CR_SESSIONS_DIR || join(homedir(), ".claude", "sessions"), undefined,
+    { facts: paneFacts(panes, session), ps: () => env.CR_PS_OUT ?? execFileSync("/bin/ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", timeout: 10000 }) });
   const device = deviceName(cfg, env.CR_HOSTNAME || hostname());
   for (const r of rows) { r.mac = device; r.local = true; }
   return { rows, device };

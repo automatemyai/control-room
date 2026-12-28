@@ -109,3 +109,25 @@ test("a session file stuck at busy after a /clear reads idle until the fresh ses
   const fresh = [ev("SessionStart", "s3", { source: "startup" })].reduce((rec, e) => applyEvent(rec, e, {}), initialRecord());
   assert.equal(trustedStatus("busy", fresh), "busy"); // not a clear
 });
+
+test("a session file with no tmux field: ps names its pid, and the registry's pane comes from the tmux list", () => {
+  const { sessionsByKey, pidsFromPanePids } = require("../src/lib/sessions");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cr-nofield-"));
+  const id = (n) => `8dc181c2-c266-41ea-9115-fafbeb8fac2${n}`;
+  const put = (pid, o) => fs.writeFileSync(path.join(dir, `${pid}.json`), JSON.stringify({ pid, kind: "interactive", sessionId: id(pid % 10), cwd: "/x", ...o }));
+  put(201, { startedAt: 10, name: "Keeper" });               // the agent: no tmux field
+  put(202, { startedAt: 20, kind: "print" });                // a headless run it started
+  put(203, { startedAt: 30 });                               // a second interactive one in the pane: later, not the agent
+  put(204, { startedAt: 1, tmux: "cc:@0.%0" });              // names a pane: never taken here
+  put(205, { startedAt: 1 });                                // its process is gone
+  const ps = "  201 900\n  202 900\n 203 900\n 204 900\n 205 900\n 300 901\n";
+  assert.deepEqual([...pidsFromPanePids(dir, new Map([[900, "keeper"], [901, "web"]]), ps, (p) => p !== 205)], [[201, "keeper"]]);
+  put(900, { startedAt: 5 });                                // the pane's own process is Claude Code
+  assert.deepEqual([...pidsFromPanePids(dir, new Map([[900, "keeper"]]), ps, () => true)], [[205, "keeper"]], "the first started");
+  assert.deepEqual([...pidsFromPanePids(dir, new Map(), ps)], []);
+  const byKey = sessionsByKey(new Map([[201, "keeper"], [202, "keeper"], [203, "keeper"], [204, "A"]]), dir, new Map([["keeper", "%3"], ["A", "%9"]]));
+  assert.equal(byKey.get("keeper").pid, 201, "the interactive file that started first");
+  assert.equal(byKey.get("keeper").pane, "%3", "no field: the tmux list's pane");
+  assert.equal(byKey.get("A").pane, "%0", "the file's own field wins");
+  assert.equal(sessionsByKey(new Map([[201, "keeper"]]), dir).get("keeper").pane, null);
+});

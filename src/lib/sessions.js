@@ -10,17 +10,23 @@ const projectDirName = (cwd) => String(cwd).replace(/[^a-zA-Z0-9]/g, "-");
 
 // pidToKey: Map(pid -> agent key), as buildSockMap returns. Returns Map(key -> { pid, sessionId, cwd, startedAt (ms, 0
 // unknown), name (the session's name, the address peers send to: "C: Mail", "acme-app-c6"; null unknown),
-// status (Claude Code's own "busy" / "idle" / …, null unknown), statusAt (ms it last changed, 0 unknown) }).
-function sessionsByKey(pidToKey, sessionsDir) {
+// status (Claude Code's own "busy" / "idle" / …, null unknown), statusAt (ms it last changed, 0 unknown), pane }).
+// pane: the file's `tmux` field, else keyToPane's (Map(key -> pane id), this poll's tmux list): a session file can
+// lack the field (a report, 2026-12-28: the laptop's keeper after a restart, so the registry said pane null), and ps
+// found that process under the agent's pane. Of two files ps maps to one key (the agent and a headless `claude -p`
+// it started), the interactive one that started first is the agent.
+function sessionsByKey(pidToKey, sessionsDir, keyToPane) {
   const found = new Map();
   for (const [pid, key] of pidToKey || []) {
     let s;
     try { s = JSON.parse(fs.readFileSync(path.join(sessionsDir, `${pid}.json`), "utf8")); } catch { continue; }
     if (!s || typeof s.sessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(s.sessionId) || typeof s.cwd !== "string" || !path.isAbsolute(s.cwd)) continue;
+    const startedAt = typeof s.startedAt === "number" ? s.startedAt : 0, cur = found.get(key);
+    if (cur && (s.kind !== undefined && s.kind !== "interactive" || (cur.startedAt && (!startedAt || startedAt >= cur.startedAt)))) continue;
     const name = typeof s.name === "string" && s.name.trim() && s.name.length <= 120 ? s.name.trim() : null;
-    found.set(key, { pid, sessionId: s.sessionId, cwd: s.cwd, startedAt: typeof s.startedAt === "number" ? s.startedAt : 0, name,
+    found.set(key, { pid, sessionId: s.sessionId, cwd: s.cwd, startedAt, name,
       status: typeof s.status === "string" ? s.status : null, statusAt: typeof s.statusUpdatedAt === "number" ? s.statusUpdatedAt : 0,
-      pane: (parseTmuxField(s.tmux) || {}).pane || null });
+      pane: (parseTmuxField(s.tmux) || {}).pane || (keyToPane && keyToPane.get && keyToPane.get(key)) || null });
   }
   return found;
 }
@@ -106,6 +112,28 @@ function mergeSockMaps(fromFiles, fromPs) {
 }
 const needsPs = (fromFiles, agentKeys) => { const named = new Set(fromFiles.values()); return [...agentKeys].some((k) => !named.has(k)); };
 
+// The agents no session file names, found by process (hooks/cr-agents.mjs; main.js does the same with buildSockMap):
+// per key, the live interactive session file of the pane's own process or one of its children, the first started.
+// A file whose `tmux` field names a pane is never taken (it is that pane's, or pidsFromSessionFiles already refused it).
+// panePidToKey: Map(pane pid -> key) of the unnamed agents; psOut: `ps -A -o pid=,ppid=`. → Map(pid -> key).
+function pidsFromPanePids(sessionsDir, panePidToKey, psOut, alive = pidAlive) {
+  const cand = new Map([...(panePidToKey || [])].map(([pid, key]) => [Number(pid), key]));
+  for (const line of String(psOut || "").split("\n")) {
+    const m = line.trim().match(/^(\d+)\s+(\d+)/);
+    if (m && panePidToKey.has(Number(m[2])) && !cand.has(Number(m[1]))) cand.set(Number(m[1]), panePidToKey.get(Number(m[2])));
+  }
+  const best = new Map(); // key -> { pid, startedAt }
+  for (const [pid, key] of cand) {
+    let s;
+    try { s = JSON.parse(fs.readFileSync(path.join(sessionsDir, `${pid}.json`), "utf8")); } catch { continue; }
+    if (!s || typeof s !== "object" || (s.pid !== undefined && s.pid !== pid) || (s.kind !== undefined && s.kind !== "interactive")) continue;
+    if (parseTmuxField(s.tmux) || !alive(pid)) continue;
+    const startedAt = typeof s.startedAt === "number" ? s.startedAt : Infinity, cur = best.get(key);
+    if (!cur || startedAt < cur.startedAt) best.set(key, { pid, startedAt });
+  }
+  return new Map([...best].map(([key, { pid }]) => [pid, key]));
+}
+
 // Returns Map(key -> transcript path) for files that exist.
 function transcriptsFromSessions(pidToKey, sessionsDir, projectsDir) {
   const found = new Map();
@@ -116,4 +144,4 @@ function transcriptsFromSessions(pidToKey, sessionsDir, projectsDir) {
   return found;
 }
 
-module.exports = { transcriptsFromSessions, sessionsByKey, keyFromSessionName, sessionStatus, trustedStatus, projectDirName, parseTmuxField, pidsFromSessionFiles, mergeSockMaps, needsPs };
+module.exports = { transcriptsFromSessions, sessionsByKey, keyFromSessionName, sessionStatus, trustedStatus, projectDirName, parseTmuxField, pidsFromSessionFiles, pidsFromPanePids, mergeSockMaps, needsPs };
