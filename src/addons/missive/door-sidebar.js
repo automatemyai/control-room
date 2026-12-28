@@ -242,7 +242,8 @@ var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, f
     else window.open(url, "_blank", "noopener");
   }
   // Missive's own navigation (its JS API), never a Switchboard power.
-  function openConv(id) { if (UUID.test(id) && M && typeof M.openConversations === "function") M.openConversations([id]); }
+  // `Missive.navigate({ conversationId })` is the documented call; `openConversations` was never one, so a tap did nothing.
+  function openConv(id) { if (UUID.test(id) && M && typeof M.navigate === "function") M.navigate({ conversationId: id }); }
 
   document.addEventListener("click", function (e) {
     var t = e.target && e.target.closest ? e.target : null, el;

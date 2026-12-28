@@ -296,6 +296,21 @@ test("the core page holds no Mac powers: its three reads and writes under /missi
   assert.deepEqual([...new Set([...js.matchAll(/openTarget\("([^"]*)"/g)].map((m) => m[1]))].sort(), ["lane/"]);
 });
 
+// A call Missive does not document is a silent no-op behind its typeof guard (`openConversations`, 2026-12-28: a tap on
+// a related thread did nothing). Names from Missive's JavaScript API page, read 2026-12-28.
+test("the sidebar calls only methods Missive documents; a thread opens through navigate", () => {
+  const js = fs.readFileSync(path.join(__dirname, "..", "door-sidebar.js"), "utf8");
+  const documented = ["reload", "search", "alert", "navigate", "on", "openForm", "closeForm", "openSelf", "closeSelf", "openURL",
+    "openContextMenu", "setActions", "setAsUtility", "setPermissions", "storeGet", "storeSet", "respondToMessage", "initiateCallback",
+    "fetchConversations", "fetchMessages", "fetchUsers", "fetchLabels", "createConversation", "archive", "trash", "moveToInbox",
+    "comment", "createTask", "addLabels", "removeLabels", "close", "reopen", "assign", "addAssignees", "removeAssignees", "setColor",
+    "setDescription", "setSubject", "compose", "composeInConversation", "reply", "forward", "insertText", "insertHtml", "writeToClipboard"];
+  const called = [...new Set([...js.matchAll(/\bM\.([A-Za-z]+)\b/g)].map((m) => m[1]))];
+  assert.ok(called.length, "the scan found no Missive call");
+  for (const name of called) assert.ok(documented.includes(name), "Missive documents no " + name);
+  assert.match(js, /M\.navigate\(\{ conversationId: id \}\)/);
+});
+
 test("Aquarium sidebar: shared species, bounded calm frame rate and desktop-coordinate paths without new data", () => {
   const fry = "thread:" + T1;
   assert.deepEqual(AS.keysFor(null, ["C", "C", "G", null], "Assistant"), ["Assistant", "C", "G"]);

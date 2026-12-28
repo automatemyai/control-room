@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.132
+- [everyone] Fixed: in the mail sidebar, a tap on a related thread (or on a thread in the replied list) did nothing. It now opens that thread.
+
 ## 0.1.131
 - [phone] Fixed: an iPhone could draw the app's icon small on a white tile when you add it to the Home Screen. The icon's picture is now saved fully solid, with no transparency layer. Remove the app and add it again to see it.
 
