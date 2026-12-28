@@ -727,6 +727,9 @@ test("see-through sidebar frame: Missive's sheet gives the frame its own theme; 
   const share = (sel) => Number(/var\(--panel\) (\d+)%/.exec(rule(sel))[1]);
   assert.ok(share(".ms-top") <= 40, "the header is light glass");
   for (const sel of [".turn.claude", ".turn.me", ".steps", ".composer.ms-comp"]) assert.ok(share(sel) >= 78, sel + " keeps its plate");
+  // A reply that is only a code block or table has no width of its own: it takes the full column (the Mac's rule, test/aquarium.test.js).
+  const wide = ':root[data-skin="aquarium"] .turn.claude:has(pre), :root[data-skin="aquarium"] .turn.claude:has(table) { align-self: stretch; }';
+  assert.ok(page.indexOf(wide) > page.indexOf("border-radius: 14px; align-self: flex-start; }"), "after the plate rule it overrides");
   assert.match(page, /:root\[data-skin="aquarium"\] \.ask, :root\[data-skin="aquarium"\] \.ms-log \.iv-empty \{ background: color-mix\(in srgb, var\(--panel\) 92%, transparent\); \}/);
 });
 

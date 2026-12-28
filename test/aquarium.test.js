@@ -652,3 +652,15 @@ test("the school keeps the slowest swimmer's pace, not counting the ones that pu
   assert.equal(A.schoolPace(["jelly", "octopus"]), 16);
   assert.ok(A.schoolPace(Object.values(A.ASSIGN).filter((id) => id !== "crab")) > A.SCHOOL_LEAD, "everyone that paces can keep up with the leader's point");
 });
+
+test("a reply that is only a code block keeps its width on the plates", () => {
+  // A code block, table or pre is contain: inline-size, so a shrink-to-fit reply holding nothing else collapsed to a sliver.
+  const read = (...p) => fs.readFileSync(path.join(__dirname, "..", "src", ...p), "utf8");
+  assert.match(read("renderer", "styles.css"), /\.md \.cb, \.md table, \.md pre \{ contain: inline-size;/);
+  const rule = ':root[data-skin="aquarium"] .turn.claude:has(pre), :root[data-skin="aquarium"] .turn.claude:has(table) { align-self: stretch; }';
+  for (const f of [["renderer", "themes", "aquarium", "theme.css"]]) {
+    const css = read(...f);
+    assert.ok(css.includes(rule), f.join("/"));
+    assert.ok(css.indexOf(rule) > css.indexOf("border-radius: 14px; align-self: flex-start; }"), f.join("/") + ": after the plate rule it overrides");
+  }
+});

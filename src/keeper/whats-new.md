@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.136
+- [everyone] Fixed: in the Aquarium theme, a reply that was only a copy block (or only a table) shrank to a thin bar with its text cut off. It now takes the full width of the chat.
+
 ## 0.1.135
 - [everyone] Fixed: after a restart, an agent whose Claude Code session did not record its tmux pane read "not running" in the agent lookup (`cr-agents`), so a message to it was refused, and `registry.json` gave it no pane. It is now found by its pane's process.
 

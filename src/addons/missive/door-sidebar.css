@@ -22,6 +22,8 @@ html, body { background: transparent !important; }
 /* The Mac's plates (themes/aquarium/theme.css), with the page's own glass for --aq-plate, which it does not load: 92% under
    text, so a fish behind never reads as on top of the words (ruled 2026-11-11, "fish on top of text"). */
 :root[data-skin="aquarium"] .turn.claude { background: color-mix(in srgb, var(--panel) 92%, transparent); padding: 9px 14px; border-radius: 14px; align-self: flex-start; }
+/* Same as the Mac's: a reply holding a code block, table or pre takes the full column (alone it would shrink to a sliver). */
+:root[data-skin="aquarium"] .turn.claude:has(pre), :root[data-skin="aquarium"] .turn.claude:has(table) { align-self: stretch; }
 /* His own bubble is a 10% tint, so it gets the same plate under its tint (a fish over his words). */
 :root[data-skin="aquarium"] .turn.me { background: linear-gradient(var(--bubble), var(--bubble)), color-mix(in srgb, var(--panel) 92%, transparent); }
 /* His words when files sit above them: the same plate on their own bubble (files.css .me-text). */

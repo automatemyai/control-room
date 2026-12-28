@@ -12,6 +12,9 @@
 /* Plates under every piece of chat text. */
 :root[data-skin="aquarium"] .turn.me, :root[data-skin="aquarium"] .turn.me .me-text { background: var(--aq-bubble-me); }
 :root[data-skin="aquarium"] .turn.claude { background: var(--aq-plate); padding: 9px 14px; border-radius: 14px; align-self: flex-start; }
+/* A code block, table or pre has no width of its own (styles.css: contain: inline-size), so a reply that is only one would
+   shrink to a sliver: such a reply takes the full column instead. */
+:root[data-skin="aquarium"] .turn.claude:has(pre), :root[data-skin="aquarium"] .turn.claude:has(table) { align-self: stretch; }
 :root[data-skin="aquarium"] .tool,
 :root[data-skin="aquarium"] .note,
 :root[data-skin="aquarium"] .thinking,
