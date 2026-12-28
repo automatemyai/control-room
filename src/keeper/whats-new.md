@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.131
+- [phone] Fixed: an iPhone could draw the app's icon small on a white tile when you add it to the Home Screen. The icon's picture is now saved fully solid, with no transparency layer. Remove the app and add it again to see it.
+
 ## 0.1.130
 - [phone] Fixed: after the phone app's icon changed, an iPhone could keep showing the old one when you add the app to the Home Screen. Each icon now has its own address, so the phone fetches the new one. Remove the app and add it again to see it.
 

@@ -26,8 +26,11 @@ for (const id of Icons.IDS) {
   render(Icons.svg(id, { mac: true }), path.join(dir, "mac.png"));
   const full = path.join(tmp, "phone.png");
   render(Icons.svg(id), full);
-  scale(full, 512, path.join(dir, "phone-512.png"));
-  scale(full, 180, path.join(dir, "phone-180.png"));
+  for (const px of [512, 180]) { // the phone's two: scaled, then rewritten with no alpha channel (build/opaque.swift says why)
+    const out = path.join(dir, `phone-${px}.png`);
+    scale(full, px, out);
+    execFileSync("swift", [path.join(root, "build/opaque.swift"), out, out], { stdio: "inherit" });
+  }
   scale(path.join(dir, "mac.png"), 128, path.join(dir, "tile.png"));
   console.log("rendered", id);
 }

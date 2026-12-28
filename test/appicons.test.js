@@ -22,6 +22,8 @@ test("every variant has its four pictures, PNG, and the default is first", () =>
   for (const id of Icons.IDS) for (const f of ["mac.png", "phone-180.png", "phone-512.png", "tile.png"]) {
     const b = fs.readFileSync(path.join(ICONS, id, f));
     assert.equal(b.subarray(1, 4).toString(), "PNG", `${id}/${f}`);
+    // The phone's pictures carry NO alpha channel (colour type 2): iOS draws one that has it small on a white plate.
+    if (f.startsWith("phone-")) assert.equal(b[25], 2, `${id}/${f}: RGB, no alpha channel`);
   }
   for (const want of ["aquarium", "frosted"]) assert.ok(Icons.IDS.includes(want), want);
 });
