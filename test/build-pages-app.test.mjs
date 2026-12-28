@@ -123,7 +123,7 @@ test("the page names its Home Screen icon by its picture, so a changed icon gets
   try {
     buildPagesApp({ src, out, version: "0.0.0" });
     const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
-    assert.ok(html.includes(`<link rel="apple-touch-icon" href="${names["phone/icon-180.png"]}">`), "the page's tag names the hashed icon");
+    assert.ok(html.includes(`<link rel="apple-touch-icon" href="${names["phone/icon-180.png"]}" sizes="180x180">`), "the page's tag names the hashed icon and its size (WebKit takes a touch icon with no sizes as 60: an iPhone drew it half size on a white tile, 2026-12-28)");
     for (const n of Object.values(names)) assert.ok(fs.readFileSync(path.join(out, n)).equals(fs.readFileSync(path.join(src, "icons", PAGE_ICON, n.includes("180") ? "phone-180.png" : "phone-512.png"))), n + " is the icon");
     assert.ok(fs.existsSync(path.join(out, "phone/icon-180.png")), "the plain name stays for notifications");
     const files = JSON.parse(fs.readFileSync(path.join(out, "sw.js"), "utf8").match(/const FILES_STAMP = (\[[^\]]*\]);/)?.[1] || "[]");

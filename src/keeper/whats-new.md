@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.133
+- [phone] Fixed: an iPhone still drew the app's icon small on a white tile when you add it to the Home Screen. The page now states the icon's size, which the iPhone needs to treat it as a full icon. Reload the page, then remove the app and add it again.
+
 ## 0.1.132
 - [everyone] Fixed: in the mail sidebar, a tap on a related thread (or on a thread in the replied list) did nothing. It now opens that thread.
 
