@@ -37,8 +37,12 @@ export function sourceOf(src, p) {
   let dir = "renderer", rel = p.slice(1);
   for (const d of ["phone", "lib", "addons"]) if (p.startsWith(`/${d}/`)) { dir = d; rel = p.slice(d.length + 2); }
   if (!ASSET.test(rel) || rel.split("/").some((s) => !s || s.startsWith("."))) return null;
+  if (ICONS[p]) return path.join(src, "icons", "default", ICONS[p]); // the Home Screen icon: the app's own (a Mac serves its pick at these addresses; the page has no Mac to ask)
   return path.join(src, dir, rel);
 }
+
+// The Home Screen icon's two addresses → the default icon's files (main/phone/server.js ICON_PATHS names the same pair).
+const ICONS = { "/phone/icon-180.png": "phone-180.png", "/phone/icon-512.png": "phone-512.png" };
 
 // Every URL the page needs, in a stable order.
 export function fileList(src) {
@@ -46,6 +50,7 @@ export function fileList(src) {
   const add = (p) => { if (!out.includes(p) && sourceOf(src, p) && fs.existsSync(sourceOf(src, p))) { out.push(p); return true; } return false; };
   const html = fs.readFileSync(path.join(src, "phone", "index.html"), "utf8");
   for (const m of html.matchAll(/\s(?:href|src)="(\/[^"]+)"/g)) add(m[1]);
+  for (const p of Object.keys(ICONS)) add(p); // the manifest names both; the page's own tag only the first
   const addons = path.join(src, "addons");
   for (const n of fs.existsSync(addons) ? fs.readdirSync(addons).sort() : []) {
     if (!/^[a-z][a-z0-9-]{0,39}$/.test(n) || !fs.existsSync(path.join(addons, n, "renderer.js"))) continue;

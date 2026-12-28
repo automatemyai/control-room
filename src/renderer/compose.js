@@ -116,7 +116,7 @@ function composerHtml(k) {
     <div class="suggests" data-suggests="${esc(k)}">${suggestHtml(k)}</div>
     <div class="thumbs" data-thumbs="${esc(k)}">${d.files.map((f, i) => attItem(f, k, i)).join("")}</div>
     <div class="comp-msg" data-msg="${esc(k)}" role="status">${compMsgHtml(k)}</div>
-    <textarea data-ta="${esc(k)}" placeholder="Message ${esc(a.name)}" rows="2">${esc(d.text)}</textarea>
+    <textarea data-ta="${esc(k)}" autocomplete="off" placeholder="Message ${esc(a.name)}" rows="2">${esc(d.text)}</textarea>
     <div class="comp-row">
       ${compTools(k)}
       <span class="ctx-slot" data-ctx="${esc(k)}">${ctxSlotHtml(k)}</span>
