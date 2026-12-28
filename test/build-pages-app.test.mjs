@@ -110,3 +110,23 @@ test("the Home Screen icon the page ships is the app's Dark icon, in both sizes 
   const m = JSON.parse(fs.readFileSync(path.join(src, "phone", "manifest.webmanifest"), "utf8"));
   for (const i of m.icons) assert.ok(list.includes(i.src), i.src + " (in the manifest) is shipped");
 });
+
+test("the page names its Home Screen icon by its picture, so a changed icon gets a new address (iOS keeps the old one otherwise)", async () => {
+  const { iconNames, manifest, buildPagesApp, PAGE_ICON } = await import("../scripts/build-pages-app.mjs");
+  const src = path.join(root, "src");
+  const names = iconNames(src);
+  assert.match(names["phone/icon-180.png"], /^phone\/icon-180-[0-9a-f]{8}\.png$/);
+  assert.match(names["phone/icon-512.png"], /^phone\/icon-512-[0-9a-f]{8}\.png$/);
+  const m = JSON.parse(manifest(fs.readFileSync(path.join(src, "phone", "manifest.webmanifest"), "utf8"), names));
+  assert.deepEqual(m.icons.map((i) => "phone/" + i.src), [names["phone/icon-180.png"], names["phone/icon-512.png"]]);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "cr-pages-icon-"));
+  try {
+    buildPagesApp({ src, out, version: "0.0.0" });
+    const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
+    assert.ok(html.includes(`<link rel="apple-touch-icon" href="${names["phone/icon-180.png"]}">`), "the page's tag names the hashed icon");
+    for (const n of Object.values(names)) assert.ok(fs.readFileSync(path.join(out, n)).equals(fs.readFileSync(path.join(src, "icons", PAGE_ICON, n.includes("180") ? "phone-180.png" : "phone-512.png"))), n + " is the icon");
+    assert.ok(fs.existsSync(path.join(out, "phone/icon-180.png")), "the plain name stays for notifications");
+    const files = JSON.parse(fs.readFileSync(path.join(out, "sw.js"), "utf8").match(/const FILES_STAMP = (\[[^\]]*\]);/)?.[1] || "[]");
+    for (const n of Object.values(names)) assert.ok(files.includes(n), n + " is in the worker's list");
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});

@@ -47,6 +47,19 @@ export function sourceOf(src, p) {
 export const PAGE_ICON = "dark";
 const ICONS = { "/phone/icon-180.png": "phone-180.png", "/phone/icon-512.png": "phone-512.png" };
 
+// The icon under a name that changes with its picture: "phone/icon-180.png" → "phone/icon-180-<8 hex>.png". iOS keeps a
+// Home Screen icon by its address and does not ask again (a changed picture at the old address kept showing the old
+// one in the Share sheet, his 2026-12-28), so the page's tag and the manifest name these; the plain names stay for the
+// worker's notifications.
+export function iconNames(src) {
+  const out = {};
+  for (const p of Object.keys(ICONS)) {
+    const h = crypto.createHash("sha256").update(fs.readFileSync(sourceOf(src, p))).digest("hex").slice(0, 8);
+    out[p.slice(1)] = p.slice(1).replace(/\.png$/, `-${h}.png`);
+  }
+  return out;
+}
+
 // Every URL the page needs, in a stable order.
 export function fileList(src) {
   const out = [];
@@ -90,10 +103,10 @@ export function rewrite(text, kind, depth) {
 }
 
 // The manifest, made to work from app/phone/: start and scope are the page's folder, the icons sit beside it.
-export function manifest(text) {
+export function manifest(text, names = {}) {
   const m = JSON.parse(text);
   m.start_url = "../"; m.scope = "../";
-  m.icons = (m.icons || []).map((i) => ({ ...i, src: String(i.src).replace(/^\/phone\//, "") }));
+  m.icons = (m.icons || []).map((i) => { const rel = String(i.src).replace(/^\//, ""); return { ...i, src: (names[rel] || rel).replace(/^phone\//, "") }; });
   return JSON.stringify(m, null, 2) + "\n";
 }
 
@@ -130,18 +143,21 @@ export function buildPagesApp({ src, out, version }) {
   const check = (rel, text) => {
     for (const m of text.matchAll(ABS)) if (DIRS.test(m[1]) || built.has(m[1].split(/[?#]/)[0])) { left.push(`${rel}: ${m[0]}`); return; }
   };
-  write("index.html", (() => { const t = rewrite(stamp(fs.readFileSync(path.join(src, "phone/index.html"), "utf8"), { version, phoneApi: api, zone: TZ }), "html", 0); check("index.html", t); return t; })());
+  const names = iconNames(src);
+  const touch = (t) => t.replace(/(<link rel="apple-touch-icon" href=")([^"]+)(")/, (all, a, rel, z) => a + (names[rel] || rel) + z);
+  write("index.html", (() => { const t = touch(rewrite(stamp(fs.readFileSync(path.join(src, "phone/index.html"), "utf8"), { version, phoneApi: api, zone: TZ }), "html", 0)); check("index.html", t); return t; })());
+  for (const [rel, named] of Object.entries(names)) write(named, fs.readFileSync(sourceOf(src, "/" + rel)));
   for (const p of files) {
     const rel = p.slice(1), from = sourceOf(src, p);
     if (!TEXT.test(rel)) { write(rel, fs.readFileSync(from)); continue; }
     const raw = fs.readFileSync(from, "utf8");
     const kind = rel.endsWith(".css") ? "css" : rel.endsWith(".webmanifest") ? "manifest" : "js";
-    const t = kind === "manifest" ? manifest(raw) : rewrite(raw, kind, rel.split("/").length - 1);
+    const t = kind === "manifest" ? manifest(raw, names) : rewrite(raw, kind, rel.split("/").length - 1);
     check(rel, t);
     write(rel, t);
   }
   if (left.length) throw new Error("absolute asset paths left in the built page:\n  " + left.join("\n  "));
-  const all = ["./", ...files.map((p) => p.slice(1))];
+  const all = ["./", ...files.map((p) => p.slice(1)), ...Object.values(names)];
   const sw = fs.readFileSync(path.join(src, "phone/pages-sw.js"), "utf8");
   if (!sw.includes('"__CR_PAGES_VERSION__"') || !sw.includes('"__CR_APP_FILES__"')) throw new Error("pages-sw.js lost its stamps");
   const version16 = hash.digest("hex").slice(0, 16);
