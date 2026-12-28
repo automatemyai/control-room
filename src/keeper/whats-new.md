@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.127
+- [everyone] Fixed: in the mail sidebar, a file's Download button did nothing. It now opens the file in your browser, which saves it to Downloads.
+
 ## 0.1.126
 - [self-clear] Fixed: Claude Code's grey suggested reply in an agent's message box was read as typed text, so a clear waited on "the input box has text" and gave up after 10 minutes. A box holding only the suggestion now reads as empty.
 
