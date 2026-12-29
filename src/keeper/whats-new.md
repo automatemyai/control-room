@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.137
+- [everyone] Fixed: on a Mac with no keeper, Self-check showed "Claude Code's warning signals" as a problem with no button. Its test sessions were stopping at Claude Code's "trust this folder?" question, so nothing was measured. The row now reads "Not measured on this Mac yet" instead of a problem.
+
 ## 0.1.136
 - [everyone] Fixed: in the Aquarium theme, a reply that was only a copy block (or only a table) shrank to a thin bar with its text cut off. It now takes the full width of the chat.
 

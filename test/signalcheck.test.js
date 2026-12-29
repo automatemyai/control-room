@@ -283,6 +283,23 @@ test("a session that was not signed in measured nothing: said once, in plain wor
   assert.doesNotMatch(SG.robotRow(r, false).why, /want /);
 });
 
+test("the trust question where the sessions start measured nothing: not checked, never a red card (field report 2026-12-29)", () => {
+  const r = SG.combine({ version: "2.1.358", scenarios: SG.SCENARIO_ORDER.map(SG.untrustedVerdict), fields: { failed: [], notSeen: [] }, selfTests: [], permissionDenied: true }, 1);
+  assert.equal(r.ok, false);
+  assert.equal(r.untrusted, true);
+  assert.deepEqual(r.failures, [SG.UNTRUSTED_WORDS]);
+  const row = SG.checkRow(r, false);
+  assert.equal(row.result, "unknown");
+  assert.equal(row.note, SG.UNTRUSTED_NOTE);
+  assert.equal(SG.robotRow(r, false).health, "ok");
+  assert.equal(SG.staleResult({ ...r, codeId: "new" }, "new", "2.1.358", "2.1.358"), false); // no hourly retry: the folder is as it was
+  // A real problem beside it still shows.
+  const both = SG.combine({ version: "2.1.358", scenarios: SG.SCENARIO_ORDER.map(SG.untrustedVerdict), fields: { failed: [], notSeen: [] }, selfTests: [], permissionDenied: false }, 1);
+  assert.equal(SG.checkRow(both, false).result, "fail");
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "main", "signalcheck-run.mjs"), "utf8");
+  assert.match(src, /if \(untrusted\) return SG\.untrustedVerdict\(name\);/);
+});
+
 test("a not-signed-in result is due a retry on the next tick; a real fail from this code still stands", async () => {
   assert.equal(SG.staleResult({ ok: false, signedOut: true, codeId: "new" }, "new", "2.1.322", "2.1.322"), true);
   assert.equal(SG.staleResult({ ok: false, codeId: "new" }, "new", "2.1.322", "2.1.322"), false);

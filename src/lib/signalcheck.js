@@ -16,6 +16,12 @@ const SCENARIOS = {
 };
 const SCENARIO_ORDER = Object.keys(SCENARIOS);
 const SIGNED_OUT = "authentication_failed";
+// Claude Code asked "Do you trust this folder?" where the throwaway sessions start (a Mac with no source folder and no
+// keeper folder: field report 2026-12-29, every scenario "no SessionStart; no StopFailure; no SessionEnd"). No session
+// ran, so nothing was measured: not a verdict on the signals, and never a red card the user has no button for.
+const UNTRUSTED_NOTE = "Not measured on this Mac yet";
+const UNTRUSTED_WORDS = "Claude Code asked whether to trust the folder the check starts in, so no test session ran and its signals were not measured";
+const untrustedVerdict = (name) => ({ scenario: name, ok: false, untrusted: true, problems: [UNTRUSTED_WORDS] });
 const SIGNED_OUT_WORDS = "Claude Code was not signed in when the check ran, so its signals were not measured; it tries again within the hour";
 
 function parseEvents(text) {
@@ -102,11 +108,13 @@ function combine(parts, at) {
   if (parts.error) failures.push(parts.error);
   const signedOut = (parts.scenarios || []).some((s) => s.signedOut);
   if (signedOut) failures.push(SIGNED_OUT_WORDS); // once, not per scenario
-  for (const s of parts.scenarios || []) if (!s.ok && !s.signedOut) failures.push(`${s.scenario}: ${s.problems.join("; ")}`);
+  const untrusted = (parts.scenarios || []).some((s) => s.untrusted);
+  if (untrusted) failures.push(UNTRUSTED_WORDS); // once, not per scenario
+  for (const s of parts.scenarios || []) if (!s.ok && !s.signedOut && !s.untrusted) failures.push(`${s.scenario}: ${s.problems.join("; ")}`);
   if (parts.fields && parts.fields.failed.length) failures.push(`live log missing ${parts.fields.failed.join(", ")}`);
   for (const t of parts.selfTests || []) if (t.code !== 0) failures.push(`${t.name} --self-test exit ${t.code === null ? "none" : t.code}`);
   if (parts.permissionDenied === false) failures.push("PermissionDenied hook not wired to cr-hook.mjs");
-  return { at, version: parts.version || null, ok: failures.length === 0, failures, ...(signedOut ? { signedOut: true } : {}),
+  return { at, version: parts.version || null, ok: failures.length === 0, failures, ...(signedOut ? { signedOut: true } : {}), ...(untrusted ? { untrusted: true } : {}),
     notSeen: parts.fields ? parts.fields.notSeen : [], scenarios: (parts.scenarios || []).map((s) => ({ scenario: s.scenario, ok: s.ok })) };
 }
 
@@ -118,6 +126,9 @@ function loggedInOf(stdout) {
 const SIGN_IN_WORDS = "Sign in to Claude Code first";
 const SIGN_IN_REASON = "Claude Code is not signed in on this Mac, so the check did not start (it would only open the sign-in page). Run claude in Terminal and sign in; the check runs within the hour after.";
 
+// Nothing but the trust question stood in the way: not measured, never a fail.
+const onlyUntrusted = (r) => !!r && r.untrusted === true && Array.isArray(r.failures) && r.failures.length === 1;
+
 const titleOf = (r) => `Claude Code signals (version ${(r && r.version) || "unknown"})`;
 
 // The Self-check list's line: { id, name, result: pass | fail | unknown, reason }.
@@ -125,6 +136,7 @@ const titleOf = (r) => `Claude Code signals (version ${(r && r.version) || "unkn
 function checkRow(r, running, needsSignIn) {
   if (needsSignIn && !running) return { id: "signals", name: "Claude Code signals", result: "unknown", note: SIGN_IN_WORDS, reason: SIGN_IN_REASON };
   if (!r) return { id: "signals", name: "Claude Code signals", result: "unknown", reason: running ? "Running now" : "Not run yet" };
+  if (onlyUntrusted(r)) return { id: "signals", name: titleOf(r), result: "unknown", note: UNTRUSTED_NOTE, reason: UNTRUSTED_WORDS };
   const n = (r.scenarios || []).length;
   const seen = r.notSeen && r.notSeen.length ? ` · not seen yet: ${r.notSeen.join(", ")}` : "";
   return { id: "signals", name: titleOf(r), result: r.ok ? "pass" : "fail",
@@ -138,6 +150,7 @@ function robotRow(r, running, needsSignIn) {
     exit: null, runs: null, app: true, runningSince: null };
   if (running) return { ...base, health: "running", why: "" };
   if (needsSignIn) return { ...base, health: "ok", why: SIGN_IN_WORDS };
+  if (onlyUntrusted(r)) return { ...base, health: "ok", why: UNTRUSTED_NOTE };
   if (r && !r.ok) return { ...base, health: "failed", why: `Version ${r.version || "unknown"}: ${r.failures.join(" · ")}` };
   return { ...base, health: "ok", why: "" };
 }
@@ -150,4 +163,4 @@ function findBin(fixed, name, deps) {
 }
 
 module.exports = { ID, SCENARIO_ORDER, findBin, parseEvents, scenarioVerdict, fieldShapeCheck, permissionDeniedWired, versionDue, staleResult,
-  SIGNED_OUT_WORDS, SIGN_IN_WORDS, loggedInOf, combine, checkRow, robotRow };
+  SIGNED_OUT_WORDS, UNTRUSTED_WORDS, UNTRUSTED_NOTE, untrustedVerdict, SIGN_IN_WORDS, loggedInOf, combine, checkRow, robotRow };
