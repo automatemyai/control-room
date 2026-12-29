@@ -5,6 +5,8 @@
 // the last run has a fail and the user has not dismissed that run; × hides it for that run, on both doors.
 
 let selfCheck = null; // snapshot.selfcheck: { runId, at, version, failed, dismissed, running, notice }
+// What this door counts: the phone leaves the folders problem out (lib/selfcheckview.js phoneView).
+const scSeen = () => (selfCheck && window.CR_PHONE ? window.CRSelfCheckView.phoneView(selfCheck) : selfCheck);
 
 // The rail's #notice (desktop sidebar foot, phone Agents screen): tmux not answering, the account switch, then the
 // self-check banner. The update bar is its own element under the usage meters (update.js), redrawn here too.
@@ -28,8 +30,8 @@ function renderNotice() {
   const tmux = tmuxOk ? "" : `<div class="rn rn-fail"><div class="rn-row"><span class="rn-text"><b>tmux is not answering</b><span class="rn-q">So no agent shows as running.</span></span></div></div>`;
   // The self-check banner, a card like the Inbox's (his 2026-12-08): an amber shield tile, the title and one line, a
   // chevron; a click or tap opens the details (the Mac's full panel; the phone's read-only one), × dismisses that run.
-  const b = selfCheck ? window.CRSelfCheckView.banner(selfCheck) : null;
-  const card = b ? `<div class="sc-card" role="status"><button type="button" class="sc-open" data-sc-open aria-label="${esc(selfCheck.notice)}">` +
+  const seen = scSeen(), b = seen ? window.CRSelfCheckView.banner(seen) : null;
+  const card = b ? `<div class="sc-card" role="status"><button type="button" class="sc-open" data-sc-open aria-label="${esc(seen.notice)}">` +
     `<span class="sc-icon">${SC_SHIELD}</span><span class="sc-t"><b>${esc(b.title)}</b><span class="sc-s">${esc(b.sub)}</span></span>` +
     `<svg class="sc-chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></button>` +
     `<button type="button" class="sc-x" data-sc-dismiss="${selfCheck.runId}" aria-label="Dismiss this self-check notice">×</button></div>` : "";
@@ -58,7 +60,7 @@ function scDraw() {
   if (!body) return;
   const V = window.CRSelfCheckView;
   scUi.words = typeof groupNames === "undefined" ? null : groupNames;
-  const html = V.bodyHtml(V.model(scData, Date.now(), typeof groupNames === "undefined" ? null : groupNames), scUi);
+  const html = V.bodyHtml(V.model(scData, Date.now(), typeof groupNames === "undefined" ? null : groupNames, scUi.readOnly), scUi);
   if (body.dataset.key !== html) { body.dataset.key = html; body.innerHTML = html; }
 }
 
@@ -221,7 +223,7 @@ document.addEventListener("click", (e) => {
 
 // Settings → Self-check, on both doors (settings-menu.js); the banner's click above opens it.
 // The count ("1 needs a look") includes a failing Claude Code signals check (its own run; the banner is the self-check's only).
-const scChanged = () => window.CRSelfCheckView.needsWords((selfCheck ? selfCheck.failed || 0 : 0) + (selfCheck && selfCheck.signalsFailed ? 1 : 0));
+const scChanged = () => { const v = scSeen(); return window.CRSelfCheckView.needsWords((v ? v.failed || 0 : 0) + (v && v.signalsFailed ? 1 : 0)); };
 settingsSection({ id: "selfcheck", label: "Self-check",
   value: scChanged,
   html: () => `<div class="sk-body sk-inpage" data-sc-body><div class="run-quiet">Loading…</div></div>`,

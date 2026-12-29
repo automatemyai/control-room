@@ -2,6 +2,29 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { isShellBlock, commandFromBlock, riskOf } = require("../src/lib/shellcmd");
+const { isProseBlock } = require("../src/lib/shellcmd");
+
+test("plain writing wraps; a command, code or anything in columns never does (ruled 2026-12-29)", () => {
+  const letter = "Hello,\n\nCan you swing by the house on Main Street tomorrow and check the water heater? Thanks.";
+  assert.equal(isProseBlock("", letter), true);
+  assert.equal(isProseBlock("text", "short"), true);
+  assert.equal(isProseBlock("markdown", "# A heading\n\nSome words."), true);
+  assert.equal(isProseBlock("", "Wire $1,200.00 from account 7380 to the operating account today (ref: rent, Dec)."), true);
+  for (const [lang, text] of [
+    ["", "git status"], ["bash", "echo hello there my good friend how are you"], ["text", ""],
+    ["", "node scripts/send.mjs --to the whole team right now please"],
+    ["sql", "select one two three four five six"], ["", "select name from clients where id = 1 and x = 2;"],
+    ["", '{\n  "a": 1,\n  "b": [1, 2]\n}'], ["", 'const x = require("fs"); // read the file and print it out now'],
+    ["", "Name      Count\nAlpha     3\nBeta      4 rows of things here now"],
+    ["", "| a | b |\n|---|---|\n| this is a long cell with words | x |"],
+    ["", "/Users/x/a\n/Users/x/b"], ["", "two words"],
+  ]) assert.equal(isProseBlock(lang, text), false, JSON.stringify([lang, text]));
+  const md = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "renderer", "md.js"), "utf8");
+  assert.match(md, /wrap\.className = CRShell\.isProseBlock\(b\.lang, b\.text\) \? "cb cb-wrap" : "cb";/);
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "renderer", "styles.css"), "utf8");
+  assert.match(css, /\.md \.cb\.cb-wrap pre \{ white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; \}/);
+  assert.match(css, /\.md pre \{[^}]*white-space: pre; \}/, "every other block keeps its lines whole");
+});
 
 test("tagged shell blocks get Run; other languages never do", () => {
   for (const l of ["sh", "bash", "zsh", "shell", "console", "Bash"]) assert.equal(isShellBlock(l, "echo hi"), true, l);

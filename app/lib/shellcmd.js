@@ -53,6 +53,27 @@ function isShellBlock(lang, text) {
   return KNOWN.has(w) || isProgramPath(w);
 }
 
+// A block of plain writing (a message to paste, a note, an email's words): its lines wrap inside the box, so nobody
+// scrolls sideways to read a paragraph (ruled 2026-12-29 9:36 AM CST, after a copy block's lines ran off the right
+// edge). Copy still takes the block's own text, so a wrapped line copies as the one line it is. A command never wraps
+// (a wrapped command misleads a copy), nor does code or anything laid out in columns. Tagged text / markdown → yes;
+// untagged → only when it reads as writing: a line of five words or more, almost no code symbols, no column gaps,
+// tabs, table bars or code shapes. A HEURISTIC: a miss leaves the block as it was, scrolling sideways.
+const PROSE_LANGS = new Set(["text", "txt", "plain", "plaintext", "md", "markdown", "email", "message", "note"]);
+function isProseBlock(lang, text) {
+  const body = String(text ?? "");
+  if (!body.trim() || body.length > 100000) return false;
+  if (isShellBlock(lang, body)) return false;
+  const l = String(lang ?? "").trim().toLowerCase().split(/\s+/)[0];
+  if (l) return PROSE_LANGS.has(l);
+  const lines = body.split("\n").filter((x) => x.trim());
+  if (lines.some((x) => /\t|\S {3,}\S|^\s*[|+]|[│┌└├┬┴┼─═]/.test(x))) return false;
+  if (lines.some((x) => /[A-Za-z_]\(|[;{}]\s*$|^\s*(\/\/|#!|<)/.test(x))) return false; // a call, a statement's end, a comment, a tag
+  if (!lines.some((x) => (x.match(/[A-Za-z][A-Za-z'’-]*/g) || []).length >= 5)) return false;
+  const odd = (body.match(/[^A-Za-z0-9\s.,'’"“”!?:;()\-–—$%&\/@#]/g) || []).length;
+  return odd <= body.length * 0.03;
+}
+
 // Claude Code's "! cmd" (run it in the lane's own session): the "!" is that prompt's, not the command's. Left in,
 // zsh reads it as "invert the exit code", so `! cd web && …` stops at a "failed" cd and runs nothing (E's
 // a lane's batch, 1:06 PM CST 2026-11-24). Only a "!" that starts the block, followed by a space.
@@ -146,7 +167,7 @@ function spacedMessage(paths) {
     `Send it again in its own fenced bash block with the path in double quotes.`;
 }
 
-const api = { isShellBlock, commandFromBlock, riskOf, blanksOf, blankMessage, spacedPathsOf, spacedMessage };
+const api = { isShellBlock, isProseBlock, commandFromBlock, riskOf, blanksOf, blankMessage, spacedPathsOf, spacedMessage };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRShell = api;
 }

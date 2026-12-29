@@ -50,7 +50,7 @@ function loadMd(isShell = () => false) {
   const ctx = {
     console, String, Number, Math, Map, Array, Object, RegExp, JSON, Error, marked, esc,
     DOMPurify: { addHook() {}, sanitize: (html) => html },
-    CRShell: { isShellBlock: isShell }, CRRunCard: { runGroups: () => [] },
+    CRShell: { isShellBlock: isShell, isProseBlock: require("../src/lib/shellcmd").isProseBlock }, CRRunCard: { runGroups: () => [] },
     document: fakeDocument(),
   };
   ctx.globalThis = ctx;
@@ -61,9 +61,21 @@ function loadMd(isShell = () => false) {
 }
 
 // Each code box: its header html and the code's text as the page would read it (pre.textContent).
-const boxesOf = (html) => [...html.matchAll(/<div class="cb"><div class="cb-head">([\s\S]*?)<\/div><\/div><pre><code>([\s\S]*?)<\/code><\/pre><\/div>/g)]
+const boxesOf = (html) => [...html.matchAll(/<div class="cb(?: cb-wrap)?"><div class="cb-head">([\s\S]*?)<\/div><\/div><pre><code>([\s\S]*?)<\/code><\/pre><\/div>/g)]
   .map((m) => ({ head: m[1], text: unesc(m[2]) }));
 const COPY = /<button class="cb-btn cb-copy" data-cb-copy title="Copy code"><svg[^>]*>[\s\S]*?<\/svg><span class="cv-lbl">Copy<\/span><\/button>/;
+
+test("a block of plain writing is marked to wrap, with the same header and the same text to copy; a command is not", () => {
+  const md = loadMd((lang) => lang === "bash");
+  const words = "Hello,\n\nCan you swing by the house on Main Street tomorrow and check the water heater? Thanks.";
+  const html = md("Send this:\n\n```\n" + words + "\n```\n\n```bash\nnpm test\n```");
+  const m = /<div class="cb cb-wrap"><div class="cb-head">([\s\S]*?)<\/div><\/div><pre><code>([\s\S]*?)<\/code><\/pre><\/div>/.exec(html);
+  assert.ok(m, "the writing's box carries cb-wrap");
+  assert.match(m[1], COPY);
+  assert.equal(unesc(m[2]).replace(/\n$/, ""), words);
+  assert.equal(boxesOf(html).length, 2);
+  assert.equal((html.match(/<div class="cb">/g) || []).length, 1, "the command's box is a plain cb");
+});
 
 test("every fenced block gets a header with its language and Copy (icon + word); Run only where it is today", () => {
   const md = loadMd((lang) => lang === "bash");

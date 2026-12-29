@@ -844,6 +844,8 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .cb-acts { flex: none; display: flex; gap: 4px; }
 .md .cb pre { margin: 0; background: transparent; border: 0; border-radius: 0 0 8px 8px; padding: 6px 12px 12px;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--cb-fade)), transparent); animation: cb-fade linear both; animation-timeline: scroll(self inline); }
+/* Plain writing (md.js cb-wrap, lib/shellcmd.js isProseBlock) wraps inside the box: nothing to scroll, so no fade. */
+.md .cb.cb-wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
 @property --cb-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes cb-fade { 0%, 94% { --cb-fade: 32px; } 100% { --cb-fade: 0px; } }
 .cb-btn { font-size: 11px; line-height: 16px; padding: 1px 7px; border-radius: 5px; background: var(--menu); color: var(--muted); border: .5px solid var(--line-strong); box-shadow: 0 1px 2px rgba(0,0,0,.06); white-space: nowrap; }

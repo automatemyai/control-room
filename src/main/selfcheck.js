@@ -19,6 +19,7 @@ const { findBin } = require("../lib/signalcheck");
 
 const BUDGET_MS = 60000;               // a run gives up (the rest "unknown") past this
 const LAUNCH_DELAY_MS = 30000;         // the launch check waits until startup is long done
+const CAPS_SINCE = "selfcheckCapsSince"; // store: when a start file was first found over its cap (lib capsHold)
 const TICK_MS = 60000;                 // the Monday check is due-based, so a sleeping Mac runs it on wake
 const EVENTS_TAIL_BYTES = 8 << 20;
 const ACTIVITY_TAIL_BYTES = 1 << 20; // a lane's last turn sits under its idle bookkeeping rows
@@ -219,7 +220,15 @@ function createSelfCheck(d) {
     // 8. setup steps an update added, not yet done or answered (config keys only)
     if (d.setupConfig) { const c = SC.setupStepsCheck(d.setupConfig()); if (c) checks.push(c); }
     // 9. start-file caps: each capped file's length now against the cap its project's agent agreed (config startCaps)
-    if (d.setupConfig) { const c = SC.startCapsCheck(d.setupConfig(), d.fileChars || fileChars); if (c) checks.push(c); }
+    //    A file newly over its cap waits out CAPS_WAIT_MS before it is a card (lib capsHold; the tick runs again then).
+    if (d.setupConfig) {
+      const c = SC.startCapsCheck(d.setupConfig(), d.fileChars || fileChars);
+      if (c) {
+        const was = d.store.get(CAPS_SINCE), h = SC.capsHold(c, was, start);
+        if (h.since !== (Number.isFinite(was) ? was : null)) d.store.set(CAPS_SINCE, h.since);
+        checks.push(h.check);
+      }
+    }
     // 10. Tailscale, where the phone door is set up (one read of its status; never changed here)
     if (d.tailnet) { const c = SC.tailnetCheck(await d.tailnet().catch(() => null)); if (c) checks.push(c); }
 
@@ -270,6 +279,12 @@ function createSelfCheck(d) {
     return !inflight && t > ((last && last.at) || 0);
   }
 
+  // A start file was over its cap and its wait is up (lib capsHold): measure again; still over → the card.
+  function capsAsked() {
+    const last = d.store.get("selfcheck");
+    return !inflight && SC.capsRecheckDue(d.store.get(CAPS_SINCE), (last && last.at) || 0, now());
+  }
+
   // A lane now runs a model no one reviewed, and the last run did not say so (an update moved an alias, or a pick): run
   // now, so the card shows within a minute, not next Monday. Config and lanes' models only, no file read.
   function modelAsked() {
@@ -282,7 +297,7 @@ function createSelfCheck(d) {
 
   // The weekly run, due-based (a timer of a week would drift over sleep).
   function tick() {
-    if (recheckAsked()) { run("recheck"); return true; }
+    if (recheckAsked() || capsAsked()) { run("recheck"); return true; }
     if (modelAsked()) { run("model"); return true; }
     if (now() < due) return false;
     due = SC.nextRun(now());

@@ -20,17 +20,26 @@ const { crHome } = homeRequire(import.meta.url)("../lib/home.js"); // the app's 
 const require = createRequire(import.meta.url);
 const SG = require("../lib/signalcheck.js");
 const Bundled = require("../lib/bundled.js");
-const { isTrustScreen } = require("../lib/onboard.js");
+const { isTrustScreen, trustKeys } = require("../lib/onboard.js");
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Where the throwaway sessions start: a folder claude already trusts, or each stops at "Do you trust this folder?"
 // (default No, exit) and sends no SessionStart. The installed app's own folder is not trusted (2026-11-06 7:52 AM CST:
 // every scenario failed from /Applications, passed from the source folder), so the source folder comes first, then the
-// keeper's folder (the first-open page trusted it when the keeper started), and the app's own folder only as a last try.
+// keeper's folder (the first-open page trusted it when the keeper started). A Mac with neither starts them in an empty
+// folder of the app's own and answers the question there, and only there (lib/signalcheck.js startFolder).
 const CFG = require("./config.js");
 const SRC_DIR = CFG.absPath(CFG.config(), "sourceDir");
 const KEEPER_DIR = path.join(crHome(os.homedir()), "keeper");
-const CR_DIR = SRC_DIR && fs.existsSync(SRC_DIR) ? SRC_DIR : fs.existsSync(KEEPER_DIR) ? KEEPER_DIR : path.resolve(HERE, "..", "..");
+const OWN_DIR = path.join(crHome(os.homedir()), "signalcheck");
+// True only while the app's folder is a real directory (never a link) with nothing in it; makes it when missing.
+function ownEmpty() {
+  try {
+    fs.mkdirSync(OWN_DIR, { recursive: true, mode: 0o700 });
+    return fs.lstatSync(OWN_DIR).isDirectory() && fs.readdirSync(OWN_DIR).length === 0;
+  } catch { return false; }
+}
+const { dir: CR_DIR, mayTrust: MAY_TRUST } = SG.startFolder({ src: SRC_DIR, keeper: KEEPER_DIR, own: OWN_DIR, app: path.resolve(HERE, "..", "..") }, { exists: fs.existsSync, ownEmpty });
 const PROJECT_DIR = CFG.projectPath();
 const HOME = os.homedir();
 const SOCKET = "cr-selfcheck";
@@ -83,10 +92,19 @@ async function scenario(name, dir, offset) {
       "-e", `ANTHROPIC_BASE_URL=http://127.0.0.1:${mock.port}`, "-e", "CLAUDE_CODE_MAX_RETRIES=0", "-e", `CR_EVENTS_FILE=${events}`,
       `env -u TMUX -u TMUX_PANE ${q(CLAUDE)}`);
     if (r.code !== 0) return { scenario: name, ok: false, problems: ["tmux would not start the session"] };
-    // "Do you trust this folder?" instead of a start: nothing will be measured here, so say that and stop (never answered).
-    let untrusted = false;
-    await waitFor(async () => has(events, "SessionStart") || (untrusted = isTrustScreen((await tmux("capture-pane", "-p", "-t", target)).out)), START_WAIT_MS);
-    if (untrusted) return SG.untrustedVerdict(name);
+    // "Do you trust this folder?" instead of a start. In the app's own empty folder the run answers Yes, with the keys
+    // read from the screen itself (onboard.js trustKeys), once, and only while the folder is still empty. Anywhere
+    // else it is never answered: nothing will be measured here, so say that and stop.
+    let screen = "";
+    const startedOrAsked = async () => has(events, "SessionStart") || isTrustScreen(screen = (await tmux("capture-pane", "-p", "-t", target)).out);
+    await waitFor(startedOrAsked, START_WAIT_MS);
+    if (!has(events, "SessionStart") && isTrustScreen(screen)) {
+      const keys = MAY_TRUST && ownEmpty() ? trustKeys(screen) : null;
+      if (!keys) return SG.untrustedVerdict(name);
+      for (const k of keys) { await tmux("send-keys", "-t", target, ...k); await sleep(300); }
+      await waitFor(() => has(events, "SessionStart"), START_WAIT_MS);
+      if (!has(events, "SessionStart") && isTrustScreen((await tmux("capture-pane", "-p", "-t", target)).out)) return SG.untrustedVerdict(name);
+    }
     // The input box: claude's prompt mark on screen (the screen is the throwaway session's own).
     await waitFor(async () => /❯|>\s*$/m.test((await tmux("capture-pane", "-p", "-t", target)).out), 10000, 400);
     await sleep(800);

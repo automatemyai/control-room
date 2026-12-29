@@ -279,7 +279,7 @@ test("a fail shows the banner until he dismisses that run; the next run's fail s
 
 test("keeperAsk: measures again first; a still-failing check (or the signals check) goes to the configured keeper, a fixed one clears", async (t) => {
   const { home, lanes } = fakeHome(t);
-  const store = memStore();
+  const store = memStore({ selfcheckCapsSince: Date.now() - SC.CAPS_WAIT_MS - 1000 }); // over its cap for longer than the wait: a card
   let chars = 1533; // the start-caps file (field report 2026-12-12: a day-old fail sent after the fix)
   const signals = { check: () => ({ id: "signals", name: "signals", result: "fail", reason: "r2" }), run: () => {} };
   const mk = (keeper) => createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => {}, signals, keeper: () => keeper,
@@ -652,4 +652,41 @@ test("a model no one reviewed fails, naming it and its agents; a listed or revie
   assert.equal(c.say, "Not reviewed yet: Opus 5.7.");
   assert.equal(SC.modelReviewCheck({ ...cfg, modelsReviewed: ["opus-5-7"] }, [{ name: "A", model: "claude-opus-5-7[1m]" }]).result, "pass", "reviewed with the user: passes");
   assert.equal(SC.modelReviewCheck({ ...cfg, modelsReviewed: ["claude-opus-5-7"] }, [{ name: "A", model: "claude-opus-5-7" }]).result, "pass", "a full id in the list counts too");
+});
+
+test("a start file newly over its cap waits five minutes and is measured again before it is a card (ruled 2026-12-29)", async (t) => {
+  const { home, lanes } = fakeHome(t);
+  const store = memStore();
+  let clock = Z("2026-11-05T14:28:00Z"), chars = 1533;
+  const sc = createSelfCheck({ newest: async () => null, store, home, lanes, tracked: () => [], onChange: () => {}, version: async () => "2.1.322", log: () => {}, now: () => clock,
+    setupConfig: () => ({ startCaps: { files: [{ path: "~/M.md", cap: 1500 }] } }), fileChars: () => chars });
+  const caps = () => store.get("selfcheck").checks.find((c) => c.id === "start-caps");
+  const t0 = clock;
+  await sc.run("manual");
+  assert.deepEqual([caps().result, caps().note, store.get("selfcheck").failed], ["unknown", SC.CAPS_WAIT_NOTE, 0]);
+  assert.equal(store.get("selfcheckCapsSince"), t0);
+  clock = t0 + SC.CAPS_WAIT_MS - 1000;
+  assert.equal(sc.tick(), false, "the wait is not up");
+  clock = t0 + SC.CAPS_WAIT_MS;
+  assert.equal(sc.tick(), true);
+  await sc.run();
+  assert.deepEqual([caps().result, store.get("selfcheck").trigger, store.get("selfcheck").failed], ["fail", "recheck", 1]);
+  clock += 60000;
+  assert.equal(sc.tick(), false, "one run ends the wait");
+  chars = 1056; // trimmed
+  await sc.run("manual");
+  assert.deepEqual([caps().result, store.get("selfcheckCapsSince")], ["pass", null]);
+  chars = 1533; clock += 3600000; // over again later: a new wait
+  await sc.run("manual");
+  assert.equal(caps().result, "unknown");
+  chars = 1000; clock += SC.CAPS_WAIT_MS;
+  assert.equal(sc.tick(), true);
+  await sc.run();
+  assert.equal(caps().result, "pass", "trimmed inside the wait: never a card");
+  // the pure half
+  const f = { id: "start-caps", name: "n", result: "fail", reason: "r", say: "s" };
+  assert.deepEqual(SC.capsHold(f, null, 100), { check: { id: "start-caps", name: "n", result: "unknown", reason: "r", note: SC.CAPS_WAIT_NOTE }, since: 100 });
+  assert.deepEqual(SC.capsHold(f, 100, 100 + SC.CAPS_WAIT_MS), { check: f, since: 100 });
+  assert.equal(SC.capsHold(f, 9e15, 100).since, 100, "a time from the future starts over");
+  assert.equal(SC.capsRecheckDue(null, 0, 1e9), false);
 });

@@ -249,3 +249,28 @@ test("a new model's card asks the keeper for a review, not a fix", () => {
   assert.match(ask, /Opus 5\.7 \(claude-opus-5-7\[1m\]\) on B/);
   assert.doesNotMatch(ask, /find the cause/);
 });
+
+test("the phone leaves the folders problem out: no card, no count, no banner for it (ruled 2026-12-29)", () => {
+  const d = details([fail("events"), { ...fail("folders"), act: "folders" }]);
+  assert.deepEqual(V.model(d, NOW).problems.map((c) => c.id), ["events", "folders"]);
+  const ph = V.model(d, NOW, null, true);
+  assert.deepEqual(ph.problems.map((c) => c.id), ["events"]);
+  assert.equal(ph.title, "1 thing needs a look");
+  const only = V.model(details([{ id: "version", name: "v", result: "pass", reason: "" }, { ...fail("folders"), act: "fsettings" }]), NOW, null, true);
+  assert.equal(only.title, "Everything's working");
+  assert.deepEqual(only.problems, []);
+  // a passing folders row stays in the list
+  assert.equal(V.model(details([{ id: "folders", name: "x", result: "pass", reason: "" }]), NOW, null, true).passing, 1);
+  // the banner's numbers
+  const v = { runId: 1, failed: 1, setup: 0, folders: true, dismissed: false, notice: "Allow folder access." };
+  assert.equal(V.banner(V.phoneView(v)), null);
+  assert.equal(V.banner(v).title, "Allow folder access");
+  const two = V.phoneView({ ...v, failed: 2, notice: "Self-check: 2 need a look.", version: "2.1.1" });
+  assert.deepEqual([two.failed, two.folders, two.notice], [1, false, "Self-check: 1 needs a look."]);
+  assert.equal(V.banner(two).title, "Self-check: 1 needs a look");
+  const setup = V.phoneView({ ...v, failed: 2, setup: 1, notice: "Self-check: 2 need a look." });
+  assert.equal(setup.notice, "Setup isn't finished.");
+  assert.equal(V.banner(setup).title, "Setup isn't finished");
+  const none = { runId: 1, failed: 2, setup: 0, folders: false, dismissed: false, notice: "n" };
+  assert.equal(V.phoneView(none), none);
+});

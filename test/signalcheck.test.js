@@ -266,7 +266,17 @@ test("findBin: the usual folders first, then the folders on PATH, else null", ()
 test("the throwaway sessions start in a folder claude trusts (the installed app's own folder is not)", () => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "main", "signalcheck-run.mjs"), "utf8");
   assert.match(src, /const SRC_DIR = CFG\.absPath\(CFG\.config\(\), "sourceDir"\);/);
-  assert.match(src, /const CR_DIR = SRC_DIR && fs\.existsSync\(SRC_DIR\) \? SRC_DIR : /);
+  assert.match(src, /const \{ dir: CR_DIR, mayTrust: MAY_TRUST \} = SG\.startFolder\(\{ src: SRC_DIR, keeper: KEEPER_DIR, own: OWN_DIR, app: /);
+  const all = { src: "/src", keeper: "/keeper", own: "/own", app: "/app" };
+  const deps = (there, empty) => ({ exists: (p) => there.includes(p), ownEmpty: () => empty });
+  assert.deepEqual(SG.startFolder(all, deps(["/src", "/keeper"], true)), { dir: "/src", mayTrust: false });
+  assert.deepEqual(SG.startFolder(all, deps(["/keeper"], true)), { dir: "/keeper", mayTrust: false });
+  assert.deepEqual(SG.startFolder({ ...all, src: null }, deps(["/keeper"], true)), { dir: "/keeper", mayTrust: false });
+  // Neither: the app's own EMPTY folder, the only place the run may answer the trust question (ruled 2026-12-29).
+  assert.deepEqual(SG.startFolder(all, deps([], true)), { dir: "/own", mayTrust: true });
+  assert.deepEqual(SG.startFolder(all, deps([], false)), { dir: "/app", mayTrust: false }, "not empty, a link, not creatable: never answered");
+  assert.match(src, /return fs\.lstatSync\(OWN_DIR\)\.isDirectory\(\) && fs\.readdirSync\(OWN_DIR\)\.length === 0;/);
+  assert.match(src, /const keys = MAY_TRUST && ownEmpty\(\) \? trustKeys\(screen\) : null;\n      if \(!keys\) return SG\.untrustedVerdict\(name\);/);
   assert.match(src, /"new-session", "-d", "-s", name, "-x", "200", "-y", "50", "-c", CR_DIR,/);
 });
 
@@ -297,7 +307,7 @@ test("the trust question where the sessions start measured nothing: not checked,
   const both = SG.combine({ version: "2.1.358", scenarios: SG.SCENARIO_ORDER.map(SG.untrustedVerdict), fields: { failed: [], notSeen: [] }, selfTests: [], permissionDenied: false }, 1);
   assert.equal(SG.checkRow(both, false).result, "fail");
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "main", "signalcheck-run.mjs"), "utf8");
-  assert.match(src, /if \(untrusted\) return SG\.untrustedVerdict\(name\);/);
+  assert.match(src, /if \(!keys\) return SG\.untrustedVerdict\(name\);/);
 });
 
 test("a not-signed-in result is due a retry on the next tick; a real fail from this code still stands", async () => {

@@ -122,8 +122,9 @@ function addCodeButtons(html, mine, groups = []) {
     const b = nonce === cbNonce ? cbBlocks[Number(i)] : null;
     if (!b) return;
     const wrap = document.createElement("div");
-    wrap.className = "cb";
     const run = !mine && CRShell.isShellBlock(b.lang, b.text);
+    // Plain writing wraps inside its box; a command or code never does (lib/shellcmd.js isProseBlock).
+    wrap.className = CRShell.isProseBlock(b.lang, b.text) ? "cb cb-wrap" : "cb";
     // A slim header row above the code: its language, then the buttons, outside the part that scrolls sideways.
     const lang = (b.lang.trim().split(/\s/)[0] || "").slice(0, 16).toLowerCase();
     // A command the user can run drops the "bash" label: Run says what it is (ruled 2026-11-06 5:22 PM CST: "kind of a lot").

@@ -21,6 +21,19 @@ const SIGNED_OUT = "authentication_failed";
 // ran, so nothing was measured: not a verdict on the signals, and never a red card the user has no button for.
 const UNTRUSTED_NOTE = "Not measured on this Mac yet";
 const UNTRUSTED_WORDS = "Claude Code asked whether to trust the folder the check starts in, so no test session ran and its signals were not measured";
+// Where the throwaway sessions start. A folder Claude Code already trusts comes first (the source folder, then the
+// keeper's). A Mac with neither gets a folder of the app's own that is EMPTY, and only there may the run answer the
+// trust question itself (ruled 2026-12-29 9:36 AM CST: "yes let app trust empty folders if safe"): an empty folder
+// holds no settings, hooks or code for the trust to let run. Measured 2026-12-29 on 2.1.352 with a scratch home: the
+// answer stored trust for that one folder, a second start asked nothing, the folder stayed empty. Not empty, a link,
+// or not creatable → the app's folder as before, never answered.
+// deps: { exists(p), ownEmpty() → true only when the app's folder is a real, empty directory (made if missing) }.
+function startFolder({ src, keeper, own, app }, deps) {
+  if (src && deps.exists(src)) return { dir: src, mayTrust: false };
+  if (keeper && deps.exists(keeper)) return { dir: keeper, mayTrust: false };
+  if (own && deps.ownEmpty()) return { dir: own, mayTrust: true };
+  return { dir: app, mayTrust: false };
+}
 const untrustedVerdict = (name) => ({ scenario: name, ok: false, untrusted: true, problems: [UNTRUSTED_WORDS] });
 const SIGNED_OUT_WORDS = "Claude Code was not signed in when the check ran, so its signals were not measured; it tries again within the hour";
 
@@ -163,4 +176,4 @@ function findBin(fixed, name, deps) {
 }
 
 module.exports = { ID, SCENARIO_ORDER, findBin, parseEvents, scenarioVerdict, fieldShapeCheck, permissionDeniedWired, versionDue, staleResult,
-  SIGNED_OUT_WORDS, UNTRUSTED_WORDS, UNTRUSTED_NOTE, untrustedVerdict, SIGN_IN_WORDS, loggedInOf, combine, checkRow, robotRow };
+  SIGNED_OUT_WORDS, UNTRUSTED_WORDS, UNTRUSTED_NOTE, untrustedVerdict, startFolder, SIGN_IN_WORDS, loggedInOf, combine, checkRow, robotRow };

@@ -44,7 +44,7 @@ function loadMd() {
     console, String, Number, Math, Map, Array, Object, RegExp, JSON, Error,
     marked,
     DOMPurify: { addHook() {}, sanitize: (html, o) => { opts.push(o); return html; } },
-    CRShell: { isShellBlock: () => false }, CRRunCard: { runGroups: () => [] },
+    CRShell: { isShellBlock: () => false, isProseBlock: () => false }, CRRunCard: { runGroups: () => [] },
     document: { createElement: () => { const t = { _h: "", content: { querySelectorAll: () => [] } };
       Object.defineProperty(t, "innerHTML", { get() { return this._h; }, set(v) { this._h = v; } }); return t; } },
     esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),

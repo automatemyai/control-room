@@ -8,6 +8,12 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.138
+- [everyone] A copy block of plain writing (a message to paste, a note) now wraps its lines inside the box, so you no longer scroll sideways to read it. Copy still takes the text exactly as written. Commands and code are unchanged: they never wrap.
+- [everyone] On a Mac with no keeper, the "Claude Code's warning signals" check can now run. It starts its test sessions in an empty folder of the app's own and answers Claude Code's "trust this folder?" question there, and only there. An empty folder holds nothing for that trust to let run.
+- [everyone] Fixed: Self-check showed a "start file over its limit" card while an agent was still trimming that file. A file found over its limit now reads "Checking again shortly" for five minutes and becomes a card only if it is still over.
+- [phone] The phone no longer shows the Self-check card about macOS folder access. Only that Mac's own screen can answer it, so it stays on the Mac.
+
 ## 0.1.137
 - [everyone] Fixed: on a Mac with no keeper, Self-check showed "Claude Code's warning signals" as a problem with no button. Its test sessions were stopping at Claude Code's "trust this folder?" question, so nothing was measured. The row now reads "Not measured on this Mac yet" instead of a problem.
 

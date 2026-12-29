@@ -599,6 +599,20 @@ function folderAccessCheck(stored) {
   return { ...check("folders", name, "fail", "not asked yet on this Mac"), act: "folders" };
 }
 
+// A start file over its cap is a card only once it has stayed over for CAPS_WAIT_MS (ruled 2026-12-29 9:36 AM CST, after
+// a false card 2026-12-28: a run caught a file an agent was still trimming, as cr-caps.mjs had just told it to). The
+// first run that finds it reads "not checked" and main runs again when the wait is up; still over → the card.
+// since: when the fail was first seen (the store's selfcheckCapsSince). → { check, since } (since null once it passes).
+const CAPS_WAIT_MS = 5 * 60000, CAPS_WAIT_NOTE = "Checking again shortly";
+function capsHold(c, since, now) {
+  if (!c || c.result !== "fail") return { check: c, since: null };
+  const first = Number.isFinite(since) && since <= now ? since : now;
+  if (now - first < CAPS_WAIT_MS) return { check: { ...check(c.id, c.name, "unknown", c.reason), note: CAPS_WAIT_NOTE }, since: first };
+  return { check: c, since: first };
+}
+// The run that ends the wait is due: the wait is up and no run has started since.
+const capsRecheckDue = (since, lastAt, now) => Number.isFinite(since) && now >= since + CAPS_WAIT_MS && !(lastAt >= since + CAPS_WAIT_MS);
+
 // ---------- result ----------
 
 // → { failed, unknown, passed, setup } (setup: how many of the fails are "never set up", not a break)
@@ -620,5 +634,5 @@ function noticeText(view) {
 module.exports = {
   TZ, EVENTS_WINDOW_MS, TRANSCRIPT_WINDOW_MS, LISTEN_WIRING,
   nextRun, parseVersion, versionCheck, compareVersions, currentCheck, countSince, heldSendsCheck, cantReadCheck, REVIEWABLE, REVIEWED_FILE, RECHECK_FILE, reviewedTimes, countFrom, hookWiringCheck, agentsWiringCheck, listenWiringCheck, clearWiringCheck, lastTurnAt, hookActivityCheck, eventShapeCheck, eventPeerCounts,
-  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, tailnetCheck, phoneDirectCheck, TOOLS, toolsCheck, SETUP_STEPS, setupStepsCheck, modelReviewCheck, summarize, noticeText,
+  newScan, scanRow, transcriptChecks, sessionStatusCheck, folderAccessCheck, startReadCheck, startCapsCheck, CAPS_WAIT_MS, CAPS_WAIT_NOTE, capsHold, capsRecheckDue, tailnetCheck, phoneDirectCheck, TOOLS, toolsCheck, SETUP_STEPS, setupStepsCheck, modelReviewCheck, summarize, noticeText,
 };

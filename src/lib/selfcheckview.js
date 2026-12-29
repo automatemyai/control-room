@@ -112,10 +112,12 @@ function scvCheckedWords(at, now) {
 }
 
 // selfCheckDetails() → what the panel shows. The signals check (its own run) leads the list, as before.
-function scvModel(d, now, w) {
+// phone: the folders problem is left out there (ruled 2026-12-29 9:36 AM CST: only the Mac's own screen can answer macOS,
+// so on the phone it was a card with nothing to tap).
+function scvModel(d, now, w, phone) {
   const r = d && d.result;
   const sig = d && d.signals;
-  const checks = [...(sig ? [sig] : []), ...(r && Array.isArray(r.checks) ? r.checks : [])];
+  const checks = [...(sig ? [sig] : []), ...(r && Array.isArray(r.checks) ? r.checks : [])].filter((c) => !(phone && macOnly(c)));
   const running = !!(d && (d.running || d.signalsRunning));
   const ran = r || (d && d.signalsAt);
   const at = Math.max(r && Number.isFinite(r.at) ? r.at : 0, d && Number.isFinite(d.signalsAt) ? d.signalsAt : 0) || null;
@@ -204,6 +206,16 @@ function scvBodyHtml(m, ui = {}) {
 // The Settings row's value and the rail banner's count word: "1 needs a look" / "2 need a look".
 const needsWords = (n) => (n ? `${n} need${n === 1 ? "s" : ""} a look` : "");
 
+// The phone's banner numbers: the folders problem does not count there (scvModel leaves its card out). The words
+// follow what is left, as lib/selfcheck.js noticeText.
+const macOnly = (c) => !!c && c.id === "folders" && c.result === "fail";
+function scvPhoneView(v) {
+  if (!v || !v.folders || !v.failed) return v;
+  const failed = v.failed - 1;
+  const notice = !failed || v.dismissed ? "" : v.setup && v.setup === failed ? "Setup isn't finished." : `Self-check: ${needsWords(failed)}.`;
+  return { ...v, failed, folders: false, notice };
+}
+
 // The rail banner as a card (both doors, his 2026-12-08: the plain amber text box "looks unfinished" and could not be
 // tapped): a title and one line under it, from the snapshot's numbers (main's selfcheck view()); null when no banner.
 function scvBanner(v) {
@@ -214,7 +226,7 @@ function scvBanner(v) {
 }
 
 const api = { PLAIN, worded, order: scvOrder, summary: scvSummary, checkedWords: scvCheckedWords,
-  model: scvModel, bodyHtml: scvBodyHtml, keeperAsk: scvKeeperAsk, needsWords, banner: scvBanner };
+  model: scvModel, bodyHtml: scvBodyHtml, keeperAsk: scvKeeperAsk, needsWords, banner: scvBanner, phoneView: scvPhoneView };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRSelfCheckView = api;
 }
