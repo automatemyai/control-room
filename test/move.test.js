@@ -227,6 +227,40 @@ test("hook commands: only those run from the old app change, binary name and fol
   assert.equal(M.hookCommands(r.settings).length, 3);
 });
 
+test("hook commands: the optional hooks (hooks/templates) move too", () => {
+  const from = "/Applications/Control Room.app", to = "/Applications/Switchboard.app", c = (b) => `node "${b}/Contents/Resources/app/hooks/templates/web-safety.mjs"`;
+  const r = M.repointHooks({ hooks: { PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: c(from) }] }] } }, { from, to });
+  assert.equal(r.repointed, 1);
+  assert.equal(r.settings.hooks.PostToolUse[0].hooks[0].command, c(to));
+});
+
+test("take-in: the keeper's chats are found under its new folder name, by a link; a name already taken is left alone", () => {
+  const m = mac(), projects = path.join(m.home, ".claude", "projects"), enc = (p) => p.replace(/[^a-zA-Z0-9]/g, "-");
+  fs.mkdirSync(path.join(m.oldHome, "keeper"));
+  const was = path.join(projects, enc(path.join(m.oldHome, "keeper"))), now = path.join(projects, enc(path.join(m.newHome, "keeper")));
+  fs.mkdirSync(path.join(was, "memory"), { recursive: true });
+  fs.writeFileSync(path.join(was, "a.jsonl"), "chat");
+  fs.mkdirSync(path.join(m.oldHome, "signalcheck"));
+  const taken = path.join(projects, enc(path.join(m.newHome, "signalcheck")));
+  fs.mkdirSync(path.join(projects, enc(path.join(m.oldHome, "signalcheck"))));
+  fs.mkdirSync(taken);
+  M.writeTicket(m.home, m.ticket());
+  assert.equal(take(m).took, true);
+  assert.equal(fs.readFileSync(path.join(now, "a.jsonl"), "utf8"), "chat");
+  assert.equal(fs.lstatSync(was).isDirectory(), true, "nothing was moved");
+  assert.equal(fs.lstatSync(taken).isSymbolicLink(), false);
+});
+
+test("the keeper's CLAUDE.md: setup's own text becomes today's; an edited one changes only the app's path", () => {
+  const { keeperClaudeMd } = require("../src/lib/onboard"), from = "/Applications/Control Room.app", to = "/Applications/Switchboard.app", dir = (b) => b + "/Contents/Resources/app";
+  const older = keeperClaudeMd("@").replace(/Switchboard/g, "Control Room").replace("@", dir(from));
+  assert.equal(M.keeperGuide(older, { from, to }), keeperClaudeMd(dir(to)));
+  assert.equal(M.keeperGuide(keeperClaudeMd(dir(from)), { from, to }), keeperClaudeMd(dir(to)));
+  assert.equal(M.keeperGuide(keeperClaudeMd(dir(to)), { from, to }), null, "already right: no write");
+  const mine = `# Mine\nSource: ~/Developer/Control Room\nRead ${dir(from)}/src/keeper/README.md\n`;
+  assert.equal(M.keeperGuide(mine, { from, to }), mine.replace(from, to));
+});
+
 // ---------- step 9: the old app steps aside ----------
 
 test("settle: the old app is kept under the new home and its old path is a link to the new app", () => {
@@ -353,6 +387,23 @@ test("the new app's start: hook commands name it (a backup beside the file), and
   assert.equal(n.move.afterStart(), false, "done: a later start does nothing");
 });
 
+test("a Mac that already moved: a later start fixes what still names the old app, once", () => {
+  const m = mac(), n = newApp(m, () => ({ ok: true }));
+  n.move.afterStart();
+  const { keeperClaudeMd } = require("../src/lib/onboard"), guide = path.join(m.newHome, "keeper", "CLAUDE.md");
+  fs.mkdirSync(path.dirname(guide), { recursive: true });
+  fs.writeFileSync(guide, keeperClaudeMd(m.appDir(m.from)));
+  const cmd = (b) => `node "${m.appDir(b)}/hooks/templates/no-blanks.mjs"`;
+  fs.writeFileSync(n.settingsFile, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: cmd(m.from) }] }] } }));
+  const lines = [], again = createMove({ ...n.d, log: (l) => lines.push(l) });
+  assert.equal(again.afterStart(), false);
+  assert.equal(JSON.parse(fs.readFileSync(n.settingsFile, "utf8")).hooks.Stop[0].hooks[0].command, cmd(m.to));
+  assert.equal(fs.readFileSync(guide, "utf8"), keeperClaudeMd(m.appDir(m.to)));
+  assert.equal(lines.length, 2);
+  again.afterStart();
+  assert.equal(lines.length, 2, "nothing left to fix: nothing written");
+});
+
 test("the new app's start: another app's ticket, or none, is not acted on", () => {
   const m = mac(), n = newApp(m, () => ({ ok: true }));
   assert.equal(createMove({ ...n.d, appDir: m.appDir(m.from) }).afterStart(), false);
@@ -400,6 +451,7 @@ test("the scripts a hook command names: quoted either way or bare, never the run
   assert.deepEqual(M.hookScripts("/usr/bin/node /srv/app/hooks/cr-message.mjs && /usr/bin/node /srv/app/hooks/cr-hook.mjs"), ["/srv/app/hooks/cr-message.mjs", "/srv/app/hooks/cr-hook.mjs"]);
   assert.deepEqual(M.hookScripts("echo hello"), []);
   assert.deepEqual(M.hookScripts(null), []);
+  assert.deepEqual(M.hookScripts('node "/a b/hooks/templates/read-first.mjs"'), ["/a b/hooks/templates/read-first.mjs"]);
 });
 
 test("a move that never settles offers Go Back: jobs paused, the shell undoes it, the old app's start says so", () => {

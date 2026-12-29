@@ -7,6 +7,8 @@
 const fs = require("fs");
 const path = require("path");
 const H = require("./home");
+const { projectDirName } = require("./sessions");
+const { keeperClaudeMd } = require("./onboard");
 const { carryOk } = require("./rehearsal");
 
 const TICKET = "move-ticket.json"; // in the home folder: { v, state, from, to, fromExec, at, pid, uid, port, paused, hidden, why?, raw? }
@@ -113,6 +115,21 @@ function linkHome(oldHome, newHome) {
   }
 }
 
+// Claude Code keeps an agent's chats and memory in a folder named after the agent's REAL folder. An agent living inside
+// the home folder (the keeper) is under a new real path from here on, so its chats' new folder name becomes a link to
+// the folder they are in: nothing is moved, and an app that is put back finds them where they were. A name already
+// taken is left alone, and no failure here stops a move. → the links made
+function linkChats({ home, oldHome, newHome }) {
+  const projects = path.join(home, ".claude", "projects"), made = [];
+  let names = [];
+  try { names = fs.readdirSync(newHome).filter((n) => isRealDir(path.join(newHome, n))); } catch { return made; }
+  for (const n of ["", ...names]) {
+    const was = projectDirName(path.join(oldHome, n)), link = path.join(projects, projectDirName(path.join(newHome, n)));
+    try { if (isRealDir(path.join(projects, was)) && !lst(link)) { fs.symlinkSync(was, link); made.push(link); } } catch { /* its older chats stay under the old name */ }
+  }
+  return made;
+}
+
 // → { ok: true, took: false } nothing to do (no ticket, not this app's, not waiting, too old)
 //   { ok: true, took: true }  both folders are under their new names, marked; the ticket says "taken"
 //   { ok: false, error }      everything it changed is put back and the ticket says "failed": the caller exits non-zero
@@ -141,6 +158,8 @@ function takeIn({ home, appData, bundle, version = "", alive = pidAlive, now = D
     fs.renameSync(oldHome, newHome);
     undo.push(() => { if (isLink(oldHome)) fs.unlinkSync(oldHome); else if (isRealDir(oldHome)) mergeStray(oldHome, newHome); fs.renameSync(newHome, oldHome); });
     linkHome(oldHome, newHome);
+    const chats = linkChats({ home, oldHome, newHome });
+    undo.push(() => { for (const l of chats) if (isLink(l)) fs.unlinkSync(l); });
     // The mark, last: from here on every caller of lib/home.js gets the new folders.
     const mark = JSON.stringify({ from: t.from, at: now(), version: String(version) }) + "\n";
     fs.writeFileSync(path.join(newData, H.MARK), mark, { mode: 0o600 });
@@ -206,14 +225,16 @@ function goBackScript(t, { home, appData, pid, openEnv = [] }) {
 }
 
 // ---------- step 8: the hook commands that name the old app ----------
-// Only a command that runs a cr-*.mjs from inside `from` is touched: the binary's own path first (its name changes
+// The app's own scripts: hooks/cr-*.mjs and the optional hooks/templates/*.mjs (src/keeper/hook-templates.md).
+const SCRIPT = "(?:cr-[a-z]+|hooks\\/templates\\/[a-z0-9-]+)\\.mjs", SCRIPT_RE = new RegExp(SCRIPT);
+// Only a command that runs one of them from inside `from` is touched: the binary's own path first (its name changes
 // with the app), then the folder. Hooks that name another place (a source folder) are left exactly as they are.
 // → { settings (a new object), repointed }
 function repointHooks(settings, { from, to, fromExec = "", toExec = "" }) {
   const out = JSON.parse(JSON.stringify(settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {}));
   let repointed = 0;
   const fix = (h) => {
-    if (!h || typeof h.command !== "string" || !/cr-[a-z]+\.mjs/.test(h.command) || !h.command.includes(from + "/")) return;
+    if (!h || typeof h.command !== "string" || !SCRIPT_RE.test(h.command) || !h.command.includes(from + "/")) return;
     let c = h.command;
     if (fromExec && toExec) c = c.split(fromExec).join(toExec);
     c = c.split(from + "/").join(to + "/");
@@ -223,19 +244,31 @@ function repointHooks(settings, { from, to, fromExec = "", toExec = "" }) {
   fix(out.statusLine);
   return { settings: out, repointed };
 }
-// Every cr-*.mjs command in the settings, as { command, names(dir) }: for "does any hook still name the old app".
+// Every command running one of the app's scripts in the settings, as { command, names(dir) }: for "does any hook still name the old app".
 function hookCommands(settings) {
   const s = settings && typeof settings === "object" ? settings : {}, out = [];
-  const take = (h) => { if (h && typeof h.command === "string" && /cr-[a-z]+\.mjs/.test(h.command)) out.push(h.command); };
+  const take = (h) => { if (h && typeof h.command === "string" && SCRIPT_RE.test(h.command)) out.push(h.command); };
   if (s.hooks && typeof s.hooks === "object") for (const groups of Object.values(s.hooks)) if (Array.isArray(groups)) for (const g of groups) if (g && Array.isArray(g.hooks)) g.hooks.forEach(take);
   take(s.statusLine);
   return out;
 }
-// The cr-*.mjs files one command names (quoted either way, or bare): for "is every hook's script there".
+// The app's script files one command names (quoted either way, or bare): for "is every hook's script there".
 function hookScripts(command) {
   const out = [];
-  for (const m of String(command || "").matchAll(/"(\/[^"]*cr-[a-z]+\.mjs)"|'(\/[^']*cr-[a-z]+\.mjs)'|(\/\S*cr-[a-z]+\.mjs)/g)) out.push(m[1] || m[2] || m[3]);
+  for (const m of String(command || "").matchAll(new RegExp(`"(/[^"]*${SCRIPT})"|'(/[^']*${SCRIPT})'|(/\\S*${SCRIPT})`, "g"))) out.push(m[1] || m[2] || m[3]);
   return out;
+}
+
+// The keeper folder's CLAUDE.md, written once at setup (lib/onboard.js keeperClaudeMd), names the old app's folder.
+// → its new text, or null when nothing in it changes. Still the text setup wrote (either name): today's text. One the
+// user or the keeper has edited: only the app's path changes, never their words.
+const flat = (s) => String(s).replace(/\s+/g, " ").trim();
+function keeperGuide(text, { from, to }) {
+  const dir = (b) => `${b}/Contents/Resources/app`, was = keeperClaudeMd(dir(from));
+  const older = was.replace(/Switchboard/g, "Control Room"); // before 0.1.139
+  const own = [was, older].some((t) => flat(t) === flat(text));
+  const next = own ? keeperClaudeMd(dir(to)) : String(text).split(from + "/").join(to + "/");
+  return next === text ? null : next;
 }
 
 // ---------- step 9: the old app steps aside ----------
@@ -257,4 +290,4 @@ function settleOld({ home, from, to }) {
 }
 
 module.exports = { TICKET, BACK, BACKUPS, OLD_APP, NEW_APP, EXIT_S, ANSWER_S, FRESH_MS, SKIP, ticketFile, backFile, validTicket, readTicket, writeTicket,
-  dropTicket, copyOwn, backup, mergeStray, takeIn, freshStart, UNMOVED, shellScript, goBackScript, isRealDir, repointHooks, hookCommands, hookScripts, settleOld, pidAlive, plainWhy };
+  dropTicket, copyOwn, backup, mergeStray, takeIn, freshStart, UNMOVED, shellScript, goBackScript, isRealDir, repointHooks, hookCommands, hookScripts, linkChats, keeperGuide, settleOld, pidAlive, plainWhy };

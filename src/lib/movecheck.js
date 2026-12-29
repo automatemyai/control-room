@@ -91,9 +91,9 @@ function guardedFolders(dirs, home) {
   return out.sort();
 }
 
-// A hook command → the folder its cr-*.mjs script sits under ("<that>/hooks/cr-hook.mjs"), or null.
+// A hook command → the folder its script sits under ("<that>/hooks/cr-hook.mjs", "<that>/hooks/templates/x.mjs"), or null.
 function hookBase(command) {
-  const m = /((?:\/[^"'\s\\]+(?:\\? [^"'\/\\]*)*)+)\/hooks\/cr-[a-z]+\.mjs/.exec(String(command || "").replace(/\\ /g, " "));
+  const m = /((?:\/[^"'\s\\]+(?:\\? [^"'\/\\]*)*)+)\/hooks\/(?:cr-[a-z]+|templates\/[a-z0-9-]+)\.mjs/.exec(String(command || "").replace(/\\ /g, " "));
   return m ? m[1] : null;
 }
 

@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.147
+- [everyone] Moving a Mac to Switchboard no longer restarts your agents, and the keeper keeps its older chats. A Mac that has already moved gets its optional hooks and the keeper's own instructions pointed at the new app.
+
 ## 0.1.146
 - [everyone] A long message you sent shows as your own words again on a Mac that has moved, and so do files you attached there. A very long one folds behind Show more.
 

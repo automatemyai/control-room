@@ -265,6 +265,10 @@ async function driftOf(d, key, s) {
   let settings = TEAM.parseSettings(argsLine);
   if (settings && !path.isAbsolute(settings)) settings = path.resolve(s.cwd || "/", settings);
   const w = { settings: want.settings || null, env: want.env || {} };
+  // One file under two names is no change: after the move the home folder's old name is a link, and every agent
+  // started before it still names its settings file through it (field report 2026-12-29: all were restarted).
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+  if (settings && w.settings && real(settings) === real(w.settings)) settings = w.settings;
   return { drift: TEAM.drift({ settings, env: TEAM.parseEnv(envLine, keys) }, w, keys), wantId: `${w.settings || ""}|${keys.map((k) => `${k}=${w.env[k] ?? ""}`).join(",")}` };
 }
 

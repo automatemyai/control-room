@@ -98,6 +98,7 @@ test("the small readers", () => {
   assert.equal(MC.hookBase('ELECTRON_RUN_AS_NODE=1 "/Applications/Control Room.app/Contents/MacOS/Electron" "/Applications/Control Room.app/Contents/Resources/app/hooks/cr-status.mjs"'),
     "/Applications/Control Room.app/Contents/Resources/app");
   assert.equal(MC.hookBase("node /somewhere/else/guard.mjs"), null);
+  assert.equal(MC.hookBase('node "/a b/hooks/templates/read-first.mjs"'), "/a b", "an optional hook is the app's too");
   assert.deepEqual(MC.hookCommands({ statusLine: { command: 'node "/a b/hooks/cr-status.mjs"' }, hooks: { Stop: [{ hooks: [{ command: 'node "/a b/hooks/cr-hook.mjs"' }, { command: "node /other/x.mjs" }] }], Bad: "x" } }),
     [{ base: "/a b" }, { base: "/a b" }]);
 });

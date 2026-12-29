@@ -218,6 +218,13 @@ test("readMac's drift read: ps args and env against profile.want; unread ps or p
   assert.deepEqual(ok, { drift: null, wantId: "/repo dir/.claude/lean.json|M=1" });
   const off = await B.driftOf(mk({ ps: ps("claude --resume x", "claude M=1") }), "a", s);
   assert.equal(off.drift, "settings none → lean.json");
+  // The same file through a link (the home folder's old name after the move) is no change; another file is.
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cr-drift-")));
+  fs.mkdirSync(path.join(dir, "new")); fs.symlinkSync("new", path.join(dir, "old"));
+  for (const f of ["lean.json", "other.json"]) fs.writeFileSync(path.join(dir, "new", f), "{}");
+  const linked = (f) => B.driftOf(mk({ profile: { want: async () => ({ env: { M: "1" }, settings: path.join(dir, "new", "lean.json") }) }, ps: ps(`claude --settings ${dir}/old/${f} --resume x`, "claude M=1") }), "a", s);
+  assert.equal((await linked("lean.json")).drift, null);
+  assert.equal((await linked("other.json")).drift, "settings other.json → lean.json");
   const env = await B.driftOf(mk({ ps: ps("claude --settings .claude/lean.json", "claude") }), "a", s);
   assert.equal(env.drift, "env M unset → 1");
   assert.deepEqual(await B.driftOf(mk({ profile: { want: async () => null }, ps: ps("claude", "claude") }), "a", s), {});

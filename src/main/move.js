@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const M = require("../lib/move");
 const Identity = require("../lib/identity");
+const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
 const { bundleOf } = require("../addons/link/lib-setup");
 const { runsFromTempPlace } = require("../lib/onboard");
 const { backstopScript } = require("./relaunch");
@@ -124,6 +125,7 @@ function createMove(d) {
   function afterStart() {
     timers.clearTimeout(health); health = null;
     let t = M.readTicket(d.home);
+    if (t && t.state === "done" && t.to === bundle) tidy(t);
     if (!t || t.state !== "taken" || t.to !== bundle) return false;
     try {
       if (t.toExec !== d.execPath) { t = { ...t, toExec: d.execPath }; M.writeTicket(d.home, t); } // the way back needs this app's binary name
@@ -141,11 +143,21 @@ function createMove(d) {
     look();
     return true;
   }
+  // What a finished move by an older version left naming the old app (field report 2026-12-29: the hook templates'
+  // commands, the keeper's CLAUDE.md). Run at the end of a move and at every start of a moved Mac; nothing left = no write.
+  function tidy(t) {
+    try { const n = repoint(t.from, t.to, t.fromExec, d.execPath); if (n) log(`hooks: ${n} more command(s) now name ${t.to}`); } catch (e) { log(`hooks: ${line(e)}`); }
+    try {
+      const f = path.join(crHome(d.home), "keeper", "CLAUDE.md"), next = M.keeperGuide(fs.readFileSync(f, "utf8"), t);
+      if (next !== null) { fs.writeFileSync(f + ".tmp", next, { mode: 0o600 }); fs.renameSync(f + ".tmp", f); log("the keeper's CLAUDE.md names the new app"); }
+    } catch (e) { if (!e || e.code !== "ENOENT") log(`the keeper's CLAUDE.md: ${line(e)}`); }
+  }
   function settle(t) {
     const r = M.settleOld({ home: d.home, from: t.from, to: t.to });
     if (!r.ok) { said = { state: "taken", stuck: true, why: `The old app couldn't be set aside (${r.error}).` }; log(`settle: ${r.raw || r.error}`); if (d.onSaid) d.onSaid(); return; }
     M.writeTicket(d.home, { ...t, state: "done", doneAt: now(), ...(r.oldApp ? { oldApp: r.oldApp } : {}) });
     said = { state: "done" };
+    tidy(t);
     log(`done: the old app is at ${r.oldApp || "(already set aside)"}`);
     if (d.onSaid) d.onSaid();
   }
