@@ -95,3 +95,16 @@ checked unless the user let one agent clear itself.
 - Never suggest `/mcp disable` for the artifacts connector at start: measured, a session started that way cost more
   (Claude Code loads its own Artifact tool instead). `enableArtifact:false` removes both; that is `lean-start.md`'s
   mockups question.
+
+## After the label's new name (0.1.140; once per Mac)
+
+The label the app types into a chat was `[Control Room · …]` and is now `[Switchboard · …]`. Something the user wrote
+themselves may still expect the old words:
+
+1. Search for `[Control Room` in `~/.claude/settings.json`, `~/.claude/CLAUDE.md`, and each agent folder's
+   `.claude/` (settings and hooks), `CLAUDE.md` and scripts. Nothing found: done, say nothing.
+2. **An auto mode rule that allows self-clear and quotes the wake line**: change only the name, to
+   `[Switchboard · automatic: Cleared]`. Left as it is, auto mode may refuse the agent's clear.
+3. **A hook or script that looks for the label**: make it accept both names; older chats still hold the old one.
+4. These files are the user's: show the line before and after, ask, and on their yes back up, apply, read it back.
+   Auto mode refuses your edit: give them the changed line to paste, never a way around it.

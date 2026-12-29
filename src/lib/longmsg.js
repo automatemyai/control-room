@@ -3,7 +3,7 @@
 // stopped as "its input box changed while typing" with the box showing 250 of them; on the desk 12-19 11:40 PM a keeper's
 // 3,440-byte message was refused four times). Typing is measured whole only up to 1,200 characters (composer.js
 // TYPE_CHUNK note), so a longer one is saved as a file and the lane is typed one short line naming it, as page notes
-// do (pagenotes.js pointer). A leading "[Control Room · …]" label stays typed as line 1: the project's hooks read it there.
+// do (pagenotes.js pointer). A leading "[Switchboard · …]" label stays typed as line 1: the project's hooks read it there.
 
 const LONG_AT = 1200;
 const LABEL = /^(\[(?:Control Room|Switchboard) · [^\]\n]*\]|\[button:[^\]\n]*\])\r?\n/;

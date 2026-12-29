@@ -56,11 +56,11 @@ function btnClean(button) {
   return withSource(BY_NAME[button.name], { name: button.name, his: button.his === true });
 }
 // The label line (his 12-17 2:54 PM; the project's hooks read it since 12-17 3:06 PM, the Integrator's word).
-const head = (button) => `[Control Room · ${button.source || "button click"}: ${button.name}${button.his ? ", his words" : ""}]`;
+const head = (button) => `[Switchboard · ${button.source || "button click"}: ${button.name}${button.his ? ", his words" : ""}]`;
 // The text as typed into the lane. button: of()/clean()'s; null → the text as it is.
 const tag = (button, text) => (button ? head(button) + "\n" + String(text ?? "").replace(/^\s+/, "") : String(text ?? ""));
 // The one label every Switchboard line moves to (his 12-17 2:54 PM; SPEC § Button-sent messages): first line exactly
-// "[Control Room · <source>: <Name>]" or "…: <Name>, his words]", a newline, then the text. source says what started it:
+// "[Switchboard · <source>: <Name>]" or "…: <Name>, his words]", a newline, then the text. source says what started it:
 // "button click", "automatic" (a robot, a script, the restarter), or "from <agent> on <Mac>" (another agent's words).
 // The old "[button: <Name>]" form stays readable (older transcripts).
 const CR_TAG = /^\[(?:Control Room|Switchboard) · (button click|automatic|from ([^\[\]\n:]{1,40}?) on ([^\[\]\n:]{1,40})): ([^\[\],\n]{1,40}?)(, his words)?\]\r?\n([\s\S]*)$/;
@@ -105,7 +105,7 @@ const SOURCE = /^(automatic|from [^\[\]\n:]{1,40}? on [^\[\]\n:]{1,40})$/;
 function crLine(source, name, text) {
   const body = String(text ?? "").replace(/^\s+/, "");
   if (!SOURCE.test(String(source)) || !/^[^\[\],\n]{1,40}$/.test(String(name)) || !body.trim()) return null;
-  const line = `[Control Room · ${source}: ${name}]\n${body}`;
+  const line = `[Switchboard · ${source}: ${name}]\n${body}`;
   return crParse(line) ? line : null;
 }
 

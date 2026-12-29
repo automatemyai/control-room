@@ -55,7 +55,7 @@ function askBeforeClear(items) {
 
 // The fixed first line (docs: the project's self-clear rules); time(ms) → "7:29 AM", zone → "Central".
 const prefixLine = (ask, time, zone) =>
-  `[Control Room · re your question at ${time(ask.at)}${zone ? " " + zone : ""}, before your clear] "${ask.question}"`;
+  `[Switchboard · re your question at ${time(ask.at)}${zone ? " " + zone : ""}, before your clear] "${ask.question}"`;
 
 // His text with the line before it, or as it was: a slash command, an empty text, or no open question.
 function withAsk(text, items, time, zone) {

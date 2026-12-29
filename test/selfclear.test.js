@@ -127,7 +127,7 @@ test("clearRefusal: no agent, a note problem, the loop guard", () => {
 test("crWakeLine: the wake names who was cleared and its note (his 12-18: A read H's note)", () => {
   const B = require("../src/lib/buttontag");
   const a = S.crWakeLine({ who: "A", note: "/p/proj/tmp/handoff/a.md", dir: "/p/proj/" });
-  assert.equal(a, "[Control Room · automatic: Cleared]\nYou are A. Your handoff note is tmp/handoff/a.md: read it and continue. Another agent's note is never yours.");
+  assert.equal(a, "[Switchboard · automatic: Cleared]\nYou are A. Your handoff note is tmp/handoff/a.md: read it and continue. Another agent's note is never yours.");
   const w = S.crWakeLine({ who: "Integrator", note: "/h/.control-room/handoff/integrator.md", dir: "/p/proj", waiting: true });
   assert.match(w, /\nYou are Integrator\. Your handoff note is \/h\/\.control-room\/handoff\/integrator\.md\. The user's last message may still be waiting on you/);
   for (const l of [a, w]) {
@@ -176,10 +176,10 @@ test("inputEmpty / plainScreen: a dim suggestion is empty, typed text is not", (
 
 test("holdsOwn / boxKind / promptSince: a typed line whose Enter was lost is still ours in the box", () => {
   const rule = "─".repeat(20), wake = S.crWakeLine({ who: "H", note: "/n/h.md" });
-  const held = `❯ old message\n${rule}\n❯ [Control Room · automatic: Cleared]\n  You are H. Your handoff note is /n/h.md: read it\n${rule}`;
+  const held = `❯ old message\n${rule}\n❯ [Switchboard · automatic: Cleared]\n  You are H. Your handoff note is /n/h.md: read it\n${rule}`;
   assert.equal(S.holdsOwn(held, wake), true);
-  assert.equal(S.holdsOwn(`${rule}\n❯ [Control Room · autom\n  atic: Cleared]\n${rule}`, wake), true, "a wrapped first row");
-  assert.equal(S.holdsOwn(`❯ [Control Room · automatic: Cleared]\n${rule}\n❯ \n${rule}`, wake), false, "sent: only the transcript shows it");
+  assert.equal(S.holdsOwn(`${rule}\n❯ [Switchboard · autom\n  atic: Cleared]\n${rule}`, wake), true, "a wrapped first row");
+  assert.equal(S.holdsOwn(`❯ [Switchboard · automatic: Cleared]\n${rule}\n❯ \n${rule}`, wake), false, "sent: only the transcript shows it");
   assert.equal(S.holdsOwn(`${rule}\n❯ my own words\n${rule}`, wake), false);
   assert.equal(S.holdsOwn(`${rule}\n❯ [\n${rule}`, wake), false, "too short to call ours");
   assert.equal(S.holdsOwn("no prompt here", wake), false);

@@ -9,7 +9,7 @@ const path = require("path");
 const H = require("./home");
 const { carryOk } = require("./rehearsal");
 
-const TICKET = "move-ticket.json"; // in the home folder: { v, state, from, to, fromExec, at, pid, uid, port, paused, hidden, why? }
+const TICKET = "move-ticket.json"; // in the home folder: { v, state, from, to, fromExec, at, pid, uid, port, paused, hidden, why?, raw? }
 const BACK = "move-back";          // beside it, written by the shell when it put the old app back
 const BACKUPS = "move-backup";     // <home>/move-backup/<time>/: config.json + the settings folder's own files
 const OLD_APP = "old-app";         // <new home>/old-app/: the old app, kept as the way back
@@ -30,6 +30,16 @@ const isRealDir = (p) => { const s = lst(p); return !!s && s.isDirectory(); };
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return !!e && e.code === "EPERM"; } };
 const absPath = (p) => typeof p === "string" && p.startsWith("/") && !/[\x00-\x1f]/.test(p);
 const appPath = (p) => absPath(p) && p.endsWith(".app") && !p.endsWith("/.app");
+
+// Why a step failed, in words for the user. Our own throws are already a sentence; a system error (a code, a failed
+// command) never is, so it becomes one here and its raw line goes to move.log only.
+const CODE_WHY = { EACCES: "this Mac didn't allow the settings to be changed", EPERM: "this Mac didn't allow the settings to be changed",
+  EROFS: "the disk can't be written to", ENOSPC: "the disk is full", EDQUOT: "the disk is full" };
+const rawLine = (e) => String((e && e.message) || e).split("\n")[0].slice(0, 200);
+function plainWhy(e, other = "a step didn't work") {
+  if (e && e.constructor === Error && !e.code && e.status === undefined && e.signal === undefined) return rawLine(e);
+  return (e && Object.prototype.hasOwnProperty.call(CODE_WHY, e.code) && CODE_WHY[e.code]) || other;
+}
 
 const oldHomeOf = (home) => path.join(home, H.OLD_HOME);
 const newHomeOf = (home) => path.join(home, H.NEW_HOME);
@@ -139,10 +149,10 @@ function takeIn({ home, appData, bundle, version = "", alive = pidAlive, now = D
     writeTicket(home, { ...t, state: "taken" });
     return { ok: true, took: true };
   } catch (e) {
-    const error = String((e && e.message) || e).split("\n")[0].slice(0, 200);
+    const error = plainWhy(e, "the settings couldn't be moved over"), raw = rawLine(e);
     for (const u of undo.reverse()) { try { u(); } catch { /* the shell's own put-back covers what is left */ } }
-    try { writeTicket(home, { ...t, state: "failed", why: error }); } catch { /* the shell waits its full time instead */ }
-    return { ok: false, error };
+    try { writeTicket(home, { ...t, state: "failed", why: error, ...(raw !== error ? { raw } : {}) }); } catch { /* the shell waits its full time instead */ }
+    return { ok: false, error, ...(raw !== error ? { raw } : {}) };
   }
 }
 
@@ -235,8 +245,8 @@ function settleOld({ home, from, to }) {
     try { fs.symlinkSync(path.dirname(from) === path.dirname(to) ? path.basename(to) : to, from); }
     catch (e) { fs.renameSync(oldApp, from); throw e; }
     return { ok: true, oldApp };
-  } catch (e) { return { ok: false, error: String((e && e.message) || e).split("\n")[0].slice(0, 200) }; }
+  } catch (e) { return { ok: false, error: plainWhy(e, "it couldn't be moved"), raw: rawLine(e) }; }
 }
 
 module.exports = { TICKET, BACK, BACKUPS, OLD_APP, NEW_APP, EXIT_S, ANSWER_S, FRESH_MS, SKIP, ticketFile, backFile, validTicket, readTicket, writeTicket,
-  dropTicket, copyOwn, backup, mergeStray, takeIn, freshStart, UNMOVED, shellScript, repointHooks, hookCommands, hookScripts, settleOld, pidAlive };
+  dropTicket, copyOwn, backup, mergeStray, takeIn, freshStart, UNMOVED, shellScript, repointHooks, hookCommands, hookScripts, settleOld, pidAlive, plainWhy };

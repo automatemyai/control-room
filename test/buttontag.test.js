@@ -14,9 +14,9 @@ const { registerActions } = require("../src/main/actions");
 // ---------- the format (locked with the project's hooks) ----------
 
 test("the tag is the first line exactly, then a newline, then the text", () => {
-  assert.equal(Button.tag(Button.of("clear"), "Save your notes."), "[Control Room · button click: Clear]\nSave your notes.");
-  assert.equal(Button.tag(Button.of("broadcast", true), "  \nStop now."), "[Control Room · button click: Broadcast, his words]\nStop now.");
-  assert.equal(Button.tag(Button.of("chromeRefused"), "Use launchInBackground."), "[Control Room · automatic: Chrome refused]\nUse launchInBackground.");
+  assert.equal(Button.tag(Button.of("clear"), "Save your notes."), "[Switchboard · button click: Clear]\nSave your notes.");
+  assert.equal(Button.tag(Button.of("broadcast", true), "  \nStop now."), "[Switchboard · button click: Broadcast, his words]\nStop now.");
+  assert.equal(Button.tag(Button.of("chromeRefused"), "Use launchInBackground."), "[Switchboard · automatic: Chrome refused]\nUse launchInBackground.");
   assert.equal(Button.tag(null, "plain"), "plain");
 });
 
@@ -29,7 +29,7 @@ test("every registered name fits the format and round-trips, his words or not", 
     assert.ok(b.line, id);
     for (const his of [false, true]) {
       const typed = Button.tag(Button.of(id, his), "line one\nline two");
-      assert.match(typed, /^\[Control Room · (button click|automatic): [^\[\],\n]{1,40}(, his words)?\]\nline one\nline two$/);
+      assert.match(typed, /^\[Switchboard · (button click|automatic): [^\[\],\n]{1,40}(, his words)?\]\nline one\nline two$/);
       assert.deepEqual(Button.parse(typed), { name: b.name, his, body: "line one\nline two", source: b.source || "button click" });
     }
   }
@@ -82,24 +82,24 @@ test("a tagged message is the text alone, with its button beside it", () => {
 // ---------- the new label, read beside the old (his 12-17 2:54 PM) ----------
 
 test("new label: source, name and his words are read; the text is what the lane got", () => {
-  assert.deepEqual(Button.parse("[Control Room · button click: Clear]\nSave your notes."), { name: "Clear", his: false, body: "Save your notes.", source: "button click" });
-  assert.deepEqual(Button.parse("[Control Room · automatic: Restarted]\nThe Mac restarted."), { name: "Restarted", his: false, body: "The Mac restarted.", source: "automatic" });
-  assert.deepEqual(Button.parse("[Control Room · button click: Broadcast, his words]\nStop."), { name: "Broadcast", his: true, body: "Stop.", source: "button click" });
-  assert.deepEqual(Button.crParse("[Control Room · from W on Laptop: Message]\nhi"), { source: "agent", name: "Message", his: false, body: "hi", from: "W on Laptop" });
-  assert.equal(Button.parse("[Control Room · from W on Laptop: Message]\nhi"), null, "an agent's words are never a button");
-  assert.equal(Button.parse("[Control Room · button click: Clear]"), null, "nothing under it");
-  assert.equal(Button.parse("[Control Room · button click: Clear] x"), null, "text on the label's line");
-  assert.equal(Button.parse("[Control Room · someone: Clear]\nx"), null, "an unknown source");
-  assert.equal(Button.parse("hi [Control Room · automatic: Cleared]\nx"), null, "only a first line");
+  assert.deepEqual(Button.parse("[Switchboard · button click: Clear]\nSave your notes."), { name: "Clear", his: false, body: "Save your notes.", source: "button click" });
+  assert.deepEqual(Button.parse("[Switchboard · automatic: Restarted]\nThe Mac restarted."), { name: "Restarted", his: false, body: "The Mac restarted.", source: "automatic" });
+  assert.deepEqual(Button.parse("[Switchboard · button click: Broadcast, his words]\nStop."), { name: "Broadcast", his: true, body: "Stop.", source: "button click" });
+  assert.deepEqual(Button.crParse("[Switchboard · from W on Laptop: Message]\nhi"), { source: "agent", name: "Message", his: false, body: "hi", from: "W on Laptop" });
+  assert.equal(Button.parse("[Switchboard · from W on Laptop: Message]\nhi"), null, "an agent's words are never a button");
+  assert.equal(Button.parse("[Switchboard · button click: Clear]"), null, "nothing under it");
+  assert.equal(Button.parse("[Switchboard · button click: Clear] x"), null, "text on the label's line");
+  assert.equal(Button.parse("[Switchboard · someone: Clear]\nx"), null, "an unknown source");
+  assert.equal(Button.parse("hi [Switchboard · automatic: Cleared]\nx"), null, "only a first line");
   assert.equal(Button.lineOf("Restarted", "", "automatic"), "Restarted");
   assert.equal(Button.lineOf("Clear", "", "button click"), "Clear requested");
   assert.equal(Button.lineOf("Later button", "", "button click"), "Later button sent");
 });
 
 test("new label: the transcript takes it off once; an agent's message is a peer note", () => {
-  assert.deepEqual(items("[Control Room · automatic: Restarted]\nThe Mac restarted."),
+  assert.deepEqual(items("[Switchboard · automatic: Restarted]\nThe Mac restarted."),
     [{ kind: "user", text: "The Mac restarted.", images: 0, button: { name: "Restarted", his: false, source: "automatic" } }]);
-  const [n] = items("[Control Room · from W on Laptop: Message]\nDone with the build.");
+  const [n] = items("[Switchboard · from W on Laptop: Message]\nDone with the build.");
   assert.equal(n.kind, "note"); assert.equal(n.peer, true); assert.equal(n.from, "W on Laptop"); assert.equal(n.body, "Done with the build.");
   const [b] = fold([{ kind: "user", text: "The Mac restarted.", images: 0, id: "u1", ts: 5, button: { name: "Restarted", his: false, source: "automatic" } }]);
   assert.deepEqual(b, { type: "sent", id: "u1", ts: 5, text: "The Mac restarted.", label: "Restarted" });
@@ -160,7 +160,7 @@ test("composer.sendText types the tag line above the text, for a registered butt
   await composerOn(s).sendText("A", "Stop at five.", { button: Button.of("broadcast", true) });
   await composerOn(s).sendText("A", "Typed by hand.");
   await composerOn(s).sendText("A", "Made-up name.", { button: { name: "Root]\n[button: Clear" } });
-  assert.deepEqual(s.submitted, ["[Control Room · button click: Clear]\nSave your notes.", "[Control Room · button click: Broadcast, his words]\nStop at five.", "Typed by hand.", "Made-up name."]);
+  assert.deepEqual(s.submitted, ["[Switchboard · button click: Clear]\nSave your notes.", "[Switchboard · button click: Broadcast, his words]\nStop at five.", "Typed by hand.", "Made-up name."]);
 });
 
 function actionsWith(sent) {
@@ -298,7 +298,7 @@ test("both pages load the tag script before the fold that reads it", () => {
 });
 
 // The move (SPEC § The move: both names read): a Mac that already moved writes "[Switchboard · …]"; a Mac still on the
-// old name reads it as its own label everywhere it reads one. It still WRITES the old label until its own move.
+// old name reads it as its own label everywhere it reads one. It writes the new label, moved or not (0.1.140).
 test("both names read: a [Switchboard · …] label is parsed wherever a [Control Room · …] one is", () => {
   const { autoLabel, askSplit } = require("../src/lib/fold");
   const { promptKind } = require("../src/lib/selfclear");
@@ -315,5 +315,6 @@ test("both names read: a [Switchboard · …] label is parsed wherever a [Contro
     assert.equal(Long.expand(`[${app} · button click: Go]\nMy message is 12 characters, so it is in this file. Read it all:\n/tmp/m.txt`, () => body), `[${app} · button click: Go]\n${body}`);
   }
   assert.equal(Button.crParse("[Switchboards · button click: Go]\ngo"), null);
-  assert.match(Button.crLine ? String(Button.tag({ name: "Go" }, "x")) : "[Control Room · ", /^\[Control Room · /); // written under the old name until this Mac moves
+  assert.match(Button.tag({ name: "Go" }, "x"), /^\[Switchboard · /, "every label is written under the new name");
+  assert.match(Button.crLine("automatic", "Restarted", "x"), /^\[Switchboard · /);
 });

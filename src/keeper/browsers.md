@@ -132,7 +132,7 @@ note to go by.
    only when the user asks for one, or a site refuses a headless sign-in; say which in the launcher's own words.
    Write this rule into the project's own notes in those words ("headless by default"), not only "can run
    headless", or its agents will pick a window. A launcher that opens a window on purpose writes `"window": "asked"`
-   or `"site"` in the entry; otherwise Switchboard types one line labelled "[Control Room · automatic: Visible window]" into the
+   or `"site"` in the entry; otherwise Switchboard types one line labelled "[Switchboard · automatic: Visible window]" into the
    agent's chat at its turn end, asking it to reopen headless or say why not. It never closes the browser.
 5. Only if they want the hand-over loop: build the agent's half of the four marks above into that same code.
 

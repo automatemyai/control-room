@@ -29,12 +29,12 @@ const ASKED_RETRY_MS = 30 * 60 * 1000;
 // 00:27Z is in none of its transcripts, so it never answered and every /exit bounced). At most ASK_TRIES asks.
 const LAND_MS = 2 * 60 * 1000, ASK_TRIES = 3;
 const PANE_RE = /^%(\d+)$/, SESSION_RE = /^[0-9a-f-]{36}$/i;
-const WAKE_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Continue where you left off."; // the label line first (his 12-17)
+const WAKE_LINE = "[Switchboard · automatic: Updated]\nRestarted on the newer Claude Code. Continue where you left off."; // the label line first (his 12-17)
 
-const PAUSE_LINE = "[Control Room · automatic: Update waiting]\nSwitchboard will restart you on the newer Claude Code: the " +
+const PAUSE_LINE = "[Switchboard · automatic: Update waiting]\nSwitchboard will restart you on the newer Claude Code: the " +
   "same chat, resumed, nothing lost. Only your background tasks are holding it. Pause them now (stop any watcher, loop, " +
   "scheduled reminder or background shell, and note what to re-arm), then reply with exactly: READY TO RESTART";
-const REARM_LINE = "[Control Room · automatic: Updated]\nRestarted on the newer Claude Code. Re-arm the background tasks you " +
+const REARM_LINE = "[Switchboard · automatic: Updated]\nRestarted on the newer Claude Code. Re-arm the background tasks you " +
   "paused for the restart, then continue where you left off.";
 const READY_RE = /\bREADY TO RESTART\b/;
 

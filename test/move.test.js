@@ -110,7 +110,7 @@ test("take-in: every failure puts back what it changed and says why on the ticke
     "the old app still running": { over: { alive: () => true }, why: /still running/ },
     "the copy fails half way": { over: { cp: (from, to) => { fs.mkdirSync(to); fs.writeFileSync(path.join(to, "half"), "x"); throw new Error("disk full"); } }, why: /disk full/ },
     // The copy leaves a folder nothing can be written into: the home is already renamed and linked when the mark fails.
-    "the mark cannot be written (after the home was renamed)": { over: { cp: (from, to) => fs.mkdirSync(to, { mode: 0o500 }) }, why: /EACCES|permission/i },
+    "the mark cannot be written (after the home was renamed)": { over: { cp: (from, to) => fs.mkdirSync(to, { mode: 0o500 }) }, why: /^this Mac didn't allow the settings to be changed$/, raw: /EACCES/ },
   };
   for (const [name, c] of Object.entries(cases)) await t.test(name, () => {
     const m = mac();
@@ -125,6 +125,7 @@ test("take-in: every failure puts back what it changed and says why on the ticke
     const tk = M.readTicket(m.home);
     assert.equal(tk.state, "failed");
     assert.match(tk.why, c.why);
+    if (c.raw) assert.match(tk.raw, c.raw, "the raw line is kept for move.log"); else assert.equal(tk.raw, undefined);
   });
   await t.test("the home folder is missing", () => {
     const m = mac();

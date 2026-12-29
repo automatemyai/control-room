@@ -274,7 +274,7 @@ function clearRefusal({ agent, note, lastClearMs, noteMs = 0 }) {
 }
 const refusedLine = (why) => `[Clear refused] ${why}. Fix it and run the clear again.`;
 // The same refusal as hooks/cr-clear.mjs types it: the label line, then the words (his 12-17).
-const crRefusedLine = (why) => `[Control Room · automatic: Clear refused]\n${why}. Fix it and run the clear again.`;
+const crRefusedLine = (why) => `[Switchboard · automatic: Clear refused]\n${why}. Fix it and run the clear again.`;
 // A typed /clear that never ran twice (a new turn began as it landed: a peer message, the user's own input).
 const TIMEOUT_WHY = "the typed /clear never ran twice (a new turn began as it landed); re-save your note";
 // Said at launch when a plain clear starts while a flush runs (hooks/cr-clear.mjs).
@@ -408,11 +408,11 @@ function paneOwner(records, { ttys = new Map(), paneTty = "", keepPid = 0 } = {}
 // Every line Switchboard types into a pane starts "[Tag] " (his 2:38 PM CST 12-16); the chat draws it as a quiet line.
 const WAKE_LINE = "[Cleared] Read your handoff note and continue.";
 // The same wake as Switchboard types it itself (a fresh restart, main.js): the label line, then the words (his 12-17).
-const CR_WAKE_LINE = "[Control Room · automatic: Cleared]\nRead your handoff note and continue.";
+const CR_WAKE_LINE = "[Switchboard · automatic: Cleared]\nRead your handoff note and continue.";
 // Typed instead when the user is waiting (userWaiting), whatever the note's line 1 says.
 const REPLY_WAKE_LINE = "[Cleared] The user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 // The same, as hooks/cr-clear.mjs types it: the label line first (his 12-17).
-const CR_REPLY_WAKE_LINE = "[Control Room · automatic: Cleared]\nThe user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
+const CR_REPLY_WAKE_LINE = "[Switchboard · automatic: Cleared]\nThe user's last message may still be waiting on you: read your handoff note, then give them the answer or question in full, or carry on their request.";
 
 // The wake Switchboard types, naming who was cleared and its note (his 12-18: lane A, cleared at 11:25 AM, read
 // lane H's note as its own, because the wake named no one). `who` = the agent's window name, `note` = its note path,
@@ -423,8 +423,8 @@ function crWakeLine({ who, note, dir, waiting = false } = {}) {
   const shown = dir && n.startsWith(String(dir).replace(/\/+$/, "") + "/") ? n.slice(String(dir).replace(/\/+$/, "").length + 1) : n;
   const id = `You are ${w}. Your handoff note is ${shown}`;
   return waiting
-    ? `[Control Room · automatic: Cleared]\n${id}. The user's last message may still be waiting on you: read your note, then give them the answer or question in full, or carry on their request.`
-    : `[Control Room · automatic: Cleared]\n${id}: read it and continue. Another agent's note is never yours.`;
+    ? `[Switchboard · automatic: Cleared]\n${id}. The user's last message may still be waiting on you: read your note, then give them the answer or question in full, or carry on their request.`
+    : `[Switchboard · automatic: Cleared]\n${id}: read it and continue. Another agent's note is never yours.`;
 }
 
 // The user is waiting on the turn that started the clear: their last typed message came before the clear started and

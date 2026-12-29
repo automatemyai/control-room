@@ -332,7 +332,7 @@ function fold(items, opts = {}) {
     if (it.kind === "user") endTurn();
     const ran = it.kind === "user" ? ranOf(it.text) : null;
     if (ran) blocks.push({ type: "ran", id: it.id, ts: it.ts || 0, text: it.text, ...ran });
-    // A wake under the new label ("[Control Room · automatic: Cleared]", his 12-17): under the divider, folded to one
+    // A wake under the new label ("[Switchboard · automatic: Cleared]", his 12-17): under the divider, folded to one
     // "Wake-up from Control Room" line that opens to the words (his 12-18: the named wake drew as a grey paragraph).
     // The label says who typed it, like the agents' wake-ups; the divider above already says why.
     else if (it.kind === "user" && it.button && !it.button.his && it.button.name === "Cleared") blocks.push({ type: "note", text: CR_WAKE_LABEL, body: it.text, wake: true, id: it.id, ts: it.ts || 0 });

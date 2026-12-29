@@ -74,7 +74,7 @@ test("noteText: no user name reads 'the user'", () => {
 test("the note goes under the Visible window row (no click); the old [Control Room: …] line still reads", () => {
   const B = require("../src/lib/buttontag");
   const typed = B.tag(B.of("visibleWindow"), V.noteText("Hymnal", "Sam"));
-  assert.match(typed, /^\[Control Room · automatic: Visible window\]\nYou opened Chrome/);
+  assert.match(typed, /^\[Switchboard · automatic: Visible window\]\nYou opened Chrome/);
   assert.equal(B.lineOf(B.parse(typed).name, "", "automatic"), "Visible window note");
   assert.equal(V.LABEL, B.BUTTONS.visibleWindow.name);
   assert.equal(F.autoLabel("[Control Room: visible window] You opened Chrome."), "Visible window");

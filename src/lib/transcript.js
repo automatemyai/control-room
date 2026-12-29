@@ -244,7 +244,7 @@ function userText(text, images) {
   // An agent's message from a linked Mac (addons/link/lib-agentsend.js tagLine; SPEC "Agents' messages across Macs"):
   // Switchboard typed it into the box, so the row is a user row. It is drawn as a quiet "Message from W on Laptop"
   // line that opens to its words, and counts as a peer's message everywhere: never the user's bubble or the user's word.
-  // The new label carries the same thing as "[Control Room · from W on Laptop: Message]\n<words>" (lib/buttontag.js crParse).
+  // The new label carries the same thing as "[Switchboard · from W on Laptop: Message]\n<words>" (lib/buttontag.js crParse).
   const far = FAR_TAG.exec(t), cr = far ? null : Button.crParse(t);
   if (far || (cr && cr.source === "agent")) {
     const body = far ? t.slice(far[0].length).trim() : cr.body, who = far ? `${far[1]} on ${far[2]}` : cr.from;

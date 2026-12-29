@@ -18,8 +18,8 @@ test("short text is typed as it is; long text becomes one pointer line, the labe
   const long = "y".repeat(2000);
   assert.equal(LongMsg.shorten(long, save), "My message is 2,000 characters, so it is in this file. Read it all:\n/tmp/u/message.txt");
   assert.deepEqual(saved[0], ["message.txt", long]);
-  const tagged = "[Control Room · from Keeper on Laptop: Message]\n" + long;
-  assert.equal(LongMsg.shorten(tagged, save), "[Control Room · from Keeper on Laptop: Message]\nMy message is 2,000 characters, so it is in this file. Read it all:\n/tmp/u/message.txt");
+  const tagged = "[Switchboard · from Keeper on Laptop: Message]\n" + long;
+  assert.equal(LongMsg.shorten(tagged, save), "[Switchboard · from Keeper on Laptop: Message]\nMy message is 2,000 characters, so it is in this file. Read it all:\n/tmp/u/message.txt");
   assert.equal(saved[1][1], long, "the label is not in the file");
 });
 
@@ -77,7 +77,7 @@ test("his chat shows the message he sent, not the pointer line", () => {
   const long = "z".repeat(1500) + "\n/Users/x/.control-room/uploads/2026-12-20/a.png";
   const ptr = LongMsg.pointer("", long.length, "/u/message.txt");
   assert.equal(LongMsg.expand(ptr, () => long), long);
-  const tag = "[Control Room · from Keeper on Laptop: Message]";
+  const tag = "[Switchboard · from Keeper on Laptop: Message]";
   assert.equal(LongMsg.expand(LongMsg.pointer(tag, long.length, "/u/message.txt"), () => long), `${tag}\n${long}`);
   assert.equal(LongMsg.expand(ptr, () => long + "x"), ptr, "a file of another length is not his message");
   assert.equal(LongMsg.expand(ptr, () => null), ptr, "an unreadable file leaves the line");

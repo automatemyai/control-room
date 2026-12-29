@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.140
+- [everyone] The label line that opens a message the app types into an agent's chat now says "[Switchboard · …]" (for example "[Switchboard · button click: Clear]"). Chats that hold the old "[Control Room · …]" label read as before. Keeper, check this once: self-clear.md § After the label's new name.
+
 ## 0.1.139
 - [everyone] The words agents read now say Switchboard, matching the window and the phone: the guides, the lines the app adds to an agent's first prompt, and what its commands print. The label line that opens a message the app types ("[Control Room · …]") keeps the old name for now, and both names are read as the same label. Folder and app paths are unchanged.
 

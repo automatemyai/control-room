@@ -114,7 +114,7 @@ function createMove(d) {
     } catch (e) {
       log(`stopped: ${line(e)}`);
       if (held) { try { held.release(); } catch { /* opening the app starts them */ } }
-      return { ok: false, error: `The move stopped: ${line(e)}. Nothing was changed.` };
+      return { ok: false, error: `The move stopped: ${M.plainWhy(e)}. Nothing was changed.` };
     } finally { going = false; }
   }
 
@@ -125,7 +125,7 @@ function createMove(d) {
     try {
       if (t.toExec !== d.execPath) { t = { ...t, toExec: d.execPath }; M.writeTicket(d.home, t); } // the way back needs this app's binary name
       const n = repoint(t.from, t.to, t.fromExec, d.execPath); log(`hooks: ${n} command(s) now name ${t.to}`);
-    } catch (e) { said = { state: "taken", why: `The hook commands couldn't be changed (${line(e)}).` }; log(`hooks: ${line(e)}`); return true; }
+    } catch (e) { said = { state: "taken", why: `The hook commands couldn't be changed: ${M.plainWhy(e, "their file couldn't be read or written")}.` }; log(`hooks: ${line(e)}`); return true; }
     const until = now() + HEALTH_MAX_MS;
     const look = () => {
       let h;
@@ -139,7 +139,7 @@ function createMove(d) {
   }
   function settle(t) {
     const r = M.settleOld({ home: d.home, from: t.from, to: t.to });
-    if (!r.ok) { said = { state: "taken", why: `The old app couldn't be set aside (${r.error}).` }; log(`settle: ${r.error}`); return; }
+    if (!r.ok) { said = { state: "taken", why: `The old app couldn't be set aside (${r.error}).` }; log(`settle: ${r.raw || r.error}`); return; }
     M.writeTicket(d.home, { ...t, state: "done", doneAt: now(), ...(r.oldApp ? { oldApp: r.oldApp } : {}) });
     said = { state: "done" };
     log(`done: the old app is at ${r.oldApp || "(already set aside)"}`);
@@ -157,7 +157,7 @@ function createMove(d) {
     M.dropTicket(d.home);
     const why = typeof t.why === "string" && t.why ? `${t.why[0].toUpperCase()}${t.why.slice(1)}` : back ? "Switchboard didn't start" : "The move didn't finish";
     said = { state: "back", why: `${why.replace(/\.$/, "")}, so this Mac is back as it was. Nothing was changed.` };
-    log(`back: ${said.why}`);
+    log(`back: ${said.why}${typeof t.raw === "string" && t.raw ? ` [${t.raw}]` : ""}`);
     return said.why;
   }
 

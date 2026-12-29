@@ -19,7 +19,7 @@ test("a question before the newest clear is named in the first line", () => {
   const items = [{ kind: "user", text: "Wrap-up: …", ts: 1000 }, reply, div, wake, { kind: "assistant", text: "Reading my note.", ts: 3200 }];
   assert.deepEqual(CA.askBeforeClear(items), { question: "Ship the pill change?", at: 2000 });
   assert.equal(CA.withAsk("yes", items, time, "Central"),
-    '[Control Room · re your question at t2000 Central, before your clear] "Ship the pill change?"\n\nyes');
+    '[Switchboard · re your question at t2000 Central, before your clear] "Ship the pill change?"\n\nyes');
 });
 
 test("no line: nothing asked, already answered, a newer question, a command, no clear", () => {
@@ -49,10 +49,10 @@ test("the sign-off lines are no part of the question", () => {
 
 test("the ask line splits from his words: a quiet line above the bubble, the bubble only his words", () => {
   const F = require("../src/lib/fold");
-  assert.deepEqual(F.askSplit('[Control Room · re your question at 7:29 AM Central, before your clear] "Ship?"\n\nyes\n\nand more'),
+  assert.deepEqual(F.askSplit('[Switchboard · re your question at 7:29 AM Central, before your clear] "Ship?"\n\nyes\n\nand more'),
     { at: "7:29 AM Central", question: "Ship?", text: "yes\n\nand more" });
   assert.equal(F.askSplit("yes"), null);
-  assert.equal(F.askSplit('He wrote [Control Room · re your question at 7 AM] "x"\n\nyes'), null, "only as the first line");
+  assert.equal(F.askSplit('He wrote [Switchboard · re your question at 7 AM] "x"\n\nyes'), null, "only as the first line");
   // chat.js draws it: the line escaped, the bubble from his words alone.
   const vm = require("vm"), fs = require("fs"), path = require("path");
   const src = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "chat.js"), "utf8");
@@ -65,7 +65,7 @@ test("the ask line splits from his words: a quiet line above the bubble, the bub
 
 test("fold matches a sent text to its row with the ask line", () => {
   const F = require("../src/lib/fold");
-  const items = [{ kind: "user", text: '[Control Room · re your question at 7:29 AM Central, before your clear] "Ship?"\n\nyes', ts: 5000, id: "u1" }];
+  const items = [{ kind: "user", text: '[Switchboard · re your question at 7:29 AM Central, before your clear] "Ship?"\n\nyes', ts: 5000, id: "u1" }];
   const blocks = F.fold(items, { pending: [{ text: "yes", at: 4990 }] });
   assert.equal(blocks.filter((b) => b.type === "user").length, 1, "no second bubble for the pending send");
 });
@@ -90,7 +90,7 @@ test("actions: a signed-off Wrap up clears once; a refusal reads its why, never 
   assert.ok(roll.items.some((i) => i.first === "Didn't clear B: note too old."));
   items.A.push(div, wake);
   await api.send("A", "yes");
-  assert.match(sent.pop(), /^\[Control Room · re your question at .+, before your clear\] "Ship the pill change\?"\n\nyes$/);
+  assert.match(sent.pop(), /^\[Switchboard · re your question at .+, before your clear\] "Ship the pill change\?"\n\nyes$/);
   await api.send("B", "hi");
   assert.equal(sent.pop(), "hi");
 });
