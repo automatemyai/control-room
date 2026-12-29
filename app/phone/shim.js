@@ -712,6 +712,7 @@
     // fetch and links). Open, Show in Finder and Save a copy are the Mac's; the phone shares or downloads instead.
     fileInfo: (id) => call("fileInfo", [id], "result", true),
     fileText: (id) => call("fileText", [id]),
+    moveAct: notHere, // the move is a click at that Mac (SPEC "The move: the rows")
     fileOpen: notHere,
     fileReveal: notHere,
     fileSave: notHere,

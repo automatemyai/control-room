@@ -197,6 +197,14 @@ function shellScript(t, { home, appData, openEnv = [] }) {
     `${back}${open}${from}`;
 }
 
+// "Go Back" from a move that never settled, run by the new app: once it is gone, R as above. No job is started here:
+// the job files name the new app by now, and the old app rewrites and loads them at its own start.
+function goBackScript(t, { home, appData, pid, openEnv = [] }) {
+  if (!Number.isInteger(pid) || pid < 2) return "";
+  const whole = shellScript({ ...t, pid, paused: [] }, { home, appData, openEnv }), at = whole.indexOf("/usr/bin/pkill -9 -f ");
+  return at < 0 ? "" : `n=0; while kill -0 ${pid} 2>/dev/null && [ $n -lt ${EXIT_S} ]; do sleep 1; n=$((n+1)); done; ${whole.slice(at)}`;
+}
+
 // ---------- step 8: the hook commands that name the old app ----------
 // Only a command that runs a cr-*.mjs from inside `from` is touched: the binary's own path first (its name changes
 // with the app), then the folder. Hooks that name another place (a source folder) are left exactly as they are.
@@ -249,4 +257,4 @@ function settleOld({ home, from, to }) {
 }
 
 module.exports = { TICKET, BACK, BACKUPS, OLD_APP, NEW_APP, EXIT_S, ANSWER_S, FRESH_MS, SKIP, ticketFile, backFile, validTicket, readTicket, writeTicket,
-  dropTicket, copyOwn, backup, mergeStray, takeIn, freshStart, UNMOVED, shellScript, repointHooks, hookCommands, hookScripts, settleOld, pidAlive, plainWhy };
+  dropTicket, copyOwn, backup, mergeStray, takeIn, freshStart, UNMOVED, shellScript, goBackScript, isRealDir, repointHooks, hookCommands, hookScripts, settleOld, pidAlive, plainWhy };

@@ -109,6 +109,9 @@ test("needs an answer: a password, a y/n question after 3 s quiet, any line afte
   assert.deepEqual(RC.askOf(run, "Applying…\nPush these migrations? [Y/n] ", 3000), { kind: "yn", heading: "Push these migrations?", yes: "y", no: "n" });
   assert.deepEqual(RC.askOf(run, "Continue (yes/no)?", 5000), { kind: "yn", heading: "Continue", yes: "yes", no: "no" });
   assert.deepEqual(RC.askOf(run, "Project name:", 4000), { kind: "other", heading: "Project name:" });
+  assert.equal(RC.askOf(run, "Server password (secret):", 60000), null, "echo is on: never a plain box for a secret");
+  assert.equal(RC.askOf({ ...run, answered: true }, "Enter WireGuard key:", 60000), null, "already asked hidden");
+  assert.equal(RC.askOf(run, "Keep the saved token? [y/N]", 4000).kind, "yn", "yes or no is no secret");
   assert.equal(RC.askOf(run, "Building 3 of 9", 60000), null, "not a question, not 2 minutes");
   assert.equal(RC.askOf({ ...run, waiting: true }, "Building 3 of 9", 420000), null, "7 quiet minutes is not a question");
   assert.equal(RC.askOf({ ...run, waiting: true }, "", 420000), null, "nor is no output at all");

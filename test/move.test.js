@@ -401,3 +401,40 @@ test("the scripts a hook command names: quoted either way or bare, never the run
   assert.deepEqual(M.hookScripts("echo hello"), []);
   assert.deepEqual(M.hookScripts(null), []);
 });
+
+test("a move that never settles offers Go Back: jobs paused, the shell undoes it, the old app's start says so", () => {
+  const m = mac(), a = newApp(m, () => ({ ok: false, why: "None of your agents has shown up here yet." })), log = [];
+  let t = NOW;
+  Object.assign(a.d, { now: () => t, pid: 777, spawn: (_c, args) => { log.push("shell"); a.script = args[1]; return { unref() {} }; }, hold: () => { log.push("hold"); return { jobs: [], release: () => log.push("release") }; },
+    save: () => log.push("save"), exit: (c) => log.push("exit " + c) });
+  const move = createMove(a.d);
+  move.afterStart();
+  assert.ok(!move.view().stuck, "still looking");
+  assert.equal(move.again().ok, false);
+  t += 5 * 60 * 1000 + 1; a.pending.pop()();
+  assert.equal(move.view().stuck, true);
+  assert.equal(move.again().ok, true, "Check Again looks for its full time again");
+  assert.ok(!move.view().stuck);
+  if (!fs.existsSync(m.from)) fs.mkdirSync(m.from, { recursive: true });
+  assert.deepEqual(move.goBack(), { ok: true });
+  assert.deepEqual(log, ["hold", "shell", "save", "exit 0"]);
+  assert.match(a.script, /^n=0; while kill -0 777 /);
+  assert.ok(a.script.endsWith(`/usr/bin/open '${m.from}'`));
+  assert.ok(!a.script.includes("launchctl") && !a.script.includes("curl"), "no job started, no waiting for an answer");
+  assert.equal(M.readTicket(m.home).why, "You chose to go back");
+});
+
+test("Go Back is refused once the old app has stepped aside, and a shell that cannot start changes nothing", () => {
+  const m = mac(), a = newApp(m, () => ({ ok: true })), move = createMove(a.d);
+  if (!fs.existsSync(m.from)) fs.mkdirSync(m.from, { recursive: true });
+  move.afterStart();
+  assert.equal(move.goBack().ok, false);
+  const n = mac(), b = newApp(n, () => ({ ok: false })), log = [];
+  if (!fs.existsSync(n.from)) fs.mkdirSync(n.from, { recursive: true });
+  Object.assign(b.d, { pid: 777, spawn: () => { throw new Error("spawn EAGAIN"); }, hold: () => ({ jobs: [], release: () => log.push("release") }), save: () => log.push("save"), exit: () => log.push("exit") });
+  const back = createMove(b.d);
+  back.afterStart();
+  assert.equal(back.goBack().ok, false);
+  assert.deepEqual(log, ["release"]);
+  assert.equal(M.readTicket(n.home).state, "taken");
+});

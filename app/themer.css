@@ -154,6 +154,8 @@
 .up-note { font-size: 12px; line-height: 16px; color: var(--muted); margin-top: -4px; }
 .up-page .up-go { height: 28px; padding: 0 16px; border-radius: 14px; line-height: 28px; }
 .menu .up-page .up-check, .menu .up-page .up-go { justify-content: center; text-align: center; width: auto; }
+.up-move { margin-top: 8px; }
+.up-btns { display: flex; gap: 8px; }
 .phone .up-page { padding: 14px 16px; }
 .phone .up-page .up-check, .phone .up-page .up-go { align-self: stretch; min-height: 44px; border-radius: 10px; font-size: 15px; }
 /* Settings › About: the app's name and version in one card, then a version's lines as plain paragraphs. */

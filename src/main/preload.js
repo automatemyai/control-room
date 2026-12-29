@@ -315,6 +315,8 @@ contextBridge.exposeInMainWorld("cr", {
   updateFetch: () => ipcRenderer.invoke("cr:update-fetch"),
   // Settings › Updates' "Check for updates": asks now instead of waiting for the hourly check; starts nothing.
   updateCheck: () => ipcRenderer.invoke("cr:update-check"),
+  // The move to the new identity, Settings › Updates: act = "go" | "again" | "back". Main asks first.
+  moveAct: (act) => ipcRenderer.invoke("cr:move", act),
   // The app is about to relaunch for an update (the user's click here, or the user's tap on the phone): show "Updating…".
   onUpdating: (cb) => ipcRenderer.on("cr:updating", () => cb()),
   // The veil has painted (main may now save and exit); and, in the relaunched window, it has faded out.

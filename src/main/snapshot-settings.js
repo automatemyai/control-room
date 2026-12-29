@@ -6,14 +6,16 @@
 // door's rows as drawn (label and value), so a missing or Mac-only row on the phone shows without opening a PNG.
 // CR_SNAPSHOT_ALL_PAGES=1 shoots every page each door lists, not only the defaults.
 
+const { moveView } = require("../lib/moveview");
 const fs = require("fs");
 const path = require("path");
 
 const READS = new Set(["snapshot", "transcriptItems", "transcriptPage", "commands", "robots", "dailyRecap", "broadcasts",
   "runs", "deskStatus", "searchChats", "phoneUpdateStatus", "selfCheckView", "whatsNew"]);
 const QUIET = new Set(["phoneFocus", "markRead", "broadcastSeen", "activity", "browserUnwatch"]);
-// Settings › Updates has nothing to show on a dev run: light gets a checked "Up to date", dark an update to get.
-const UPD = (mode) => `update = { kind: "none", id: "snap", version: "0.1.14"${mode === "dark" ? ', source: { state: "available", id: "0.1.15" }' : ""} }; updCheck = { ok: true }; 0`;
+// Settings › Updates has nothing to show on a dev run: light gets a checked "Up to date" and the move on offer, dark an
+// update to get and a move that stopped short.
+const UPD = (mode) => `update = { kind: "none", id: "snap", version: "0.1.14"${mode === "dark" ? ', source: { state: "available", id: "0.1.15" }' : ""} }; updCheck = { ok: true }; updMove = ${JSON.stringify(mode === "dark" ? moveView({ said: { state: "taken", stuck: true, why: "None of your agents has shown up here yet." } }) : moveView({ offered: true }))}; 0`;
 const PAGES = ["appearance", "alerts", "usage"], MAC_PAGES = [...PAGES, "phone"]; // Phone is the Mac's only (its page has a switch)
 const OPEN = `closeMenu(); document.getElementById("settings").click()`;
 const PAGE = (id) => `menuEl.querySelector('[data-sm-page="${id}"]').click()`;

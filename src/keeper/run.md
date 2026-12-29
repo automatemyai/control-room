@@ -25,7 +25,9 @@ gets Copy only; and that a run may ask the user for input (end the prompt with `
 - **A plain question**: the output's last line ends with `?` or `:` (or offers `[y/N]`) and nothing new prints for 3 s →
   an answer box (Yes / No when it offers y/n). One line, at most 200 characters.
 - **A secret**: the script turns echo off (`read -rs`, sudo, ssh) and its last line ends with `:` or `?` → a hidden box,
-  Face ID on the phone; nothing is kept. Echo still on → the plain box, which shows what is typed.
+  Face ID on the phone; nothing is kept. Echo still on and the line names a password, secret, token, PIN or key → no
+  box at all (what is typed would show and be kept in the run's log): stop it and ask again with `read -rs`.
+- **After a hidden answer** no box returns until the run prints something new.
 - A card that looks stuck with no box: the last line does not end with `:` or `?`, or the script reads from a pipe
   rather than the terminal.
 

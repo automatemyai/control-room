@@ -6,7 +6,8 @@
 // No fs, no Electron: the build scripts, the app and the tests all read this one table.
 
 const OLD = Object.freeze({ key: "old", app: "Control Room.app", name: "Control Room", id: "controlroom", cert: "Control Room Local" });
-const NEW = Object.freeze({ key: "new", app: "Switchboard.app", name: "Switchboard", id: "switchboard", cert: "Switchboard Local" });
+const NEW = Object.freeze({ key: "new", app: "Switchboard.app", name: "Switchboard", id: "switchboard", cert: "Switchboard Local",
+  feed: "https://api.github.com/repos/automatemyai/switchboard/releases/latest" }); // where an old app gets the new one (main/movedoor.js)
 
 // The NEW certificate's leaf hash (its SHA-1, as `codesign -d -r-` prints it). An old app moves only to an app signed
 // by this certificate: the pin is the identity, never one file's checksum, so a fault in the new app is fixed by an

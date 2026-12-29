@@ -203,7 +203,7 @@ async function pollRun(k, id) {
   if (!res || !res.ok || !r) return;
   const run = res.run, had = u.outs[id];
   if (!had || had.text !== run.text) u.seen[id] = Date.now();
-  Object.assign(r, { status: run.status, exit: run.exit, window: run.window, waiting: !!run.waiting, secret: !!run.secret, note: run.note || null,
+  Object.assign(r, { status: run.status, exit: run.exit, window: run.window, waiting: !!run.waiting, secret: !!run.secret, answered: !!run.answered, note: run.note || null,
     command: r.command ?? run.command, ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(run.stepExits ? { stepExits: run.stepExits } : {}) });
   u.outs[id] = run;
   syncRunLines(k);

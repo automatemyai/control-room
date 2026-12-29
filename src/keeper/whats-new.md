@@ -8,6 +8,13 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.142
+- [settings] The move to the app's new identity can now be started, on a Mac whose user asks for it: a Move button in Settings › Updates (a row in the menu bar icon's menu on a Mac with no window), with Go Back if it doesn't finish. It is off, and no row shows, until `moveToSwitchboard` is set. Keeper: do nothing now; the guide is move.md.
+
+## 0.1.141
+- [everyone] Fixed, about passwords: after you answered a hidden question in Run, a second, ordinary answer box could appear for the same question, and what you typed there showed in the run's window and was kept in its log on that Mac. The second box is gone, and the app refuses to type into a password question that would show it.
+- [everyone] Fixed: a running command moved to the background (with the Background button, or by its time limit) vanished until the agent's turn ended. It now shows in the task chip at once.
+
 ## 0.1.140
 - [everyone] The label line that opens a message the app types into an agent's chat now says "[Switchboard · …]" (for example "[Switchboard · button click: Clear]"). Chats that hold the old "[Control Room · …]" label read as before. Keeper, check this once: self-clear.md § After the label's new name.
 

@@ -162,8 +162,14 @@ const YN = /\s*(\[(y\/n|yes\/no)\]|\((y\/n|yes\/no)\))\s*[:?]?\s*$/i;
 const QUIET_MS = 3000;
 const lastLine = (text) => { const ls = String(text ?? "").split("\n").filter((l) => l.trim()); return ls.length ? ls[ls.length - 1].trim() : ""; };
 
+// A last line that asks for a secret ("Password:", "Enter passphrase for key ...:", "PIN:"), and whether the plain box, which
+// shows what is typed, may answer it: never such a line, unless it takes only yes or no.
+const SECRET_RE = /\b(pass(word|phrase|code)|pin|secret|token|(api|private|secret|access|license) key)\b[^\n]{0,80}[:?]\s*$/i;
+const secretLine = (text) => SECRET_RE.test(lastLine(text));
+const plainOk = (text) => !secretLine(text) || YN.test(lastLine(text));
+
 // While a run runs, does it need his answer? Only a secret prompt or a question-shaped last line; silence alone never
-// opens the box (his 12-08 report via E). run: { status, secret } (main's) · text: its output so far ·
+// opens the box (his 12-08 report via E). run: { status, secret, answered } (main's; answered: this line was already asked hidden) · text: its output so far ·
 // quietMs: how long the output has not changed. → null, { kind: "secret", heading }, or { kind: "yn" | "other", heading,
 // yes?, no? } (yes / no: what the Yes / No buttons type).
 function askOf(run, text, quietMs = 0) {
@@ -171,7 +177,7 @@ function askOf(run, text, quietMs = 0) {
   const line = lastLine(text);
   if (run.secret) return { kind: "secret", heading: !line || /^(\[sudo\] )?password( for [^:]*)?:$/i.test(line) ? "Mac password" : line };
   const q = /[?:]$/.test(line) || YN.test(line);
-  if (!q || quietMs < QUIET_MS) return null;
+  if (!q || quietMs < QUIET_MS || run.answered || !plainOk(line)) return null;
   const yn = line.match(YN), heading = (yn ? line.slice(0, yn.index) : line).trim();
   if (!yn) return { kind: "other", heading };
   const yes = /yes/i.test(yn[1]);
@@ -186,7 +192,7 @@ function tookText(ms) {
   return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 }
 
-const api = { tookText, MAX_STEPS, stepMark, statusOf: runStatusOf, parseSteps, stepsOf, splitOutput, sendMessage, runGroups, blockRuns, noteView, statusLine: runStatusLine, askOf, QUIET_MS };
+const api = { tookText, MAX_STEPS, stepMark, statusOf: runStatusOf, parseSteps, stepsOf, splitOutput, sendMessage, runGroups, blockRuns, noteView, statusLine: runStatusLine, askOf, QUIET_MS, secretLine, plainOk, lastLine };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRRunCard = api;
 }

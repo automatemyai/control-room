@@ -423,11 +423,11 @@ test("secretPrompt takes a named key; hiddenPrompt (echo already off) takes any 
 });
 
 function secretRig({ stty = STTY_OFF, pane = "Password:\n" } = {}) {
-  const s = fakeTmux(), dir = tmpDir(), st = { text: stty };
+  const s = fakeTmux(), dir = tmpDir(), st = { text: stty, pane };
   const run = async (argv) => {
     const a = argv.slice(2);
     if (a[0] === "display-message") { s.raw.push(argv); return "/dev/ttys042\n"; }
-    if (a[0] === "capture-pane") { s.raw.push(argv); return pane; }
+    if (a[0] === "capture-pane") { s.raw.push(argv); return st.pane; }
     return s.run(argv);
   };
   return { s, st, r: new Runner({ run, dir, stty: async () => st.text }) };
@@ -453,4 +453,24 @@ test("Runner.reply(secret): typed only while echo is off; never otherwise, and t
   const n = s.raw.length;
   await assert.rejects(r.reply(run.id, "hunter2", true), (e) => /hidden answer/.test(e.message) && !e.message.includes("hunter2"));
   assert.ok(!s.raw.slice(n).some((a) => a[2] === "send-keys"));
+});
+
+test("after a hidden answer the same line is never asked in the open, and a plain reply to it is refused until new output", async () => {
+  for (const line of ["Server password (secret): ", "Enter WireGuard key: "]) { // the second only reads as a secret while echo is off
+    const { s, r, st } = secretRig({ pane: line });
+    const run = await r.start({ key: "E", cwd: os.tmpdir(), command: "x" });
+    assert.equal((await r.output(run.id)).secret, true);
+    await r.reply(run.id, "hunter2", true);
+    st.text = STTY_ON; // `read -s` is done; it printed no newline
+    const out = await r.output(run.id);
+    assert.equal(out.secret, undefined); assert.equal(out.answered, true);
+    assert.equal((await r.list("E"))[0].answered, true);
+    const n = s.raw.length;
+    await assert.rejects(r.reply(run.id, "hunter2"), (e) => /nothing was typed/.test(e.message) && !e.message.includes("hunter2"));
+    assert.ok(!s.raw.slice(n).some((a) => a[2] === "send-keys"));
+    st.pane = line + "\nContinue? ";
+    assert.equal((await r.output(run.id)).answered, undefined);
+    await r.reply(run.id, "sure");
+    assert.ok(s.raw.slice(n).some((a) => a[2] === "send-keys"));
+  }
 });

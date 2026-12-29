@@ -92,7 +92,7 @@ function iconState({ agents } = {}) {
 }
 
 // → the rows, top to bottom.
-function menuModel({ agents, names, local, link, update, phones = null, checking = false } = {}) {
+function menuModel({ agents, names, local, link, update, move = null, phones = null, checking = false } = {}) {
   const sends = sendsRow(link), up = updateRow(update, checking), list = agentRows({ agents, names, local });
   // One restart row at a time: "Restart to Update" (or "Restarting…") is the restart, so the plain one is left out.
   const oneRestart = up.act === "apply" || !!(update && update.relaunching);
@@ -104,6 +104,7 @@ function menuModel({ agents, names, local, link, update, phones = null, checking
     ...(sends ? [sends] : []),
     { sep: true },
     up,
+    ...(move && move.menu ? [{ id: "move", label: move.menu.label, enabled: !!move.menu.act, ...(move.menu.act ? { act: move.menu.act } : {}) }] : []), // SPEC "The move: the rows"
     ...(oneRestart ? [] : [{ id: "restart", label: "Restart Switchboard", enabled: true }]),
     { sep: true },
     { id: "full", label: "Set Up the Full App…", enabled: !(update && update.relaunching) },

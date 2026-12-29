@@ -11,6 +11,8 @@
 
 const MAX_AGE_MS = 6 * 60 * 60 * 1000; // a task with no end seen in 6 hours is history (its end fell outside the tail)
 
+const MAX_FG = 50; // running foreground commands remembered at once
+
 const createBg = () => new Map(); // toolId -> { toolId, taskId, description, since }
 
 // Feeds one item; true when the set changed. bg.lastAt: the newest such change's row time (bgCount).
@@ -27,6 +29,22 @@ function applyBgRow(bg, it, now) {
     return true;
   }
   if (it.kind === "tool" && it.stopId) return endTask(bg, it.stopId, null);
+  // A command that began in the foreground can be moved to the background while it runs: the user's Background button,
+  // its time limit, or a message for the agent. Its result then carries the task's id (measured 2026-12-29: the same
+  // toolUseResult.backgroundTaskId, no run_in_background on the call), so running Bash calls are remembered by id.
+  if (it.kind === "tool" && it.name === "Bash" && it.toolId) {
+    if (!bg.fg) bg.fg = new Map();
+    bg.fg.set(it.toolId, { description: it.summary || "", since: it.ts || now });
+    if (bg.fg.size > MAX_FG) bg.fg.delete(bg.fg.keys().next().value); // calls whose result never came
+    return false;
+  }
+  if (it.kind === "result" && it.toolId && bg.fg && bg.fg.has(it.toolId)) {
+    const c = bg.fg.get(it.toolId);
+    bg.fg.delete(it.toolId);
+    if (!it.bgTaskId || it.error) return false;
+    bg.set(it.toolId, { toolId: it.toolId, taskId: it.bgTaskId, description: c.description, since: c.since, browser: false });
+    return true;
+  }
   if (it.kind === "result" && it.toolId && bg.has(it.toolId)) {
     const t = bg.get(it.toolId);
     if (it.bgTaskId && !it.error) { if (t.taskId === it.bgTaskId) return false; t.taskId = it.bgTaskId; return true; }

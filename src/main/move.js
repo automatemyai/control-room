@@ -80,7 +80,8 @@ function createMove(d) {
 
   // Steps 1-5. → { ok: true } (this app is about to exit) | { ok: false, error } (one sentence; nothing was changed
   // but, past step 3, a Switchboard.app left beside this one, which the next try replaces).
-  async function start({ newApp } = {}) {
+  // placed(): the new app is in place, so its download can go. moving(): from here this app only leaves.
+  async function start({ newApp, placed = () => {}, moving = () => {} } = {}) {
     if (going) return { ok: false, error: "The move is already under way." };
     if (!bundle || runsFromTempPlace(d.appDir)) return { ok: false, error: "Drag the app to Applications and open it from there, then move." };
     if (path.basename(bundle) === M.NEW_APP) return { ok: false, error: "This Mac has already moved." };
@@ -96,9 +97,10 @@ function createMove(d) {
       const dest = path.join(d.installDir || path.dirname(bundle), M.NEW_APP);
       if (path.resolve(newApp) !== dest) d.swap(newApp, dest);
       log(`new app at ${dest}`);
+      placed();
       held = d.hold(bundle);
       const ticket = { v: 1, state: "going", from: bundle, to: dest, fromExec: d.execPath, at: now(), pid: d.pid || process.pid, uid: d.uid, port: d.port,
-        paused: held.jobs || [], hidden: d.hidden === true };
+        paused: held.jobs || [], hidden: d.hidden === true, ...(d.agentsUp && d.agentsUp() > 0 ? { agents: d.agentsUp() } : {}) }; // agents: how many were running, for the new app's "do they show here too"
       const script = M.shellScript(ticket, { home: d.home, appData: d.appData, openEnv: d.openEnv || [] });
       if (!script) throw new Error("the move's ticket did not read whole");
       M.dropTicket(d.home);
@@ -106,7 +108,7 @@ function createMove(d) {
       d.spawn("/bin/sh", ["-c", script], { detached: true, stdio: "ignore" }).unref();
       held = null; // from here the shell starts the jobs again if it has to put this app back
       log(`handed over: ${bundle} → ${dest}`);
-      try { d.onMoving(); } catch { /* no window: the move still goes */ }
+      try { moving(); await d.onMoving(); } catch { /* no window: the move still goes */ }
       d.save();
       d.spawn("/bin/sh", ["-c", backstopScript(ticket.pid)], { detached: true, stdio: "ignore" }).unref();
       d.exit(0);
@@ -120,29 +122,59 @@ function createMove(d) {
 
   // The new app, once it is up (main.js has rewritten the job files by then). Step 8's hooks, then step 9 when healthy.
   function afterStart() {
+    timers.clearTimeout(health); health = null;
     let t = M.readTicket(d.home);
     if (!t || t.state !== "taken" || t.to !== bundle) return false;
     try {
       if (t.toExec !== d.execPath) { t = { ...t, toExec: d.execPath }; M.writeTicket(d.home, t); } // the way back needs this app's binary name
       const n = repoint(t.from, t.to, t.fromExec, d.execPath); log(`hooks: ${n} command(s) now name ${t.to}`);
-    } catch (e) { said = { state: "taken", why: `The hook commands couldn't be changed: ${M.plainWhy(e, "their file couldn't be read or written")}.` }; log(`hooks: ${line(e)}`); return true; }
+    } catch (e) { said = { state: "taken", stuck: true, why: `The hook commands couldn't be changed: ${M.plainWhy(e, "their file couldn't be read or written")}.` }; log(`hooks: ${line(e)}`); return true; }
     const until = now() + HEALTH_MAX_MS;
     const look = () => {
       let h;
       try { h = d.healthy(); } catch (e) { h = { ok: false, why: line(e) }; }
       if (h && h.ok === true) return settle(t);
       said = { state: "taken", why: (h && h.why) || "Not every check has passed yet." };
-      if (now() < until) health = timers.setTimeout(look, HEALTH_EVERY_MS); else log(`not settled: ${said.why}`);
+      if (now() < until) health = timers.setTimeout(look, HEALTH_EVERY_MS); else { said = { ...said, stuck: true }; log(`not settled: ${said.why}`); }
+      if (d.onSaid) d.onSaid();
     };
     look();
     return true;
   }
   function settle(t) {
     const r = M.settleOld({ home: d.home, from: t.from, to: t.to });
-    if (!r.ok) { said = { state: "taken", why: `The old app couldn't be set aside (${r.error}).` }; log(`settle: ${r.raw || r.error}`); return; }
+    if (!r.ok) { said = { state: "taken", stuck: true, why: `The old app couldn't be set aside (${r.error}).` }; log(`settle: ${r.raw || r.error}`); if (d.onSaid) d.onSaid(); return; }
     M.writeTicket(d.home, { ...t, state: "done", doneAt: now(), ...(r.oldApp ? { oldApp: r.oldApp } : {}) });
     said = { state: "done" };
     log(`done: the old app is at ${r.oldApp || "(already set aside)"}`);
+    if (d.onSaid) d.onSaid();
+  }
+  // "Check Again" on a move that did not settle: the same look, for its full time again.
+  const again = () => (said && said.state === "taken" && said.stuck && afterStart() ? { ok: true } : { ok: false, error: "There is nothing to check." });
+
+  // "Go Back": the old app is still in place (it steps aside only once settled). The jobs are paused first, so none
+  // opens the new app while the shell puts the folders back; the old app loads them again at its start.
+  function goBack() {
+    const t = M.readTicket(d.home);
+    if (!t || t.state !== "taken" || t.to !== bundle || !M.isRealDir(t.from)) return { ok: false, error: "The old app isn't here to go back to." };
+    let held = null;
+    try {
+      const script = M.goBackScript(t, { home: d.home, appData: d.appData, pid: d.pid || process.pid, openEnv: d.openEnv || [] });
+      if (!script) throw new Error("the move's ticket did not read whole");
+      timers.clearTimeout(health); health = null;
+      held = d.hold(bundle);
+      M.writeTicket(d.home, { ...t, state: "failed", why: "You chose to go back" });
+      d.spawn("/bin/sh", ["-c", script], { detached: true, stdio: "ignore" }).unref();
+      log("going back to the old app");
+      d.save();
+      d.exit(0);
+      return { ok: true };
+    } catch (e) {
+      log(`go back: ${line(e)}`);
+      try { M.writeTicket(d.home, t); } catch { /* read again at the next start */ }
+      if (held) { try { held.release(); } catch { /* the next start loads them */ } }
+      return { ok: false, error: `Going back didn't start: ${M.plainWhy(e)}. Nothing was changed.` };
+    }
   }
 
   // The old app's start. → the sentence to show once, or null. The shell put this app back (its mark is there), or a
@@ -167,7 +199,7 @@ function createMove(d) {
     return t && t.state === "done" && t.oldApp === bundle && fs.existsSync(t.to) ? t.to : "";
   }
 
-  return { start, afterStart, cameBack, supersededBy, view: () => said, stop: () => { timers.clearTimeout(health); health = null; } };
+  return { start, afterStart, again, goBack, cameBack, supersededBy, view: () => said, stop: () => { timers.clearTimeout(health); health = null; } };
 }
 
 module.exports = { createMove, firstStart, verifyNew, flagApp, FLAG, HEALTH_EVERY_MS, HEALTH_MAX_MS };

@@ -8,6 +8,7 @@
 // kept in main; phone: kept on the phone). Drafts survive (phone/drafts.js saves every keystroke).
 /* global CRUpdatePlan, CRViewCarry, esc, renderNotice, updCapture, updStash, updTakeStash, updRestore, updPulseT0 */
 
+let updMove = null; // snapshot.move (lib/moveview.js): the move to the new identity, null when this Mac has none to show
 let update = null; // snapshot.update: { kind, id, dismissed, page, run, relaunching }, null with no stamp
 const UPD_SERVED = (document.querySelector('meta[name="cr-build"]') || {}).content || null; // the phone page's code
 const UPD_KEY = "cr.phone.updateDismissed";
@@ -348,7 +349,17 @@ function updPageHtml() {
     : p.check ? `<button type="button" class="btn up-check" data-upd-check${updChecking ? " disabled" : ""}>Check for updates</button>` : "";
   return `<div class="up-page"><div class="up-id"><b>Switchboard</b>${p.version ? `<span>Version ${esc(p.version)}</span>` : ""}</div>` +
     `<div class="up-line" role="status" data-upd-line>${esc(p.line)}</div>${p.note ? `<div class="up-note">${esc(p.note)}</div>` : ""}${btn}</div>` +
+    updMoveHtml() +
     (typeof lkUpdPageHtml === "function" ? lkUpdPageHtml() : ""); // Your other Macs (the link add-on)
+}
+// The move to the new identity (SPEC "The move: the rows"): the Mac's own window only, since it is a click at that Mac.
+// Main says every word and asks before it starts.
+function updMoveHtml() {
+  const m = updMove;
+  if (!m || window.CR_PHONE || typeof (window.cr || {}).moveAct !== "function") return "";
+  const btns = (m.buttons || []).map((b) => `<button type="button" class="btn up-check" data-upd-move="${esc(b.act)}">${esc(b.label)}</button>`).join("");
+  return `<div class="up-page up-move"><div class="up-id"><b>Move to Switchboard</b></div><div class="up-line" role="status">${esc(m.line)}</div>` +
+    `${m.note ? `<div class="up-note">${esc(m.note)}</div>` : ""}${btns ? `<div class="up-btns">${btns}</div>` : ""}</div>`;
 }
 const updDrawn = new WeakMap(); // section → the html last drawn in it (a push with no change leaves the page alone)
 function updPageDraw(el) {
@@ -391,6 +402,8 @@ if (typeof settingsSection === "function") settingsSection({ id: "updates", labe
     const go = e.target.closest("[data-upd-go]");
     // A restart keeps it too, both doors (updQuiet): it opens again on this page after.
     if (go) return "keep";
+    const mv = e.target.closest("[data-upd-move]");
+    if (mv) { window.cr.moveAct(mv.dataset.updMove).catch(() => {}); return "keep"; } // what came of it is the next state push
     if (e.target.closest("[data-upd-check]") && e.detail >= 1) updCheckNow(el);
     return "keep";
   } });

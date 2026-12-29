@@ -5,7 +5,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 
 ## How it behaves
 
-- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish`, `selfClear`, `leanStart` and `linkAgentMessages` take effect at once,
+- **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish`, `selfClear`, `leanStart`, `linkAgentMessages` and `moveToSwitchboard` take effect at once,
   and so does a `roster` edit that only renames, re-letters, moves to or from the desk, mutes or reorders existing
   rows. Adding or removing a row, or changing a row's `dir`, `settings` or `env`, needs a restart, as does any other key:
   Switchboard shows "Settings changed" with Restart at the bottom of its sidebar.
@@ -44,6 +44,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `phoneDirect` | The phone app served by another Mac of the tailnet may call this Mac itself, so one home-screen app shows every Mac | On by default with a Tailscale `phoneHost` (`mac.example.ts.net`); `false` turns it off. No link needed: a phone paired here from another Mac's app (Add a Mac…) lets that app in until the phone is removed. A phone paired while it is on gets a passkey under the tailnet's name. Read at start. |
 | `deviceRestarter` | The background restarter on a `deviceOnly` Mac (it has no Settings to turn it on in) | `true` = on. Written by that Mac's setup (`link.md`); read only with `deviceOnly`. |
 | `macName` | The line under "Switchboard" on the phone's sign-in page | What they call this Mac (`Office Mac`): letters, digits, spaces, `.` `'` `-`; at most 40. Unset = no line. |
+| `moveToSwitchboard` | Offers this Mac the move to its new identity (`move.md`) | `true` = the Move row shows in Settings › Updates, or in the menu bar icon's menu on a Mac with no window. Unset = no row. Set it only when the user asks to move this Mac. Only for an app installed from a release. Takes effect at once, no restart. |
 | `updateFeed` | Updates for a copy installed from the disk image (`install.md` › Updates) | The https link of the release list it checks (`https://api.github.com/repos/<owner>/<repo>/releases/latest`). Unset = the one the disk image was built with. |
 | `linkBrowser` | The link router add-on (`linkrouter.md`): the browser links open in on this Mac | One bundle id (`com.google.Chrome`). Unset = Safari. |
 | `browsersDir` | Browser live view | The folder their project's browser launcher registers its browsers in. |

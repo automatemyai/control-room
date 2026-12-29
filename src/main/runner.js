@@ -22,7 +22,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
-const { parseSteps, stepMark, MAX_STEPS } = require("../lib/runcard");
+const { parseSteps, stepMark, MAX_STEPS, secretLine, plainOk, lastLine } = require("../lib/runcard");
 const { literalKeys } = require("../lib/prompt");
 
 const RUN_SESSION = "crrun";
@@ -209,8 +209,7 @@ function replyArgs(id, text) {
 
 // A secret prompt ("Password:", "Enter passphrase for key ...:", "PIN:"): the pane's last non-blank line asks for one.
 // Only a hint that decides the Reply box is masked; the real gate is echoOff (below), checked again at send time.
-const SECRET_RE = /\b(pass(word|phrase|code)|pin|secret|token|(api|private|secret|access|license) key)\b[^\n]{0,80}[:?]\s*$/i;
-const secretPrompt = (text) => { const ls = String(text ?? "").split("\n").filter((l) => l.trim()); return !!ls.length && SECRET_RE.test(ls[ls.length - 1]); };
+const secretPrompt = secretLine; // lib/runcard.js: the card reads the same rule
 // With echo already off, any prompt-shaped last line (ends `:` or `?`) is a hidden ask: a near-miss wording ("Enter WireGuard
 // key:") must still get the masked box, never the plain one that shows what he types (a keeper report 2026-12-19).
 const hiddenPrompt = (text) => secretPrompt(text) || /[:?]\s*$/.test(String(text ?? "").split("\n").filter((l) => l.trim()).pop() || "");
@@ -242,6 +241,7 @@ class Runner {
     this.dir = dir;
     this.now = now;
     this.runs = new Map(); // id -> record + { endedAt? }
+    this.hiddenAsk = new Map(); // run id → the last line it asked hidden (memory only; a prompt, never an answer)
     this.chain = Promise.resolve(); // starts one at a time (two could both create the session)
   }
 
@@ -381,6 +381,7 @@ class Runner {
     for (const id of pruneSelect(infos, now)) {
       for (const f of Object.values(files(this.dir, id))) { try { fs.unlinkSync(f); } catch { /* not there */ } }
       this.runs.delete(id);
+      this.hiddenAsk.delete(id);
     }
   }
 
@@ -391,16 +392,28 @@ class Runner {
       const tty = (await this.run(["display-message", "-p", "-t", target(id), "#{pane_tty}"])).trim();
       if (!/^\/dev\/tty[\w]+$/.test(tty)) return false;
       if (echoOff(await this.stty(tty)) !== true) return false;
-      const t = typeof text === "string" ? text : await this.run(["capture-pane", "-p", "-J", "-t", target(id), "-S", "-5"]);
-      return hiddenPrompt(t);
+      const t = typeof text === "string" ? text : await this.tail(id);
+      if (!hiddenPrompt(t)) return false;
+      this.hiddenAsk.set(id, lastLine(t));
+      return true;
     } catch { return false; }
   }
+
+  // The last line a run asked HIDDEN is still its last line: `read -s` prints no newline, so after the answer the prompt
+  // stands there with echo back on. Never a question again until something new prints (a keeper report 2026-12-29: a
+  // plain box came up, and the password typed into it went into the run's log).
+  async wasHidden(id, text) {
+    if (!this.hiddenAsk.has(id)) return false;
+    try { return lastLine(typeof text === "string" ? text : await this.tail(id)) === this.hiddenAsk.get(id); } catch { return true; }
+  }
+  tail(id) { return this.run(["capture-pane", "-p", "-J", "-t", target(id), "-S", "-5"]); }
 
   // The run as the card reads it, plus `secret` (and `waiting`, so the card opens like any other wait) while it asks for one.
   async withSecret(info, text) {
     if (info.status !== "running" || !info.window) return info;
     const secret = await this.secretOf(info.id, text);
-    return secret ? { ...info, secret: true, waiting: true } : info;
+    if (secret) return { ...info, secret: true, waiting: true };
+    return (await this.wasHidden(info.id, text)) ? { ...info, answered: true } : info;
   }
 
   async list(key) {
@@ -457,6 +470,12 @@ class Runner {
     const args = replyArgs(id, text), rec = this.get(id), info = this.info(rec, await this.windows());
     if (info.status !== "running") throw new Error("It is not running.");
     if (secret === true && !(await this.secretOf(id))) throw new Error("That prompt is not asking for a hidden answer any more, so nothing was typed.");
+    // The plain box types with echo on: what it types shows in the window and lands in the log. Refused here too, whatever
+    // the page drew (an older phone page or linked Mac).
+    if (secret !== true && text !== "") {
+      const t = await this.tail(id).catch(() => "");
+      if (!plainOk(t) || (await this.wasHidden(id, t))) throw new Error("That line asks for a secret and what you type would show, so nothing was typed.");
+    }
     for (const a of args) await this.run(a);
     return {};
   }

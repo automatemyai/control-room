@@ -1,9 +1,9 @@
 # The move to Switchboard: is this Mac ready?
 
 For the keeper, never shown to the user. The app is called Switchboard on its face, but underneath it still carries
-its old identity: the app's folder name in Applications, its id, its signature, its settings folders. A later
-release will move each Mac to a new identity, once, on the user's own click at that Mac. **That move is not built
-yet. There is nothing to move today.** This guide is only the check that says what the move will find here.
+its old identity: the app's folder name in Applications, its id, its signature, its settings folders. The move gives
+a Mac the new identity, once, on the user's own click at that Mac. **It is off until the user asks for it on this
+Mac**: never bring it up, and never turn it on to get ahead. The check below is safe at any time.
 
 ## What the check is
 
@@ -60,6 +60,23 @@ The last line is `Ready: …` or `Not ready: <the one thing to do>`.
    in one step, and a half-done one by hand is what it cannot recover from.
 3. If a row reads `?`, or a row is wrong about this Mac, send it to the maker (`feedback.md`): the move is being
    built from what these checks find. Send the rows as printed; they hold no token, key, host or message.
+
+## The move itself, when the user asks for it
+
+Only for an app installed from a release. A Mac that builds its own app from source has no move yet: say so.
+
+1. Run the check. `Not ready`: do its one thing first.
+2. Add `"moveToSwitchboard": true` to the settings file (`config.md`). No restart.
+3. Tell the user: Settings › Updates, then **Move** (on a Mac with no window: the menu bar icon, then **Move to
+   Switchboard…**). The click is theirs, at that Mac. It downloads the new app, then restarts, about a minute. Agents
+   keep running. macOS asks again for the permissions the check listed.
+4. Afterwards the app is `Switchboard.app`, the settings folder is `~/.switchboard` (the old name still works), and
+   the old app is kept in `~/.switchboard/old-app/`. Leave it there. The phone's Home Screen app is added again.
+
+If it stops, the row says why and nothing was changed; if the new app never starts, the old one comes back by itself.
+"The move isn't finished" after five minutes: the line under it is the reason. Fix that, then **Check Again**; or **Go
+Back**, which opens the old app with the settings from before the move. The log is `move.log` in the settings folder;
+send it to the maker (`feedback.md`) if the reason is not one you can fix.
 
 ## Check
 

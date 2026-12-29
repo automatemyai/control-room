@@ -1122,7 +1122,7 @@ function snapshot() {
     mailOnScreen: mailOnScreen ? mailOnScreen.present() : false, // the Mac only: a bool, never a window title
     sideTank: sideTank ? sideTank.view() : null,
     folders: { state: FA.stateOf(store.get("folderAccess")), blocked: FA.names((store.get("folderAccess") || {}).folders, false) }, // Settings › Folder access: names only
-    selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null, settingsRestart,
+    selfcheck: selfCheck ? selfCheck.view() : null, update: updates ? updates.view() : null, move: moveDoor ? moveDoor.view() : null, settingsRestart,
     addons: [...ADDON_ON], addonsOff: ADDONS_NOW.off, // why a configured add-on is off, for Settings' line; names only
     addonPages: ADDON_PAGES, // the ones with a page half: the page loads each one's renderer (renderer/addons.js)
     link: link ? link.snapshotView() : null, // the link add-on: { me, peers: [{ name, host, online, lastSeen, quiet, update, gone }] }, never a key
@@ -1201,7 +1201,7 @@ function setRestarter(value) {
 function schedulePush() {
   dirty = false;
   if (pushTimer) return;
-  pushTimer = setTimeout(() => { pushTimer = null; const s = snapshot(); send("cr:state", s); setBadge(s.agents); if (menuBar) menuBar.refresh({ agents: s.agents, ...menuAgents(), link: s.link, update: s.update }); }, 80);
+  pushTimer = setTimeout(() => { pushTimer = null; const s = snapshot(); send("cr:state", s); setBadge(s.agents); if (menuBar) menuBar.refresh({ agents: s.agents, ...menuAgents(), link: s.link, update: s.update, move: s.move }); }, 80);
 }
 
 // Dock badge: how many agents wait on the user (needs-you only); no badge at zero. No notifications.
@@ -1453,19 +1453,20 @@ const deepLinks = createDeepLinks({
 });
 // macOS hands a clicked link to the running app (or the launching one, before ready): registered at once.
 app.on("open-url", (e, url) => { e.preventDefault(); deepLinks.handle(url); });
-// The move to the app's new identity (move.js; SPEC "The move: the switch"). Built app only. Reachable in this round
-// only by the hidden flag (whenReady); no page or menu row starts it yet.
+// The move to the app's new identity (move.js; SPEC "The move: the switch"). Built app only. Started by the user's
+// click (moveDoor below) or, in a rehearsal, by the hidden flag (whenReady).
 const moveLog = (m) => { try { fs.appendFileSync(path.join(crHome(os.homedir()), "move.log"), `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }); } catch { /* log only */ } };
+// The readiness check, by the app's own runtime (hooks/cr-move.mjs: read-only, exit 0 whether ready or not).
+const moveCheck = () => new Promise((resolve, reject) => execFile(process.execPath, [path.join(__dirname, "..", "..", "hooks", "cr-move.mjs"), "check", "--json"],
+      { timeout: 60000, maxBuffer: 4 << 20, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
+      (err, out) => { if (err) return reject(new Error("the readiness check did not run")); try { const r = JSON.parse(String(out)); resolve({ ready: r.ready === true, fix: typeof r.fix === "string" ? r.fix : "" }); } catch { reject(new Error("the readiness check did not answer")); } }));
 const move = !isBuiltApp() || devSnapshot.snapshotMode() ? null : (() => {
   const Mv = require("../lib/move"), appDir = path.join(__dirname, "..", ".."), home = os.homedir();
   const settingsFile = path.join(home, ".claude", "settings.json");
   const bundleId = (bundle) => execFileSync("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", path.join(bundle, "Contents", "Info.plist")], { encoding: "utf8", timeout: 5000 }).trim();
   return require("./move").createMove({ home, appData: app.getPath("appData"), appDir, execPath: process.execPath, uid: process.getuid(), version: app.getVersion(),
     port: require("./phone/server").PORT, hidden: DEVICE_ONLY, installDir: process.env.CR_INSTALL_TO || "", settingsFile,
-    // The readiness check, by the app's own runtime (hooks/cr-move.mjs: read-only, exit 0 whether ready or not).
-    check: () => new Promise((resolve, reject) => execFile(process.execPath, [path.join(appDir, "hooks", "cr-move.mjs"), "check", "--json"],
-      { timeout: 60000, maxBuffer: 4 << 20, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
-      (err, out) => { if (err) return reject(new Error("the readiness check did not run")); try { const r = JSON.parse(String(out)); resolve({ ready: r.ready === true, fix: typeof r.fix === "string" ? r.fix : "" }); } catch { reject(new Error("the readiness check did not answer")); } })),
+    check: moveCheck,
     // The new app is this app's own new identity, signed by the certificate this build names (move.js verifyNew).
     verify: async (newApp) => {
       if (!fs.existsSync(path.join(newApp, "Contents", "Info.plist"))) throw new Error("the new app is not there");
@@ -1477,9 +1478,11 @@ const move = !isBuiltApp() || devSnapshot.snapshotMode() ? null : (() => {
     swap: (src, dest) => require("../lib/swapinstall").swapInstall(src, dest, (from, to) => execFileSync("/usr/bin/ditto", [from, to], { timeout: 180000 }), moveLog),
     hold: (bundle) => (REHEARSAL.on ? { held: [], jobs: [], release() {} } : require("../lib/jobhold").holdJobs(bundle, { log: moveLog })), // a rehearsal loaded none
     openEnv: REHEARSAL.on ? REHEARSAL.carry : [],
-    spawn, save: () => saveToLeave(), exit: (c) => app.exit(c), onMoving: () => {}, log: moveLog,
+    spawn, save: () => saveToLeave(), exit: (c) => app.exit(c), log: moveLog, onSaid: () => schedulePush(),
+    onMoving: () => { schedulePush(); return new Promise((r) => setTimeout(r, 1200)); }, // long enough to read "Moving…"
+    agentsUp: () => AGENTS.filter((a) => isRunning(a.key)).length,
     // Healthy enough for the old app to step aside: no hook command still names it, and every hook script named is
-    // there. ("Agents reporting" joins this before a real Mac moves.)
+    // there, and, when agents were running as the move began, this app sees at least one.
     healthy: () => {
       const t = Mv.readTicket(home);
       let s = null;
@@ -1487,7 +1490,22 @@ const move = !isBuiltApp() || devSnapshot.snapshotMode() ? null : (() => {
       const cmds = Mv.hookCommands(s);
       if (t && cmds.some((c) => c.includes(t.from + "/"))) return { ok: false, why: "A hook command still names the old app." };
       const gone = cmds.flatMap(Mv.hookScripts).find((f) => !fs.existsSync(f));
-      return gone ? { ok: false, why: `A hook's script is missing: ${path.basename(gone)}.` } : { ok: true };
+      if (gone) return { ok: false, why: `A hook's script is missing: ${path.basename(gone)}.` };
+      return t && t.agents > 0 && !AGENTS.some((a) => isRunning(a.key)) ? { ok: false, why: "None of your agents has shown up here yet." } : { ok: true };
+    } });
+})();
+// The rows that start it, or go back from it (movedoor.js; SPEC "The move: the rows").
+const moveDoor = !move ? null : (() => {
+  const appDir = path.join(__dirname, "..", "..");
+  let stamp = null;
+  try { stamp = JSON.parse(fs.readFileSync(path.join(appDir, "build.json"), "utf8")); } catch { /* no stamp: nothing to offer */ }
+  return require("./movedoor").createMoveDoor({ move, stamp, bundle: path.join(appDir, "..", "..", ".."), offered: () => CONFIG.moveOffered(), feed: require("../lib/identity").NEW.feed,
+    workDir: path.join(crHome(os.homedir()), "move-download"), check: moveCheck, onChange: () => schedulePush(), log: moveLog,
+    busy: () => { const u = updates && updates.view(); return u && (u.relaunching || (u.source && u.source.state === "working")) ? "An update is under way. Try again when it's done." : ""; },
+    ask: async (q) => {
+      const { dialog } = require("electron"), box = { type: "question", message: q.message, detail: q.detail, buttons: q.buttons, defaultId: 0, cancelId: 1 };
+      const r = win && !win.isDestroyed() && win.isVisible() ? await dialog.showMessageBox(win, box) : await dialog.showMessageBox(box);
+      return r.response === 0;
     } });
 })();
 if (move) {
@@ -1563,7 +1581,7 @@ app.whenReady().then(async () => {
   }
   if (move) {
     // The move (move.js). The old app put back by the move's shell: its hook commands name it again, and the one
-    // sentence saying why is kept in move.view() (no page shows it yet). The new app at its first start: the hook
+    // sentence saying why is kept in move.view() (Settings › Updates shows it). The new app at its first start: the hook
     // commands, then the old app steps aside once healthy. Each does nothing on any other start.
     try { move.cameBack(); } catch (e) { moveLog(`came back: ${String((e && e.message) || e).split("\n")[0]}`); }
     Promise.allSettled(jobsSet).then(() => { try { move.afterStart(); } catch (e) { moveLog(`after start: ${String((e && e.message) || e).split("\n")[0]}`); } });
@@ -2176,6 +2194,8 @@ app.whenReady().then(async () => {
   const shotsApi = shots.phoneApi; // phone only: no IPC door
   registerUpdateIpc(ipcMain, updates, { fromApp: (e) => fromAppWindow(e, win),
     onSettled: () => { if (win && !win.isDestroyed()) win.setBackgroundColor("#00000000"); } });
+  // The move's buttons in Settings › Updates: this window only, never the phone (SPEC "The move: the rows").
+  ipcMain.handle("cr:move", (e, act) => (fromAppWindow(e, win) && moveDoor ? moveDoor.act(act) : { ok: false }));
   // Live settings (SPEC "Settings take effect"): a saved config.json is read again; its live keys show on the next push,
   // any other changed key raises "Settings changed" → Restart (the same relaunch as an update). Never in the dev snapshot.
   if (!devSnapshot.snapshotMode()) {
@@ -2394,6 +2414,7 @@ app.whenReady().then(async () => {
         // The user's click on the agents' messages checkbox (this Mac has no Settings). macOS has already flipped the
         // row; a save that failed draws it back and says so. A good save shows on the config watch's push.
         else if (id === "sends") { const r = link.setAgentSends(row.checked !== true, "from the menu bar"); if (!r || r.ok !== true) { bar.refresh(null, true); say({ message: "Couldn't change that", detail: (r && r.error) || "" }); } }
+        else if (id === "move" && moveDoor) moveDoor.act(row.act).then((r) => { if (r && r.error) say({ message: row.act === "back" ? "Couldn't go back" : "The move stopped", detail: r.error }); });
         else if (id === "restart") updates.restart();
         else if (id === "quit") app.quit();
         else if (id === "full") setUpFullApp();
@@ -2406,7 +2427,7 @@ app.whenReady().then(async () => {
         }
       } });
     const s = snapshot();
-    if (bar.start({ agents: s.agents, ...menuAgents(), link: s.link, update: s.update, phones: phonesNow() })) menuBar = bar;
+    if (bar.start({ agents: s.agents, ...menuAgents(), link: s.link, update: s.update, move: s.move, phones: phonesNow() })) menuBar = bar;
     if (phone && phone.auth) phone.auth.onPhones(() => bar.refresh({ phones: phonesNow() })); // a phone paired or removed: the list follows
     app.on("will-quit", () => { pairPanel.close(); bar.stop(); });
     // Set up from the first-open page ("This Mac only runs agents"): its last step is the code, shown once.

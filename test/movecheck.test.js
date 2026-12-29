@@ -162,7 +162,7 @@ test("the script cannot write: it imports no writer and runs no shell", () => {
 test("the guide and its index name the check", () => {
   const guide = read("src/keeper/move.md");
   assert.match(guide, /cr-move\.mjs check/);
-  assert.match(guide, /That move is not built\s+yet/);
+  assert.match(guide, /off until the user asks for it on this\s+Mac/);
   assert.match(read("src/keeper/README.md"), /`move\.md`/);
   assert.match(read("src/keeper/hooks.md"), /`cr-move\.mjs` is not a hook/);
 });

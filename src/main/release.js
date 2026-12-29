@@ -231,4 +231,4 @@ function settleComeback({ file, bundle, version, now = Date.now() }) {
   return null;
 }
 
-module.exports = { createRelease, parseRelease, pickRelease, newerVersion, parseVersion, defaultDownload, writeComeback, readComeback, settleComeback };
+module.exports = { createRelease, parseRelease, pickRelease, newerVersion, parseVersion, defaultFetchJson, defaultDownload, defaultExec, writeComeback, readComeback, settleComeback };
