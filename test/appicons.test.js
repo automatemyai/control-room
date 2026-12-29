@@ -28,11 +28,18 @@ test("every variant has its four pictures, PNG, and the default is first", () =>
   for (const want of ["aquarium", "frosted"]) assert.ok(Icons.IDS.includes(want), want);
 });
 
+test("the app's own file carries the default icon", () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, "..", p));
+  assert.ok(read("build/icon.png").equals(read(`src/icons/${Icons.DEFAULT}/mac.png`)), "run scripts/render-icons.mjs");
+});
+
 test("a stored value outside the list is the default; names for the Settings row", () => {
   assert.equal(Icons.pick("blue"), "blue");
-  for (const bad of [undefined, null, "", "../x", "Blue", 3]) assert.equal(Icons.pick(bad), "default", String(bad));
+  for (const bad of [undefined, null, "", "../x", "Blue", 3]) assert.equal(Icons.pick(bad), "dark", String(bad));
+  assert.equal(Icons.pick("default"), "default", "a cream icon picked by hand stays");
+  assert.equal(Icons.nameOf("default"), "Light");
   assert.equal(Icons.nameOf("aquarium"), "Aquarium");
-  assert.equal(Icons.nameOf("nope"), "Default");
+  assert.equal(Icons.nameOf("nope"), "Dark");
 });
 
 test("the SVG: the Mac's has the Dock's margin and clip, the phone's is full-bleed; the same cord and jacks on every ground, in the variant's own colours", () => {
@@ -62,7 +69,7 @@ test("main: a real bundle only; at start Finder is touched only when its mark di
   };
   let m = mk(false); await m.ai.start(undefined);
   assert.equal(m.runs.length, 0, "default and no mark: nothing to do");
-  assert.match(m.docks[0], /icons\/default\/mac\.png$/);
+  assert.match(m.docks[0], /icons\/dark\/mac\.png$/);
   m = mk(true); await m.ai.start("blue");
   assert.equal(m.runs.length, 0, "already marked: left alone");
   m = mk(false); await m.ai.start("blue");
@@ -70,7 +77,7 @@ test("main: a real bundle only; at start Finder is touched only when its mark di
   assert.equal(m.runs[0][0], "/usr/bin/osascript");
   assert.match(m.runs[0][5], /icons\/blue\/mac\.png$/);
   assert.equal(m.runs[0][6], "/Applications/Control Room.app");
-  m = mk(true); await m.ai.start("default");
+  m = mk(true); await m.ai.start("dark");
   assert.equal(m.runs[0][5], "", "back to default: the mark removed");
   m = mk(true); await m.ai.change("green");
   assert.equal(m.runs.length, 1); assert.match(m.docks[0], /icons\/green\/mac\.png$/);
@@ -95,7 +102,7 @@ test("the phone: the home-screen icon paths serve this Mac's pick, without a ses
   }
   const v1 = (await get(port, "/sw.js")).body.toString().match(/const VERSION = "([0-9a-f]+)"/)[1];
   pick = "../../etc";
-  assert.ok((await get(port, "/phone/icon-180.png")).body.equals(fs.readFileSync(path.join(ICONS, "default", "phone-180.png"))), "unknown → default");
+  assert.ok((await get(port, "/phone/icon-180.png")).body.equals(fs.readFileSync(path.join(ICONS, "dark", "phone-180.png"))), "unknown → default");
   const v2 = (await get(port, "/sw.js")).body.toString().match(/const VERSION = "([0-9a-f]+)"/)[1];
   assert.notEqual(v1, v2, "a new icon installs a fresh offline shell");
 });

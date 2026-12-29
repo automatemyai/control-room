@@ -83,4 +83,8 @@ test("his chat shows the message he sent, not the pointer line", () => {
   assert.equal(LongMsg.expand(ptr, () => null), ptr, "an unreadable file leaves the line");
   assert.equal(LongMsg.expand(ptr, () => { throw new Error("gone"); }), ptr);
   assert.equal(LongMsg.expand("before\n" + ptr, () => long), "before\n" + ptr, "only a message that IS a pointer");
+  assert.equal(LongMsg.label(ptr, () => "[cr-file:x]"), "You sent a long message\n\n[cr-file:x]");
+  assert.equal(LongMsg.label(ptr), "You sent a long message");
+  assert.equal(LongMsg.label(LongMsg.pointer(tag, long.length, "/u/message.txt")), `${tag}\nA long message`);
+  assert.equal(LongMsg.label(long), long, "his own words are never relabelled");
 });

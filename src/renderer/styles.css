@@ -585,6 +585,11 @@ body { margin: 0; overflow: hidden; user-select: none; }
 .turn.me.md p { margin-bottom: 8px; }
 .log { gap: 18px; }
 .turn.me.md > :last-child, .turn.me .me-text > :last-child { margin-bottom: 0; } /* text under a file card sits in .me-text */
+/* His very long message, folded (chat.js hisWordsHtml). */
+.me-fold:not(.open) { max-height: 260px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
+.me-fold > :last-child { margin-bottom: 0; }
+.me-more { display: block; font-size: 12px; line-height: 20px; color: var(--blue-ink); padding: 2px 4px; margin: 4px 0 0 -4px; border-radius: 4px; }
+.me-more:hover { background: var(--hover); }
 .turn.me.queued { opacity: .6; border: .5px dashed var(--line-strong); }
 /* His answer to a question asked before a clear: the app's reminder, quiet, above his bubble (chat.js askTurnHtml). */
 .askturn { align-self: flex-end; max-width: 80%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-top: 10px; }

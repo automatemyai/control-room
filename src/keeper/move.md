@@ -37,8 +37,8 @@ The last line is `Ready: …` or `Not ready: <the one thing to do>`.
   from one.
 - **Free space**: room for a backup of the two settings folders plus the new app.
 - **Nothing under way**: a queued Claude Code restart is a `FIX` (let it finish). Agents at work are a `note`: a
-  move waits for them, and never stops, clears or types into one.
-- **Claude Code**: its version. Never in the way.
+  move does not wait for them; they keep running through it, and it never stops, clears or types into one.
+- **Claude Code**: the version of the copy the app runs. Never in the way.
 - **Settings file**: `~/.control-room/config.json` parses; how many settings and agents, which add-ons, whether
   this is a Mac with no window, whether it has its own `appIdPrefix`, its `macName`.
 - **Sign-ins and pairings**: which of the app's sign-in and pairing files this Mac has (names only), how many add-on

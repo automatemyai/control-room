@@ -14,8 +14,8 @@
 const W = "#ffffff";
 const mono = { ink: W, a: W, b: W, c: W, dim: ".56", edge: W };
 const VARIANTS = [
-  { id: "default", name: "Default", ground: ["#f8f3e8", "#ebe3d2"], ink: "#12494b", a: "#17a877", b: "#e8701a", c: "#3a72e8", dim: ".40", edge: "#000000" },
   { id: "dark", name: "Dark", ground: ["#2a2f38", "#14171c"], ink: "#e8ecf2", a: "#3ddc97", b: "#ff9f43", c: "#4ea8ff", dim: ".46", edge: W },
+  { id: "default", name: "Light", ground: ["#f8f3e8", "#ebe3d2"], ink: "#12494b", a: "#17a877", b: "#e8701a", c: "#3a72e8", dim: ".40", edge: "#000000" },
   { id: "aquarium", name: "Aquarium", ground: ["#1f7fa0", "#0a2642"], ink: "#eaf6fb", a: "#4ff0b0", b: "#ffb05c", c: "#9fd0ff", dim: ".50", edge: W,
     extra: '<path d="M0 0h1024v300C800 360 600 250 400 300S120 330 0 290z" fill="#ffffff" fill-opacity=".07"/>' +
       '<circle cx="900" cy="900" r="26" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="7"/>' +
@@ -28,7 +28,7 @@ const VARIANTS = [
   { id: "red", name: "Red", ground: ["#ef4444", "#b91c1c"], ...mono },
   { id: "orange", name: "Orange", ground: ["#f59e0b", "#c2570c"], ...mono },
 ];
-const DEFAULT = "default";
+const DEFAULT = "dark"; // the id "default" is the cream one, the default until 0.1.145: ids are stored picks, so they never change
 const IDS = VARIANTS.map((v) => v.id);
 const byId = (id) => VARIANTS.find((v) => v.id === id) || VARIANTS[0];
 // A stored value → a known id (anything else, unset included, is the default).

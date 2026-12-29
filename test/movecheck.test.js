@@ -67,7 +67,7 @@ test("what a move must carry is a note, never in the way", () => {
     permissions: { granted: null, folders: ["Documents folder"] },
   }));
   assert.equal(MC.verdict(rs).ready, true);
-  assert.match(byId(rs, "quiet").reason, /^3 agents are working now/);
+  assert.match(byId(rs, "quiet").reason, /^3 agents are working now; a move does not wait for them, and they keep running through it$/);
   assert.match(byId(rs, "config").reason, /46 settings, 12 agents, add-ons: link, robots, a Mac with no window, its own app id prefix \(com\.example\), named "Desk"/);
   assert.equal(byId(rs, "data").result, "note");
   assert.match(byId(rs, "data").reason, /linked Macs, phone sign-ins, 1 add-on token, 2 phone passkeys .*1 linked Mac, 3 saved folder grants, an add-on token still in the keychain/);
@@ -109,6 +109,12 @@ function listing(dir) {
   walk(dir);
   return out.sort();
 }
+
+test("the Claude Code row reads the copy the app runs, not a second list of its own", () => {
+  const src = fs.readFileSync(CLI, "utf8");
+  assert.match(src, /claudeBins\(HOME, readJson\(path\.join\(HOME, "\.claude\.json"\)\)\)/);
+  assert.doesNotMatch(src, /homebrew\/bin\/claude/);
+});
 
 test("the script reads a scratch Mac, prints its rows, and writes nothing", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "cr-move-"));

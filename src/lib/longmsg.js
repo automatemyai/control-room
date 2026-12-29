@@ -46,4 +46,13 @@ function expand(text, read) {
   return m[1] ? `${m[1]}\n${body}` : body;
 }
 
-module.exports = { LONG_AT, split, pointer, shorten, expand };
+// A pointer still standing after expand (its file is gone, or is on another Mac): never shown as his words (his 2026-12-29
+// report: he took the line for another agent writing as him). ref(path) → a line that draws the file's card, or null.
+function label(text, ref = () => null) {
+  const m = typeof text === "string" ? POINTER.exec(text) : null;
+  if (!m) return text;
+  const card = ref(m[3]);
+  return (m[1] ? `${m[1]}\nA long message` : "You sent a long message") + (card ? `\n\n${card}` : "");
+}
+
+module.exports = { LONG_AT, split, pointer, shorten, expand, label };

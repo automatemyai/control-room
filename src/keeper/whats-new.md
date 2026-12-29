@@ -8,6 +8,18 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.146
+- [everyone] A long message you sent shows as your own words again on a Mac that has moved, and so do files you attached there. A very long one folds behind Show more.
+
+## 0.1.145
+- [everyone] The dark app icon is now the default. The cream one is still there, called Light. An icon you picked yourself stays.
+
+## 0.1.144
+- [everyone] Fixes only.
+
+## 0.1.143
+- [everyone] Fixes only.
+
 ## 0.1.142
 - [settings] The move to the app's new identity can now be started, on a Mac whose user asks for it: a Move button in Settings › Updates (a row in the menu bar icon's menu on a Mac with no window), with Go Back if it doesn't finish. It is off, and no row shows, until `moveToSwitchboard` is set. Keeper: do nothing now; the guide is move.md.
 

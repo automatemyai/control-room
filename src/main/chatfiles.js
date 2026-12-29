@@ -1,5 +1,5 @@
 "use strict";
-const { crHome } = require("../lib/home"); // the app's home folder (lib/home.js)
+const { crHome, OLD_HOME } = require("../lib/home"); // the app's home folder (lib/home.js)
 // Files in chat, main's side (SPEC "Files in chat"). A lane's reply ending in `[file:<absolute path>]` lines: before the
 // transcript item is kept, searched or sent to either page, each such line becomes `[cr-file:<id>]`, an opaque random
 // id (128 bits) mapped here, in memory only, for 24 hours from the last time a reply named it. The pages ask by id:
@@ -105,19 +105,23 @@ function createChatFiles(deps = {}) {
   // His own attachments (SPEC "Files in chat" › His attachments): a path counts only inside the composer's uploads
   // folder, written whole (no quotes, no "." or ".." segment). idFor: its id, or null for any other path.
   const uploads = deps.uploads || path.join(crHome(os.homedir()), "uploads");
-  const idFor = (p) => (typeof p === "string" && p.startsWith(uploads + "/") && path.resolve(p) === p ? register(p) : null);
+  // A message sent before this Mac moved names the folder by its old name (SPEC "The move: one helper finds the folders"):
+  // read as the same file under the name in use now.
+  const oldUploads = path.join(home, OLD_HOME, "uploads");
+  const nowPath = (p) => (typeof p === "string" && p.startsWith(oldUploads + "/") ? uploads + p.slice(oldUploads.length) : p);
+  const idFor = (p0) => { const p = nowPath(p0); return typeof p === "string" && p.startsWith(uploads + "/") && path.resolve(p) === p ? register(p) : null; };
   // His message's text with its trailing uploads paths swapped for [cr-file:<id>]; anything else unchanged.
   // A long message typed as a pointer (lib/longmsg.js) shows as the message he sent: the file's text, from a message*.txt
   // inside uploads only, at most CF.TEXT_MAX.
   const readLong = (p) => {
     if (!/^message(-\d+)*\.txt$/.test(path.basename(p)) || idFor(p) === null) return null;
-    const c = check(p);
+    const c = check(nowPath(p));
     if (!c.ok || c.size > CF.TEXT_MAX) return null;
     return fsx.readFileSync(c.real, "utf8");
   };
   const rewriteHis = (text) => {
     if (typeof text !== "string" || !text.includes("/uploads/")) return text;
-    const t = LongMsg.expand(text, readLong);
+    const t = LongMsg.label(LongMsg.expand(text, readLong), (p) => { const id = idFor(p); return id ? `[cr-file:${id}]` : null; });
     return t.includes("/uploads/") ? CF.swapHis(t, (p) => { const id = idFor(p); return id ? `[cr-file:${id}]` : null; }) : t;
   };
 

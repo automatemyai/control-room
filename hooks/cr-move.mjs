@@ -8,7 +8,7 @@
 //
 // Exit 0: checked (ready or not; the last line says which). Exit 1: usage.
 // What it reads: sw_vers, sysctl, the app's Info.plist and signature (codesign -dv: no keychain is touched), free
-// space, claude --version, ~/.control-room/config.json, the NAMES of files in the app's data folder and three counts
+// space, claude --version (which copy: ~/.claude.json's installMethod), ~/.control-room/config.json, the NAMES of files in the app's data folder and three counts
 // from its state file, ~/.claude/settings.json's hook commands, ~/Library/LaunchAgents, ~/.claude/sessions, and
 // macOS's own list of what this app was allowed (readable only where the program running this has Full Disk Access;
 // macOS refuses silently otherwise, it never asks). It prints no token, key, host or message.
@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const MC = require("../src/lib/movecheck.js");
 const { appIdPrefix } = require("../src/lib/appid.js");
+const { claudeBins } = require("../src/lib/onboard.js");
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -139,8 +140,7 @@ function busyFacts() {
 }
 
 function claudeVersion() {
-  const bins = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", path.join(HOME, ".local", "bin", "claude"), path.join(HOME, ".claude", "local", "claude")];
-  const bin = bins.find(exists);
+  const bin = claudeBins(HOME, readJson(path.join(HOME, ".claude.json"))).find(exists); // the copy the app itself runs
   const out = bin ? ask(bin, ["--version"], { timeout: 15000 }) : null;
   const m = /(\d+\.\d+\.\d+)/.exec(out || "");
   return m ? m[1] : null;

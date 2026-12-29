@@ -227,10 +227,10 @@ function parseTail(text) {
 // ---------- the user's own attachments ----------
 
 // His sent message ends with the paths of what he attached, one a line (compose.js; uploads.js saves each under
-// ~/.control-room/uploads/<date>/). Main swaps each for `[cr-file:<id>]` as it reads the transcript (chatfiles.js
+// ~/.control-room/uploads/<date>/, ~/.switchboard/… on a moved Mac). Main swaps each for `[cr-file:<id>]` as it reads the transcript (chatfiles.js
 // rewriteHis); a message not in the transcript yet (the pending echo, a held one) still holds the paths.
 const HIS_PATH_RE = /^"?(\/[^"\r\n\0]{1,4095})"?$/;
-const UPLOAD_RE = /\/\.control-room\/uploads\/\d{4}-\d\d-\d\d\/[^/]+$/;
+const UPLOAD_RE = /\/\.(?:control-room|switchboard)\/uploads\/\d{4}-\d\d-\d\d\/[^/]+$/;
 // The trailing lines that are attachments: { lines, at, items: [{ id | path, k (its line) }] } | null. raw: paths only.
 function hisBlock(text, raw) {
   const lines = String(text ?? "").replace(/\s+$/, "").split("\n"), items = [];

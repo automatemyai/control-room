@@ -13,7 +13,7 @@
 //   (runner.js, run-actions.js), never in cc,
 // - derives the flush view from transcripts and the project's queue commits, and clocks how long a lane in the
 //   flush has waited on the user (addons/flush; it sends no text message),
-// - counts D, F and G's unread bot-board posts for the mail chips, read-only (mailwatch.js),
+// - counts D, F, G and Researcher's unread bot-board posts for the mail chips, read-only (mailwatch.js),
 // - serves the phone page and the same window.cr functions to a passkey-signed-in phone on 127.0.0.1:4180
 //   (phone/server.js, phone/auth.js; published to the user's tailnet by `tailscale serve`),
 // - sends lock-screen alerts to that phone only while the user is away from the Mac (alertwatch.js, phone/push.js),

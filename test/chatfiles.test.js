@@ -528,6 +528,27 @@ test("his long message: the pointer line shows as the file's text, only for a me
   assert.ok(!files.rewriteHis(other).includes("w".repeat(10)), "only a message*.txt is opened");
 });
 
+test("a moved Mac: messages and attachments from before the move, named by the old folder, and new ones read alike", () => {
+  const LongMsg = require("../src/lib/longmsg");
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cr-moved-")));
+  const day = path.join(home, ".switchboard", "uploads", "2026-12-29"), old = path.join(home, ".control-room", "uploads", "2026-12-29");
+  fs.mkdirSync(day, { recursive: true });
+  fs.symlinkSync(path.join(home, ".switchboard"), path.join(home, ".control-room"));
+  const body = "w".repeat(1955);
+  fs.writeFileSync(path.join(day, "message-5.txt"), body);
+  fs.writeFileSync(path.join(day, "a.png"), "png");
+  const files = createChatFiles({ home, uploads: path.join(home, ".switchboard", "uploads") });
+  for (const d of [old, day]) {
+    assert.equal(files.rewriteHis(LongMsg.pointer("", body.length, path.join(d, "message-5.txt"))), body, d);
+    assert.match(files.rewriteHis(`look\n\n${d}/a.png`), /^look\n\n\[cr-file:[0-9a-f]{32}\]$/, d);
+  }
+  assert.equal(files.idFor(`${old}/a.png`), files.idFor(`${day}/a.png`), "one file, one id");
+  assert.equal(files.idFor(`${old}/../../../x.png`), null);
+  const gone = files.rewriteHis(LongMsg.pointer("", 1955, path.join(old, "message-9.txt")));
+  assert.match(gone, /^You sent a long message\n\n\[cr-file:[0-9a-f]{32}\]$/);
+  assert.equal(files.rewriteHis(LongMsg.pointer("", 1955, "/Users/other/.switchboard/uploads/2026-12-29/message.txt")), "You sent a long message");
+});
+
 // ---------- files named, not sent ----------
 
 test("named files: a link to a local file or a whole path in a code span, looked-at kinds only, nothing inside code", () => {

@@ -74,6 +74,15 @@ function askTurnHtml(bubble, as) {
   return `<div class="askturn"><div class="note asknote" title="${esc(line)}">${esc(line)}</div>${bubble}</div>`;
 }
 
+// His words in his bubble; a very long message (a pasted page) folds behind "Show more", with the step lines' open set.
+const ME_LONG = 3000, ME_LINES = 40;
+function hisWordsHtml(text, b) {
+  const words = md(text, true);
+  if (!b.id || (text.length <= ME_LONG && text.split("\n").length <= ME_LINES)) return words;
+  const id = b.id + ":me", open = expanded.has(id);
+  return `<div class="me-fold${open ? " open" : ""}">${words}</div><button class="me-more" data-x="${esc(id)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
+}
+
 function blockHtml(b) {
   switch (b.type) {
     case "ran": return ranHtml(b);
@@ -85,7 +94,7 @@ function blockHtml(b) {
       // A waiting message (caption, Send now) keeps its words in .me-text with or without files, so the caption and
       // Send now always sit under the bubble, right-aligned (his 4:45 PM CST 12-04: inside on text-only, outside with files).
       const waits = !!(b.held || b.after || b.hid || b.fail);
-      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? (typeof pnHisInner === "function" && pnHisInner(ht)) || fcHisInner(ht.text ? md(ht.text, true) : "", ht.items) : waits ? `<div class="me-text">${md(b.text, true)}</div>` : md(b.text, true)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.fail ? `<span class="heldfail" role="alert">${esc(b.fail)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
+      return `<div class="turn me md${b.queued ? " queued" : ""}${b.held ? " held" : ""}">${ht ? (typeof pnHisInner === "function" && pnHisInner(ht)) || fcHisInner(ht.text ? hisWordsHtml(ht.text, b) : "", ht.items) : waits ? `<div class="me-text">${md(b.text, true)}</div>` : hisWordsHtml(b.text, b)}${b.images && !ht ? `<span class="imgnote">${b.images} image${b.images > 1 ? "s" : ""}</span>` : ""}${b.held || b.after ? `<span class="heldnote">${esc(b.held || b.after)}</span>` : ""}${b.fail ? `<span class="heldfail" role="alert">${esc(b.fail)}</span>` : ""}${b.hid ? heldNow(b.hid) + heldX(b.hid) : ""}</div>`;
     }
     case "text": { // a reply ending [email-draft <mail>:<id>]: that line hidden, the email card in its place (emaildraft.js)
       // A trailing block of [cr-file:<id>] / [<mail>-thread:<uuid>] lines: hidden, file cards and thread chips after (files.js).

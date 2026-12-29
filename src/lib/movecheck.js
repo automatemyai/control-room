@@ -143,9 +143,9 @@ function rows(f) {
     else out.push(row("disk", "Free space", "ready", `${gb(f.freeKb)} GB free, ${gb(need)} GB needed`));
   }
 
-  // 4. Nothing under way: an update waiting on agents, or agents at work (rule 9: a move never interrupts one).
+  // 4. Nothing under way: an update waiting on agents, or agents at work (rule 9: a move never touches one; it does not wait for them either).
   if (f.updateWaiting > 0) out.push(row("quiet", "Nothing under way", "fix", `a Claude Code restart is queued for ${plural(f.updateWaiting, "agent")}`, "Let the queued restarts finish (Settings › Self-check shows them), then run this again."));
-  else if (f.busyAgents > 0) out.push(row("quiet", "Nothing under way", "note", `${plural(f.busyAgents, "agent is", "agents are")} working now; a move waits until none is`));
+  else if (f.busyAgents > 0) out.push(row("quiet", "Nothing under way", "note", `${plural(f.busyAgents, "agent is", "agents are")} working now; a move does not wait for them, and they keep running through it`));
   else out.push(row("quiet", "Nothing under way", "ready", "no restart queued, no agent working"));
 
   // 5. Claude Code (rule 13). Never a blocker: the move does not touch it.
