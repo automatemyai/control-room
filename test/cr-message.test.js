@@ -44,7 +44,7 @@ test("a key, letter or name of a running agent is refused with the session name 
     const v = send(m, to);
     assert.equal(v.hookEventName, "PreToolUse");
     assert.equal(v.permissionDecision, "deny", to);
-    assert.match(v.permissionDecisionReason, /^Control Room: ".+" is not the name of a running session\. hymnal: send to "H: Hymnal" · tmux cc:@1\.%1/, to);
+    assert.match(v.permissionDecisionReason, /^Switchboard: ".+" is not the name of a running session\. hymnal: send to "H: Hymnal" · tmux cc:@1\.%1/, to);
   }
 });
 
@@ -92,7 +92,7 @@ test("asking a peer who it is is refused with the lookup lines; quoting it passe
   for (const msg of ["who are you?", "Before I reply -- which lane are you", "are you lane d, or C?", "identify yourself please", "which agent are you"]) {
     const v = say(m, "some-peer", msg);
     assert.equal(v && v.permissionDecision, "deny", msg);
-    assert.match(v.permissionDecisionReason, /^Control Room: this message asks a peer who it is .*cr-agents\.mjs" resolve <agent>.*cr-agents\.mjs" who/, msg);
+    assert.match(v.permissionDecisionReason, /^Switchboard: this message asks a peer who it is .*cr-agents\.mjs" resolve <agent>.*cr-agents\.mjs" who/, msg);
   }
   for (const msg of ["who are you sending the ledger note to", "New hook:\n> who are you?\nis now blocked.", "The phrase `who are you?` now blocks.",
     "Example:\n```\nwho are you?\n```\ndone", "Your two register lines are still open at 17d.", undefined]) assert.equal(say(m, "some-peer", msg), null, String(msg));

@@ -1,6 +1,6 @@
 # Claude accounts: the sign-in, and a second one to switch to
 
-For the keeper, never shown to the user. Control Room has no sign-in of its own. It shows the Claude account Claude
+For the keeper, never shown to the user. Switchboard has no sign-in of its own. It shows the Claude account Claude
 Code is signed in to on this Mac, with that account's plan usage. With a second account set up, it can also swap the
 Mac's sign-in between the two, on the user's click.
 
@@ -21,13 +21,13 @@ only when they ask for it, and only after telling them the limit under "The swit
   folder**. Sign in again in the new one instead.
 - **`parkedDirs`** in `~/.control-room/config.json` (`config.md`) lists those folders. Absolute paths only; a path
   that is not absolute is dropped silently. Unset = only the main sign-in, and the account screen says "No other
-  account to switch to." Read at start: a change needs a restart of Control Room.
+  account to switch to." Read at start: a change needs a restart of Switchboard.
 - **The `claude` program** is looked for in `/opt/homebrew/bin`, `~/.local/bin`, `/usr/local/bin`, then the PATH
-  Control Room was started with. `claude auth status --json` is how it confirms a swap.
+  Switchboard was started with. `claude auth status --json` is how it confirms a swap.
 - **Plan usage** (the Session and Week meters) comes from the status line hook (`hooks.md`). No hook, no meters:
   "No reading yet".
 - **The keychain** is reached only through `/usr/bin/security`, and only during a swap. Before it changes anything,
-  a swap keeps a copy of both sign-ins as "Control Room · Claude <email>" items; a swap that fails puts both back and
+  a swap keeps a copy of both sign-ins as "Switchboard · Claude <email>" items; a swap that fails puts both back and
   says so.
 
 ## The switch does not restart an agent
@@ -35,7 +35,7 @@ only when they ask for it, and only after telling them the limit under "The swit
 Say this to the user, in your own words, before setting up a second account.
 
 A swap changes the Mac's sign-in. An agent that is already running keeps the old account in memory until it is
-restarted, and Control Room never restarts an agent. It only watches for each one to come back, and counts an agent
+restarted, and Switchboard never restarts an agent. It only watches for each one to come back, and counts an agent
 as back when all three are true: it runs as a new process, Remote Control is on for it, and Claude Code reports the
 new account.
 
@@ -43,7 +43,7 @@ With **Restart agents in the background** on (Settings › Quit and restart, or 
 their own"), that job restarts each agent on the new account once it is idle with an empty prompt, with Remote
 Control on unless the user turned it off (Settings › Claude app; `agents.md` § Remote Control: an
 agent turned off counts as back without it), and the rest of this section does not apply; offer to turn it on first. With it off, nothing restarts
-an agent. (Its first user runs a separate program for that; the `watchdog…` config keys only let Control Room read
+an agent. (Its first user runs a separate program for that; the `watchdog…` config keys only let Switchboard read
 that program's files.) Without those keys and with it off, an agent that is not back after five
 minutes shows "Nothing on this Mac restarts an agent. Restart it yourself to move it to the new account." So on
 this Mac, after a swap:
@@ -52,7 +52,7 @@ this Mac, after a swap:
 - an agent restarted without `--remote-control` never counts as back;
 - the card gives up after 30 minutes and lists who is not back, with a reason that names a watchdog this user does
   not have;
-- an old agent's sign-in can be written back when its token refreshes. Control Room undoes that up to five times,
+- an old agent's sign-in can be written back when its token refreshes. Switchboard undoes that up to five times,
   then ends the switch with "Something keeps writing …'s sign-in back".
 
 If they still want it: after the swap, restart each agent yourself, with their yes for each, the way
@@ -74,7 +74,7 @@ line). Do not build a restarter of your own.
    `CLAUDE_CONFIG_DIR="<that folder>" claude auth status --json` must name that account. Only if the pane asks for
    a code the page shows: have the user open the Terminal app and paste that same line there instead.
 4. Back up `~/.control-room/config.json`, add the folder to `parkedDirs` (a list), read it back.
-5. With their yes, restart Control Room.
+5. With their yes, restart Switchboard.
 
 ## The buttons (so you can answer questions)
 
@@ -89,7 +89,7 @@ line). Do not build a restarter of your own.
 
 ## Check
 
-- `claude auth status --json` names the main account, and Control Room's line above the meters shows the same name.
+- `claude auth status --json` names the main account, and Switchboard's line above the meters shows the same name.
 - With a second account: `CLAUDE_CONFIG_DIR=<folder> claude auth status --json` names the other account, and after
   the restart the account screen shows two cards, one "Signed in".
 - Do not run a real switch as a check. Say plainly that the swap itself was not checked, and why: it stops every
@@ -97,7 +97,7 @@ line). Do not build a restarter of your own.
 
 ## Turning it off
 
-Remove the folder from `parkedDirs` and, with their yes, restart Control Room: the switch is gone, the main sign-in
+Remove the folder from `parkedDirs` and, with their yes, restart Switchboard: the switch is gone, the main sign-in
 is untouched. To sign the parked account out as well, ask the user to run
-`CLAUDE_CONFIG_DIR=<folder> claude auth logout`. Leave the folder and the "Control Room · Claude …" keychain items
+`CLAUDE_CONFIG_DIR=<folder> claude auth logout`. Leave the folder and the "Switchboard · Claude …" keychain items
 alone unless they ask; removing a keychain item is theirs to do, in Keychain Access.

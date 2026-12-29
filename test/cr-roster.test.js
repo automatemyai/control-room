@@ -53,7 +53,7 @@ test("the first prompt of a session names this agent, the others here and a link
   const first = await prompt(m);
   assert.equal(first.hookEventName, "UserPromptSubmit");
   const text = first.additionalContext;
-  assert.match(text, /^Control Room: you are hymnal \(H: Hymnal\) on Laptop\./);
+  assert.match(text, /^Switchboard: you are hymnal \(H: Hymnal\) on Laptop\./);
   assert.match(text, /\n {2}web \(W: Church Website\): not running\n/);
   assert.doesNotMatch(text, /\n {2}hymnal \(/, "its own row is not listed");
   assert.match(text, /On LBC Graphics Mac Mini · online, never reached with SendMessage/);

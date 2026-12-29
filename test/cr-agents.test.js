@@ -88,7 +88,7 @@ test("list: one line per agent on this Mac; a remote row is left out", () => {
     'hymnal: send to "H: Hymnal" · tmux cc:@1.%1 · busy',
     "web (W: Church Website): not running on this Mac. A message to it would reach no one.",
     "keeper (Keeper): not running on this Mac. A message to it would reach no one.",
-    "Other Macs are not shown: Control Room did not answer on this Mac (it is not running, or linking is not set up here).",
+    "Other Macs are not shown: Switchboard did not answer on this Mac (it is not running, or linking is not set up here).",
   ]);
 });
 
@@ -242,7 +242,7 @@ test("list: no linked Mac reads as it always did; an app that cannot answer the 
   await app(t, old, () => ({ ok: false, error: "cr-send runs from an agent's own session." })); // a build before the list
   const r = await runA(old, ["list"]);
   assert.equal(r.status, 0);
-  assert.match(r.out.trimEnd().split("\n")[3], /^Other Macs are not shown: Control Room did not answer/);
+  assert.match(r.out.trimEnd().split("\n")[3], /^Other Macs are not shown: Switchboard did not answer/);
   // The app itself says agents' messages are off here: that line, never "not running".
   const off = mac(PANES, [{ pid: me, tmux: "cc:@1.%1", name: "H: Hymnal" }], { macName: "Desk" });
   await app(t, off, () => ({ ok: false, off: true, error: "Agents' messages to other Macs are off on this Mac." }));

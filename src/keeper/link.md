@@ -1,4 +1,4 @@
-# Linked Macs: another Mac's agents in this Control Room
+# Linked Macs: another Mac's agents in this Switchboard
 
 For the keeper, never shown to the user. The link add-on (`src/addons/link/`) pairs two Macs that each run Control
 Room. A picker atop the sidebar (and atop the phone's Agents list) then swaps the list to the other Mac's agents and
@@ -9,17 +9,17 @@ back. It is off by default.
 - **Read, and message.** A linked Mac's agents and chats can be read here, and the user can type a message to one of
   its agents with the whole box: the + menu, files and pictures (50 MB each at most), the slash menu (that Mac's
   commands), Mode and Model. Both Macs must be on 0.1.41 or newer for anything but plain words; an older one makes
-  the box say "Update Control Room on <Mac> first." A model pick restarts that agent on its own Mac once it is
-  idle. Stop and Start do nothing for them; the user does those on that Mac or on a phone paired with it. Mute works from here (both Macs on 0.1.55 or later; an older one answers "Update Control Room on <Mac> first.").
+  the box say "Update Switchboard on <Mac> first." A model pick restarts that agent on its own Mac once it is
+  idle. Stop and Start do nothing for them; the user does those on that Mac or on a phone paired with it. Mute works from here (both Macs on 0.1.55 or later; an older one answers "Update Switchboard on <Mac> first.").
 - **A message goes through the other Mac's own send**, so that Mac's holds and refusals apply and come back in its
   words. It is never sent twice by itself: "Not sent" keeps the words in the box; "may not have been sent" means look
   at that chat before sending again. Both Macs write each message to `link.log` by size and hash, never its words.
-- **A Mac on an older Control Room takes no message**: its chats read "View only · <Mac>" and the picker shows a
+- **A Mac on an older Switchboard takes no message**: its chats read "View only · <Mac>" and the picker shows a
   "View only" tag until it is updated.
 - **Never mixed.** The two Macs' agents are never in one list; the picker shows one Mac at a time.
-- **Both Macs need Tailscale**, signed in to the same account, each serving its own Control Room (`phone.md` steps 1
+- **Both Macs need Tailscale**, signed in to the same account, each serving its own Switchboard (`phone.md` steps 1
   to 5: that is the same `phoneHost`). No ssh is used and none is needed; never set up ssh for this.
-- **Both need the same Control Room version**; a row reads "Update Control Room on <Mac>" when the link itself
+- **Both need the same Switchboard version**; a row reads "Update Switchboard on <Mac>" when the link itself
   differs, and "Update available" when that Mac only has a newer release waiting.
 - **Updating another Mac is the user's tap, never yours.** `cr-agents list` reads "update available" beside a Mac
   that is behind. Tell the user to tap Update on that Mac's row (Settings › Updates › Your other Macs, or Settings ›
@@ -52,7 +52,7 @@ user turns this off on that Mac.
 
   `<agent>` is the other agent's key, letter or whole name; `<Mac>` is the linked Mac's name in Settings › Devices.
   A short one-line message may stand in place of `--file <text file>`. Plain text, at most 8,000 characters.
-- **What the other agent gets**: `[Control Room · from <sender> on <sender's Mac>: Message]`, then `<text>` on the next line. Control Room names the sender from the
+- **What the other agent gets**: `[Control Room · from <sender> on <sender's Mac>: Message]`, then `<text>` on the next line. Switchboard names the sender from the
   process that ran the command, never from the message. Its chat draws it as a quiet "Message from <sender> on
   <Mac>" line, not the user's bubble.
 - **A working agent takes one mid-turn**, as it takes the user's own message (and as SendMessage on one Mac). Not
@@ -68,11 +68,11 @@ user turns this off on that Mac.
 
 ## A Mac with a window (both Macs, the usual case)
 
-**Ask first:** a restart of Control Room on each Mac (the config is read once, at start), and what they call each Mac.
+**Ask first:** a restart of Switchboard on each Mac (the config is read once, at start), and what they call each Mac.
 
 1. `phone.md` steps 1 to 5 on this Mac if `phoneHost` is unset (pairing a phone is not needed).
 2. Config (`config.md`; back up, write, read back): `macName` (what they call this Mac: `Office Mac`), and add
-   `"link"` to `addons`. Restart Control Room on their yes.
+   `"link"` to `addons`. Restart Switchboard on their yes.
 3. The other Mac's keeper does steps 1 and 2 there. You cannot do them from here.
 4. **Pair, their hands only.** On one Mac: Settings › Devices › Link a Mac… shows that Mac's address and a 6-digit
    code for 2 minutes. On the other: Settings › Devices › Enter a code…, type the address and the code. Never ask
@@ -80,23 +80,23 @@ user turns this off on that Mac.
 
 ## A Mac nobody sits at (no window)
 
-For a Mac that runs agents but that the user does not work at (a production Mac, a server in a closet). Control Room
+For a Mac that runs agents but that the user does not work at (a production Mac, a server in a closet). Switchboard
 runs there with no window and no Dock icon; it keeps reporting its agents, and the phone and link doors stay open.
 Its one thing on screen is a small icon in the menu bar (three dots and lines). Its menu: how many agents run and
 which Mac it is linked to, the devices row (Pair a Device, or Paired Devices once one exists: each linked Mac and
-paired phone with Unlink… or Remove…, then Link a Mac… and Pair a Phone…), the update row, Restart Control Room, Set Up the Full App…, Quit
-Control Room.
+paired phone with Unlink… or Remove…, then Link a Mac… and Pair a Phone…), the update row, Restart Switchboard, Set Up the Full App…, Quit
+Switchboard.
 
-**Set Up the Full App…** is for the day someone starts working at that Mac. It asks once, then Control Room restarts
+**Set Up the Full App…** is for the day someone starts working at that Mac. It asks once, then Switchboard restarts
 there with a window and a Dock icon and opens its setup page (a keeper for that Mac). It no longer starts by itself
 at login. Agents keep running and linked Macs stay linked. It changes one thing in that Mac's config (`deviceOnly`
 is removed, a backup beside the file first). There is no switch back in the app: running the install line below
 again, with its no-window answer, sets it up with no window again.
 
-**Two ways to set it up, the same steps.** A Control Room opened there for the first time asks "How do you use this
+**Two ways to set it up, the same steps.** A Switchboard opened there for the first time asks "How do you use this
 Mac?"; **This Mac only runs agents** shows one form (name, which agents, the restarter) and one Set Up button that
 lists what it will change, then restarts with no window and shows the pairing code once. Nobody types in Terminal.
-Or the line below, for a Mac with no Control Room yet.
+Or the line below, for a Mac with no Switchboard yet.
 
 **Ask first:** this changes that Mac. Tell them what the line below does before they paste it: it installs Control
 Room there if it is missing, then asks, one question at a time, each needing a typed `y`:
@@ -104,13 +104,13 @@ Room there if it is missing, then asks, one question at a time, each needing a t
 | Step | What it does there |
 |---|---|
 | `tailscale` | Only checks: Tailscale is on and signed in, and the Mac has its private https name. |
-| `serve` | `tailscale serve --bg 4180`, so their own devices reach Control Room. Never replaces something else served there. |
+| `serve` | `tailscale serve --bg 4180`, so their own devices reach Switchboard. Never replaces something else served there. |
 | `name` | Asks what they call that Mac (`macName`). |
-| `hooks` | Adds Control Room's own entries to `~/.claude/settings.json`, a backup beside it (`hooks.md`). |
+| `hooks` | Adds Switchboard's own entries to `~/.claude/settings.json`, a backup beside it (`hooks.md`). |
 | `agents` | Offers each agent not yet in `roster`. It finds the tmux session agents already run in (asks which when there are several) and saves it as `tmuxSession` when it is not `cc`. An agent whose window tmux names by itself gets a window name the user picks; the agent keeps running. |
 | `restarter` | Asks whether agents come back by themselves after they stop or the Mac restarts (config `deviceRestarter`). |
 | `config` | Writes `deviceOnly`, `link` in `addons`, `phoneHost`, `macName`, `deviceRestarter`, `tmuxSession` (only when not `cc`) and the new roster rows; a backup beside it. |
-| `start` | Starts Control Room with no window. From then on it starts at each login (a launchd job, `<appIdPrefix>.device`). |
+| `start` | Starts Switchboard with no window. From then on it starts at each login (a launchd job, `<appIdPrefix>.device`). |
 | `pair` | Shows that Mac's address and the 6-digit code in that Terminal window only. |
 
 They paste this into the **Terminal** app on that Mac, sitting at it (or through Screen Sharing). Over ssh, from tmux
@@ -136,7 +136,7 @@ Then on this Mac: Settings › Devices › Enter a code…, the address and the 
   refusal is one sentence saying what to fix; nothing was changed.
 - **That Mac has no keeper and no Settings.** Anything else it needs (an agent's Claude sign-in, a new roster row,
   lean start) is done at that Mac: the user in Terminal, or an agent there editing `~/.control-room/config.json` by
-  `config.md`'s rules. A config change there needs Control Room started again: `osascript -e 'tell application
+  `config.md`'s rules. A config change there needs Switchboard started again: `osascript -e 'tell application
   "Control Room" to quit'`, then `open -g -j -a "/Applications/Control Room.app"`. Agents keep running.
 - **Updates.** The menu bar icon's update row, their click at that Mac: Check for Updates…, then Update to <version>,
   then Restart to Update. Agents keep running. A copy older than the menu bar icon has no such row: quit it (the
@@ -158,7 +158,7 @@ depends on it.
 - The picker atop the sidebar lists the other Mac; picking it shows that Mac's agents, a chat opens with a text box
   marked "On <Mac>", and the picker's button shows that Mac's dot until This Mac is picked again.
 - A no-window Mac: `launchctl print gui/$(id -u)/<appIdPrefix>.device` prints the job; `curl -s -m 3 -o /dev/null -w
-  "%{http_code}" http://127.0.0.1:4180/` prints `200`; no Control Room icon in its Dock, and its icon in the menu bar.
+  "%{http_code}" http://127.0.0.1:4180/` prints `200`; no Switchboard icon in its Dock, and its icon in the menu bar.
 - Say plainly that start at login was not seen unless that Mac was restarted and came back by itself.
 
 ## When it does not work
@@ -172,14 +172,14 @@ that Mac: check Tailscale and `tailscale serve` there.
   Nothing opened and the pair is not ended: do not unlink. Tell the user, and check both Macs' Tailscale is on.
 - **Offline, grey.** That Mac is asleep, off, or its Tailscale is off. Its last rows stay, greyed. In the picker's
   menu a green dot beside a Mac means it is online now, a grey one that it is not.
-- **"Not sent: update Control Room on <Mac> first."** That Mac runs an older version: update it there.
+- **"Not sent: update Switchboard on <Mac> first."** That Mac runs an older version: update it there.
 - **"<Mac> stopped answering, so this may not have been sent."** Nothing is sent again by itself. Have them read that
   chat; `link.log` on that Mac has a "message from" line if it arrived.
 - **"No longer linked from that Mac."** It was unlinked there. Unlink here too, then pair again if they want it.
-- **The install line says Control Room is already in Applications, and it will not open.** The line never replaces
+- **The install line says Switchboard is already in Applications, and it will not open.** The line never replaces
   a copy that is there. With the user's yes, quit it if it runs, move `/Applications/Control Room.app` to the Trash
   and paste the line again. Their settings (`~/.control-room/`) are not in the app and stay.
-- **The pairing command says Control Room isn't running with no window.** `deviceOnly` or `link` is missing from that
+- **The pairing command says Switchboard isn't running with no window.** `deviceOnly` or `link` is missing from that
   Mac's config, or it was not started again after the change.
 
 ## Turning it off

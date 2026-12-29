@@ -51,7 +51,7 @@ test("a clear owes the listed docs that exist and a fresh note; Edit, Write, Not
   assert.match(pre(m).permissionDecisionReason, /docs\/rules\.md, docs\/context\/h\.md, tmp\/handoff\/h\.md/, "a partial read strikes nothing");
   read(m, "docs/rules.md");
   hook(m, { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "cat docs/context/h.md" } });
-  assert.equal(pre(m).permissionDecisionReason, "Control Room: read before acting. Read IN FULL first (Read with no offset/limit, or cat): tmp/handoff/h.md.");
+  assert.equal(pre(m).permissionDecisionReason, "Switchboard: read before acting. Read IN FULL first (Read with no offset/limit, or cat): tmp/handoff/h.md.");
   read(m, "tmp/handoff/h.md");
   assert.equal(pre(m), null, "all read: open");
 });

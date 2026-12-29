@@ -31,7 +31,7 @@ export function rosterText({ me, rows, device, app, node, dir, clock = () => "",
   const macs = app && !app.off ? app.macs.filter((m) => !m.gone && farRows(m).length) : [];
   if (!others.length && !macs.length) return null;
   const agents = `${node} ${q(join(dir, "cr-agents.mjs"))}`, send = `${node} ${q(join(dir, "cr-send.mjs"))}`;
-  const out = [`Control Room: you are ${me.key} (${me.label}) on ${device}. The other agents, as of now (a state changes, so check before you send):`];
+  const out = [`Switchboard: you are ${me.key} (${me.label}) on ${device}. The other agents, as of now (a state changes, so check before you send):`];
   if (others.length) {
     out.push("On this Mac, reached with SendMessage:");
     for (const r of others) out.push(`  ${r.key} (${r.label}): ${state(r)}`);

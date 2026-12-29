@@ -337,10 +337,10 @@ test("the switch is read each time: off, the door refuses by name and the socket
   assert.equal(JSON.stringify(desk.link.snapshotView()).includes("setOn"), false);
 });
 
-test("the command says so when Control Room serves no socket", async (t) => {
+test("the command says so when Switchboard serves no socket", async (t) => {
   const r = await run(path.join(tmp(t), "none.sock"), "h@Desk", "x");
   assert.equal(r.code, 2);
-  assert.match(r.err, /^Control Room did not answer, so nothing was sent\./);
+  assert.match(r.err, /^Switchboard did not answer, so nothing was sent\./);
 });
 
 // His 2026-12-20 11:34 AM CST: an agent on another Mac is messaged "just like same device agents, no block": a working

@@ -1,6 +1,6 @@
-# Install: building Control Room on a user's Mac
+# Install: building Switchboard on a user's Mac
 
-For the keeper, never shown to the user. Control Room reaches a Mac one of two ways. **Usually from the disk image**
+For the keeper, never shown to the user. Switchboard reaches a Mac one of two ways. **Usually from the disk image**
 (the top README's Install): the user drags the app to Applications and its first-open page does the first steps (it first asks how the Mac is used; a Mac that only runs agents gets no keeper: `link.md`); of
 this guide only § Updates applies. **Or built from a source folder** (this guide), for a user who changes the app
 itself: the same command installs the first time and every update.
@@ -10,12 +10,12 @@ itself: the same command installs the first time and every update.
 - **Node and npm** (Node 20.11 or newer: the build script uses `import.meta.dirname`). With Homebrew, `brew install
   node`; the hooks then use Homebrew's stable link (`/opt/homebrew/bin/node`), so a Node upgrade does not break them.
 - **Xcode Command Line Tools** (`xcode-select --install`; the user clicks Install). The build runs `swiftc`,
-  `codesign`, `plutil` and `ditto`; without `swiftc` the build stops after Control Room itself is installed.
-- **Claude Code**, signed in, and **tmux** (on Apple silicon the app carries its own; `agents.md`). Control Room starts and shows agents; both need Claude Code.
+  `codesign`, `plutil` and `ditto`; without `swiftc` the build stops after Switchboard itself is installed.
+- **Claude Code**, signed in, and **tmux** (on Apple silicon the app carries its own; `agents.md`). Switchboard starts and shows agents; both need Claude Code.
 
 Installing any of these is the user's yes.
 
-**Folder access.** The agents run under Control Room, so macOS asks the user once per protected folder (Desktop,
+**Folder access.** The agents run under Switchboard, so macOS asks the user once per protected folder (Desktop,
 Documents, Downloads) the first time an agent reads one. The first-open page's "Let your agents open your folders"
 row brings those asks forward; a no is changed in System Settings › Privacy & Security › Files and Folders.
 
@@ -25,7 +25,7 @@ row brings those asks forward; a no is changed in System Settings › Privacy & 
    path), under their home, outside iCloud Drive. Put the source there.
 2. **`npm install`** in that folder. It brings Electron (the app's runtime) and the few packages the app needs. Electron's
    runtime itself is downloaded by step 4 the first time (Electron 45 and later have no install script), so step 4 needs the network once.
-3. **Once per Mac: `node scripts/make-signing-cert.mjs`.** It adds a local code-signing certificate, "Control Room
+3. **Once per Mac: `node scripts/make-signing-cert.mjs`.** It adds a local code-signing certificate, "Switchboard
    Local", to the login keychain (the key is made in a private temp folder, imported, then deleted). Every build is
    then signed by the same identity, so macOS keeps the user's keychain "Always Allow" across updates. Without it each
    build is signed ad hoc and macOS asks again after every install. Re-running does nothing once it is there.
@@ -35,7 +35,7 @@ row brings those asks forward; a no is changed in System Settings › Privacy & 
    turns on (`src/addons/<name>/build.mjs`, when the add-on has one). An add-on the config's `addons` list leaves out
    gets its cleanup step instead (the same file's `uninstall()`, when it has one): the mail sidebar add-on's removes
    the Dock app it had made.
-5. **First time: open Control Room** from Applications. Until the user has signed in to Claude Code (`claude` in
+5. **First time: open Switchboard** from Applications. Until the user has signed in to Claude Code (`claude` in
    Terminal, once), Settings › Self-check shows "Sign in to Claude Code first" on its signals row and starts no
    session; it runs by itself within the hour after the sign-in.
 6. **Set `sourceDir`** in the config to the source folder (`config.md`), and make sure claude trusts that folder:
@@ -50,7 +50,7 @@ row brings those asks forward; a no is changed in System Settings › Privacy & 
 
 With `linkrouter` in `addons`, every install also builds `/Applications/Link Router.app` (the add-on's install step;
 it needs `swiftc`, which the Xcode command line tools bring). It is a small app with no Dock icon that can be the
-Mac's default browser and hand each link to Control Room, and it does nothing until the user makes it the default
+Mac's default browser and hand each link to Switchboard, and it does nothing until the user makes it the default
 browser. Without the add-on it is not built (`linkrouter.md`).
 
 ## Updates
@@ -62,7 +62,7 @@ names), swaps it in for the running app and shows "New version ready"; their nex
 step shows "Couldn't update: <why>" and the button again; the log is `~/.control-room/update-source.log`. To point the
 app at another feed, set `updateFeed` in the config (`config.md`).
 
-**Built from a source folder** (this guide): bring the source folder up to date, then steps 2 and 4 again. Do NOT quit or restart Control Room: the running app
+**Built from a source folder** (this guide): bring the source folder up to date, then steps 2 and 4 again. Do NOT quit or restart Switchboard: the running app
 watches the installed one, shows "New version ready", and the user reloads or relaunches from that pill when it suits
 them. Restart it yourself only when it is frozen, and tell them.
 

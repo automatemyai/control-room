@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.139
+- [everyone] The words agents read now say Switchboard, matching the window and the phone: the guides, the lines the app adds to an agent's first prompt, and what its commands print. The label line that opens a message the app types ("[Control Room · …]") keeps the old name for now, and both names are read as the same label. Folder and app paths are unchanged.
+
 ## 0.1.138
 - [everyone] A copy block of plain writing (a message to paste, a note) now wraps its lines inside the box, so you no longer scroll sideways to read it. Copy still takes the text exactly as written. Commands and code are unchanged: they never wrap.
 - [everyone] On a Mac with no keeper, the "Claude Code's warning signals" check can now run. It starts its test sessions in an empty folder of the app's own and answers Claude Code's "trust this folder?" question there, and only there. An empty folder holds nothing for that trust to let run.

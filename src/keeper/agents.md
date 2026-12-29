@@ -1,17 +1,17 @@
 # Agents: tmux and the roster
 
-For the keeper, never shown to the user. Control Room does not start agents. It lists the rows of the config's
+For the keeper, never shown to the user. Switchboard does not start agents. It lists the rows of the config's
 `roster` and, every 2 seconds, asks tmux which of them has a window. An agent is a Claude Code session running in a
 tmux window whose NAME is the row's `key`.
 
-**Ask first.** Starting or renaming a tmux window is yours to do; restarting Control Room or an agent is the user's yes.
+**Ask first.** Starting or renaming a tmux window is yours to do; restarting Switchboard or an agent is the user's yes.
 
 ## What the code expects
 
 - **One tmux session, named `cc`** unless `tmuxSession` in the settings file names another (`config.md`; read at
   start). A window in any other session is never seen. If the user already has a session called `cc` for
   something else, set `tmuxSession` to a new name and use that name wherever this guide writes `cc`. Agents that
-  were running before Control Room keep their session: set `tmuxSession` to its name (spaces inside are fine).
+  were running before Switchboard keep their session: set `tmuxSession` to its name (spaces inside are fine).
 - **A window tmux names by itself is no key.** tmux renames a window after the running program unless it was named
   by hand, so an agent's window can read `2.1.336` today and another version next week. `tmux rename-window -t
   <pane id> <key>` gives it a name that stays and leaves the agent running.
@@ -19,10 +19,10 @@ tmux window whose NAME is the row's `key`.
   first pane is the agent's own.
 - **Running = the window's first pane is running `claude`** (tmux's `pane_current_command` contains "claude"). A row
   with no window, or a window sitting at a shell prompt, shows as offline.
-- **Started inside tmux, after the hooks are wired** (`hooks.md`): the hooks tell Control Room which pane an event
+- **Started inside tmux, after the hooks are wired** (`hooks.md`): the hooks tell Switchboard which pane an event
   came from.
 - tmux is looked for at `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`, `/usr/bin/tmux`, then in the folders on
-  the PATH Control Room was started with, and last the copy inside the app (`Contents/Helpers/tmux`, Apple silicon
+  the PATH Switchboard was started with, and last the copy inside the app (`Contents/Helpers/tmux`, Apple silicon
   only), so a Mac with no tmux of its own still runs agents. In a terminal, type that copy's full path in quotes
   (`"/Applications/Control Room.app/Contents/Helpers/tmux"`) wherever this guide writes `tmux`. Homebrew is not required; node and claude are found the same way
   (`install.md` step 6 has the short-PATH catch).
@@ -45,7 +45,7 @@ tmux window whose NAME is the row's `key`.
 
 The sidebar has those two headings and no others. A heading per project is not built: do not promise it.
 
-`muted` is a starting value only. Once Control Room has saved its state, the user's own bell on each row decides, and
+`muted` is a starting value only. Once Switchboard has saved its state, the user's own bell on each row decides, and
 changing `muted` in the roster does nothing. To change it later, ask them to click the bell.
 
 ## Steps
@@ -65,21 +65,21 @@ check them with `-V` and `--version`, then type those paths, quoted, wherever th
 4. **Start claude in each window** (`tmux send-keys -t '=cc:=<key>' <claude's full path> Enter`). The user accepts
    "Do you trust this folder?" the first time in each folder. Or skip steps 3 and 4: after step 5 each offline row's
    chat has a Start button that does both.
-5. **Restart Control Room** (the roster is read at start). Ask first.
+5. **Restart Switchboard** (the roster is read at start). Ask first.
 
 ## Check
 
 - `tmux list-panes -a -F '#{session_name}|#{window_name}|#{pane_current_command}'` prints one `cc|<key>|…` line per
   row, the last part containing `claude`.
 - Each row is in the sidebar and not offline. A row that is missing was dropped: check its key and letter.
-- Send one agent a prompt from Control Room's composer: the row shows it working.
+- Send one agent a prompt from Switchboard's composer: the row shows it working.
 - Settings › Self-check… says "tmux is not answering" when tmux itself is not running.
 
 ## Adding, renaming, removing
 
-- **Add:** a new row, a new window, restart Control Room.
-- **Rename a key:** change the row AND `tmux rename-window -t '=cc:=<old>' <new>`, then restart Control Room. What
-  Control Room saved for the old key (its unread state, its mute) stays under the old key and does not follow.
+- **Add:** a new row, a new window, restart Switchboard.
+- **Rename a key:** change the row AND `tmux rename-window -t '=cc:=<old>' <new>`, then restart Switchboard. What
+  Switchboard saved for the old key (its unread state, its mute) stays under the old key and does not follow.
 - **Remove:** delete the row and restart. Closing the window is separate, and ends that agent's session.
 
 ## Talking to an agent
@@ -162,8 +162,8 @@ user asks for it: write your handoff note first if there is work to pick up, the
 
     node <source folder>/src/bin/restart-agent.js --fresh
 
-It prints one line: exit 0 "Queued…", 1 refused (say why), 2 Control Room did not answer (tell the user). Then end your
-turn at once. When the turn ends and your message box is empty, Control Room exits you and starts you over with your
+It prints one line: exit 0 "Queued…", 1 refused (say why), 2 Switchboard did not answer (tell the user). Then end your
+turn at once. When the turn ends and your message box is empty, Switchboard exits you and starts you over with your
 roster name, launch profile and Remote Control as for a restart. If your handoff note (written in this turn, line 1
 `CURRENT TASK:` and not `none`) asks for it, you are woken with the same line as after a clear. Text left in your box
 holds it; after 10 idle minutes it is dropped. Its log: `~/.control-room/restart-fresh.log`. Never `/exit` yourself:
@@ -173,8 +173,8 @@ your window has no shell, so it closes.
 
 Settings › **Claude app** has one switch, "Reachable from the Claude app", and an Agents row where
 one agent can differ. It is on the phone's Settings too.
-- **On**: every agent Control Room starts or restarts is linked to Claude Code's Remote Control under its name, so the
-  user can open it at claude.ai or in the Claude phone app even when Control Room is closed or stopped.
+- **On**: every agent Switchboard starts or restarts is linked to Claude Code's Remote Control under its name, so the
+  user can open it at claude.ai or in the Claude phone app even when Switchboard is closed or stopped.
 - **Off**: none is linked, and a link is not brought back. An agent already linked stays so until its next restart.
 - **Never touched**: nothing changes from before the switch existed.
 - **After a clear** (the Clear button, or an agent clearing itself) the link can drop and the chat can show in the
@@ -183,7 +183,7 @@ one agent can differ. It is on the phone's Settings too.
   the link back until that agent's next restart. Say so when the user asks why an agent left their Claude app.
 
 When you set a Mac up, tell the user about it once, with both sides: the why (a second door to each agent when
-Control Room is down) and the cost (each linked agent shows in their Claude app's list, and a permission question
+Switchboard is down) and the cost (each linked agent shows in their Claude app's list, and a permission question
 left unanswered there times out). Then point at the switch; you do not change it yourself. For a new agent, say only
 that it follows the same answer and where the Agents row is. Do not promise Remote Control works on their Claude
 plan: that is not measured. A change takes effect at each agent's next start or restart (§ Restart one agent, with
@@ -193,7 +193,7 @@ the user's yes).
 
 tmux does not survive a restart: every window is gone and every row is offline. Each row's Start button starts it again
 (the user clicks the keeper's first; it makes the `cc` session). From a shell, the first window back needs `tmux new-session -d -s cc -n <key> -c <folder>`, the rest steps 3 and 4. The Start button resumes
-the row's own last conversation by its id; where Control Room knows none, it uses `--continue` (the newest conversation
+the row's own last conversation by its id; where Switchboard knows none, it uses `--continue` (the newest conversation
 in that folder) only when no other row shares the folder, and otherwise starts a new one. From a shell, an agent starts
 a new conversation unless you pass `--resume <id>`; `claude --continue` is right only when one agent lives in that
 folder. The app sends the user here: an offline agent's

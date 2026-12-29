@@ -106,7 +106,7 @@ skills' descriptions or its auto-mode rules. Sent to you from that line:
    for that agent's folder) and list the files its FIRST turn read (`Read` tool calls before its first reply to the
    user), each with its size now (`wc -c`).
 2. Tell the user in two lines: which agent, how much bigger it starts, and the two or three biggest of those files.
-3. Offer to trim them; change a file only on the user's yes, one file at a time, showing what goes. Control Room never
+3. Offer to trim them; change a file only on the user's yes, one file at a time, showing what goes. Switchboard never
    edits a user's docs on its own.
 
 ## Size caps (its own step: config `startCaps`)

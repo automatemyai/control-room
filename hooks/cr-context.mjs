@@ -116,8 +116,8 @@ export function updateWaitFor(input, env = process.env) {
 // prompt and again after each compact (cr-once.mjs), in any project, whatever self-clear's switch says; config `runHint: false` turns it off. Before it, nothing an
 // agent read said HOW: a lane told "Control Room can run scripts" wrote a path as inline code and he got Copy only
 // (a keeper report 2026-12-19); nor that a run can ask him for input, or how (a second keeper report, same day).
-export const RUN_HINT = "Control Room: to give the user a command to run, put it alone in a fenced ```bash block (one command " +
-  "per block; quote any path with a space). Control Room shows a Run button on it; inline `code` gets Copy only. " +
+export const RUN_HINT = "Switchboard: to give the user a command to run, put it alone in a fenced ```bash block (one command " +
+  "per block; quote any path with a space). Switchboard shows a Run button on it; inline `code` gets Copy only. " +
   "A run may ask him for input: end the prompt with `:` or `?` and he gets an answer box (one line, 200 characters); " +
   "for a secret use `read -rs \"VAR?<what> (secret): \"` and he gets a hidden box (runs are zsh: `read -p` fails there).";
 export function runHintFor(input, env = process.env) {

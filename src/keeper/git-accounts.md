@@ -1,6 +1,6 @@
 # Git accounts: one GitHub account per project folder
 
-For the keeper, never shown to the user. Offer this when the user has more than one project in Control Room and the
+For the keeper, never shown to the user. Offer this when the user has more than one project in Switchboard and the
 projects belong to different GitHub accounts (work and personal, say). Without it, every push from every folder goes
 out as whichever account `gh` has active, so a personal project can push as the work account, or fail.
 

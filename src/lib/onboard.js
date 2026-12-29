@@ -86,10 +86,10 @@ const runsFromTempPlace = (appDir) => /^\/Volumes\//.test(String(appDir)) || /\/
 
 // The keeper folder's CLAUDE.md (written once, never over the user's): Claude Code reads it at every start, so a keeper
 // started by hand, or after its chat is cleared, still finds its guide.
-const keeperClaudeMd = (appDir) => `# Control Room keeper
+const keeperClaudeMd = (appDir) => `# Switchboard keeper
 
-You are the keeper of Control Room on this Mac. Before helping, read ${appDir}/src/keeper/README.md in full; it is your
-guide to everything the user asks about Control Room.
+You are the keeper of Switchboard on this Mac. Before helping, read ${appDir}/src/keeper/README.md in full; it is your
+guide to everything the user asks about Switchboard.
 `;
 
 // Claude Code's "do you trust this folder" screen (measured 2026-12-04 on 2.1.322). Its cursor starts on "No, exit",

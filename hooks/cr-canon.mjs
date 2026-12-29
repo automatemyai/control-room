@@ -72,7 +72,7 @@ export function struck(tool, input, owed, dir) {
 export const startText = ({ verb, name, owed, note }) =>
   `You were just ${verb} as ${name}. Your summary is a claim, not evidence. Before any Edit, Write or SendMessage, Read IN FULL (no offset/limit): ${owed.join(", ")}. A hook blocks those tools until you do.` +
   (note ? " Your handoff note is your task: restate its CURRENT TASK in one line, then continue it." : "");
-export const denyText = (owed) => `Control Room: read before acting. Read IN FULL first (Read with no offset/limit, or cat): ${owed.join(", ")}.`;
+export const denyText = (owed) => `Switchboard: read before acting. Read IN FULL first (Read with no offset/limit, or cat): ${owed.join(", ")}.`;
 
 export function run(input, env = process.env) {
   if (!input || typeof input !== "object" || !input.session_id) return null;

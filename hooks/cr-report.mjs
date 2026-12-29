@@ -99,7 +99,7 @@ function all() {
 
 // Exactly what goes, as the user should see it.
 function shown(d) {
-  const withIt = ["Control Room " + d.version, d.macos && "macOS " + d.macos, d.claude && "Claude Code " + d.claude, d.arch, "install " + d.install].filter(Boolean).join(", ");
+  const withIt = ["Switchboard " + d.version, d.macos && "macOS " + d.macos, d.claude && "Claude Code " + d.claude, d.arch, "install " + d.install].filter(Boolean).join(", ");
   return ["Kind: " + d.kind, "Title: " + d.title, "Sent with it: " + withIt + " (a random id: it names no person and no Mac)", "", d.body].join("\n");
 }
 
@@ -130,7 +130,7 @@ async function main() {
       draftedAt: new Date().toISOString(), sentAt: null, number: null };
     save(d);
     const removed = t.removed + b.removed;
-    say(`Draft ${d.id}, NOT sent. Show the user exactly the text between the lines, then ask in plain words: "Send this to Control Room's maker?"`);
+    say(`Draft ${d.id}, NOT sent. Show the user exactly the text between the lines, then ask in plain words: "Send this to Switchboard's maker?"`);
     say("----------\n" + shown(d) + "\n----------");
     if (removed) say(`Removed before saving: ${removed} thing${removed === 1 ? "" : "s"} that looked like a secret, an address or the user's folder name. Read the text above: if it lost its meaning, reword and draft again.`);
     say(`On their yes: cr-report send ${d.id}     On their no: cr-report delete ${d.id}`);

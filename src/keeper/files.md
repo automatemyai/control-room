@@ -1,11 +1,11 @@
 # Files and pictures in chat: how an agent shows one
 
 For the keeper, never shown to the user. Any agent can put a file or a picture under its reply as a card the user
-opens in Control Room, on the Mac and on the phone. **No agent has to be told how** (ruled 2026-12-14: Control Room
+opens in Switchboard, on the Mac and on the phone. **No agent has to be told how** (ruled 2026-12-14: Switchboard
 reads what an agent does on its own, so add nothing to a project's or the user's `CLAUDE.md` for this). Your part is
 only to remove an old workaround (below) and to check it.
 
-## What Control Room reads, each on its own
+## What Switchboard reads, each on its own
 
 1. **The file tool** (`SendUserFile`): the files it names, with or without a caption. A path written from the project
    folder (`build/mockA.png`) is read from the folder the agent runs in.
@@ -18,7 +18,7 @@ only to remove an old workaround (below) and to check it.
 5. **The shell's `open` of one such file** (`open build/report.pdf`, nothing else on the line): what opened on the Mac
    also shows as a card, so the phone has it too.
 
-Control Room also reads four other things an agent does on its own, with nothing to set up: its own notification
+Switchboard also reads four other things an agent does on its own, with nothing to set up: its own notification
 (a card in its chat, and a lock-screen alert with its own switch, Settings › Alerts › "notifies you"), a plan it
 proposes (a line that opens to the plan), a code review's findings (one card, a row a finding), and a page it
 publishes (a link card under its reply).

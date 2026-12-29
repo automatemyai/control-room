@@ -186,10 +186,10 @@ const TEXT = {
   page: "a web page opened in front takes focus from the user. Fetch it headless, or add -g to open so it stays in the background.",
   app: "a browser opened in front takes focus from the user. Run it headless, or add -g to open so it stays in the background.",
   openUrl: "`open <link>` sends the page to the user's default browser and takes focus. Fetch it headless, or open a window through the Mac's browser door.",
-  door: "every Chrome launch goes through this Mac's ONE browser door, so it opens off the user's screen and shows in Control Room. Starting Chrome from the shell (open -a Chrome, a Chrome binary or .app) skips it.",
+  door: "every Chrome launch goes through this Mac's ONE browser door, so it opens off the user's screen and shows in Switchboard. Starting Chrome from the shell (open -a Chrome, a Chrome binary or .app) skips it.",
   binding: "a desktop assignment for Chrome (com.apple.spaces app-bindings) pulls the user to that desktop on every Chrome launch.",
   script: "this script or inline code launches a browser that is not headless, so its window opens in front and takes the user's typing. Run it headless, or launch through the Mac's browser door.",
-  code: "this adds a raw browser launch (launch, launchPersistentContext or connectOverCDP) with no browser door in the file. Every launch goes through the door, so it stays off the user's screen and shows in Control Room.",
+  code: "this adds a raw browser launch (launch, launchPersistentContext or connectOverCDP) with no browser door in the file. Every launch goes through the door, so it stays off the user's screen and shows in Switchboard.",
 };
 
 export function decide(input, opts = {}) {

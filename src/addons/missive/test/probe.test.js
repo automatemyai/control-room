@@ -69,7 +69,7 @@ test("the probe's cookie check: value 1, SameSite=None; Secure, scoped to the pr
   assert.match(second.headers["content-security-policy"], /frame-ancestors https:\/\/mail\.missiveapp\.com/);
 });
 
-test("the probe holds no Control Room data hooks: no API, no stream, no lanes, no ids", () => {
+test("the probe holds no Switchboard data hooks: no API, no stream, no lanes, no ids", () => {
   const { AGENTS } = require("../../../../test/fixtures/roster");
   for (const hook of ["/api/", "EventSource", "window.cr", "/phone/", "shim.js", "__Host-cr", "X-CR", "snapshot", "postMessage",
     "localStorage", "sessionStorage", "storeSet", "storeGet", "credentials.create", "credentials.get", "innerHTML", "ids[", "ids.join", "ids.map"]) {

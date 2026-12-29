@@ -37,7 +37,7 @@ if (args.length === 3 && args[1] === "--file") {
 else fail(1, USAGE);
 text = String(text).replace(/\r\n?/g, "\n").replace(/\s+$/, "");
 
-const DOWN = "Control Room did not answer, so nothing was sent. It is not running on this Mac, or linking is not set up here.";
+const DOWN = "Switchboard did not answer, so nothing was sent. It is not running on this Mac, or linking is not set up here.";
 const bail = setTimeout(() => fail(2, DOWN), 30000);
 let buf = "", answered = false;
 const sock = net.createConnection(SOCK);

@@ -47,7 +47,7 @@ else if (verb === "reword") { req.id = words[0]; req.text = words[1]; req.why = 
 else if (verb !== "list") req.id = words[0];
 if (flags.when !== undefined) req.when = flags.when;
 
-const DOWN = "Control Room did not answer, so nothing was noted. Tell him in your reply instead.";
+const DOWN = "Switchboard did not answer, so nothing was noted. Tell him in your reply instead.";
 const bail = setTimeout(() => fail(2, DOWN), 5000);
 let buf = "", answered = false;
 const sock = net.createConnection(SOCK);

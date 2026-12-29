@@ -28,7 +28,7 @@ test("glass: the left nav and the right rail's icon strip clear like the other p
     assert.ok(css.includes(`:root[data-theme="dark"] ${s}`), s);
 });
 
-test("scenery: Control Room's floor picture over the water, no hand-drawn sand or plant shapes, glass panes", () => {
+test("scenery: Switchboard's floor picture over the water, no hand-drawn sand or plant shapes, glass panes", () => {
   const css = MA.css({ sprites: { tang: PNG, floor: PNG } });
   assert.match(css, /--cr-floor: url\("data:image\/png;base64,[^"]+"\) right bottom \/ 2560px 134px repeat-x/);
   assert.match(css, /background: var\(--cr-floor, none\), radial-gradient/, "the floor layers over the water");
@@ -39,24 +39,24 @@ test("scenery: Control Room's floor picture over the water, no hand-drawn sand o
   assert.equal(MA.safeCss(css), true); assert.equal(MA.safeCss(css + "\n@import 'x';"), false);
 });
 
-test("a trip swims Control Room's path in from the shared edge and back out, behind Missive's panels", () => {
+test("a trip swims Switchboard's path in from the shared edge and back out, behind Missive's panels", () => {
   const path = MA.simulateTrip({ key: "A", side: "left", width: 1400, height: 900, y0: 400, vx0: -30, vy0: 2, random: () => 0.5 });
   const L = 40;   // A is the blue tang
-  assert.deepEqual(path.frames[0].slice(0, 1), [1400 + L / 2], "starts with its nose at Missive's right edge, Control Room's side");
-  assert.ok(Math.abs(path.frames[0][1] - 400) < 2, "at the height Control Room's copy left at");
+  assert.deepEqual(path.frames[0].slice(0, 1), [1400 + L / 2], "starts with its nose at Missive's right edge, Switchboard's side");
+  assert.ok(Math.abs(path.frames[0][1] - 400) < 2, "at the height Switchboard's copy left at");
   assert.ok(path.frames.some(([x]) => x < 1400 - 200), "swims well in");
   assert.ok(path.frames.at(-1)[0] > 1400 + L * 0.6, "ends fully out the same edge");
-  assert.equal(path.back, undefined, "no hand-back point: Control Room plays this same path to its end");
+  assert.equal(path.back, undefined, "no hand-back point: Switchboard plays this same path to its end");
   const gapped = MA.simulateTrip({ key: "A", side: "left", width: 1400, height: 900, y0: 400, gap: 30, random: () => 0.5 });
   assert.equal(gapped.frames[0][0], 1400 + 30 + L / 2, "a gap between the windows is swum through, not skipped");
-  assert.ok(gapped.frames.at(-1)[0] > 1400 + 30 + L * 0.6, "and it ends wholly inside Control Room, past the gap");
+  assert.ok(gapped.frames.at(-1)[0] > 1400 + 30 + L * 0.6, "and it ends wholly inside Switchboard, past the gap");
   assert.ok(path.duration <= 61 && Math.abs(path.duration - (path.frames.length - 1) * MA.STEP) < 1e-9);
   assert.ok(path.frames.every(([, y]) => y >= 6 && y <= 900), "never above the top or below the window");
   const right = MA.simulateTrip({ key: "A", side: "right", width: 1000, height: 800, y0: 300, random: () => 0.2 });
   assert.equal(right.frames[0][0], -L / 2); assert.ok(right.frames.at(-1)[0] < -L * 0.6);
   const css = MA.css({ sprites: { tang: PNG }, gen: 7, trips: [{ key: "A", delay: 4, side: "left", path }],
     rows: [{ id: "12345678-1234-1234-1234-123456789abc", kind: "hatch" }] });
-  assert.match(css, /animation:g7-cr-trip-0 [\d.]+s linear 4s 1 backwards;/, "a positive delay: Control Room's fish leaves first");
+  assert.match(css, /animation:g7-cr-trip-0 [\d.]+s linear 4s 1 backwards;/, "a positive delay: Switchboard's fish leaves first");
   assert.match(css, /transform:translate\(-9999px,0\)/, "before and after its path it is off the page, never parked");
   assert.match(css, /@keyframes g7-cr-trip-0 \{ 0% \{ transform:translate\(1388px,378px\) scale\(-0\.9,0\.9\)/, "Control Room's far depth, facing in");
   assert.doesNotMatch(css, /z-index:0/); assert.match(css, /html::before \{ content:""; position:fixed; z-index:-1;/, "a visitor swims behind Missive's text");
@@ -67,7 +67,7 @@ test("an open chat's fish stays near and sharp on its trip into Missive", () => 
   const far = MA.simulateTrip({ key: "A", side: "left", width: 1400, height: 900, y0: 400, random: () => 0.5 });
   const near = MA.simulateTrip({ key: "A", side: "left", width: 1400, height: 900, y0: 400, near: true, random: () => 0.5 });
   assert.equal(far.near, false); assert.equal(near.near, true);
-  assert.ok(Math.abs(near.depth - far.depth * 1.35) < 0.002, "as near as Control Room's focused fish");
+  assert.ok(Math.abs(near.depth - far.depth * 1.35) < 0.002, "as near as Switchboard's focused fish");
   const SHARP = PNG.replace("base64,", "base64,QQ");
   const sharp = MA.tripRule({ key: "A", delay: 0, path: near }, 0, { tang: PNG, tangsharp: SHARP }, 1);
   assert.ok(sharp.includes(SHARP), "the unblurred picture");
@@ -115,7 +115,7 @@ test("names: a trip's own gen and slot win over the sheet's, and nothing unsafe 
   assert.equal(MA.safeCss(css), true);
 });
 
-test("water and caustics: Control Room's own pictures under the fish; sand meets at one height", () => {
+test("water and caustics: Switchboard's own pictures under the fish; sand meets at one height", () => {
   const css = MA.css({ sprites: { tang: PNG, water: "data:image/png;base64,V0FU", caustica: "data:image/png;base64,QQ==", causticb: "data:image/png;base64,Qg==" } });
   assert.match(css, /background: var\(--cr-floor, none\), url\("data:image\/png;base64,V0FU"\) 0 0 \/ 100% 100% no-repeat !important/);
   assert.doesNotMatch(css, /:root\[data-theme="dark"\] \{ background:[^}]*radial-gradient/, "no stand-in once the picture is here");
@@ -209,20 +209,20 @@ test("manager: no trip unless the holder lives and the windows share an edge; ne
   const clock = { now: 1000 }; let up = true;
   const { dir, aq, calls } = manager(clock, { alive: () => up });
   assert.equal(aq.setSprites({ tang: PNG, floor: PNG }), true); aq.start(); assert.deepEqual(calls, []);
-  assert.equal(aq.away("A"), false, "no holder: the fish stays in Control Room");
+  assert.equal(aq.away("A"), false, "no holder: the fish stays in Switchboard");
   fs.writeFileSync(path.join(dir, "missive-aquarium.pid"), "4242");
   aq.schedule(); assert.equal(aq.away("A"), false, "holder but no window bounds yet");
   aq.setBounds(BOUNDS); aq.schedule(); assert.equal(aq.away("A"), "left");
-  assert.doesNotMatch(fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8"), /cr-trip-\d/, "Missive's copy waits until Control Room's fish is gone");
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8"), /cr-trip-\d/, "Missive's copy waits until Switchboard's fish is gone");
   assert.equal(aq.trip("A"), null, "no path before Missive's copy swims");
   assert.equal(aq.gone("A", { x: 20, fromBottom: 500, vx: -30, vy: 0, faceA: -1 }), true); assert.equal(aq.gone("A"), false, "once");
   assert.match(fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8"), /g\w+-cr-trip-2 [\d.]+s linear -0\.1s 1 backwards/, "the first single takes the top slot; its delay leads by the apply lag");
   // ONE tank: Control Room plays Missive's own path. In Control Room's px it starts exactly where its fish was.
   const tr = aq.trip("A"), c = BOUNDS.controlRoom;
   assert.ok(tr && tr.entered === clock.now && tr.end > clock.now && tr.step === MA.STEP && tr.ox === -1400 && tr.oy === -900);
-  assert.equal(tr.frames[0][0], 0); assert.ok(Math.abs(tr.frames[0][1] + tr.ox - 20) < 0.11, "x: where Control Room's fish was");
+  assert.equal(tr.frames[0][0], 0); assert.ok(Math.abs(tr.frames[0][1] + tr.ox - 20) < 0.11, "x: where Switchboard's fish was");
   assert.ok(Math.abs(c.height + tr.oy + tr.frames[0][2] - (c.height - 500)) < 2, "y: its drawn height above the shared bottom");
-  assert.ok(tr.frames.at(-1)[1] + tr.ox > 40 * 0.6, "the path ends wholly inside Control Room");
+  assert.ok(tr.frames.at(-1)[1] + tr.ox > 40 * 0.6, "the path ends wholly inside Switchboard");
   assert.ok(tr.frames.every((f) => f.length === 5 && f.every(Number.isFinite)) && tr.frames.length <= 400);
   assert.equal(aq.trip("A"), tr, "built once per path");
   assert.equal(fs.statSync(path.join(dir, "missive-aquarium.css")).mode & 0o777, 0o600);
@@ -246,13 +246,13 @@ test("a fish follows his cursor into Missive: one crosses over, then re-steers a
   pt = { x: m.x + 300, y: m.y + 400 }; assert.equal(aq.chase(), true, "cursor in Missive: a fish heads over");
   assert.equal(aq.away("A"), "left");
   assert.equal(aq.gone("A", { fromBottom: 500, vx: -30, vy: 0 }), true);
-  const sent = aq.trip("A").frames;   // it swims 1100 px in after his cursor: far from Control Room's window
-  assert.ok(sent.some((f, i) => i && f[0] - sent[i - 1][0] > 1), "only the samples near Control Room's window are sent");
+  const sent = aq.trip("A").frames;   // it swims 1100 px in after his cursor: far from Switchboard's window
+  assert.ok(sent.some((f, i) => i && f[0] - sent[i - 1][0] > 1), "only the samples near Switchboard's window are sent");
   clock.now += 400; assert.equal(aq.chase(), false, "a still cursor: no rewrite");
   const before = fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8"), e1 = aq.trip("A").entered;
   clock.now += 400; pt = { x: m.x + 600, y: m.y + 200 }; assert.equal(aq.chase(), false, "moved, but its path is under 1.5 s old: not yet");
   clock.now += 900; assert.equal(aq.chase(), true, "1.7 s on, the cursor still live and far from where it heads: re-steered");
-  assert.ok(aq.trip("A").entered === clock.now && aq.trip("A").entered !== e1, "Control Room gets the new path");
+  assert.ok(aq.trip("A").entered === clock.now && aq.trip("A").entered !== e1, "Switchboard gets the new path");
   const after = fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8");
   assert.notEqual(after, before); assert.match(after, /cr-trip-2 [\d.]+s linear -0\.1s 1 backwards/, "fresh from where it is now, on the same slot");
   assert.notEqual(after.match(/g\w+-cr-trip-2/)[0], before.match(/g\w+-cr-trip-2/)[0], "a re-steered trip is a new animation");
@@ -262,7 +262,7 @@ test("a fish follows his cursor into Missive: one crosses over, then re-steers a
   assert.ok(fresh[0] >= lo - 0.11 && fresh[0] <= hi + 0.11 && Math.abs(fresh[0] - (old[8][0] + old[9][0]) / 2) < 0.2, `x ${fresh[0]} between ${old[8][0]} and ${old[9][0]}`);
   assert.ok(Math.abs(fresh[1] - (old[8][1] + old[9][1]) / 2) < 0.3, "no jump in height: the bob runs on from the old clock");
   clock.now += 3500; assert.equal(aq.chase(), false, "a still cursor it already heads for: left alone");
-  assert.ok(aq.trip("A") && aq.trip("A").end > clock.now, "Control Room still has the path it comes back on"); aq.stop();
+  assert.ok(aq.trip("A") && aq.trip("A").end > clock.now, "Switchboard still has the path it comes back on"); aq.stop();
 });
 
 // ONE giant tank (ruled 2026-11-13 11:54 AM CST): the fish following his pointer in Control Room is the one that
@@ -273,14 +273,14 @@ test("the fish following his pointer is the one that crosses, at once; it aims a
     agents: () => [{ key: "A", look: "idle", running: true }, { key: "B", look: "idle", running: true }] });
   fs.writeFileSync(path.join(dir, "missive-aquarium.pid"), "4242"); aq.setSprites({ ...ALL, angel: PNG }); aq.setBounds(BOUNDS);
   const m = BOUNDS.missive;
-  pt = { x: m.x + m.width + 300, y: 200 }; assert.equal(aq.follow("B"), false, "his pointer left Control Room, but not into Missive yet");
+  pt = { x: m.x + m.width + 300, y: 200 }; assert.equal(aq.follow("B"), false, "his pointer left Switchboard, but not into Missive yet");
   assert.equal(aq.follow(""), false); assert.equal(aq.follow(null), false);
   clock.now += 500; pt = { x: m.x + 600, y: m.y + 200 }; assert.equal(aq.chase(), true, "half a second on it is in Missive");
   assert.equal(aq.away("B"), "left", "B was following him: B crosses (a random pick would be A)"); assert.equal(aq.away("A"), false);
-  assert.deepEqual(aq.aim("B"), { x: 600 - 1400, fromBottom: 700 }, "his cursor, in Control Room's terms: left of its window");
+  assert.deepEqual(aq.aim("B"), { x: 600 - 1400, fromBottom: 700 }, "his cursor, in Switchboard's terms: left of its window");
   assert.equal(aq.aim("A"), null); const seen = changes;
   clock.now += 500; pt = { x: m.x + 500, y: m.y + 300 }; aq.chase();
-  assert.equal(changes, seen + 1, "the cursor moved before B is in: Control Room hears, so B re-aims");
+  assert.equal(changes, seen + 1, "the cursor moved before B is in: Switchboard hears, so B re-aims");
   assert.deepEqual(aq.aim("B"), { x: -900, fromBottom: 600 });
   clock.now += 500; assert.equal(aq.follow("A"), true, "inside the 20 s gap after B, a named follower still goes");
   assert.equal(aq.away("A"), "left");
@@ -364,7 +364,7 @@ test("cleaner and meetups: their own slots, behind the panels; a meetup takes th
   assert.equal(MS.slotsFor(msg), 3); assert.equal(MS.slotsFor({ kind: "meet", key: null, partner: "Desk" }), 2); assert.equal(MS.slotsFor({ key: "A" }), 1);
   const m = MS.meetRules(msg, MA.SLOTS, 0, ALL);
   assert.match(m, /html::before[^}]*cr-meet-0-x 18s/); assert.match(m, /html::after[^}]*cr-meet-1-x 18s/); assert.match(m, /body::before[^}]*cr-meet-2-fx 18s/);
-  assert.match(m, /cr-meet-0-x \{ 0% \{ translate:100vw 0;[^}]*\} 30% \{ translate:calc\(86vw - 32px\) 0;/, "the lane's fish in from Control Room's edge");
+  assert.match(m, /cr-meet-0-x \{ 0% \{ translate:100vw 0;[^}]*\} 30% \{ translate:calc\(86vw - 32px\) 0;/, "the lane's fish in from Switchboard's edge");
   assert.match(m, /cr-meet-1-x \{ 0% \{ translate:calc\(44vw - 24px\) 0;[^}]*\} 30% \{ translate:calc\(81vw - 24px\) 0;/, "the thread's fish out from the list to meet it");
   assert.doesNotMatch(m, /clamopen|data:image\/png;base64,iVBORw0KGgo=\"\) -40px 0 \/ 30px/, "a message opens no clam");
   const draft = MS.meetRules({ ...msg, kind: "meet", clam: true }, MA.SLOTS, 0, { ...ALL, clamopen: "data:image/png;base64,QQ==" });
@@ -446,7 +446,7 @@ test("manager: a draft's meetup waits for the lane's fish to leave; a proposal a
   const sheet = () => fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8");
   aq.schedule();
   assert.equal(aq.draft("A", UID), true); assert.equal(aq.draft("A", UID), false, "the same meetup once");
-  aq.schedule(); assert.equal(aq.away("A"), "left", "the lane's fish swims out of Control Room");
+  aq.schedule(); assert.equal(aq.away("A"), "left", "the lane's fish swims out of Switchboard");
   assert.doesNotMatch(sheet(), /cr-meet-/, "Missive's side waits for it");
   assert.equal(aq.gone("A"), true); assert.match(sheet(), /cr-meet-0-x 18s/); assert.match(sheet(), /cr-meet-1-x 18s/);
   clock.now += 21000; aq.schedule(); assert.equal(aq.away("A"), false, "home again");
@@ -473,7 +473,7 @@ test("a trip crosses the seam at the angle it had: the path starts from the fish
     const vx0 = side === "left" ? -60 : 60, L = A.speciesFor("Lane A").len, x0 = side === "left" ? 1200 + L / 2 : -L / 2;
     const path = MA.simulateTrip({ key: "Lane A", side, width: 1200, height: 800, x0, y0: 610, vx0, vy0: 25, faceA0: Math.sign(vx0), random });
     const [f0, f1, f2] = path.frames;
-    assert.equal(f0[0], x0, `${side}: starts where Control Room's copy is`);
+    assert.equal(f0[0], x0, `${side}: starts where Switchboard's copy is`);
     assert.ok(Math.abs(f0[1] - 610) < 0.001, `${side}: at its drawn height (${f0[1]})`);
     assert.equal(f0[3], A.tiltOf(vx0, 25, false), `${side}: angle out = angle in`); assert.notEqual(f0[3], 0);
     assert.ok(Math.sign(f0[2]) === Math.sign(vx0), `${side}: facing the way it swam`);
@@ -484,7 +484,7 @@ test("a trip crosses the seam at the angle it had: the path starts from the fish
 });
 
 // scene.js is a browser script: its seam rules are read from the source.
-test("scene: Control Room's copy rides Missive's path; the level-seam rules are gone", () => {
+test("scene: Switchboard's copy rides Missive's path; the level-seam rules are gone", () => {
   const scene = fs.readFileSync(path.join(__dirname, "../../../renderer/themes/aquarium/scene.js"), "utf8");
   assert.doesNotMatch(scene, /SEAM_L|seamY|takeBack|arriving|missiveBack/);
   assert.match(scene, /function ride\(f\)/); assert.match(scene, /const bob = f\.riding \? 0 : bobOf\(f, lb\)/, "a riding fish is drawn at the path's own height");
@@ -501,7 +501,7 @@ test("manager: a fish that never reaches the edge is called off, never drawn in 
   assert.equal(aq.away("A"), "left"); clock.now += OUT_S * 1000 - 1; aq.schedule();
   assert.equal(aq.away("A"), "left", "still on its way out"); assert.equal(aq.trip("A"), null);
   clock.now += 3001; aq.schedule();
-  assert.doesNotMatch(fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8"), /cr-trip/, "Missive never draws a fish Control Room still shows");
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8"), /cr-trip/, "Missive never draws a fish Switchboard still shows");
   assert.equal(aq.trip("A"), null); aq.stop();
   // Level in, level on: the first stretch past the seam keeps the heading it crossed with.
   const m = BOUNDS.missive, p = MA.simulateTrip({ key: "A", side: "left", width: m.width, height: m.height, x0: m.width + 10, y0: 300, vx0: -30, vy0: 0, faceA0: -1, random: () => 0.9 });
@@ -510,7 +510,7 @@ test("manager: a fish that never reaches the edge is called off, never drawn in 
 });
 
 // ---------- Round 1c: where the windows are (ruled 2026-11-13 12:16-12:33 PM CST) ----------
-test("bounds merge: CoreGraphics is the gate and Missive's rectangle; Control Room's own comes from Electron", () => {
+test("bounds merge: CoreGraphics is the gate and Missive's rectangle; Switchboard's own comes from Electron", () => {
   const own = { x: 900, y: 0, width: 700, height: 650 };
   assert.deepEqual(MB.merge({ os: BOUNDS, own }), { missive: BOUNDS.missive, controlRoom: own });
   assert.deepEqual(MB.merge({ os: BOUNDS }), BOUNDS);
@@ -519,7 +519,7 @@ test("bounds merge: CoreGraphics is the gate and Missive's rectangle; Control Ro
   for (const gone of ["pipeRow", "pipeBox", "agrees"]) assert.equal(MB[gone], undefined, "the pipe reader is removed");
 });
 
-test("manager: Missive's rectangle is CoreGraphics', Control Room's is Electron's; a leftover bounds file is never read", () => {
+test("manager: Missive's rectangle is CoreGraphics', Switchboard's is Electron's; a leftover bounds file is never read", () => {
   const clock = { now: 100000 }; let own = null;
   const { dir, aq } = manager(clock, { alive: () => true, platform: "darwin", ownBounds: () => own });
   fs.writeFileSync(path.join(dir, "missive-aquarium.pid"), "4242");
@@ -527,7 +527,7 @@ test("manager: Missive's rectangle is CoreGraphics', Control Room's is Electron'
   assert.equal(aq.refresh(), null, "no CoreGraphics read: no doorway");
   aq.setBounds(BOUNDS); assert.deepEqual(aq.view().bounds.missive, BOUNDS.missive); assert.equal("missiveFrom" in aq.view(), false);
   own = { x: 1500, y: 40, width: 900, height: 800 }; assert.deepEqual(aq.refresh().controlRoom, own);
-  own = false; assert.equal(aq.refresh(), null, "Control Room hidden, minimised or full screen");
+  own = false; assert.equal(aq.refresh(), null, "Switchboard hidden, minimised or full screen");
 });
 
 // ---------- Round 1c, slice 2: the doorway (ruled 2026-11-13 12:16 PM CST) ----------
@@ -570,18 +570,18 @@ test("a trip passes the shared edge only inside the doorway, and never snaps", (
   assert.ok(Math.abs(low.frames[0][1] - 900) < 0.001 && Math.abs(low.frames[1][1] - 900) < 6);
 });
 
-test("manager: the doorway reaches Control Room's fish while it swims out, and the trip's path keeps to it", () => {
+test("manager: the doorway reaches Switchboard's fish while it swims out, and the trip's path keeps to it", () => {
   const clock = { now: 1000 };
   const { dir, aq } = manager(clock, { alive: () => true, displays: () => [{ x: 0, y: 0, width: 2560, height: 1440 }] });
   fs.writeFileSync(path.join(dir, "missive-aquarium.pid"), "4242");
   aq.setSprites({ tang: PNG }); aq.setBounds({ missive: { x: 0, y: 0, width: 1400, height: 1200 }, controlRoom: { x: 1400, y: 300, width: 1000, height: 600 } }); aq.schedule();
   assert.equal(aq.away("A"), "left");
-  assert.deepEqual(aq.door("A"), { hi: 600, lo: MA.SAND_PX }, "from Control Room's top down to its own sand");
+  assert.deepEqual(aq.door("A"), { hi: 600, lo: MA.SAND_PX }, "from Switchboard's top down to its own sand");
   assert.deepEqual(aq.view().bounds.displays, [{ x: 0, y: 0, width: 2560, height: 1440 }]);
   aq.gone("A", { x: 20, fromBottom: 300, vx: -40, vy: 0, faceA: -1 });
   assert.equal(aq.door("A"), null, "only while it is on its way out");
   const t = aq.trip("A"), L = require("../../../lib/aquarium").speciesFor("A").len;
-  for (const [, x, y] of t.frames) if (x > 1400 - L / 2 + 1) assert.ok(y >= 300 && y <= 900 - MA.SAND_PX + 2, "in Control Room's water at y " + y);
+  for (const [, x, y] of t.frames) if (x > 1400 - L / 2 + 1) assert.ok(y >= 300 && y <= 900 - MA.SAND_PX + 2, "in Switchboard's water at y " + y);
   aq.stop();
   const none = manager(clock, { alive: () => true, displays: () => [{ x: 0, y: 0, width: 1500, height: 1440 }, { x: 1500, y: 0, width: 1500, height: 1440 }] });
   fs.writeFileSync(path.join(none.dir, "missive-aquarium.pid"), "4242");
@@ -630,7 +630,7 @@ test("manager: a window moved during a visit re-plans the fish from where it is,
   clock.now += STILL_MS; const before = changes; aq.chase();
   const tr = aq.trip("A");
   assert.equal(tr.entered, clock.now, "a new path from now"); assert.equal(tr.ox, -1440); assert.equal(tr.oy, -800);
-  assert.ok(changes > before, "Control Room is told");
+  assert.ok(changes > before, "Switchboard is told");
   const L = require("../../../lib/aquarium").speciesFor("A").len;
   for (const [, x, y] of tr.frames) if (x > 1400 - L / 2 + 1) assert.ok(y >= 100 && y <= 800 - MA.SAND_PX + 2, "it comes home through the new doorway, at y " + y);
   assert.equal(aq.sunk("A"), false); aq.chase(); assert.equal(aq.trip("A"), tr, "one re-plan per layout"); aq.stop();
@@ -642,7 +642,7 @@ test("manager: the doorway gone during a visit: the fish sinks into the backgrou
   aq.gone("A", { x: 20, fromBottom: 500, vx: -40, vy: 0, faceA: -1 }); clock.now += 5000;
   aq.setBounds({ missive: BOUNDS.missive, controlRoom: { ...BOUNDS.controlRoom, x: 1400 + MA.GAP_MAX + 1 } });
   clock.now += STILL_MS; aq.chase();
-  assert.equal(aq.sunk("A"), true); assert.equal(aq.trip("A"), null, "Control Room rides no path"); assert.equal(aq.away("A"), "left", "still away");
+  assert.equal(aq.sunk("A"), true); assert.equal(aq.trip("A"), null, "Switchboard rides no path"); assert.equal(aq.away("A"), "left", "still away");
   assert.match(fs.readFileSync(path.join(dir, "missive-aquarium.css"), "utf8"), /cr-trip-2 2\.4s linear[^]*opacity:0; \}/, "Missive draws it shrinking to a dot");
   assert.equal(aq.back("A"), null);
   clock.now += MA.SINK_S * 1000 + HOME_WAIT_MS; aq.chase();
@@ -687,7 +687,7 @@ test("scene: a sunk fish shrinks into the background and grows back out at a spo
 });
 
 // Round 1c, slice 4.
-test("neighbourFloor: how far Missive's sand sits above Control Room's, only where there is a doorway", () => {
+test("neighbourFloor: how far Missive's sand sits above Switchboard's, only where there is a doorway", () => {
   assert.deepEqual(MA.neighbourFloor(BOUNDS), { side: "left", rise: 0 });
   assert.deepEqual(MA.neighbourFloor({ missive: { x: 0, y: 0, width: 1400, height: 840 }, controlRoom: BOUNDS.controlRoom }), { side: "left", rise: 60 });
   assert.deepEqual(MA.neighbourFloor({ missive: { x: 2400, y: 0, width: 900, height: 1000 }, controlRoom: BOUNDS.controlRoom }), { side: "right", rise: -100 });

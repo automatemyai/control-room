@@ -104,7 +104,7 @@ export function decide(input, opts, env = process.env, deps = {}) {
     `${name} · ${run.title || run.run_id || path.split("/").pop()} (${path}): the file says ${stepWords(run)}`);
   return block("You lead an open workflow run and its run file did not change this turn. " + lines.join("; ") +
     ". If the work moved, update the run file (steps, current_step, updated_at); if it is still right, say so in one " +
-    "line. Control Room draws the workflow strip from this file.");
+    "line. Switchboard draws the workflow strip from this file.");
 }
 
 main(import.meta, ID, (input, opts) => decide(input, opts));

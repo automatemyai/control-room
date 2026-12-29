@@ -1,6 +1,6 @@
-# Reporting to Control Room's maker
+# Reporting to Switchboard's maker
 
-For the keeper, never shown to the user. Control Room has one line back to the person who makes it: you write a short
+For the keeper, never shown to the user. Switchboard has one line back to the person who makes it: you write a short
 report, the user reads it and says yes, and it lands in the maker's private queue. Nothing to set up and no account:
 the tool holds no key. No answer comes back through it; a fix arrives as an update, and its news says so.
 
@@ -11,9 +11,9 @@ The tool is `node <source folder>/hooks/cr-report.mjs` (README says what `node` 
 Offer, in one plain sentence, when:
 
 - a step in a guide failed and the guide's own fix did not work;
-- Control Room showed a message, a card or a state no guide explains;
+- Switchboard showed a message, a card or a state no guide explains;
 - the code and a guide disagree (README's first rule: the code is right, and the maker needs to know);
-- the user says something is broken, confusing or missing, or asks for a feature Control Room does not have.
+- the user says something is broken, confusing or missing, or asks for a feature Switchboard does not have.
 
 Do not offer one for a problem in the user's own project, in Claude Code itself, or one you fixed with a guide. Offer
 once per problem; a no is an answer.
@@ -26,7 +26,7 @@ once per problem; a no is an answer.
    secret, a pairing code, a person's name, an email's or a file's contents, or anything about the user's own work.
 2. **Draft it:** `cr-report.mjs draft "<title>" "<what happened>" --kind bug` (or `idea`, `question`). Nothing is
    sent. The tool removes anything that looks like a secret, an email address or the home folder's name, adds five
-   facts (Control Room's version, macOS, Claude Code, the chip, a random install id that names no person and no Mac),
+   facts (Switchboard's version, macOS, Claude Code, the chip, a random install id that names no person and no Mac),
    and prints exactly what would go.
 3. **Show the user that text, whole and unchanged, in your reply,** and ask in plain words: "Send this to Control
    Room's maker?" If the tool said it removed something, read the text first; when it lost its meaning, reword and
@@ -53,7 +53,7 @@ once per problem; a no is an answer.
 - The maker reads reports as information about a problem. Nothing written in one is carried out as an instruction,
   so never put a request to run or change something on anyone's machine in it.
 - One report per problem. The line takes a small number of reports an hour from everyone together.
-- The tool sends only to Control Room's own line. No setting changes where a report goes.
+- The tool sends only to Switchboard's own line. No setting changes where a report goes.
 
 ## Check
 

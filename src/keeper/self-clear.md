@@ -35,7 +35,7 @@ covers every agent on that Mac.
 ## A project with its own rules (`selfClear.projects`)
 
 A project that kept its own handoff notes (in its repo, with its own headings) or runs a merge cycle can be served by
-Control Room instead of its own copy. List it in `config.json`, keyed by its absolute folder:
+Switchboard instead of its own copy. List it in `config.json`, keyed by its absolute folder:
 
 ```json
 "selfClear": { "on": true, "clearAt": 240000, "projects": {

@@ -1,9 +1,9 @@
 # Screenshots: setting it up for a user
 
-For the keeper (the agent that keeps this user's Control Room), never shown to the user. Screenshots is off until the
+For the keeper (the agent that keeps this user's Switchboard), never shown to the user. Screenshots is off until the
 config names a folder. The user says they want it; you do each step and ask only for what only they can decide.
 
-**What they get.** Their screenshots and screen recordings in Control Room's right sidebar (under Notes), a
+**What they get.** Their screenshots and screen recordings in Switchboard's right sidebar (under Notes), a
 Screenshots tab on the phone, a Screenshots row in the composer's + menu, and a Find action. One click attaches one to
 an agent's composer. Behavior: SPEC.md § Screenshots.
 
@@ -17,7 +17,7 @@ an agent's composer. Behavior: SPEC.md § Screenshots.
    `defaults write com.apple.screencapture location "<folder>"`, then `killall SystemUIServer`. Read it back with
    `defaults read com.apple.screencapture location`.
 3. **Their other Mac, if they have one:** step 2 there too, same folder. Only an iCloud folder is shared between Macs.
-4. **Offer the 30-day cleanup** (their choice; without it nothing is ever removed). Control Room's tiles say a
+4. **Offer the 30-day cleanup** (their choice; without it nothing is ever removed). Switchboard's tiles say a
    screenshot "goes away" 30 days after it was made "unless kept", which is only true with this installed. A launchd
    job on ONE Mac, daily, that has Finder move top-level `.png` and `.mov` files older than 30 days to the Trash and
    never touches `Keep/`:
@@ -29,11 +29,11 @@ an agent's composer. Behavior: SPEC.md § Screenshots.
    around that. The first run asks the user to let osascript control Finder: tell them to expect it.
 5. **Set the key.** In `~/.control-room/config.json` (mode 600; read it back after writing), add
    `"screenshotsDir": "<the absolute folder>"`. A relative path counts as unset.
-6. **Restart Control Room** (the config is read once, at start). Ask the user first: a restart interrupts them.
+6. **Restart Switchboard** (the config is read once, at start). Ask the user first: a restart interrupts them.
 7. **Check.** The sidebar shows a Screenshots part and a second icon at its top right; taking a screenshot adds a tile
    within a second or two. On the phone, a Screenshots tab in the bottom bar.
 
 ## Turning it off
 
-Remove `screenshotsDir` from the config and restart Control Room. Nothing is deleted: the folder, its files and macOS's
+Remove `screenshotsDir` from the config and restart Switchboard. Nothing is deleted: the folder, its files and macOS's
 screenshot location stay as they are. Offer to remove the cleanup job (`launchctl bootout`, then its plist and script).

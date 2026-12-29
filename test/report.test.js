@@ -53,8 +53,8 @@ test("draft saves and shows exactly what would go; send posts it once; the file 
   const env = { CR_REPORT_HOME: dir, CR_REPORT_URL: r.url };
   const d = await run(["draft", "Start again loops on the setup page", "Clicked Start.\nThe page said the trust question changed.", "--kind", "bug"], env);
   assert.equal(d.code, 0, d.err);
-  assert.match(d.out, /^Draft r1, NOT sent\. Show the user exactly the text between the lines, then ask in plain words: "Send this to Control Room's maker\?"/);
-  assert.match(d.out, /Kind: bug\nTitle: Start again loops on the setup page\nSent with it: Control Room \S+, .*Claude Code 2\.1\.300, \w+, install [a-f0-9]{16} \(a random id: it names no person and no Mac\)\n\nClicked Start\.\nThe page said the trust question changed\.\n-{10}/);
+  assert.match(d.out, /^Draft r1, NOT sent\. Show the user exactly the text between the lines, then ask in plain words: "Send this to Switchboard's maker\?"/);
+  assert.match(d.out, /Kind: bug\nTitle: Start again loops on the setup page\nSent with it: Switchboard \S+, .*Claude Code 2\.1\.300, \w+, install [a-f0-9]{16} \(a random id: it names no person and no Mac\)\n\nClicked Start\.\nThe page said the trust question changed\.\n-{10}/);
   assert.doesNotMatch(d.out, /Removed before saving/);
   assert.match(d.out, /On their yes: cr-report send r1 {5}On their no: cr-report delete r1$/);
   assert.equal(r.got.length, 0, "a draft sends nothing");

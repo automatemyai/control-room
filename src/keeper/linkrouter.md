@@ -10,7 +10,7 @@ opens. It is off by default. It does three separate things; a user may want one 
 
 **Read the limits before you offer it.** Profiles are built around the Dia browser:
 
-- With the add-on on, a link clicked in Control Room opens in the browser named by `linkBrowser` in the config, and
+- With the add-on on, a link clicked in Switchboard opens in the browser named by `linkBrowser` in the config, and
   in Safari when that key is unset. It never follows the Mac's default browser (with the helper as the default, that
   would loop). Set `linkBrowser` to the browser they use BEFORE you turn the add-on on, or they will notice at once.
 - Profiles work only in Dia. There is no profile rule for any other browser.
@@ -18,8 +18,8 @@ opens. It is off by default. It does three separate things; a user may want one 
   unset or not installed), not whatever was the default before. The row's tooltip names it.
 
 **Ask first.**
-- Which of the three they want, and which browser links clicked in Control Room should open in from then on (`linkBrowser`).
-- A restart of Control Room (the config is read once, at start).
+- Which of the three they want, and which browser links clicked in Switchboard should open in from then on (`linkBrowser`).
+- A restart of Switchboard (the config is read once, at start).
 - For Open on laptop: that it is a trust link between two Macs (below), and that they turn on Remote Login on the
   laptop and paste one line there themselves.
 - Before the default browser changes. Only their click in Settings does it, and macOS asks them to confirm.
@@ -57,11 +57,11 @@ opens. It is off by default. It does three separate things; a user may want one 
 - **The helper app.** While `addons` lists `linkrouter`, every install builds `/Applications/Link Router.app` (the
   add-on's install step, `build.mjs`; `install.md`). So after adding the add-on, install once more. It has
   no Dock icon. Once it is the default browser, macOS hands it every link clicked in another app and it passes each
-  to Control Room. When Control Room does not answer within 1.5 seconds it opens the link itself: the `linkApps`
+  to Switchboard. When Switchboard does not answer within 1.5 seconds it opens the link itself: the `linkApps`
   app, else the `linkBrowser` browser, else Safari. It reads `linkApps` and `linkBrowser` from the config on every
   link, so those keys need no rebuild. It is also handed local `.html` files, and opens them in that browser.
 - **Open on laptop** (`laptop.js`, `laptoplib.js`):
-  - Control Room makes its own SSH key in `~/.control-room/laptop/` at the first Set up, and keeps the laptop's host
+  - Switchboard makes its own SSH key in `~/.control-room/laptop/` at the first Set up, and keeps the laptop's host
     key there too. It never reads or writes the user's own `~/.ssh` keys on this Mac.
   - The line the user pastes on the laptop writes `~/.control-room/open-link.zsh` there and adds the key to the
     laptop's `~/.ssh/authorized_keys`, restricted to that one script. The script opens an http or https link and
@@ -69,7 +69,7 @@ opens. It is off by default. It does three separate things; a user may want one 
     default browser.
   - "Here" means the laptop answered on SSH's port (22) in a check made every 30 seconds; an answer older than 90
     seconds does not count.
-  - The laptop's name and the every-link switch are kept in Control Room's own state, not the config. Only the
+  - The laptop's name and the every-link switch are kept in Switchboard's own state, not the config. Only the
     user's clicks in Settings › Laptop set them.
 
 ## Steps
@@ -77,8 +77,8 @@ opens. It is off by default. It does three separate things; a user may want one 
 1. Back up `~/.control-room/config.json`. Add `linkRules` and `linkApps` rows for what they asked (either may be
    left out), then add `"linkrouter"` to `addons` (`config.md`). Read the file back.
 2. Run `npm run install-app` (the add-on's install step builds the helper app), then with their yes restart
-   Control Room.
-3. **Profiles:** the first link to Dia makes macOS ask whether Control Room may control Dia. They must click Allow.
+   Switchboard.
+3. **Profiles:** the first link to Dia makes macOS ask whether Switchboard may control Dia. They must click Allow.
    "Don't Allow" sends every link to Safari from then on (log line "link: Dia did not open it"); it is undone in
    System Settings › Privacy & Security › Automation.
 4. **Open on laptop**, only if they asked:
@@ -87,10 +87,10 @@ opens. It is off by default. It does three separate things; a user may want one 
       differs).
    2. On this Mac they open Settings › Laptop › Open on laptop…, type the name, click Next, then Copy line.
    3. They paste the line in Terminal on the laptop. It ends with "Open on laptop: ready".
-   4. Right-click a link in Control Room › Open on laptop. The first link may ask on the laptop to let it control
+   4. Right-click a link in Switchboard › Open on laptop. The first link may ask on the laptop to let it control
       Dia: Allow.
 5. **Every link to the laptop**, only if they asked: they click "Send every link to the laptop" in Settings ›
-   Laptop. That covers links clicked in Control Room. For links clicked in other apps they also click "Make Link
+   Laptop. That covers links clicked in Switchboard. For links clicked in other apps they also click "Make Link
    Router the default browser…" and confirm in macOS's own dialog.
 
 ## Check
@@ -100,7 +100,7 @@ opens. It is off by default. It does three separate things; a user may want one 
 - For each `linkApps` row: `"/Applications/Link Router.app/Contents/MacOS/Link Router" --app-for https://<host>/`
   prints the bundle id. Nothing printed: the row is wrong.
 - `"/Applications/Link Router.app/Contents/MacOS/Link Router" --browser-here` prints the path of the browser the
-  helper opens links in when Control Room is down. Safari's path with `linkBrowser` set: the id is wrong or that
+  helper opens links in when Switchboard is down. Safari's path with `linkBrowser` set: the id is wrong or that
   browser is not installed.
 - Have them click a link in a chat for each rule and say where it opened. Do not open links yourself to test.
 - Laptop: Settings › Laptop reads "Set up"; with the switch on it reads "Links → laptop" while the laptop is here
@@ -111,7 +111,7 @@ opens. It is off by default. It does three separate things; a user may want one 
 - A link clicked inside a browser page stays in that browser. macOS hands the default browser only links from other
   apps.
 - The port (4181), Safari as the last resort and the helper's install on every build are fixed in the code.
-- Not measured: a link sent by Control Room itself landing in a Dia profile (the profile step was run from a
+- Not measured: a link sent by Switchboard itself landing in a Dia profile (the profile step was run from a
   terminal only), a live click on a `linkApps` link, and the profile step on a laptop.
 
 ## Turning it off

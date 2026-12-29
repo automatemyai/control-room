@@ -5,14 +5,14 @@ run the same multi-step process again and again (a release, a month-end close, a
 leading and others helping. It is off by default. While a run is open, a thin strip atop the agents (Mac window and
 phone page) shows its name, the step it is on, a count, and a "Needs you" mark when the run waits on the user.
 
-**It only reads.** The lead agent writes one small file per run; Control Room lists that folder every 5 seconds and
+**It only reads.** The lead agent writes one small file per run; Switchboard lists that folder every 5 seconds and
 draws what the files say. It never writes a file, drives a step, types into an agent, commits anything or relays an
 approval. Who is in a run, and every step's work, stay the lead's.
 
 **Ask first.**
 - Which process, which agent leads it, and which agents help. If no agent leads, stop: this is not for them.
 - Where the lead may write its run files (a folder inside their project that git ignores is the usual choice).
-- A restart of Control Room (config is read once, at start).
+- A restart of Switchboard (config is read once, at start).
 
 ## Setting one up
 
@@ -23,7 +23,7 @@ is one entry for the list below, its `run` is an example run file.
    dashes, at most 40. `name`: the strip's words, at most 40. `dir`: absolute, the folder the run files live in.
    Up to 12 entries; a bad one is dropped silently.
 2. Add `"workflows"` to `addons`. The add-on stays off while `workflows` is unset.
-3. Teach the LEAD agent, in its own instructions (never in Control Room's files), to write the run file. The lead
+3. Teach the LEAD agent, in its own instructions (never in Switchboard's files), to write the run file. The lead
    alone writes it.
 
 ## The run file

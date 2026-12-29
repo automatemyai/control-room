@@ -1,4 +1,4 @@
-# Missive Inbox: the user's inbox and drafts inside Control Room
+# Missive Inbox: the user's inbox and drafts inside Switchboard
 
 For the keeper, never shown to the user. Read `src/keeper/README.md` first: its rules hold here. This guide sits in
 the add-on's own folder because the release check lets Missive's name appear only here.
@@ -18,7 +18,7 @@ setup and no other add-on; the sidebar inside Missive is a separate add-on (`src
 **Ask first.**
 - The token: they make it in Missive and paste it into Settings themselves. It reads their mail, so it is theirs
   to decide.
-- A restart of Control Room (config is read once, at start).
+- A restart of Switchboard (config is read once, at start).
 - The rules, separately, after telling them what the rules section says.
 
 ## What the code expects
@@ -28,7 +28,7 @@ setup and no other add-on; the sidebar inside Missive is a separate add-on (`src
   `addons`, the earlier name wins and the later is off (`src/keeper/config.md`).
 - **The token** (`key.js`): the user's own Missive API token, 16 to 512 characters, pasted in Settings › Missive ›
   "Missive API token…" on the Mac window. The phone page has no such row. A leading "Bearer " is dropped.
-- **Where it is kept:** `missive-api.token` in Control Room's data folder
+- **Where it is kept:** `missive-api.token` in Switchboard's data folder
   (`~/Library/Application Support/Control Room/`), written mode 600. A file that another account can read, or that
   is a link, is refused and the entry says to paste the token again.
 - 🚨 **The token is a secret.** Never read that file, never ask the user to paste the token into the chat, never
@@ -78,7 +78,7 @@ differs.
 **The rules' username** is the name the post carries and every rule matches on. Config `missiveRuleName`:
 `"Switchboard"`, or unset for `"Control Room"` (the app's old name; rules made before the rename say it). The
 dialog shows the one in force. A new setup: set `"missiveRuleName": "Switchboard"` with `missiveRules`, and they
-make the rules with Switchboard. Rules that already say Control Room keep working with the key unset; to change
+make the rules with Switchboard. Rules that already say Switchboard keep working with the key unset; to change
 them, they edit that one word in every rule first (personal and organization), then you set the key and ask for
 the restart, then they press Clear on one thread. Until all three are done the buttons say "Sent, but the thread
 is still in your Inbox."; nothing is lost, and removing the key puts it back.
@@ -92,7 +92,7 @@ Code words are kept like the token: one file per action, `missive-rule-<action>.
    read it back.
 2. Ask for the restart.
 3. Ask the user to make a token in Missive (the app's own words: Settings → API → Create a new token), then open
-   Control Room's Settings › Missive › "Missive API token…", paste it and press Save. Missive's screens were not
+   Switchboard's Settings › Missive › "Missive API token…", paste it and press Save. Missive's screens were not
    walked when this guide was written.
 4. Run the Check below.
 5. Only if they want the buttons: tell them the rules section. With their yes, add the action names they chose to

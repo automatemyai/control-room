@@ -16,7 +16,7 @@ Neither one sends a message, runs a push, or tells an agent to do anything.
 - Whether one of their agents coordinates the others. If none does, stop: neither add-on is for them.
 - Whether their team already works by the flush protocol below. If not, turn on `integrator` only and say plainly
   that the flush view is not for their setup. Never rename their agents, commits or folders to fit it.
-- A restart of Control Room (config is read once, at start).
+- A restart of Switchboard (config is read once, at start).
 
 ## The lead agent (`integrator`)
 
@@ -76,7 +76,7 @@ changes their repo, since nothing here writes.
 - **The phone** (`phone.md`) gets a Flush strip above the agents and a Flush screen with every step and each
   agent's stage.
 - **Lock-screen alerts** (phone only, and only while the user is away from the Mac): "Flush N done", and "Flush N
-  is waiting on you" when an agent in the flush has needed them for 15 minutes with no click in Control Room. Each
+  is waiting on you" when an agent in the flush has needed them for 15 minutes with no click in Switchboard. Each
   has its own switch in Settings › Alerts: "Flush done", "Flush delayed".
 - **The account switch** (`accounts.md`) gains "Switch when the flush ends".
 

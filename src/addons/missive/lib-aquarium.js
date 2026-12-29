@@ -385,7 +385,7 @@ function css({ agents = [], trips = [], sprites = {}, reduced = false, rows = []
       box-shadow:0 0 14px ${r.kind === "hatch" ? "rgba(130,220,245,.8)" : "rgba(255,255,255,.45)"}; animation:${name} 2.4s ease-out 1 both; }
 @keyframes ${name} { from { opacity:.9; transform:scale(.98) } to { opacity:0; transform:translateY(-14px) scale(1.02) } }`; }).join("\n");
   return [
-    "/* Control Room Aquarium */",
+    "/* Switchboard Aquarium */",
     floorRule(sprites), themeBlock("dark", sprites), themeBlock("light", sprites), lightRule(night, dim), causticRule(sprites), school, fish, rowFx,
     reduced ? "html::before, html::after, body::before, body::after, head, head::before, head::after { animation: none !important; }" : "",
   ].filter(Boolean).join("\n");

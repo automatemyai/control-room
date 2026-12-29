@@ -15,7 +15,7 @@ Nothing to set up. Read this when the user asks why an agent's command has no Ru
 
 ## What agents are told
 
-Every agent in a Control Room pane hears one line at its first prompt, again after each clear, and again after each
+Every agent in a Switchboard pane hears one line at its first prompt, again after each clear, and again after each
 compact: put a command alone in a fenced bash block, one command per block, quote any path with a space; inline code
 gets Copy only; and that a run may ask the user for input (end the prompt with `:` or `?`; a secret through
 `read -rs "VAR?<what> (secret): "`, the zsh form: a run is zsh, where `read -p` fails). Config `runHint: false` turns it off (`config.md` for how to change a setting).
@@ -33,4 +33,4 @@ gets Copy only; and that a run may ask the user for input (end the prompt with `
 
 Check its project's own instructions (its `CLAUDE.md`) first: a rule there that says otherwise wins over the line.
 Tell the user what you found. On their yes, add to that file: "To give the user a command to run, put it alone in a
-fenced bash block, one command per block, paths with a space quoted; Control Room shows Run on it." Read it back.
+fenced bash block, one command per block, paths with a space quoted; Switchboard shows Run on it." Read it back.

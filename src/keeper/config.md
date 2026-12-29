@@ -8,11 +8,11 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 - **Read again on every save.** `groupNames`, `compactPrep`, `prompts`, `holdSends`, `fish`, `selfClear`, `leanStart` and `linkAgentMessages` take effect at once,
   and so does a `roster` edit that only renames, re-letters, moves to or from the desk, mutes or reorders existing
   rows. Adding or removing a row, or changing a row's `dir`, `settings` or `env`, needs a restart, as does any other key:
-  Control Room shows "Settings changed" with Restart at the bottom of its sidebar.
-  When the user asked you for the change, you may restart Control Room yourself (quit it and open it again); otherwise
+  Switchboard shows "Settings changed" with Restart at the bottom of its sidebar.
+  When the user asked you for the change, you may restart Switchboard yourself (quit it and open it again); otherwise
   leave the Restart button to them. Open it with `env -u ELECTRON_RUN_AS_NODE open -a "Control Room"`: your shell may
   carry `ELECTRON_RUN_AS_NODE=1`, `open -a` passes it on, and the app then exits at once with no window, while the
-  background restarter, seeing Control Room gone, stops every agent until it is back.
+  background restarter, seeing Switchboard gone, stops every agent until it is back.
 - **A missing or wrong value turns its part off, silently.** It is never guessed and nothing warns. So after every
   change: read the file back, restart, and look for the part.
 - **A file that is not valid JSON counts as empty**: every part goes off at once. Back it up before each edit and
@@ -24,10 +24,10 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | Key | What it is | Unset |
 |---|---|---|
 | `sourceDir` | The source folder (`install.md`). The self-check's signals check starts its throwaway sessions there, because claude trusts that folder. | They start in the installed app's folder, which claude does not trust, and that check fails. |
-| `userName` | Their first name, as agents read it in Control Room's notes to them ("Sam declined this…") and on the phone's passkey. Letters, spaces, `.` `'` `-`; at most 40. | "The user". |
+| `userName` | Their first name, as agents read it in Switchboard's notes to them ("Sam declined this…") and on the phone's passkey. Letters, spaces, `.` `'` `-`; at most 40. | "The user". |
 | `roster` | Their agents, one row each: `{ "key", "name", "letter"?, "desk"?, "muted"? }`. `key` is the agent's tmux window name. | No agents listed. |
 | `tmuxSession` | The tmux session holding the agents' windows (`agents.md`). Letters, digits, `_`, `-`, spaces inside; at most 40. | `cc`. |
-| `keeper` | Your own roster key. You own Control Room's own two robot rows and get their "fix it" asks. | Those rows have no owner. |
+| `keeper` | Your own roster key. You own Switchboard's own two robot rows and get their "fix it" asks. | Those rows have no owner. |
 | `addons` | The add-ons turned on: folder names under `src/addons/`, e.g. `["robots"]`. | None: core runs alone. |
 | `keeperSeen` | The version you last told them what's new in (README § What's new). Only you write it. | You set it to the running version at your next start, saying nothing. |
 
@@ -43,7 +43,7 @@ a JSON object, mode 600, never in any repo. You edit it for them; there is no se
 | `linkAgentMessages` | Agents on this Mac may message agents on a linked Mac, and take theirs (`link.md` › Agents' messages) | `false` = off; unset or `true` = on once a Mac is linked, and only with `link` in `addons`. Needed on both Macs. Takes effect at once, no restart; the user's own switch is in Settings › Macs, or the menu bar icon's menu on a Mac with no window. The old key `linkAgentSends` is ignored. |
 | `phoneDirect` | The phone app served by another Mac of the tailnet may call this Mac itself, so one home-screen app shows every Mac | On by default with a Tailscale `phoneHost` (`mac.example.ts.net`); `false` turns it off. No link needed: a phone paired here from another Mac's app (Add a Mac…) lets that app in until the phone is removed. A phone paired while it is on gets a passkey under the tailnet's name. Read at start. |
 | `deviceRestarter` | The background restarter on a `deviceOnly` Mac (it has no Settings to turn it on in) | `true` = on. Written by that Mac's setup (`link.md`); read only with `deviceOnly`. |
-| `macName` | The line under "Control Room" on the phone's sign-in page | What they call this Mac (`Office Mac`): letters, digits, spaces, `.` `'` `-`; at most 40. Unset = no line. |
+| `macName` | The line under "Switchboard" on the phone's sign-in page | What they call this Mac (`Office Mac`): letters, digits, spaces, `.` `'` `-`; at most 40. Unset = no line. |
 | `updateFeed` | Updates for a copy installed from the disk image (`install.md` › Updates) | The https link of the release list it checks (`https://api.github.com/repos/<owner>/<repo>/releases/latest`). Unset = the one the disk image was built with. |
 | `linkBrowser` | The link router add-on (`linkrouter.md`): the browser links open in on this Mac | One bundle id (`com.google.Chrome`). Unset = Safari. |
 | `browsersDir` | Browser live view | The folder their project's browser launcher registers its browsers in. |
@@ -81,7 +81,7 @@ lower-case letters, digits and dashes is dropped with no line.
 
 ## Other files in `~/.control-room/`
 
-Control Room writes these itself; never edit them: `events/` and `status/` (what the hooks write), the socket files,
+Switchboard writes these itself; never edit them: `events/` and `status/` (what the hooks write), the socket files,
 saved tokens and keys (mode 600: never print one), and its logs. What YOU learn about this user goes in files of your
 own beside them, which updates never touch.
 

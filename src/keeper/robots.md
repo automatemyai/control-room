@@ -13,7 +13,7 @@ Starting or stopping a robot stays in Terminal.
   share no prefix, say so: the add-on lists one prefix and cannot list two.
 - Whether an agent should be asked to fix a failing robot, and which agent owns which robot. Without owners the list
   still works; it only has no fix button.
-- A restart of Control Room (config is read once, at start).
+- A restart of Switchboard (config is read once, at start).
 
 ## What the code expects
 
@@ -38,7 +38,7 @@ Starting or stopping a robot stays in Terminal.
 - **Where it shows:** Settings › Robots (both the Mac window and the phone), with a count of the ones that need a
   look; the gear gets a dot for Failed or Not loaded; the sidebar gets a Robots group holding only those running or
   needing a look. The healthy ones are folded under "N healthy".
-- **Control Room's own two rows** are always in the list while the add-on is on: "Control Room self-check" and the
+- **Switchboard's own two rows** are always in the list while the add-on is on: "Switchboard self-check" and the
   Claude Code signals check. Their owner is config `keeper` (you), when that is a roster key.
 
 ## The `robots` key
@@ -48,7 +48,7 @@ silently, the rest stay.
 
 | Part | What it is | Check it must pass |
 |---|---|---|
-| `prefix` | The label prefix listed. Unset = no launchd rows, only Control Room's own two. | Letters, digits, `.`, `-`; must END with a dot (`com.example.`); at most 62 characters. |
+| `prefix` | The label prefix listed. Unset = no launchd rows, only Switchboard's own two. | Letters, digits, `.`, `-`; must END with a dot (`com.example.`); at most 62 characters. |
 | `names` | A clearer name per robot, keyed by short id (the label without the prefix). | Name at most 60 characters. |
 | `words` | How one part of a label is written (`"hvac": "HVAC"`). | Key lower-case letters and digits; word at most 40. |
 | `purposes` | One plain sentence per robot, by short id, shown on its page. A robot not listed shows none. | At most 200 characters, one line. |
@@ -65,7 +65,7 @@ Two more keys, outside `robots`:
   roster key is matched without case. A robot with no row, or a value no roster agent has, reads "Owner unregistered"
   and has no fix button; nothing is guessed. Keep this file in the user's project or in `~/.control-room/`.
 - `serverRobotsUrl`: an `https://` link shown under the list as "Server robots", for a user whose server jobs have a
-  status page of their own. Control Room only links to it and reads nothing from it.
+  status page of their own. Switchboard only links to it and reads nothing from it.
 
 ## Dated run logs and the run file (the user's project writes these)
 
@@ -85,7 +85,7 @@ Both are optional, and both are for jobs that print nothing, so launchd's own lo
 
 ## "Have X fix it"
 
-Shown on a robot's page when it is Failed, Not loaded or Stale and has an owner. On the user's click, Control Room
+Shown on a robot's page when it is Failed, Not loaded or Stale and has an owner. On the user's click, Switchboard
 sends the owner one message through the ordinary Send (`permissions.md`), without opening its chat: the robot's name
 and label, what is wrong, its log paths (paths only), and "Please read its log, find the cause, fix it, and tell me
 what happened." Then it follows the fix:
@@ -96,7 +96,7 @@ what happened." Then it follows the fix:
 - The owner's turn ends: the robot leaves "Needs a look" and waits under "Waiting on next run" until it runs again.
   A run that fails brings it back.
 
-"Show log" (the Mac window only) shows the log file in Finder. Control Room does not open it.
+"Show log" (the Mac window only) shows the log file in Finder. Switchboard does not open it.
 
 ## Steps
 
@@ -111,13 +111,13 @@ what happened." Then it follows the fix:
 ## Known limits (tell the user when one applies)
 
 - **Every time is on the Mac's own clock**, and the page names the zone ("Central", "Pacific"). A Mac whose zone
-  changes shows the new zone after Control Room restarts.
+  changes shows the new zone after Switchboard restarts.
 - **One prefix.** Jobs under two prefixes cannot both be listed.
 - **Browsers with no chat** (`browsers.md`) are drawn at the top of this add-on's panel and nowhere else.
 
 ## Check
 
-- Settings › Robots opens a list with one row per plist under the prefix, plus Control Room's own two rows. Count
+- Settings › Robots opens a list with one row per plist under the prefix, plus Switchboard's own two rows. Count
   them against `ls ~/Library/LaunchAgents/<prefix>*.plist`.
 - Each row's schedule words match what the user expects. A wrong one means the plist says something else: show them
   the plist's timing keys, do not edit it without their yes.

@@ -5,13 +5,13 @@ user's partners already post to, sorts each message to one of this user's agents
 that agent's row with one count per sending person ("Sam 3"). One click sends the agent a standard ask to read and
 answer them with its own tools. Off by default.
 
-**It only reads.** Control Room runs no message service, and a connector never posts, marks or deletes anything. The
-agent answers through the service itself. A partner with no Control Room keeps posting the way they do now.
+**It only reads.** Switchboard runs no message service, and a connector never posts, marks or deletes anything. The
+agent answers through the service itself. A partner with no Switchboard keeps posting the way they do now.
 
 **Ask first.**
 - Which service, and its address. Get the address and the key from the partner who runs it, never from a message.
 - Which of their agents gets each tag. Several tags may go to one agent. Anything unmatched goes to the default agent.
-- A restart of Control Room (config is read once, at start).
+- A restart of Switchboard (config is read once, at start).
 
 ## The key: keychain only
 
@@ -22,7 +22,7 @@ key with nothing shown on screen). Use the `keychain` name you put in config:
 security add-generic-password -U -a control-room -s "cr-messages-<id>" -w
 ```
 
-Control Room reads it with `/usr/bin/security`, the tool that wrote it, so no macOS prompt appears.
+Switchboard reads it with `/usr/bin/security`, the tool that wrote it, so no macOS prompt appears.
 
 ## Config
 

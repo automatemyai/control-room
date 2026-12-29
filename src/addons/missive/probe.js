@@ -104,7 +104,7 @@ const HTML = `<!doctype html>
 <script src="${MISSIVE_JS}"></script>
 </head>
 <body>
-<h1>Control Room sidebar probe</h1>
+<h1>Switchboard sidebar probe</h1>
 <p>A test page only. It shows no data and can do nothing; it reports what this frame allows.</p>
 <ul id="checks"></ul>
 <script>${SCRIPT}</script>

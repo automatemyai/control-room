@@ -171,7 +171,7 @@ export function macHeading(m, clock) {
 // One linked agent as the line an agent reads. A row of an offline Mac carries no state.
 export const farLine = (r) => `${r.key}@${r.mac} (${r.label})${r.live === null ? "" : r.live ? `: ${r.status || "running"}` : ": not running"}`;
 export const SEND_HINT = 'To message an agent on another Mac: node <source folder>/hooks/cr-send.mjs "<agent>@<Mac>" --file <text file>. A working agent takes it mid-turn; one not running, offline or waiting on the user to answer refuses it at once, and nothing is queued.';
-export const NOT_SHOWN = "Other Macs are not shown: Control Room did not answer on this Mac (it is not running, or linking is not set up here).";
+export const NOT_SHOWN = "Other Macs are not shown: Switchboard did not answer on this Mac (it is not running, or linking is not set up here).";
 export const OFF_HERE = "Other Macs are not shown: agents' messages to other Macs are off on this Mac. Its user turns that on (Settings › Devices).";
 
 export const EXIT = { usage: 1, unreadable: 2, notRunning: 3, unknown: 4, ambiguous: 5, otherMac: 6 };
@@ -255,7 +255,7 @@ async function main(argv, env) {
   const { word, mac } = splitAddress(rest.join(" "));
   if (mac && norm(mac) !== norm(device)) {
     const app = await askApp(env), m = app && (app.macs.find((x) => norm(x.name) === norm(mac)) || app.macs.find((x) => Array.isArray(x.was) && x.was.some((n) => norm(n) === norm(mac)))); // its name now, else one it went by before
-    if (!app || app.off) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). ${app ? "Agents' messages to other Macs are off on this Mac: its user turns that on (Settings › Devices)." : `To message it: hooks/cr-send.mjs "${word}@${mac}", once Control Room runs here with that turned on.`}`);
+    if (!app || app.off) fail(EXIT.otherMac, `${word} is on ${mac}, not this Mac (${device}). ${app ? "Agents' messages to other Macs are off on this Mac: its user turns that on (Settings › Devices)." : `To message it: hooks/cr-send.mjs "${word}@${mac}", once Switchboard runs here with that turned on.`}`);
     if (!m) fail(EXIT.otherMac, `No linked Mac is called ${mac}. This Mac is ${device}; linked: ${app.macs.map((x) => x.name).join(", ") || "none"}.`);
     if (m.gone) fail(EXIT.otherMac, `${m.name} is no longer linked to this Mac.`);
     if (!m.online) fail(EXIT.notRunning, `${m.name} is offline${Number.isFinite(m.lastSeen) ? ` since ${clock(m.lastSeen)}` : ""}. A message to ${word}@${m.name} would be refused, and nothing is queued.`);
@@ -264,7 +264,7 @@ async function main(argv, env) {
     if (!got.length) fail(EXIT.unknown, `No agent on ${m.name} is called "${word}". Its agents: ${far.map((r) => r.key).join(", ") || "none"}.`);
     if (got.length > 1) fail(EXIT.ambiguous, `"${word}" names ${got.length} agents on ${m.name}: ${got.map((r) => `${r.key} (${r.label})`).join(", ")}. Name one by its key.`);
     if (!got[0].live) fail(EXIT.notRunning, `${farLine(got[0])} on ${m.name}. A message to it would be refused.`);
-    print(got[0], `${farLine(got[0])}${m.update ? ` · update Control Room on ${m.name}` : m.updateReady ? ` · update available for ${m.name}` : ""}\nTo message it: node <source folder>/hooks/cr-send.mjs "${got[0].key}@${m.name}" --file <text file>.\n`);
+    print(got[0], `${farLine(got[0])}${m.update ? ` · update Switchboard on ${m.name}` : m.updateReady ? ` · update available for ${m.name}` : ""}\nTo message it: node <source folder>/hooks/cr-send.mjs "${got[0].key}@${m.name}" --file <text file>.\n`);
     return;
   }
   const hit = preferLive(match(rows, word));

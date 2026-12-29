@@ -1,6 +1,6 @@
-# Hooks: letting Control Room see each agent
+# Hooks: letting Switchboard see each agent
 
-For the keeper, never shown to the user. Control Room learns what an agent is doing from Claude Code's own hooks:
+For the keeper, never shown to the user. Switchboard learns what an agent is doing from Claude Code's own hooks:
 small scripts in the source folder's `hooks/` that Claude Code runs on its events. They live in the user's
 `~/.claude/settings.json`, so they cover every Claude Code session on the Mac.
 
@@ -36,7 +36,7 @@ steps: do not wire it.
 3. **Merge `hooks/settings-snippet.json` into it**, with both placeholders filled in. Merge, never replace:
    - `hooks`: for each event in the snippet, ADD its group to that event's list. Keep every group already there.
    - `statusLine`: Claude Code has one. If the user already has a status line, ask before replacing it; if they keep
-     theirs, Control Room shows no context ring or plan usage for their agents.
+     theirs, Switchboard shows no context ring or plan usage for their agents.
    Write the file back as JSON and read it back.
 4. **Add the listening events:** `node scripts/add-listen-hooks.mjs` from the source folder. It backs the file up
    again (it prints the backup's path), adds `cr-hook.mjs` on PermissionRequest, StopFailure, PreCompact, PostCompact,
@@ -51,7 +51,7 @@ steps: do not wire it.
 
 - Until these steps are done the app's sidebar says "Setup isn't finished: Claude Code isn't reporting to this app
   yet." That line goes away on the next self-check after the hooks are in.
-- In Control Room: Settings › Self-check… › Run self-check. "Hook wiring" passes when `cr-hook.mjs` is on all five
+- In Switchboard: Settings › Self-check… › Run self-check. "Hook wiring" passes when `cr-hook.mjs` is on all five
   events of the snippet; the listening events have their own line.
 - While self-clear is on, self-check also has a "Self-clear hook wiring" line: it fails when `cr-context.mjs` is
   missing from `UserPromptSubmit` or `PostToolUse`. A Mac first set up on an early version can lack it, and its
@@ -59,7 +59,7 @@ steps: do not wire it.
   agents pick it up at their next start).
 - "Agent messaging hook wiring" (shown as "can find each other") fails when `cr-message.mjs` is missing from
   PreToolUse for SendMessage or `cr-context.mjs` from UserPromptSubmit: step 4 adds both, with the user's yes.
-- Send any agent a prompt: `~/.control-room/events/events.jsonl` gains lines, and the agent's row in Control Room
+- Send any agent a prompt: `~/.control-room/events/events.jsonl` gains lines, and the agent's row in Switchboard
   shows it working.
 
 ## If the source folder moves
@@ -70,5 +70,5 @@ old path.
 
 ## Removing them
 
-Delete every group whose command names the source folder's `hooks/`, and the `statusLine` if it is Control Room's.
-Nothing else in the file is Control Room's.
+Delete every group whose command names the source folder's `hooks/`, and the `statusLine` if it is Switchboard's.
+Nothing else in the file is Switchboard's.
