@@ -327,10 +327,12 @@ function plan(inp) {
   if (!crUp && power.whenQuit === "stop") mode = now - st.absentSince >= GRACE_MS ? "stop" : "hold";
   else if (power.afterRestart === "wait" && !st.crSeen) mode = "hold";
 
-  const ready = (a) => a.idle && boxOf(a) === "";
+  // a.clearing: its own clear waits on the pane (lib/clearlock.js). Nothing is typed there and it is not restarted until
+  // that is done (a keeper report 2026-12-29: restarted under a held clear, it was cleared and never woken).
+  const ready = (a) => a.idle && !a.clearing && boxOf(a) === "";
   // Restartable: idle, the box empty or one line unchanged since the last tick (kept: typed back after).
   const restartable = (a) => {
-    if (!a.idle) return false;
+    if (!a.idle || a.clearing) return false;
     const b = boxOf(a);
     if (b === "") return true;
     const o = was[a.key];
@@ -464,7 +466,7 @@ function plan(inp) {
         const ev = turns[a.sessionId];
         stopTasks = !!(ev && ev.saidReady) || now - st.bgSince[a.key] >= BG_GRACE_MS;
       } else delete st.bgSince[a.key];
-      if (restartable(a) || stopTasks) {
+      if (restartable(a) || (stopTasks && !a.clearing)) {
         st.tries[a.key] = { to: account, n: t.n + 1 };
         delete st.bgSince[a.key];
         // Cut off by the old account's limit: woken right after (that reset is the old account's).
@@ -478,7 +480,7 @@ function plan(inp) {
       } else if (!t.waitLogged) {
         // Left on the old account this tick: said once per switch, so a skipped agent is never silent in the log
         // (a report 2026-12-14: "the restarter never restarted the keeper, and no log line said it skipped it").
-        log.push(`${a.key}: still on the old account; not restarted yet (${a.idle ? "its box holds unsent text" : "it is busy"})`);
+        log.push(`${a.key}: still on the old account; not restarted yet (${a.clearing ? "its own clear is waiting" : a.idle ? "its box holds unsent text" : "it is busy"})`);
         st.tries[a.key] = { ...t, waitLogged: true };
       }
       continue;

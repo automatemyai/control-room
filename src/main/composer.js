@@ -8,7 +8,7 @@
 // A send that stops partway takes back what its own keys typed, by Backspace alone (never Esc or Ctrl+C, which stop a
 // busy lane's turn), re-reading the box between keys; what it cannot take back it remembers, for "Clear the box".
 
-const { inputBox, tailOurs, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn } = require("../lib/prompt");
+const { inputBox, tailOurs, modeFromScreen, keystrokesFor, dropInvisible, literalKeys, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn, asWords, quitWord, menuPick, picksIt, piecesOf } = require("../lib/prompt");
 const { PaneLocks } = require("./panelock");
 const Button = require("../lib/buttontag");
 const LongMsg = require("../lib/longmsg");
@@ -27,10 +27,6 @@ const LAG_MS = 3000;
 const SETTLE_MS = 300;
 const CLIP_SETTLE_MS = 1000; // a clipped box's visible start, unchanged this long, counts (stillOurs)
 const NOTE_WAIT_MS = 15000;
-// Text ending in an emoji shortcode (":et") leaves Claude Code's emoji menu open, and Enter then picks 🇪🇹 instead of
-// sending (ruled 2026-11-10 10:36 AM CST, lane E). One trailing space closes the menu; Claude Code trims it from
-// the sent message (both measured 2026-11-10 in a scratch pane; Ctrl+J does not pick from the menu).
-const SHORTCODE_END = /:[^\s:]+$/;
 // Taking typed text back: at most this many Backspaces between two reads of the box, never past a line break, each
 // its own key press a few ms apart (a burst could arrive as one paste).
 const ERASE_BATCH = 20, ERASE_PAUSE_MS = 8;
@@ -51,6 +47,7 @@ const BACK_OUT_MAX = 4000, BACK_OUT_BLIND = 3;
 // nothing), and after a resize the box is waited for this long.
 const STD_SIZE = [80, 24], FIT_WAIT_MS = 3000;
 const CLEAR_STOPPED = "Not cleared: its input box changed while clearing. The rest is still there.";
+const QUITS = (w) => `Not sent: "${w}" on its own closes the agent. Add another word and send it again.`;
 const NOT_SUBMITTED = "Not sent: Enter did not take. The text is still in its input box: press Enter in the terminal, or clear the box.";
 const STOP_WAIT_MS = 20000, STOP_PAUSE_MS = 150;
 const NOT_STOPPED = "It didn't stop within 20 seconds of Esc. Nothing was sent. Press Stop again, or Esc in the terminal.";
@@ -374,6 +371,7 @@ class Composer {
   sendText(key, text, opts = {}) {
     const said = dropInvisible(text).replace(/\s+$/, "");
     if (!said.trim()) return Promise.reject(new SendError("Nothing to send."));
+    if (quitWord(said)) return Promise.reject(new SendError(QUITS(said.trim())));
     let body = Button.tag(Button.clean(opts.button), said);
     if (body.length > MAX_TEXT) return Promise.reject(new SendError("Message is too long to type."));
     if (this.saveLong) {
@@ -403,33 +401,45 @@ class Composer {
       // its last 13 characters (2026-11-05 8:06 AM CST, lane A); a real paste is fenced as <pasted_content> and the
       // lane is told to distrust it, which the user's own words must never be.
       let typed = ""; // what our keys have put in the box so far
-      const pieces = [];
-      const steps = keystrokesFor(body);
-      if (SHORTCODE_END.test(body)) steps[steps.length - 1].literal += " ";
-      for (const step of steps) {
-        if (!step.literal) { pieces.push({ key: step.key, adds: "\n" }); continue; }
-        for (let i = 0; i < step.literal.length; i += TYPE_CHUNK) pieces.push({ literal: step.literal.slice(i, i + TYPE_CHUNK) });
-      }
       const stop = async (why) => {
         const r = await this.erase(key, typed, view.cap, view.width).catch(() => ({ cleared: false, ours: false }));
         throw new SendError((why === "prompt" ? PROMPT_OPENED : why === "lost" ? START_LOST : BOX_CHANGED) + (r.cleared ? "" : LEFT_IN_BOX), { clearable: !r.cleared && r.ours });
       };
-      for (let n = 0; n < pieces.length; n++) {
-        if (n > 0) {
-          const why = await this.stillOurs(key, typed, view);
-          if (why) await stop(why);
+      const type = async (words) => {
+        const pieces = [];
+        for (const step of keystrokesFor(words)) {
+          if (!step.literal) { pieces.push({ key: step.key, adds: "\n" }); continue; }
+          for (const literal of piecesOf(step.literal, TYPE_CHUNK)) pieces.push({ literal });
         }
-        const p = pieces[n];
-        // Recorded before the key goes: a key that reaches the box always has its record (erase / clearBox).
-        if (p.key) { this.ours.set(key, typed + p.adds); await this.run(["send-keys", "-t", t, p.key]); typed += p.adds; continue; }
-        this.ours.set(key, typed + p.literal);
-        for (const args of literalKeys(t, p.literal)) await this.run(args);
-        typed += p.literal;
-        if (n + 1 < pieces.length && pieces[n + 1].literal) await this.sleep(TYPE_PAUSE_MS);
+        for (let n = 0; n < pieces.length; n++) {
+          if (n > 0) {
+            const why = await this.stillOurs(key, typed, view);
+            if (why) await stop(why);
+          }
+          const p = pieces[n];
+          // Recorded before the key goes: a key that reaches the box always has its record (erase / clearBox).
+          if (p.key) { this.ours.set(key, typed + p.adds); await this.run(["send-keys", "-t", t, p.key]); typed += p.adds; continue; }
+          this.ours.set(key, typed + p.literal);
+          for (const args of literalKeys(t, p.literal)) await this.run(args);
+          typed += p.literal;
+          if (n + 1 < pieces.length && pieces[n + 1].literal) await this.sleep(TYPE_PAUSE_MS);
+        }
+        await this.sleep(150);
+        const why = await this.stillOurs(key, typed, view);
+        if (why) await stop(why);
+      };
+      await type(asWords(body));
+      // A lone /word no command is named by: Enter would run the menu's nearest one ("/compac" → /compact). Taken back and
+      // typed as words instead.
+      let words = false;
+      if (/^\/\S+$/.test(body)) {
+        const pick = menuPick((await this.box(key)).screen);
+        if (pick !== null && !picksIt(pick, body)) {
+          if (!(await this.erase(key, typed, view.cap, view.width)).cleared) throw new SendError(BOX_CHANGED + LEFT_IN_BOX, { clearable: true });
+          typed = ""; words = true;
+          await type(asWords(body, { command: false }));
+        }
       }
-      await this.sleep(150);
-      const why = await this.stillOurs(key, typed, view);
-      if (why) await stop(why);
       await this.run(["send-keys", "-t", t, "Enter"]);
       // Enter can be swallowed (F, 11:12 AM CST: a long message drawn as sent stayed in the box). Sent = the box
       // empties or leaves the screen; still our text after SUBMIT_WAIT_MS = not sent, kept clearable.
@@ -442,7 +452,7 @@ class Composer {
         await this.sleep(DRAW_PAUSE_MS);
       }
       this.ours.delete(key);
-      return { ok: true };
+      return { ok: true, ...(words ? { words: true } : {}) };
     }, opts.note ? "note" : opts.agent ? "agent" : "send");
   }
 

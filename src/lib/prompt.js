@@ -46,6 +46,7 @@ const isTopRule = (p) => /^\s*─{4,}/.test(p);
 const IMAGE_CHIP = /\[Image#\d+\]/g; // whitespace already gone from what it is matched against
 const SCROLLED_TOP = /^\s*─+\s*↑\s*\d+\s+more\b.*─\s*$/, SCROLLED_END = /^\s*─+\s*↓\s*\d+\s+more\b.*─\s*$/;
 
+const MENU_ROW = /^\s+❯\s/;
 const CARD_ROWS = 8, DIGIT_CARD = /\b\d\s+to\s+\S+.*·.*\b\d\s+to\s+\S+/;
 // The keys line of a framed card, read from its inner lines joined (the line wraps on an 80-column pane): two or more
 // "<digit or Esc> to <word>" joined by "·". 2.1.322's first state (H's pane 2026-12-04 10:03 PM CST):
@@ -125,6 +126,9 @@ function inputBox(screen) {
   let i = -1, s = -1, passed = false;
   for (let k = p.length - 1; k >= 0; k--) {
     if (SCROLLED_TOP.test(p[k])) { s = k; break; }
+    // A menu under the box (2.1.358, measured 2026-12-29: "/", "@a", ":smile") marks its picked row "  ❯ /compact …", indented,
+    // right under the box's bottom rule at the pane's edge. Read as the box, it stopped every /command typed. Not the box: go on up.
+    if (k >= 1 && MENU_ROW.test(p[k]) && isFullRule(p[k - 1]) && !/^\s/.test(p[k - 1])) { k--; continue; }
     if (p[k].trimStart().startsWith("❯")) {
       if (i < 0) i = k;
       if (k >= 1 && (isTopRule(p[k - 1]) || SCROLLED_TOP.test(p[k - 1]))) { i = k; break; }
@@ -178,6 +182,7 @@ function tailOurs(screen, text) {
   if (j < 1) return null;
   let got = "", best = null;
   for (let k = j - 1; k >= 0 && !edgeRule(p[k]); k--) {
+    if (/^!/.test(p[k])) return null; // the box in shell mode ("! echo hi"): Enter would RUN it, so it is never ours to send
     const next = p[k].replace(/\s+/g, "") + got;
     if (!sq.endsWith(next)) break;
     got = next;
@@ -294,6 +299,54 @@ function modeFromScreen(screen) {
 const INVISIBLE = /(?!\u200d)\p{Cf}/gu;
 function dropInvisible(text) { return String(text ?? "").replace(INVISIBLE, "").normalize("NFC"); }
 
+// What to type so that Enter sends `body` as his words (all measured on Claude Code 2.1.358, 2026-12-29, a scratch pane):
+// - "!" first turns the box into a shell line and Enter RUNS it; with one space before it, it arrives as words.
+// - "?" alone toggles the shortcuts help and never reaches the box; "? " in one burst is text.
+// - "/" alone opens the command menu, whose top command Enter would run; " /" is text.
+// - text ending in "@name" or ":word" leaves a menu open, and Enter picks from it; a trailing space closes it.
+// - "see /co" draws a grey guess into the box ("/copy"), so the box never matches; a trailing space removes it.
+// - a last "\\" makes Enter a new line; a trailing space ends that.
+// Claude Code trims the trailing space. A lone /command goes untouched: its menu is how it runs (menuPick).
+const LONE_COMMAND = /^\/[A-Za-z][\w:-]*$/;
+const MENU_END = /(?:^|\s)@\S*$|:[^\s:]+$|\\$/, GUESS_END = /(?:^|\s)\/[\w:-]*$/;
+function asWords(body, { command = true } = {}) {
+  const t = String(body ?? "");
+  if (command && LONE_COMMAND.test(t)) return t;
+  const lines = t.split("\n"), last = lines.length - 1;
+  const isCmd = command && /^\/[A-Za-z]/.test(t);
+  const out = lines.map((l, n) => ((n === 0 && l === "?") || (GUESS_END.test(l) && !(n === 0 && isCmd)) || (n === last && MENU_END.test(l)) ? l + " " : l)).join("\n");
+  return /^!/.test(t) || lines[0] === "/" || (!command && t.startsWith("/")) ? " " + out : out;
+}
+// A message that is only one of these closes Claude Code, a space before it or not ("exit" measured 2026-12-29; the rest
+// are its other quit words, not tried). Any case: a phone capitalizes the first letter.
+const QUIT_WORD = /^(?:exit|quit|:q!?|:wq!?)$/i;
+const quitWord = (text) => QUIT_WORD.test(String(text ?? "").trim());
+
+// The command Enter would run from the menu under the box, when the box holds a lone /word: → its row's text, "" when the menu
+// says no command matches (Enter then only prints "Unknown command"), or null (no menu).
+function menuPick(screen) {
+  const p = String(screen ?? "").split("\n").map(plain);
+  for (let k = p.length - 1; k >= 1; k--) if (MENU_ROW.test(p[k]) && isFullRule(p[k - 1]) && !/^\s/.test(p[k - 1])) return p[k].replace(/^\s+❯\s+/, "").trim();
+    else if (/^\s+No commands match "/.test(p[k]) && isFullRule(p[k - 1])) return "";
+  return null;
+}
+// Is that row the command he typed (its name, or an alias in brackets: "/usage (cost)")?
+function picksIt(row, word) {
+  const w = String(word).replace(/^\//, "").toLowerCase(), m = /^\/(\S+)(?:\s+\(([^)]*)\))?/.exec(String(row ?? ""));
+  return !!m && (m[1].toLowerCase() === w || (m[2] || "").toLowerCase().split(/[,\s]+/).includes(w));
+}
+
+// One line cut into pieces of at most `max` characters, never inside a word that opens a menu or a guess while it is half typed.
+function piecesOf(line, max) {
+  const out = [];
+  for (let i = 0; i < line.length;) {
+    let end = Math.min(i + max, line.length);
+    if (end < line.length && !/\s/.test(line[end])) { const m = /\s[@/:]\S*$/.exec(line.slice(i, end)); if (m) end = i + m.index + 1; }
+    out.push(line.slice(i, end)); i = end;
+  }
+  return out;
+}
+
 function keystrokesFor(text) {
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
   const steps = [];
@@ -317,4 +370,4 @@ function literalKeys(target, s) {
 // two-line message typed outside the composer (a wake, the restarter's line). No Enter at the end.
 const typeKeys = (target, text) => keystrokesFor(text).flatMap((s) => (s.key ? [["send-keys", "-t", target, s.key]] : literalKeys(target, s.literal)));
 
-module.exports = { inputBox, tailOurs, digitCard, modeFromScreen, keystrokesFor, typeKeys, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn };
+module.exports = { inputBox, tailOurs, digitCard, modeFromScreen, keystrokesFor, typeKeys, dropInvisible, literalKeys, plain, boxCap, mayScroll, rowsAtLeast, ourPart, wholeIn, asWords, quitWord, menuPick, picksIt, piecesOf };

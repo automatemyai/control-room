@@ -650,5 +650,66 @@ test("a box that holds a pasted dialog and reads as no box is still ours: the se
   // A box scrolled past its cap drawn with no ❯ and no count: prompt.js inputBox finds no box (the quoted ❯ 1. Yes).
   s.run = async (args) => { const out = await run(args); return args[0] === "capture-pane" && s.typed.split("\n").length > 7 ? out.replace(/\x1b\[39m❯\s/u, "  ") : out; };
   await make(s).sendText("A", msg);
-  assert.deepEqual(s.submitted, [msg]);
+  assert.deepEqual(s.submitted, [msg + " "]); // the space Claude Code trims (prompt.js asWords)
+});
+
+// The box as Claude Code 2.1.358 answers these first characters (measured 2026-12-29 on a scratch pane): "?" alone toggles
+// the help and types nothing, "!" first makes it a shell line, a lone /word opens the command menu with "  ❯" on its top row.
+function liveBox(commands = ["/compact", "/copy", "/usage (cost)"]) {
+  const s = fakeTmux(), run = s.run;
+  s.ran = [];
+  s.run = async (args) => {
+    if (args[0] === "send-keys" && args.includes("-l") && s.typed === "" && args[args.length - 1] === "?") return "";
+    if (args[0] === "capture-pane" && s.typed.startsWith("!")) return [RULE, "! " + s.typed.slice(1), RULE, "  ! for shell mode"].join("\n");
+    const near = /^\/\S*$/.test(s.typed) ? commands.filter((c) => c.includes(s.typed.slice(1))) : [];
+    if (args[0] === "capture-pane" && near.length) return [RULE, "\x1b[39m❯ " + s.typed, RULE, ...near.map((c, i) => `  ${i ? " " : "❯"} ${c}      What it does`)].join("\n");
+    if (args[0] === "capture-pane" && /^\/[a-z]+$/.test(s.typed)) return [RULE, "\x1b[39m❯ " + s.typed, RULE, `  No commands match "${s.typed}"`].join("\n");
+    if (args[0] === "send-keys" && args[args.length - 1] === "Enter") {
+      if (s.typed.startsWith("!")) { s.ran.push(s.typed); s.typed = ""; return ""; }
+      if (near.length) { s.ran.push(near[0]); s.typed = ""; return ""; }
+    }
+    return run(args);
+  };
+  return s;
+}
+
+test("any message arrives as his words: ?, !, /, @, a backslash (his 2026-12-29: \"?\" did not send)", async () => {
+  const want = { "?": "? ", "??": "??", "? why": "? why", "?\nmore": "? \nmore", "!": " !", "!rm x": " !rm x", "/": " / ", "hey @a": "hey @a ", "@": "@ ", "ends in \\": "ends in \\ ",
+    "see /co": "see /co ", "see /co\nmore": "see /co \nmore", "#": "#", "&": "&", "1": "1", "y": "y", ".": ".", "👍": "👍", "/Users/x/a.txt look": "/Users/x/a.txt look" };
+  for (const [text, typed] of Object.entries(want)) {
+    const s = liveBox();
+    await make(s).sendText("E", text);
+    assert.deepEqual([s.submitted, s.ran], [[typed], []], JSON.stringify(text));
+  }
+});
+
+test("a lone /command runs from its menu; a /word no command has is typed as words, never the nearest command", async () => {
+  for (const [text, ran] of [["/compact", "/compact"], ["/cost", "/usage (cost)"]]) {
+    const s = liveBox();
+    assert.deepEqual(await make(s).sendText("E", text), { ok: true });
+    assert.deepEqual([s.submitted, s.ran], [[], [ran]]);
+  }
+  for (const w of ["/compac", "/zzz"]) {
+    const s = liveBox();
+    assert.deepEqual(await make(s).sendText("E", w), { ok: true, words: true });
+    assert.deepEqual([s.submitted, s.ran], [[` ${w} `], []]);
+  }
+});
+
+test("a box already in shell mode is never sent to", async () => {
+  const s = liveBox();
+  s.typed = "!";
+  await assert.rejects(make(s).sendText("E", "echo hi"));
+  assert.deepEqual([s.submitted, s.ran, keysSent(s).length], [[], [], 0]);
+});
+
+test("a message that is only a quit word is refused in plain words, no key pressed", async () => {
+  for (const w of ["exit", "Exit", " quit ", ":q", ":wq!"]) {
+    const s = fakeTmux();
+    await assert.rejects(make(s).sendText("E", w), (e) => /^Not sent: ".+" on its own closes the agent\. Add another word/.test(e.message) && !e.clearable);
+    assert.equal(s.calls.length, 0);
+  }
+  const s = fakeTmux();
+  await make(s).sendText("E", "exit the lease");
+  assert.deepEqual(s.submitted, ["exit the lease"]);
 });

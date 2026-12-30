@@ -8,7 +8,8 @@
 // STARTED (exit 0). The detached run waits until the agent is idle with an empty input box, types /clear, confirms the
 // pane's session changed, and types the wake line unless the note says CURRENT TASK: none or the user already wrote.
 // When the user's last message was this final turn's (userWaiting) it wakes even an idle note, with REPLY_WAKE_LINE.
-// If the user writes after the start it holds until the note is re-saved (--yes: they just said yes). One run per pane.
+// If the user writes after the start it holds until the note is re-saved (--yes: they just said yes), and tells the agent
+// so once it goes idle. One run per pane.
 // Its result line goes to ~/.control-room/selfclear/run-<pane>.log. The Clear button runs it with CR_CLEAR_CHILD=1 and
 // no TMUX_PANE, in the foreground: then its last line is the result (CLEARED … | SKIP <why> | TIMEOUT …).
 // The agent's name is its tmux window's name; its note is ~/.control-room/handoff/<name>.md, or the pattern of the
@@ -172,7 +173,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
   };
   // Every minute it waits, the run logs why; once the agent has sat idle giveUpMs without the clear going through, it
   // gives up and tells the agent (a run that waited silently forever: a report, 2026-12-11).
-  let fresh = null, sentIso = "", waiting = false;
+  let fresh = null, sentIso = "", waiting = false, toldFor = null;
   for (let attempt = 1; attempt <= 2 && !fresh; attempt++) {
   let idleSince = 0, saidAt = Date.now();
   for (;; await sleep(1500)) {
@@ -183,6 +184,10 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
     if (sw === "follow") {
       console.log(`${stamp()} FOLLOW ${pane}: the start matched pid ${r0.pid} session ${sid}; the pane's Claude Code is pid ${r.pid} session ${r.sessionId}`);
       r0 = r; sid = r.sessionId; transcript = transcriptOf(r);
+    }
+    if (sw === "restarted") {
+      console.log(`${stamp()} RESTARTED ${pane}: pid ${r0.pid} -> ${r.pid}, same session ${sid}`);
+      r0 = r;
     }
     const { note, noteMs } = noteCheck(agent, r0);
     const why = S.clearRefusal({ agent, note, lastClearMs: agent && (readJson(stateFile(agent)) || {}).at, noteMs });
@@ -206,6 +211,19 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
     if (Date.now() - saidAt >= 60_000) {
       saidAt = Date.now();
       console.log(`${stamp()} WAITING ${pane}: ${wait} (status ${r ? r.status : "none"}, session ${sid}${idleSince ? `, idle since ${new Date(idleSince).toISOString()}` : ""})`);
+    }
+    // Held, and the agent sits idle not knowing it: say so in the pane, once per message of the user's.
+    if (!flushWait && S.tellHeld({ held, lastHumanMs, toldFor, idleSince, now: Date.now() })) {
+      let screen = "";
+      try { screen = screenOf(pane); } catch {}
+      if (S.inputEmpty(screen)) {
+        toldFor = lastHumanMs;
+        const typedIso = new Date(Date.now() - 2000).toISOString();
+        const how = await typeSure(pane, S.crHeldLine(), () => S.promptSince(events(), sid, typedIso));
+        console.log(`${stamp()} HELD ${pane}: told the agent to re-save its note (${how})`);
+        idleSince = 0;
+        continue;
+      }
     }
     if (idleSince && Date.now() - idleSince >= giveUpMs) return tell(`gave up after ${Math.round(giveUpMs / 60000)} min with you idle and the clear still waiting (${wait})`);
   }
@@ -231,6 +249,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
     const r = record(pane, r0.pid);
     let screen = "";
     try { screen = screenOf(pane); } catch {}
+    if (r && r.pid !== r0.pid && r.sessionId === fresh) { console.log(`${stamp()} RESTARTED ${pane}: pid ${r0.pid} -> ${r.pid} before its wake`); r0 = r; }
     const atPrompt = r && (r.status === "idle" || r.status === "shell" || (r.status === "busy" && S.noPromptSince(events(), fresh, sentIso)));
     if (S.heSpokeSince(events(), fresh, sentIso)) return console.log(`CLEARED ${agent} ${sid} -> ${fresh} (user already spoke, not woken)`), 0;
     if (r && r.pid === r0.pid && atPrompt && S.inputEmpty(screen)) {

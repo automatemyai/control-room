@@ -1599,7 +1599,9 @@ app.whenReady().then(async () => {
     leadTurnAt: (lead) => { const l = String(lead || "").toLowerCase(), a = l && AGENTS.find((x) => String(x.key).toLowerCase() === l || String(x.name || "").toLowerCase() === l);
       return (a && records[a.key] && records[a.key].lastStop && records[a.key].lastStop.at) || null; } });
   // The dev snapshot gets fake counts and never touches the network.
-  mailWatch = DeskAddon && DeskAddon.createMailWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
+  mailWatch = DeskAddon && DeskAddon.createMailWatch({ onChange: schedulePush,
+    looking: () => !nobodyLooking() && ((!!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()) || !!(phone && phone.watching())),
+    fake: !!devSnapshot.snapshotMode() });
   weatherWatch = createWeatherWatch({ onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
   connectorsWatch = createConnectorsWatch({ sessions: () => [...sessionInfo], onChange: schedulePush, fake: !!devSnapshot.snapshotMode() });
   chat = createChatTools({ keys: AGENTS.map((a) => a.key), itemsOf: chatItems,
@@ -1762,7 +1764,7 @@ app.whenReady().then(async () => {
           const pathEnv = require("../lib/onboard").agentPath({ claude, home: os.homedir(), envPath: process.env.PATH });
           const deps = { tmux: (args) => runTmux(args, { path: pathEnv }), now: Date.now, sleep: (ms) => new Promise((res) => setTimeout(res, ms)) };
           (claude ? paneLocks.with(key, "model", async () => {
-            if (!lane.pane || !(await CA.boxClear(deps, lane.pane))) throw new Error(WAIT);
+            if (!lane.pane || require("../lib/clearlock").waitingClear(path.join(crHome(), "selfclear"), lane.pane) || !(await CA.boxClear(deps, lane.pane))) throw new Error(WAIT);
             // Remote Control (SPEC "Remote Control"): the user's choice, else kept when this session has a link.
             let linked = false;
             try { linked = !!JSON.parse(await fs.promises.readFile(path.join(SESSIONS_DIR, `${(sessionInfo.get(key) || {}).pid}.json`), "utf8")).bridgeSessionId; } catch { linked = false; }
@@ -2049,7 +2051,8 @@ app.whenReady().then(async () => {
               log(key, "its pause ask never showed in its chat; asking again");
               asked = 0;
             }
-            const laneIdle = laneIdleNow(key), known = isRunning(key) && paneOfKey(key) === pane && !!s.pid;
+            const clearing = !!require("../lib/clearlock").waitingClear(path.join(crHome(), "selfclear"), pane); // its own clear waits: not idle yet, nothing typed
+            const laneIdle = laneIdleNow(key) && !clearing, known = isRunning(key) && paneOfKey(key) === pane && !!s.pid;
             const ready = asked > 0 && laneIdle && UQ.readyAfter(t ? t.items : null, asked);
             const idle = laneIdle && (!(bg > 0) || ready);
             if (!idle) idleFrom.delete(pane); else if (!idleFrom.has(pane)) idleFrom.set(pane, Date.now());
@@ -2325,7 +2328,7 @@ app.whenReady().then(async () => {
   if (!devSnapshot.snapshotMode()) setInterval(() => { try { actionsApi && actionsApi.wrapClears(); } catch (e) { console.error("wrap-clear:", e && e.message); } }, 2000);
   // The Clear button's wait, kept here so no page has to stay awake for it (actions.js clearHoldTick).
   if (!devSnapshot.snapshotMode()) setInterval(() => { try { actionsApi && actionsApi.clearHoldTick(); } catch (e) { console.error("clear-hold:", e && e.message); } }, 1000);
-  // Checked every 5 s; it reads at most once a minute, or at once when the window gains focus.
+  // Checked every 5 s; it reads at most once a minute and only while someone can see a chip, or at once when the window gains focus.
   if (mailWatch) { mailWatch.poll(); setInterval(() => mailWatch.poll(), 5000); }
   if (outside) { outside.poll(); setInterval(() => outside.poll(), 5000); }
   weatherWatch.poll();

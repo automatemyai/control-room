@@ -27,6 +27,7 @@ const { limitOfRow } = require("../lib/limits");
 const { loggedInOf } = require("../lib/signalcheck");
 const TEAM = require("../addons/integrator/main");
 const TN = require("../lib/tailnet");
+const { waitingClear } = require("../lib/clearlock");
 
 const HOME = os.homedir();
 const DIR = path.join(crHome(HOME), "restarter");
@@ -224,6 +225,7 @@ async function readMac(d) {
     const scr = String(await tmux(["capture-pane", "-p", "-e", "-t", p.paneId]).catch(() => ""));
     const ib = inputBox(scr), box = boxOf(ib), flat = scr.replace(ANSI, "");
     live.push({ key, pane: p.paneId, pid: s.pid, sessionId: s.sessionId, cwd: s.cwd, name: s.name || "", rc, idle, box, age,
+      ...(waitingClear(path.join(crHome(HOME), "selfclear"), p.paneId) ? { clearing: true } : {}),
       ...(ib.found && !ib.card && !ib.empty ? { hasText: true } : {}), ...(R.isOwnLine(wholeTyped(ib), R.ownLines(d.team)) ? { own: true } : {}),
       bgOnly: !idle && bgOnlyScreen(flat, box), login: LOGIN_DONE.test(flat), moved: /belongs to another account/.test(flat) ? parseDialog(scr) : null, consent: R.consentOf(flat), notice: R.limitNotice(flat), ...(await driftOf(d, key, s)) });
   }

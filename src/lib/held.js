@@ -122,10 +122,11 @@ function fromStore(raw) {
   try { return toStore(JSON.parse(raw)).filter((h) => !TYPO_CARD(h)); } catch { return []; }
 }
 // A send that went out drops the red "Not sent" card of the same text: it has been sent (the second, "anyway" send of an
-// unknown /word left its first card behind for good).
+// unknown /word left its first card behind for good). A bare /word's typo card goes with ANY later send: he typed the
+// right one instead ("/claer" stayed under the Assistant's chat after his /clear, 2026-12-30 10:48 AM CST).
 function sentDrop(list, text) {
   const all = Array.isArray(list) ? list : [], t = String(text || "").trim();
-  return all.filter((h) => !(h && h.failed && String(h.text || "").trim() === t));
+  return all.filter((h) => !(h && h.failed && (String(h.text || "").trim() === t || TYPO_CARD(h))));
 }
 
 const api = { cancel, turnBegan, mayPush, sendNow, putBack, restore, compactCancelNote, holdKind, mayFlush, backOnline, toStore, fromStore, sentDrop, ALREADY };

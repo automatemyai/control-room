@@ -163,8 +163,8 @@ function registerActions(deps) {
       const unknown = again && !button;
       // His answer to a question asked before the lane's latest clear carries Switchboard's first line naming it (lib/clearask.js).
       const out = button || !deps.chatItems ? t : ClearAsk.withAsk(t, deps.chatItems(key), Central.time, Central.label);
-      await composer.sendText(key, out, button ? { button } : {}); sentByHim(key);
-      if (!holdClear && !holdCompact) return unknown ? { unknown: true } : {};
+      const went = await composer.sendText(key, out, button ? { button } : {}); sentByHim(key);
+      if (!holdClear && !holdCompact) return unknown && !(went && went.words) ? { unknown: true } : {};
       holds[key] = { note: t, after, at: Date.now(), ...(holdCompact ? { word: "compact" } : {}) }; saveHolds(); sayClear(key, "");
       return { held: true };
     }),

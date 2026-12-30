@@ -429,7 +429,7 @@ async function flushHeld(k) {
   if (r.ok) {
     const at = Date.now();
     const macSince = rec(k).since || 0; // the Mac's clock too: a phone ahead of its Mac never saw the next turn begin
-    held[k] = (held[k] || []).filter((h) => !going.has(h.id)).map((h) => ({ ...h, after: Math.max(h.after || 0, at),
+    held[k] = CRHeld.sentDrop((held[k] || []).filter((h) => !going.has(h.id)), text).map((h) => ({ ...h, after: Math.max(h.after || 0, at),
       ...(macSince > 0 ? { sinceAt: Math.max(h.sinceAt || 0, macSince) } : {}) }));
     if (!r.unknown) addPending(k, text, sentAt, button); // an unknown /word never lands (actions.js)
     renderLog(k, { forceBottom: true });

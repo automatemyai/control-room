@@ -69,7 +69,7 @@ function contextTokens(lines) {
 
 // Switchboard's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
 // WAKE_LINE —, a refusal) and the button tag before them; tagged ("[Cleared] …", 12-16) or the untagged lines before.
-const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[(?:Control Room|Switchboard) · [^\]\n]*\])\s*\n\s*)?(\[(?:Control Room|Switchboard) · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
+const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[(?:Control Room|Switchboard) · [^\]\n]*\])\s*\n\s*)?(\[(?:Control Room|Switchboard) · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Clear held|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 
@@ -275,6 +275,16 @@ function clearRefusal({ agent, note, lastClearMs, noteMs = 0 }) {
 const refusedLine = (why) => `[Clear refused] ${why}. Fix it and run the clear again.`;
 // The same refusal as hooks/cr-clear.mjs types it: the label line, then the words (his 12-17).
 const crRefusedLine = (why) => `[Switchboard · automatic: Clear refused]\n${why}. Fix it and run the clear again.`;
+// The user wrote after the clear started and the agent's note is older: said in that message's own turn (cr-context.mjs),
+// and typed once by the waiting run if the agent goes idle without a newer note (cr-clear.mjs). Before it, only the run's
+// log knew, and an agent told the user its clear would run by itself (a keeper report 2026-12-29).
+const HELD_HOW = "answer them if you haven't, re-save your handoff note (even if nothing changed), then end your turn; the clear goes then. If they told you not to clear, leave the note as it is.";
+const crHeldLine = () => `[Switchboard · automatic: Clear held]\nThe user wrote after your clear started, so it is waiting for a newer handoff note: ${HELD_HOW}`;
+const heldAdvice = (notePath) => `Your self-clear is waiting on this pane, and this message now holds it: ${HELD_HOW} The note: \`${notePath}\`. Don't start another clear.`;
+// Tell it now? Held on a message it was not told about yet, and quiet for HELD_TELL_MS (never in the instant between the
+// user's message and the turn it starts).
+const HELD_TELL_MS = 4000;
+const tellHeld = ({ held, lastHumanMs, toldFor, idleSince, now }) => Boolean(held && idleSince) && lastHumanMs !== toldFor && now - idleSince >= HELD_TELL_MS;
 // A typed /clear that never ran twice (a new turn began as it landed: a peer message, the user's own input).
 const TIMEOUT_WHY = "the typed /clear never ran twice (a new turn began as it landed); re-save your note";
 // Said at launch when a plain clear starts while a flush runs (hooks/cr-clear.mjs).
@@ -293,8 +303,11 @@ const alreadyLine = (pid, held) => `SKIP a clear is already waiting on this pane
 // (a clear or resume it did not type) → "stop". Another process: the start matched a different Claude Code naming the
 // pane (one a command in it ran) → "follow" the pane's own; the note check then judges the followed session. The run
 // keeps the process it started on while that lives (`paneOwner` keepPid), so a follow means that process is gone.
+// Another process on the SAME session: the agent was restarted under the run → "restarted", and the run holds the new
+// process (a keeper report 2026-12-29: it kept the dead one, cleared, and never woke the agent).
 function sessionSwitch(r0, r) {
-  if (!r0 || !r || r.sessionId === r0.sessionId) return null;
+  if (!r0 || !r) return null;
+  if (r.sessionId === r0.sessionId) return r.pid === r0.pid ? null : "restarted";
   return r.pid === r0.pid ? "stop" : "follow";
 }
 
@@ -460,6 +473,6 @@ module.exports = {
   steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
   DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, crWakeLine, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, boxRows, holdsOwn, boxKind, promptSince, clearRefusal, refusedLine, crRefusedLine, heldForNote, alreadyLine, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
+  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, boxRows, holdsOwn, boxKind, promptSince, clearRefusal, refusedLine, crRefusedLine, crHeldLine, heldAdvice, tellHeld, HELD_TELL_MS, heldForNote, alreadyLine, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

@@ -179,6 +179,7 @@ async function runClear(k) {
   if (!r) return;
   if (!r.ok) { ringSay(k, "Not cleared: " + r.error); return; }
   addPending(k, note, Date.now(), button);
+  held[k] = CRHeld.sentDrop(held[k], note); // a "/claer" card goes: he clicked Clear instead
   if (!r.held) (held[k] ||= []).push({ text: "/clear", after, note, clear: true, sinceAt: rec(k).since || 0 });
   ringSay(k, "");
   renderLog(k, { forceBottom: true });

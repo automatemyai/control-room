@@ -36,6 +36,9 @@ const KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 const CLEANUP_MS = 15 * 60 * 1000;
 const WAIT_MS = 2 * 60 * 1000;
 const MAX_REPLY = 200;
+const SCRUB_MS = 250; // how often a run's log is checked for a hidden answer that was printed back
+const SCRUB_TAIL_MS = 1000; // and for how long after its end (the log pipe may still be writing)
+const MIN_MASK = 4; // a shorter answer ("y", "no") is not masked: it would blank ordinary output
 
 // The window's only program. $1 the command file, $2 the exit file, $3 the go flag (log pipe ready), $4 the lane's pane
 // on the cc server ("" when unknown). The command runs as if in the lane's pane: TMUX_PANE is the lane's and TMUX is
@@ -163,10 +166,11 @@ function parseRecord(text) {
   const out = { id: r.id, key: r.key, lane: typeof r.lane === "string" ? r.lane : r.key, cwd: r.cwd, startedAt: r.startedAt,
     head: typeof r.head === "string" ? r.head.slice(0, 300) : "" };
   if (Array.isArray(r.steps) && r.steps.length >= 2 && r.steps.length <= MAX_STEPS && r.steps.every((c) => typeof c === "string")) out.steps = r.steps;
-  for (const k of ["endedAt", "seenAttachedAt"]) if (Number.isFinite(r[k])) out[k] = r[k];
+  for (const k of ["endedAt", "seenAttachedAt", "answerAt"]) if (Number.isFinite(r[k])) out[k] = r[k];
+  if (r.leaked === true) out.leaked = true;
   return out;
 }
-const RECORD_KEYS = ["id", "key", "lane", "cwd", "startedAt", "head", "steps", "endedAt", "seenAttachedAt"];
+const RECORD_KEYS = ["id", "key", "lane", "cwd", "startedAt", "head", "steps", "endedAt", "seenAttachedAt", "answerAt", "leaked"];
 const recordJson = (rec) => JSON.stringify(Object.fromEntries(RECORD_KEYS.filter((k) => rec[k] !== undefined).map((k) => [k, rec[k]])));
 
 // waiting: a running command with no new output (the log file untouched) for 2 minutes. Drawn nowhere (runcard.js, 12-08):
@@ -216,6 +220,14 @@ const hiddenPrompt = (text) => secretPrompt(text) || /[:?]\s*$/.test(String(text
 // `stty -a` of a terminal: is its ECHO flag off (what sudo, ssh and `read -s` do while they ask)? null when it cannot be told.
 const echoOff = (stty) => { const t = String(stty ?? ""); return /(^|\s)-?echo(\s|$)/.test(t) ? /(^|\s)-echo(\s|$)/.test(t) : null; };
 
+// Did the program print anything since a hidden answer (raw log text)? Not the stars it shows per key and their erasing,
+// a blank line, or a color code: after those the same prompt can stand there again though it was answered.
+const printedAnew = (raw) => {
+  // eslint-disable-next-line no-control-regex
+  const t = stripAnsi(String(raw ?? "").replace(/\x1b(\[[0-9;?]*[ -/]*)?$/, "")).replace(/[\x00-\x20\x7f*\u2022\u25cf\ufffd]/g, "");
+  return t !== "";
+};
+
 // The exit file's last number, or null while the command runs.
 function parseExit(text) {
   const m = String(text ?? "").trim().split("\n").pop().trim().match(/^(\d{1,3})$/);
@@ -242,6 +254,10 @@ class Runner {
     this.now = now;
     this.runs = new Map(); // id -> record + { endedAt? }
     this.hiddenAsk = new Map(); // run id → the last line it asked hidden (memory only; a prompt, never an answer)
+    // run id → { words: [Buffer], from: log offset checked so far, endedAt? }: the hidden answers typed into a run, in memory
+    // only and only until just after it ends, so one the program prints back is starred out of the log and the window's text.
+    this.typed = new Map();
+    this.scrubTimer = null;
     this.chain = Promise.resolve(); // starts one at a time (two could both create the session)
   }
 
@@ -339,6 +355,8 @@ class Runner {
     // wins null (tmux could not be asked): with no exit code yet the run counts as running, never as gone.
     const exit = this.exitOf(rec.id), window = wins ? wins.has(`run-${rec.id}`) : exit === null;
     const status = exit !== null ? "done" : window ? "running" : "gone";
+    this.scrub(rec);
+    if (status !== "running" && this.typed.has(rec.id)) this.typed.get(rec.id).endedAt ??= Date.now();
     // Once the command ends the log stops: what the user types in the window afterwards is not logged.
     if (status === "done" && window && !rec.unpiped) { rec.unpiped = true; this.run(["pipe-pane", "-t", target(rec.id)]).catch(() => {}); }
     if (status !== "running" && !rec.endedAt) {
@@ -348,7 +366,7 @@ class Runner {
     if (status === "running") { try { lastOutputAt = Math.max(rec.startedAt, Math.round(fs.statSync(files(this.dir, rec.id).log).mtimeMs)); } catch { /* no log yet */ } }
     const out = { ...rec, status, exit, window, lastOutputAt };
     if (rec.steps) { try { out.stepExits = parseSteps(fs.readFileSync(files(this.dir, rec.id).steps, "utf8")); } catch { out.stepExits = []; } }
-    delete out.unpiped;
+    for (const k of ["unpiped", "answerAt", "leaked"]) delete out[k];
     return { ...out, waiting: waitingForInput(out, this.now()) };
   }
 
@@ -375,6 +393,7 @@ class Runner {
       if (cleanupDue({ ...info, seenAttachedAt: rec.seenAttachedAt, attached }, now) && this.exitOf(rec.id) !== null) {
         try { await this.run(["kill-window", "-t", target(rec.id)]); wins.delete(name); } catch { /* already gone */ }
       }
+      if (rec.leaked && info.status === "done" && wins.has(name) && await this.closeLeaked(rec)) wins.delete(name);
       if (recordJson(rec) !== before) this.saveRecord(rec);
       infos.push({ ...info, window: wins.has(name) });
     }
@@ -382,7 +401,89 @@ class Runner {
       for (const f of Object.values(files(this.dir, id))) { try { fs.unlinkSync(f); } catch { /* not there */ } }
       this.runs.delete(id);
       this.hiddenAsk.delete(id);
+      this.typed.delete(id);
     }
+  }
+
+  logSize(id) { try { return fs.statSync(files(this.dir, id).log).size; } catch { return 0; } }
+
+  // A hidden answer was sent and the program has printed nothing since (printedAnew): no box, hidden or plain, may take
+  // another. `ssh -t` keeps this terminal's echo off for the whole run, and sudo erases its stars, so the prompt stands
+  // there again, answered (a keeper report 2026-12-29: a second password was printed into the log). rec.answerAt = the
+  // log's size when it was sent; saved with the record, so a relaunch still knows. An unreadable log counts as nothing new.
+  spent(rec) {
+    if (!Number.isFinite(rec.answerAt)) return false;
+    this.scrub(rec); // an answer printed back is stars by now, never "something new"
+    try {
+      const fd = fs.openSync(files(this.dir, rec.id).log, "r"), buf = Buffer.alloc(1 << 16);
+      let n = 0;
+      try { n = fs.readSync(fd, buf, 0, buf.length, rec.answerAt); } finally { fs.closeSync(fd); }
+      if (!printedAnew(buf.toString("utf8", 0, n))) return true;
+    } catch { return true; }
+    delete rec.answerAt;
+    this.saveRecord(rec);
+    return false;
+  }
+
+  // Keeps a hidden answer to look for (memory only), from this point of the log on.
+  watchFor(rec, text) {
+    const word = Buffer.from(text);
+    if (text.trim().length < MIN_MASK) return;
+    const t = this.typed.get(rec.id) || { words: [], from: this.logSize(rec.id) };
+    if (!t.words.some((w) => w.equals(word))) t.words.push(word);
+    this.typed.set(rec.id, t);
+    if (!this.scrubTimer) { this.scrubTimer = setInterval(() => this.scrubAll(), SCRUB_MS); this.scrubTimer.unref?.(); }
+  }
+
+  // Overwrites a hidden answer in the log with as many stars, in place: the log pipe only appends, so it never moves.
+  scrub(rec) {
+    const t = this.typed.get(rec.id);
+    if (!t) return;
+    const over = Math.max(...t.words.map((w) => w.length)) - 1;
+    let fd = null;
+    try {
+      const f = files(this.dir, rec.id).log;
+      if (fs.statSync(f).size <= t.from) return;
+      fd = fs.openSync(f, "r+");
+      const buf = Buffer.alloc(1 << 20);
+      for (let at = Math.max(0, t.from - over), n; (n = fs.readSync(fd, buf, 0, buf.length, at)) > 0;) {
+        const seen = buf.subarray(0, n);
+        for (const w of t.words) {
+          for (let i = seen.indexOf(w); i >= 0; i = seen.indexOf(w, i + w.length)) {
+            fs.writeSync(fd, Buffer.alloc(w.length, "*"), 0, w.length, at + i);
+            if (!rec.leaked) { rec.leaked = true; this.saveRecord(rec); }
+          }
+        }
+        t.from = at + n;
+        if (n < buf.length) break;
+        at += n - over;
+      }
+    } catch { /* tried again at the next check */ } finally { if (fd !== null) fs.closeSync(fd); }
+  }
+
+  async scrubAll() {
+    for (const [id, t] of [...this.typed]) {
+      const rec = this.runs.get(id);
+      if (!rec) { this.typed.delete(id); continue; }
+      this.scrub(rec);
+      if (this.exitOf(id) !== null) t.endedAt ??= Date.now();
+      if (!t.endedAt || Date.now() - t.endedAt < SCRUB_TAIL_MS) continue;
+      if (rec.leaked && this.exitOf(id) !== null) await this.closeLeaked(rec);
+      this.scrub(rec);
+      this.typed.delete(id);
+    }
+    if (!this.typed.size && this.scrubTimer) { clearInterval(this.scrubTimer); this.scrubTimer = null; }
+  }
+
+  // A finished run whose window shows a hidden answer: the window goes now (its log, starred, stays), not in 15 minutes.
+  async closeLeaked(rec) {
+    try { await this.run(["kill-window", "-t", target(rec.id)]); return true; } catch { return false; }
+  }
+
+  // The window's text with every hidden answer typed into the run starred out.
+  masked(id, text) {
+    for (const w of this.typed.get(id)?.words || []) text = text.split(w.toString()).join("*".repeat(w.length));
+    return text;
   }
 
   // Is this running command asking for a secret right now? The window's terminal has echo off (nothing typed shows) AND its
@@ -411,6 +512,7 @@ class Runner {
   // The run as the card reads it, plus `secret` (and `waiting`, so the card opens like any other wait) while it asks for one.
   async withSecret(info, text) {
     if (info.status !== "running" || !info.window) return info;
+    if (this.spent(this.get(info.id))) return { ...info, answered: true };
     const secret = await this.secretOf(info.id, text);
     if (secret) return { ...info, secret: true, waiting: true };
     return (await this.wasHidden(info.id, text)) ? { ...info, answered: true } : info;
@@ -439,8 +541,9 @@ class Runner {
   async output(id, lines = OUTPUT_LINES) {
     const rec = this.get(id), wins = await this.windows(), info = this.info(rec, wins);
     let text = "";
-    if (info.window) {
-      try { text = await this.run(["capture-pane", "-p", "-J", "-t", target(id), "-S", `-${lines}`]); } catch { text = ""; }
+    const fromLog = !info.window || (rec.leaked && !this.typed.has(id)); // the window shows an answer no longer known here (a relaunch)
+    if (!fromLog) {
+      try { text = this.masked(id, await this.run(["capture-pane", "-p", "-J", "-t", target(id), "-S", `-${lines}`])); } catch { text = ""; }
     } else {
       try {
         const f = files(this.dir, id).log, size = fs.statSync(f).size, fd = fs.openSync(f, "r");
@@ -452,7 +555,7 @@ class Runner {
     const all = trimLines(text).split("\n");
     let command = "";
     try { command = fs.readFileSync(files(this.dir, id).sh, "utf8").replace(/\n$/, ""); } catch { command = rec.head; }
-    return { ...(await this.withSecret(info, info.window ? text : undefined)), command, text: all.slice(-lines).join("\n") };
+    return { ...(await this.withSecret(info, fromLog ? undefined : text)), command, text: all.slice(-lines).join("\n") };
   }
 
   // Stop: C-c into that window, only while its command runs.
@@ -476,10 +579,16 @@ class Runner {
       const t = await this.tail(id).catch(() => "");
       if (!plainOk(t) || (await this.wasHidden(id, t))) throw new Error("That line asks for a secret and what you type would show, so nothing was typed.");
     }
-    for (const a of args) await this.run(a);
+    if (text !== "" || secret === true) {
+      // No await between this check and answerAt: two doors answering at once type once.
+      if (this.spent(rec)) throw new Error("That prompt was already answered, so nothing was typed. If it is still waiting, use Open in Terminal.");
+      if (secret === true) { rec.answerAt = this.logSize(id); this.saveRecord(rec); this.watchFor(rec, text); }
+    }
+    try { for (const a of args) await this.run(a); }
+    catch (e) { if (secret === true) { delete rec.answerAt; this.saveRecord(rec); } throw e; }
     return {};
   }
 }
 
 module.exports = { Runner, WRAPPER, batchScript, windowArgs, laneMarks, pipeArgs, terminalScript, laneTerminalScript, LANE_CLIENTS_FMT, laneClientTty, focusTtyScript, parseRecord, parseExit, files, validId, target, stripAnsi, shq,
-  waitingForInput, secretPrompt, hiddenPrompt, echoOff, cleanupDue, pruneSelect, replyArgs, WAIT_MS, KEEP_MS, MAX_REPLY };
+  waitingForInput, secretPrompt, hiddenPrompt, printedAnew, echoOff, cleanupDue, pruneSelect, replyArgs, WAIT_MS, KEEP_MS, MAX_REPLY };

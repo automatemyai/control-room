@@ -117,7 +117,7 @@ test("clearRefusal: no agent, a note problem, the loop guard", () => {
   assert.equal(S.promptKind(S.refusedLine("why")), "lifecycle");
   // What hooks/cr-clear.mjs types (his 12-17): the label line, then the words; lifecycle, and read back as Control Room's.
   const B = require("../src/lib/buttontag");
-  for (const [l, name] of [[S.CR_WAKE_LINE, "Cleared"], [S.CR_REPLY_WAKE_LINE, "Cleared"], [S.crRefusedLine("why"), "Clear refused"]]) {
+  for (const [l, name] of [[S.CR_WAKE_LINE, "Cleared"], [S.CR_REPLY_WAKE_LINE, "Cleared"], [S.crRefusedLine("why"), "Clear refused"], [S.crHeldLine(), "Clear held"]]) {
     assert.equal(S.promptKind(l), "lifecycle");
     assert.deepEqual([B.crParse(l).source, B.crParse(l).name, B.crParse(l).his], ["automatic", name, false]);
   }
@@ -306,6 +306,7 @@ test("sessionSwitch: same process with a new session stops; another process is f
   assert.equal(S.sessionSwitch(r0, { pid: 10, sessionId: "a" }), null);
   assert.equal(S.sessionSwitch(r0, { pid: 10, sessionId: "b" }), "stop", "a clear or resume the run did not type");
   assert.equal(S.sessionSwitch(r0, { pid: 11, sessionId: "b" }), "follow", "the start matched another Claude Code in the pane");
+  assert.equal(S.sessionSwitch(r0, { pid: 11, sessionId: "a" }), "restarted", "the agent was restarted under the run");
   assert.equal(S.sessionSwitch(r0, null), null);
 });
 
@@ -368,4 +369,14 @@ test("alreadyLine: a held run tells the second run's agent the way out; a plain 
   const held = S.alreadyLine(42, true);
   assert.match(held, /^SKIP a clear is already waiting on this pane \(pid 42\)/);
   assert.match(held, /re-save your handoff note, then end your turn/);
+});
+
+test("tellHeld: held, quiet for a moment, and once per message", () => {
+  const o = { held: true, lastHumanMs: 5, toldFor: null, idleSince: 1000, now: 1000 + S.HELD_TELL_MS };
+  assert.equal(S.tellHeld(o), true);
+  assert.equal(S.tellHeld({ ...o, now: o.now - 1 }), false, "his message may be starting a turn this instant");
+  assert.equal(S.tellHeld({ ...o, toldFor: 5 }), false, "told already");
+  assert.equal(S.tellHeld({ ...o, toldFor: 4 }), true, "a newer message of his");
+  assert.equal(S.tellHeld({ ...o, idleSince: 0 }), false);
+  assert.equal(S.tellHeld({ ...o, held: false }), false);
 });

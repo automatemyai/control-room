@@ -8,6 +8,21 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.152
+- [everyone] Fixed: a mistyped command's red "Not sent" card (like "/claer") stayed under the chat after the right command was sent. It now goes away with the next message you send.
+
+## 0.1.151
+- [addon:desk] The unread board counts beside the agents now take one small read a minute instead of six, and none while nobody is looking.
+
+## 0.1.150
+- [everyone] Fixed: a message that was only "?" didn't send, and neither did some others: one starting with "!" (which could even run as a command), "/" or "@" on its own, one ending in a name like "@sam" or in a backslash, and commands like /compact on the newest Claude Code. They now arrive as you typed them. A message that is only "exit" or "quit" would close the agent, so it is held back and says why.
+
+## 0.1.149
+- [self-clear] Fixed: when you write to an agent that is about to clear itself, the clear waits for a newer handoff note, but the agent wasn't told and could sit waiting. It is now told at once. An agent is also no longer restarted while its clear is waiting, and one you restart yourself still wakes up after it.
+
+## 0.1.148
+- [everyone] Fixed: after you typed a password for a command run over ssh, the password box could come up a second time, and what you typed there was saved in that run's log. A password is now taken once per prompt, and one a command prints back is starred out of the log.
+
 ## 0.1.147
 - [everyone] Moving a Mac to Switchboard no longer restarts your agents, and the keeper keeps its older chats. A Mac that has already moved gets its optional hooks and the keeper's own instructions pointed at the new app.
 

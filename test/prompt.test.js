@@ -247,3 +247,17 @@ test("text we typed is our box whatever it quotes: a pasted dialog under the box
   assert.equal(tailOurs(screen(RULE, "  /exit", RULE, "  ⏵⏵ auto mode on"), "a long message that ends in /exit"), null);
   assert.equal(tailOurs(s, ""), null);
 });
+
+test("a menu under the box is not the box; pieces never end inside a word that opens one", () => {
+  const P = require("../src/lib/prompt"), R = "─".repeat(60);
+  const at = (typed, ...menu) => [R, "❯ " + typed, R, ...menu].join("\n");
+  const b = P.inputBox(at("/compact", "  ❯ /compact        Free up context", "    /autocompact    Set how full"));
+  assert.deepEqual([b.found, b.typed, b.rows], [true, "/compact", 1]);
+  assert.equal(P.inputBox(at("hey @a", '  ❯ @"A: Data Ingest"   message session')).typed, "hey@a");
+  assert.equal(P.tailOurs([R, "! echo hi", R, "  ! for shell mode"].join("\n"), "!echo hi"), null);
+  assert.equal(P.menuPick(at("hi", "  ⏵⏵ auto mode on")), null);
+  const line = "please look at the house on the corner /compact and @someone there, then the rest of it all";
+  const got = P.piecesOf(line, 40);
+  assert.equal(got.join(""), line);
+  assert.ok(got.every((x) => x.length <= 40 && !/\s[@/:]\S*$/.test(x)), JSON.stringify(got));
+});

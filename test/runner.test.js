@@ -5,7 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { Runner, WRAPPER, windowArgs, laneMarks, pipeArgs, terminalScript, parseRecord, parseExit, stripAnsi, files, validId,
-  waitingForInput, secretPrompt, hiddenPrompt, echoOff, cleanupDue, pruneSelect, replyArgs } = require("../src/main/runner");
+  waitingForInput, secretPrompt, hiddenPrompt, printedAnew, echoOff, cleanupDue, pruneSelect, replyArgs } = require("../src/main/runner");
 
 // A fake tmux; no real tmux is touched here.
 function fakeTmux({ session = true } = {}) {
@@ -469,8 +469,82 @@ test("after a hidden answer the same line is never asked in the open, and a plai
     await assert.rejects(r.reply(run.id, "hunter2"), (e) => /nothing was typed/.test(e.message) && !e.message.includes("hunter2"));
     assert.ok(!s.raw.slice(n).some((a) => a[2] === "send-keys"));
     st.pane = line + "\nContinue? ";
+    fs.appendFileSync(files(r.dir, run.id).log, "\r\nContinue? "); // the log pipe carries what the window shows
     assert.equal((await r.output(run.id)).answered, undefined);
     await r.reply(run.id, "sure");
     assert.ok(s.raw.slice(n).some((a) => a[2] === "send-keys"));
   }
+});
+
+// ---------- a hidden answer is taken once (a keeper report 2026-12-29: `ssh -t host sudo` keeps this terminal's echo off) ----------
+test("printedAnew: stars, their erasing, blank lines and color codes are not new output; words are", () => {
+  for (const t of ["", "********", "****\b \b\b \b\b \b\b \b", "\r\n", "\x1b[0m\r\n", "**\x1b[3", "\x1b"]) assert.equal(printedAnew(t), false, JSON.stringify(t));
+  for (const t of ["\r\nSorry, try again.\r\nPassword: ", "Password: ", "***\b \b\r\nok"]) assert.equal(printedAnew(t), true, JSON.stringify(t));
+});
+
+test("echo off for the whole run: after one hidden answer no box takes another until something new prints", async () => {
+  const line = "[sudo: authenticate] Password: ", { s, r, st } = secretRig({ pane: line });
+  const run = await r.start({ key: "E", cwd: os.tmpdir(), command: "x" }), log = files(r.dir, run.id).log;
+  fs.appendFileSync(log, line);
+  assert.equal((await r.output(run.id)).secret, true);
+  await r.reply(run.id, "hunter22", true);
+  fs.appendFileSync(log, "********" + "\b \b".repeat(8));
+  for (const runner of [r, (() => { const x = new Runner({ run: s.run, dir: r.dir, stty: r.stty }); x.run = r.run; x.load(); return x; })()]) { // the second: a relaunch
+    const out = await runner.output(run.id);
+    assert.equal(out.secret, undefined); assert.equal(out.answered, true); assert.equal(out.answerAt, undefined);
+    const n = s.raw.length;
+    for (const secret of [true, false]) await assert.rejects(runner.reply(run.id, "hunter22", secret), (e) => /nothing was typed/.test(e.message) && !e.message.includes("hunter22"));
+    assert.ok(!s.raw.slice(n).some((a) => a[2] === "send-keys"));
+  }
+  fs.appendFileSync(log, "\r\nSorry, try again.\r\n" + line);
+  st.pane = line + "\nSorry, try again.\n" + line;
+  assert.equal((await r.output(run.id)).secret, true, "a wrong password asks again");
+  await r.reply(run.id, "hunter23", true);
+  r.typed.clear();
+});
+
+test("two doors answering the same hidden prompt at once type once; a send that failed can be tried again", async () => {
+  const { s, r } = secretRig(), run = await r.start({ key: "E", cwd: os.tmpdir(), command: "x" }), n = s.raw.length;
+  const res = await Promise.allSettled([r.reply(run.id, "hunter22", true), r.reply(run.id, "hunter22", true)]);
+  assert.deepEqual(res.map((x) => x.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(s.raw.slice(n).filter((a) => a[2] === "send-keys").length, 2);
+  const b = await r.start({ key: "E", cwd: os.tmpdir(), command: "y" }), real = r.run;
+  r.run = async (a) => { if (a[0] === "send-keys") throw new Error("busy"); return real(a); };
+  await assert.rejects(r.reply(b.id, "hunter22", true), /busy/);
+  r.run = real;
+  await r.reply(b.id, "hunter22", true);
+  r.typed.clear();
+});
+
+test("a hidden answer the program prints back is starred in the log and the window's text, and that window closes at the end", async () => {
+  const { s, r, st } = secretRig(), run = await r.start({ key: "E", cwd: os.tmpdir(), command: "x" }), p = files(r.dir, run.id);
+  fs.appendFileSync(p.log, "hunter22 before\nPassword:");
+  await r.reply(run.id, "hunter22", true);
+  fs.appendFileSync(p.log, "\r\nhunt"); r.scrub(r.get(run.id)); // split over two writes
+  fs.appendFileSync(p.log, "er22\r\nstep one hunter22\r\n");
+  st.pane = "Password:\nhunter22\nstep one hunter22\n";
+  assert.equal((await r.output(run.id)).text, "Password:\n********\nstep one ********");
+  assert.equal(fs.readFileSync(p.log, "utf8"), "hunter22 before\nPassword:\r\n********\r\nstep one ********\r\n");
+  assert.ok(!fs.readFileSync(p.json, "utf8").includes("hunter22"));
+  // a relaunch no longer knows the word: the starred log is shown, never the window
+  const again = new Runner({ run: s.run, dir: r.dir, stty: r.stty }); again.run = r.run; again.load();
+  assert.ok(!(await again.output(run.id)).text.includes("\nhunter22"));
+  fs.writeFileSync(p.exit, "0\n");
+  await r.scrubAll();
+  r.typed.get(run.id).endedAt -= 5000;
+  await r.scrubAll();
+  assert.ok(s.calls.some((c) => c[0] === "kill-window" && c.at(-1).endsWith(run.id)));
+  assert.equal(r.typed.size, 0); assert.equal(r.scrubTimer, null);
+});
+
+test("a short answer is not masked, and a run that printed nothing back keeps its window", async () => {
+  const { s, r } = secretRig(), run = await r.start({ key: "E", cwd: os.tmpdir(), command: "x" }), p = files(r.dir, run.id);
+  await r.reply(run.id, "y", true);
+  assert.equal(r.typed.size, 0);
+  fs.appendFileSync(p.log, "\nyes\nPassword:");
+  await r.reply(run.id, "hunter22", true);
+  fs.appendFileSync(p.log, "\nfine\n"); fs.writeFileSync(p.exit, "0\n");
+  await r.scrubAll(); r.typed.get(run.id).endedAt -= 5000; await r.scrubAll();
+  assert.equal(fs.readFileSync(p.log, "utf8"), "\nyes\nPassword:\nfine\n");
+  assert.ok(!s.calls.some((c) => c[0] === "kill-window"));
 });

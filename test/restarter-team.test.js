@@ -284,3 +284,16 @@ test("#63 repoint: never onto a dead pane (the agent absent from live)", () => {
   const reg = { lanes: { FIXER: { sessionId: SIDS.a } } };
   assert.deepEqual(T.repoint(reg, { Fixer: { sessionId: SIDS.a, pane: "%9" } }, []), []);
 });
+
+test("a clear waiting on the pane: no restart (account, profile, link), no wake; all of it once the clear is done", () => {
+  const s1 = tick({ live: [agent("a")] }).state, on = { clearing: true };
+  assert.deepEqual(does(tick({ prev: s1, live: [agent("a", { drift: "settings x → y", wantId: "w", ...on })] })), []);
+  assert.deepEqual(does(tick({ prev: s1, live: [agent("a", { drift: "settings x → y", wantId: "w" })] })), ["restart:a"]);
+  const sw = tick({ prev: s1, account: "n@y.z", live: [agent("a", on)] });
+  assert.deepEqual(does(sw), []);
+  assert.ok(sw.log.some((l) => /not restarted yet \(its own clear is waiting\)/.test(l)));
+  assert.deepEqual(does(tick({ prev: sw.state, account: "n@y.z", live: [agent("a")] })), ["restart:a"]);
+  const cut = { [SIDS.a]: { event: "StopFailure", ts: "t", planLimit: true, resetsAt: T0 - 10 * MIN } };
+  assert.deepEqual(does(tick({ prev: s1, live: [agent("a", on)], turns: cut })), []);
+  assert.deepEqual(does(tick({ prev: s1, live: [agent("a")], turns: cut })), ["wake:a"]);
+});
