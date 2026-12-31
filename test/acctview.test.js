@@ -361,21 +361,25 @@ test("signed-out file: confirmed only with alertedAt; gone, unreadable or unset 
   assert.equal(signedOutFile(f), null);
 });
 
-test("sign-in ends card: the soonest within 3 days, its email for the Sign in button, no command to type; ended says signed out", () => {
+test("sign-in ends card: the soonest within 7 days, up to 3 days early, its email for the Sign in button, no command to type; ended says signed out", () => {
   const now = Date.parse("2026-12-04T15:00:00Z"), day = 86400000, w = { one: "lane", many: "lanes" };
   const live = { email: "a@example.com", short: "a@", live: true, login: "" };
   const park = { email: "b@example.com", short: "b@", live: false, login: 'CLAUDE_CONFIG_DIR="/d" claude /login' };
   assert.equal(A.endsCard([], w, now), null);
-  assert.equal(A.endsCard([{ ...live, at: now + 4 * day }], w, now), null, "more than 3 days out: nothing yet");
+  assert.equal(A.endsCard([{ ...live, at: now + 8 * day }], w, now), null, "more than 7 days out: nothing yet");
+  const far = A.endsCard([{ ...live, at: Date.parse("2026-12-10T09:15:00Z") }], w, now);
+  assert.equal(far.title, "a@'s sign-in could end as soon as Mon", "the saved date is the latest it can end");
+  assert.equal(far.line, "Sign in again before then so nothing stops.");
+  assert.equal(A.endsCard([{ ...live, at: Date.parse("2027-01-03T09:15:57Z") }], w, Date.parse("2026-12-30T19:33:00Z")).title, "a@'s sign-in could end as soon as Thu", "2026-12-30: no card showed this day");
   const c = A.endsCard([{ ...live, at: now + 4 * day }, { ...park, at: Date.parse("2026-12-06T09:15:00Z") }], w, now);
-  assert.equal(c.title, "b@'s sign-in ends Sun 3:15 AM");
-  assert.equal(c.line, "Sign in again before then so nothing stops.");
+  assert.equal(c.title, "b@'s sign-in ends by Sun 3:15 AM");
+  assert.equal(c.line, "It could end any time before that. Sign in again so nothing stops.");
   assert.equal(c.email, "b@example.com"); assert.equal(c.short, "b@");
   assert.doesNotMatch(c.line, /CLAUDE_CONFIG_DIR|Terminal/);
   assert.equal(c.tag, "b@" + Date.parse("2026-12-06T09:15:00Z"));
   const today = A.endsCard([{ ...live, at: Date.parse("2026-12-04T22:00:00Z") }], w, now);
-  assert.equal(today.title, "a@'s sign-in ends today 4:00 PM");
-  assert.equal(today.line, "Sign in again before then so nothing stops.");
+  assert.equal(today.title, "a@'s sign-in ends by 4:00 PM today");
+  assert.equal(today.line, "It could end any time before that. Sign in again so nothing stops.");
   const gone = A.endsCard([{ ...park, at: now - 1000 }], w, now);
   assert.equal(gone.title, "b@ is signed out");
   assert.equal(gone.line, "Switching to it won't work until you sign in again.");

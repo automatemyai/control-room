@@ -10,8 +10,8 @@
 // - The lanes watchdog newly confirms Claude Code signed out (its signed-out file's alertedAt, main's account-io.js
 //   signedOutFile) → "Signed out" · "Claude Code needs a sign-in; nothing can work until then", opens the app. One per
 //   outage: the same alertedAt never alerts twice. The Mac's own notification is the watchdog's, never this app's.
-// - An account's sign-in ends within 3 days or has ended (lib/acctview.js endsCard) → "Sign-in ending" · its card title
-//   ("me@'s sign-in ends Tue 3:15 AM"), opens the app. One per account and date; under the Signed out setting.
+// - An account's sign-in ends within 7 days or has ended (lib/acctview.js endsCard) → "Sign-in ending" · its card title
+//   ("me@'s sign-in could end as soon as Tue"), opens the app. One per account and date; under the Signed out setting.
 // - A lane has waited on the user an hour (WAITING_MS: needs-you, or a finished turn not yet opened; never a muted lane's
 //   finished turn, nor a row the user marked or snoozed) → "<lane>" · "has waited on you 1 h", opens its chat. One per
 //   episode: it goes again only after the lane stops waiting and starts again (ruled 2026-12-16: two lanes sat waiting

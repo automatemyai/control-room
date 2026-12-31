@@ -117,7 +117,7 @@ function accountNoticeHtml() {
     out += `<div class="rn rn-bad" role="alert"><div class="rn-row"><span class="rn-text"><b>${esc(oc.title)}</b></span></div>` +
       `<div class="rn-line">${esc(oc.line)}</div>${oc.email && !si ? acctSignInButton(oc.email, v.liveShort) : ""}</div>`;
   }
-  // A sign-in ending within 3 days (or ended), any account: re-sign before it strands anyone. Left out while signed out
+  // A sign-in ending within 7 days (or ended), any account: re-sign before it strands anyone. Left out while signed out
   // already says so for the live one, and while its own sign-in card is open.
   const ec = CRAcct.endsCard(v.ends, typeof groupNames === "undefined" ? null : CRUi.agentWords(groupNames));
   if (ec && !(si && si.email === ec.email) && !(oc && /is signed out$/.test(ec.title) && (v.ends || []).some((e) => e.live && ec.title.startsWith(e.short)))) {

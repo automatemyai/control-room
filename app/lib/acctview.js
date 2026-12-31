@@ -312,21 +312,24 @@ function outageCard(o, live, w = null, now = Date.now()) {
 // The rail card when an account's sign-in ends within ENDS_WARN_MS or already has (main view().ends): the soonest one.
 // Live → /login in a lane's window as that account; parked → the one Terminal line that signs its saved dir in.
 // → { title, line, tag } or null. tag names the account and that date (the phone's one alert per date).
-const ENDS_WARN_MS = 3 * 24 * 60 * 60 * 1000;
+// The saved date is the LATEST it can end: Claude Code 2.1.358 warned "ends between 2026-12-31 and 2027-01-03" for a saved
+// date of Jan 3 (measured 2026-12-30), so it can end up to ENDS_EARLY_MS sooner, and the card says so.
+const ENDS_WARN_MS = 7 * 24 * 60 * 60 * 1000;
+const ENDS_EARLY_MS = 3 * 24 * 60 * 60 * 1000;
 function endsCard(ends, w = null, now = Date.now()) {
   const soon = (ends || []).filter((e) => e && Number.isFinite(e.at) && e.at - now <= ENDS_WARN_MS).sort((a, b) => a.at - b.at)[0];
   if (!soon) return null;
   const one = (w && w.one) || "agent";
-  const when = CTZ.sameDay(soon.at, now) ? `today ${central(soon.at)}` : `${CTZ.weekday(soon.at)} ${central(soon.at)}`;
-  const gone = soon.at <= now;
-  const title = gone ? `${soon.short} is signed out` : `${soon.short}'s sign-in ends ${when}`;
+  const when = CTZ.sameDay(soon.at, now) ? `${central(soon.at)} today` : `${CTZ.weekday(soon.at)} ${central(soon.at)}`;
+  const gone = soon.at <= now, early = soon.at - ENDS_EARLY_MS;
+  const title = gone ? `${soon.short} is signed out` : early > now && !CTZ.sameDay(early, now) ? `${soon.short}'s sign-in could end as soon as ${CTZ.weekday(early)}` : `${soon.short}'s sign-in ends by ${when}`;
   // The card's "Sign in as <short>" button does the sign-in (renderer acctSignInHtml): no command to type.
   const line = gone ? (soon.live ? `No ${one} can work until you sign in again.` : "Switching to it won't work until you sign in again.")
-    : "Sign in again before then so nothing stops.";
+    : early > now ? "Sign in again before then so nothing stops." : "It could end any time before that. Sign in again so nothing stops.";
   return { title, line, email: soon.email, short: soon.short, tag: `${soon.short}${soon.at}` };
 }
 
-const api = { startingCard, endsCard, ENDS_WARN_MS, outageCard, taskChip, laneLine, laneState, card, summary, bgWarning, mergeNotes, readingText, asOfText, resetShort, accountMeters, armOffered, central, roomOf, limitBanner, modelLimitOf, modelBanner };
+const api = { startingCard, endsCard, ENDS_WARN_MS, ENDS_EARLY_MS, outageCard, taskChip, laneLine, laneState, card, summary, bgWarning, mergeNotes, readingText, asOfText, resetShort, accountMeters, armOffered, central, roomOf, limitBanner, modelLimitOf, modelBanner };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRAcct = api;
 }

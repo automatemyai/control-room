@@ -2299,7 +2299,7 @@ app.whenReady().then(async () => {
   alertWatch = createAlertWatch({ notify: macNotify ? (a) => macNotify.send(a) : null, focused: () => !!win && !win.isDestroyed() && win.isFocused(), powerMonitor, push: phone.alerts, clock: waitClock, settings: () => store.get("settings"), flushView: () => (flushWatch ? flushWatch.view() : null),
     records, isRunning, muted: () => store.get("muted") || {}, nameOf: agentName, keys: AGENTS.map((a) => a.key), proposals: proposalDoor ? liveProposalIds(proposalDoor) : null,
     signedOut: () => (signedOutNow ? signedOutNow.alertedAt : ""),
-    // A sign-in ending within 3 days (lib/acctview.js endsCard): one alert per account and date.
+    // A sign-in ending within 7 days (lib/acctview.js endsCard): one alert per account and date.
     ending: () => { try { const c = account ? require("../lib/acctview").endsCard(account.view().ends) : null; return c ? { tag: c.tag, title: c.title } : null; } catch { return null; } } });
 
   if (ADDON_ON.has("remote") && AGENTS.some((a) => a.remote)) { // agents on another Mac (SPEC § Remote agents)

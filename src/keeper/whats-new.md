@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.153
+- [accounts] The warning that a Claude sign-in is about to end now comes 7 days ahead, not 3, and allows for it ending up to 3 days before the listed date.
+
 ## 0.1.152
 - [everyone] Fixed: a mistyped command's red "Not sent" card (like "/claer") stayed under the chat after the right command was sent. It now goes away with the next message you send.
 
