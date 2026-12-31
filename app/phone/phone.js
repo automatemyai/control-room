@@ -29,7 +29,7 @@ shApply = function () { deskShApply(); ptabSync(); };
 
 // ---------- pieces ----------
 
-const discHtml = (a, cls = "") => `<span class="disc${cls ? " " + cls : ""}" aria-hidden="true">${esc(a.letter || (a.name || "?")[0])}</span>`;
+const discHtml = (a, cls = "") => `<span class="disc${cls ? " " + cls : ""}" aria-hidden="true">${esc(CRUi.mark(a))}</span>`;
 
 // Context ring only (no %), amber from 60%, red from 85%, as the desktop's. It is the compact button (ringBtn).
 function pringHtml(ctx) {

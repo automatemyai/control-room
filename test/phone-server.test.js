@@ -435,7 +435,7 @@ const SAMPLE = {
   fileInfo: ["0123456789abcdef0123456789abcdef"], fileText: ["0123456789abcdef0123456789abcdef"],
   selfCheckDismiss: [1762353000000], selfCheckView: [], whatsNew: [], selfCheckRun: [], selfCheckKeeper: ["setup-steps"], claudeAct: ["update"],
   aquariumFed: [], aquariumEat: [{ A: 2 }],
-  notes: [], noteAdd: ["Call Dana"], noteEdit: ["n1", "Call Dana back"], noteTick: ["n1"], noteDelete: ["n1"], notePutBack: ["n1"], noteRemove: ["n1"], noteWhen: ["n1", "2026-11-23"], noteFor: ["n1", "A"], noteSend: ["n1", "A"], noteDone: ["n1", "Mailed it"],
+  notes: [], noteAdd: ["Call Dana"], noteEdit: ["n1", "Call Dana back"], noteTick: ["n1"], noteDelete: ["n1"], notePutBack: ["n1"], noteRemove: ["n1"], noteWhen: ["n1", "2026-11-23"], noteFor: ["n1", "A"], noteSend: ["n1", "A", "Look at this"], noteDone: ["n1", "Mailed it"],
   inboxDesk: [], inboxNext: [], inboxDrafts: [], inboxList: [], inboxBatch: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxPeek: ["0a1b2c3d-1111-4222-8333-444455556666"],
   inboxSay: ["hi", null, null], inboxSteps: ["desk"], inboxModel: [null, "fable"], inboxClear: ["0a1b2c3d-1111-4222-8333-444455556666"], inboxStop: [null],
   inboxUpload: [null, "a.png", "AQID"], inboxAnswer: ["m1", "[clear] Clear", ["0a1b2c3d-1111-4222-8333-444455556666"]], inboxAct: ["0a1b2c3d-1111-4222-8333-444455556666", "archive"],

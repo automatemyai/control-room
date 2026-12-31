@@ -91,7 +91,7 @@ const ROUTES = {
   noteWhen: { channel: "cr:note-when", args: (l) => (str(l[0], 10) && NOTE_ID.test(l[0]) && (l[1] === "" || (typeof l[1] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(l[1]))) ? [l[0], l[1]] : null) },
   noteDone: { channel: "cr:note-done", args: (l) => (str(l[0], 10) && NOTE_ID.test(l[0]) && str(l[1] ?? "", 2000) ? [l[0], l[1] ?? ""] : null) },
   noteFor: { channel: "cr:note-for", args: (l) => (str(l[0], 10) && NOTE_ID.test(l[0]) && (l[1] === "" || str(l[1], 80)) ? [l[0], l[1]] : null) },
-  noteSend: { channel: "cr:note-send", args: (l) => (str(l[0], 10) && NOTE_ID.test(l[0]) && str(l[1], 80) ? [l[0], l[1]] : null) },
+  noteSend: { channel: "cr:note-send", args: (l) => (str(l[0], 10) && NOTE_ID.test(l[0]) && str(l[1], 80) && str(l[2] ?? "", 2000) ? (l[2] ? [l[0], l[1], l[2]] : [l[0], l[1]]) : null) },
   // Screenshots (SPEC "Screenshots" › Phone): the list is the screen's own read (passive), its thumbnails a yes/no only
   // (the bytes are GET /api/shot, server.js). Keep, Unkeep, Delete and Send to are the user's taps; main's phoneAct refuses
   // the Mac's Open, Copy and Finder. A bare name and Keep/ or not, never a path; main checks the name again.

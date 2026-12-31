@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld("cr", {
   aquariumEat: (counts) => ipcRenderer.invoke("cr:aquarium-eat", counts),
   aquariumFedImport: (old) => ipcRenderer.invoke("cr:aquarium-fed-import", old),
   // Notes (SPEC "Notes"): notes() → { mine, lanes, history, counts }; each change → { ok, item } or { ok: false, error }.
-  // noteSend(id, key) sends the note to that lane as the user's message and moves it to History when it went.
+  // noteSend(id, key, word) sends the note to that lane as the user's message, with their own words when given, and moves it to History when it went.
   notes: () => ipcRenderer.invoke("cr:notes"),
   noteAdd: (text) => ipcRenderer.invoke("cr:note-add", text),
   noteEdit: (id, text) => ipcRenderer.invoke("cr:note-edit", id, text),   // new words on an open note of the user's
@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld("cr", {
   noteRemove: (id) => ipcRenderer.invoke("cr:note-remove", id),
   noteFor: (id, key) => ipcRenderer.invoke("cr:note-for", id, key),     // the lane a note is for: a roster key, or "" for none
   noteWhen: (id, day) => ipcRenderer.invoke("cr:note-when", id, day),   // a day "YYYY-MM-DD", or "" for no day
-  noteSend: (id, key) => ipcRenderer.invoke("cr:note-send", id, key),
+  noteSend: (id, key, word) => ipcRenderer.invoke("cr:note-send", id, key, word || ""),
   // The user's Done on a lane's item (word: optional): it reaches that lane as the user's message; the item moves to History when it went.
   noteDone: (id, word) => ipcRenderer.invoke("cr:note-done", id, word),
   outsideAsk: (key) => ipcRenderer.invoke("cr:outside-ask", key), // outside messages' button: the ask sent, the agent's mark moved

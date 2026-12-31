@@ -95,8 +95,8 @@ function pmxQuiets() {
   return q;
 }
 
-const pmxRowHtml = (host, r) => `<button type="button" class="row pmx pmx-off${r.letter ? " has-letter" : ""} offline" data-pmx="${esc(host)}" data-pmx-key="${esc(r.key)}" aria-label="${esc(r.name)}">` +
-  `<span class="lead">${r.letter ? `<span class="mono">${esc(r.letter)}</span>` : ""}<span class="dot"></span></span>` +
+const pmxRowHtml = (host, r) => `<button type="button" class="row pmx pmx-off has-letter offline" data-pmx="${esc(host)}" data-pmx-key="${esc(r.key)}" aria-label="${esc(r.name)}">` +
+  `<span class="lead"><span class="mono">${esc(CRUi.mark(r))}</span><span class="dot"></span></span>` +
   `<span class="l1"><span class="name">${esc(r.name)}</span></span><span class="l2"><span class="activity"></span></span></button>`;
 function pmxPut(id, html) {
   let el = document.getElementById(id);

@@ -203,7 +203,7 @@ function loadScreens({ view = "", list = macs, answer = "ok", direct = true, lin
   const store = { ...kept };
   const ctx = vm.createContext({ window: win, CRPhoneMacs: M, crAddonSnap: link ? { link } : null, linkView: null,
     addonLoad: (n) => calls.push("addon " + n),
-    CRState: S, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
+    CRState: S, CRUi: require("../src/lib/ui"), localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     lkHereQuiet: () => 0, lkPick: (n) => calls.push("link " + n), esc: (t) => String(t), setTimeout: (f, ms) => { if (timers) timers.push(ms); return 0; }, clearTimeout() {}, module: { exports: {} },
     document: { getElementById: (id) => els[id] || null, createElement: () => el(""), addEventListener() {}, body: { appendChild(n) { els[n.id] = n; } },
       documentElement: { classList: { add: (c) => rootCls.add(c), remove: (c) => rootCls.delete(c) } } },

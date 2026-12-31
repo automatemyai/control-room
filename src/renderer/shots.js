@@ -276,7 +276,7 @@ function shSheetHtml(i) {
     `<button type="button" class="nt-grab" data-sh="sheet-x" aria-label="Close"></button>` +
     `<div class="sh-head">${src && phone ? `<img src="${esc(src)}" alt="${name}" draggable="false">` : ""}<div><div class="sh-head-t">${esc(CRShots.whenLabel(i.at, Date.now()))}</div>` +
     `<div class="sh-head-s">${esc(what)}</div></div></div>` +
-    `<div class="nt-sheet-lab">Send to</div>` + shLettersHtml(i, "nt-pick nt-send") + shErrHtml(key) +
+    `<div class="nt-sheet-lab">Send to</div>` + ntLanesHtml("nt-send", (a) => `data-sh="to" data-id="${id}" data-key="${esc(a.key)}" title="Attach to ${esc(a.name)}"`, "", sh.busy ? " disabled" : "") + shErrHtml(key) +
     `<div class="nt-rows">` +
     (phone ? ntRowHtml(`data-sh="photos" data-id="${id}"`, NT_ICON.photos, shSaveWord(key))
       : ntRowHtml(`data-sh="reveal" data-id="${id}"`, NT_ICON.finder, "Show in Finder") + (i.kind === "image" ? ntRowHtml(`data-sh="copy" data-id="${id}"`, NT_ICON.copy, "Copy") : "")) +

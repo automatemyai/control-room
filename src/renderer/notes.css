@@ -45,13 +45,25 @@
 .nt-fold { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: .5px solid var(--line-strong); background: var(--panel); font-weight: 600; }
 .nt-fold:hover { box-shadow: inset 0 0 0 100px var(--hover); }
 .nt-fold .nt-n { color: var(--faint-text); font-weight: 500; font-variant-numeric: tabular-nums; }
-.nt-lsub { font-size: 11.5px; line-height: 16px; color: var(--muted); padding: 4px 2px 0; }
-.nt-lsub span { font-family: var(--mono); font-size: 11px; margin-right: 6px; }
 .nt-empty { color: var(--faint-text); font-size: 12px; padding: 4px 2px; }
 
 .nt-slip { display: grid; grid-template-columns: 20px minmax(0,1fr); column-gap: 8px; padding: 8px 10px 8px 8px; border-radius: 8px;
   background: var(--nt-note); border: .5px solid var(--nt-note-line); color: var(--nt-note-ink); }
-.nt-slip.nt-lane { background: var(--panel); border-color: var(--line-strong); color: var(--fg); }
+.nt-slip.nt-lane { display: block; padding: 10px; background: var(--panel); border-color: var(--line-strong); color: var(--fg); }
+/* A lane's note leads with who it is from: the letter's disc, the name, when; its buttons and its day end it. */
+.nt-from { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; min-width: 0; }
+.nt-disc { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; line-height: 1; font-weight: 700; background: var(--primary); color: var(--on-primary); }
+.nt-from b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-ago { margin-left: auto; flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; }
+.nt-b { font-size: 12px; line-height: 16px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: .5px solid var(--line-strong); }
+.nt-b:hover:not(:disabled) { box-shadow: inset 0 0 0 100px var(--hover); }
+.nt-b.nt-go { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+.nt-b:disabled { opacity: .5; }
+.nt-dayb { margin-left: auto; display: flex; align-items: center; gap: 4px; padding: 3px 0; font-size: 11.5px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nt-dayb svg { width: 13px; height: 13px; flex: none; }
+.nt-dayb:hover { color: var(--fg); }
+.nt-dayb.nt-due { color: var(--orange-ink); font-weight: 600; }
 .nt-slip.nt-old { background: transparent; border-color: var(--line); color: var(--faint-text); }
 .nt-tick { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .55; display: grid; place-items: center; font-size: 10px; line-height: 1; padding: 0; }
 button.nt-tick:hover { opacity: 1; }
@@ -114,12 +126,24 @@ button.nt-tick:hover { opacity: 1; }
 .nt-grab::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: var(--line-strong); }
 .nt-sheet-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .nt-sheet-head .nt-txt { font-weight: 600; max-height: 9em; overflow-y: auto; }
-.nt-sheet-lab { font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--faint-text); }
+.nt-sheet-lab { font-size: 11.5px; line-height: 16px; color: var(--muted); }
 .nt-sheet .nt-pick { margin-top: 0; }
-.nt-send button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
-.nt-rows { display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: var(--panel); border: .5px solid var(--line-strong); }
-.nt-rows button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 0 10px; text-align: left; font-weight: 500; border-radius: 0; }
-.nt-rows button + button { border-top: .5px solid var(--line); }
+/* Who to send to (ntLanesHtml): letters as one row of circles, everyone else a circle and the name. */
+.nt-to-l { display: grid; grid-template-columns: repeat(8, minmax(0,1fr)); row-gap: 4px; }
+.nt-to-l button { display: grid; place-items: center; padding: 2px 0; }
+.nt-to-n { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); margin-top: 4px; }
+.nt-to-n button { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 2px; border-radius: 6px; text-align: left; font-size: 12.5px; line-height: 18px; }
+.nt-ag-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-ag { flex: none; width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; line-height: 1; font-weight: 600; background: var(--hover); box-shadow: inset 0 0 0 .5px var(--line-strong); }
+.nt-to-n .nt-ag { font-size: 10.5px; }
+.nt-to button:hover:not(:disabled) .nt-ag, .nt-to button[aria-pressed="true"] .nt-ag { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+.nt-to button:disabled { opacity: .5; }
+.nt-to .nt-none { font-size: 12px; font-weight: 600; padding: 4px 2px 0; color: var(--muted); }
+.nt-msg { width: 100%; min-width: 0; font: inherit; border: 0; outline: 0; background: var(--hover); color: var(--fg); border-radius: 7px; padding: 7px 9px; user-select: text; -webkit-user-select: text; }
+.nt-msg::placeholder { color: var(--muted); }
+.nt-msg:focus { box-shadow: 0 0 0 1px var(--blue); }
+.nt-rows { display: flex; flex-direction: column; padding-top: 6px; border-top: .5px solid var(--line-strong); }
+.nt-rows button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 29px; padding: 0 6px; text-align: left; border-radius: 6px; }
 .nt-rows button:hover:not(:disabled) { box-shadow: inset 0 0 0 100px var(--hover); }
 .nt-rows button:disabled { opacity: .5; }
 .nt-rows .nt-red { color: var(--red-ink); }
@@ -141,4 +165,5 @@ button.nt-tick:hover { opacity: 1; }
    grabber; the host lets every click through but the menu's own. */
 .nt-sheet.nt-pop { pointer-events: none; }
 .nt-pop .nt-veil, .nt-pop .nt-grab { display: none; }
-.nt-pop .nt-sheet-in { position: absolute; pointer-events: auto; width: 230px; max-height: calc(100% - 16px); padding: 8px; border-radius: var(--pop-radius); }
+.nt-pop .nt-sheet-in { position: absolute; pointer-events: auto; width: 252px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); padding: 8px; border-radius: var(--pop-radius); }
+.nt-added { margin: -2px 0 0; font-size: 11px; color: var(--faint-text); opacity: 1; }

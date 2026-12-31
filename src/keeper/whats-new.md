@@ -8,6 +8,14 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.158
+- [everyone] A note you send to an agent, or a reply to its note, now shows in the chat as the note itself, with your own words in a bubble under it. Long notes have See more.
+- [everyone] The menu on a note is simpler, and has a line for a message to send along with the note.
+- [everyone] An agent without a letter shows two letters from its name in its circle, so it is never mistaken for a lettered one.
+
+## 0.1.157
+- [everyone] A note an agent leaves in Notes now leads with who it is from (letter, name, time), and has plain Reply and Done buttons. Reply sends your words to that agent and finishes the note.
+
 ## 0.1.156
 - [addon:link] A file an agent shows on a linked Mac now opens in this Mac's window: its picture, the viewer and Save. It used to say the link had expired. If that Mac is offline or needs an update, the card says so by name. Both Macs need this version.
 

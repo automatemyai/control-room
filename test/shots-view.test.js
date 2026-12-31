@@ -44,7 +44,7 @@ function make({ phone = false, on = true, act = async () => ({ ok: true }) } = {
       createElement: () => el(""), body: { appendChild: (n) => { els[n.id] = n; n.remove = () => { delete els[n.id]; }; } } }),
     window: phone ? { cr, CR_PHONE: true } : { cr }, setInterval: () => 0, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {}, Date: FakeDate, console, Intl,
     esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
-    CRState: { rowTime: () => "" }, CRUi: { sidebarOrder: (r) => r, gestureAxis: require("../src/lib/ui.js").gestureAxis }, CRHold: { busy: () => false, later() {}, keepFocus: (e, f) => f() },
+    CRState: { rowTime: () => "" }, CRUi: { mark: require("../src/lib/ui.js").mark, sidebarOrder: (r) => r, gestureAxis: require("../src/lib/ui.js").gestureAxis }, CRHold: { busy: () => false, later() {}, keepFocus: (e, f) => f() },
     roster: [{ key: "lane-d", letter: "D", name: "Leasing" }, { key: "lane-g", letter: "G", name: "Field" }], settings: {}, focusedId: null,
     draft: (k) => (drafts[k] = drafts[k] || { files: [] }), openByKey: (k) => calls.push(["openByKey", k]), openHere: (k) => calls.push(["openHere", k]), syncComposer() {},
   });
@@ -93,7 +93,7 @@ test("the sheet: head, Send to, the Mac's rows, Delete alone in red; Keep moves 
   let s = m.els["nt-sheet"].innerHTML;
   assert.deepEqual([m.run("ntSheetUp()"), m.els["nt-sheet"].dataset.owner], [true, "sh"]);
   assert.match(s, /<div class="sh-head-t">Today, 4:04 PM<\/div><div class="sh-head-s">Screenshot · goes away Dec 30 unless kept<\/div>/);
-  assert.match(s, /Send to<\/div><div class="nt-pick nt-send"><button type="button" data-sh="to"/);
+  assert.match(s, /Send to<\/div><div class="nt-to nt-send"><div class="nt-to-[ln]"><button type="button" data-sh="to"/);
   assert.deepEqual([...s.matchAll(/class="nt-row-t">([^<]+)</g)].map((x) => x[1]), ["Show in Finder", "Copy", "Keep", "Delete"]);
   assert.match(s, /<div class="nt-rows"><button type="button" class="nt-red" data-sh="del"/);
   assert.ok(m.els["sh-list"].innerHTML.includes('data-sh="sheet" data-id="t/a &lt;1&gt;.png" aria-label="More" title="More" aria-expanded="true"'));

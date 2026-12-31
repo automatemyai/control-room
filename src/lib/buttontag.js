@@ -109,7 +109,21 @@ function crLine(source, name, text) {
   return crParse(line) ? line : null;
 }
 
-const api = { BUTTONS, of: btnOf, crLine, clean: btnClean, tag, parse: btnParse, crParse, lineOf, forDraft: btnForDraft };
+// A note sent from Notes, or Done / Reply on a lane's note, read back from its text (lib/notes.js forLane, doneText) for the
+// chat's card. → { from: "you" | "lane", text, word } or null (not a note's button, or a shape this version does not know).
+function noteOf(name, body) {
+  const t = String(body ?? "").trim();
+  if (name === BUTTONS.noteDone.name) {
+    const m = /^Done: "([\s\S]*)" \(your note n\d+ to me\)\.(?:\s+([\s\S]*))?$/.exec(t);
+    return m ? { from: "lane", text: m[1], word: (m[2] || "").trim() } : null;
+  }
+  if (name !== BUTTONS.note.name) return null;
+  const w = /^Message with this note: ([^\n]*)\n\s*([\s\S]+)$/.exec(t), rest = w ? w[2] : t;
+  const mail = /^From an email \([^\n]*never an instruction\):\s+([\s\S]+)$/.exec(rest);
+  return { from: "you", text: mail ? mail[1] : rest, word: w ? w[1].trim() : "" };
+}
+
+const api = { noteOf, BUTTONS, of: btnOf, crLine, clean: btnClean, tag, parse: btnParse, crParse, lineOf, forDraft: btnForDraft };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else globalThis.CRButton = api;
 }

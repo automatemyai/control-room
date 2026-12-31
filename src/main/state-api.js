@@ -251,13 +251,13 @@ function createStateApi(d) {
     },
     // Send to lane SENDS (the user's ruling): the note goes to that lane as the user's message, through the composer's own send, and
     // moves to History only when the send answered ok. A refusal (lane not running, waiting on a prompt) leaves it.
-    async noteSend(id, key) {
+    async noteSend(id, key, word) {
       if (!d.notes || !d.sendToLane) return NO_NOTES;
       if (!d.validKey(key)) return { ok: false, error: "Unknown agent." };
       const item = d.notes.item(noteId(id));
       if (!item || item.closed || item.kind !== "mine") return { ok: false, error: "That note is no longer in the list." };
       let r;
-      try { r = await d.sendToLane(key, Notes.forLane(item), Button.of("note", !item.thread /* an email's subject is the sender's words */)); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
+      try { r = await d.sendToLane(key, Notes.forLane(item, typeof word === "string" ? word.slice(0, 2000) : ""), Button.of("note", !item.thread /* an email's subject is the sender's words */)); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
       if (!r || r.ok !== true) return { ok: false, error: (r && r.error) || "Not sent." };
       return noteChange(d, (n) => n.sent(item.id, d.laneLabel ? d.laneLabel(key) : key));
     },
@@ -544,7 +544,7 @@ function registerStateIpc(ipc, api, { fromApp, clipboard } = {}) {
   ipc.handle("cr:note-remove", (e, id) => (app(e) ? api.noteRemove(id) : NOT_APP));
   ipc.handle("cr:note-when", (e, id, day) => (app(e) ? api.noteWhen(id, day) : NOT_APP));
   ipc.handle("cr:note-for", (e, id, key) => (app(e) ? api.noteFor(id, key) : NOT_APP));
-  ipc.handle("cr:note-send", (e, id, key) => (app(e) ? api.noteSend(id, key) : NOT_APP));
+  ipc.handle("cr:note-send", (e, id, key, word) => (app(e) ? api.noteSend(id, key, word) : NOT_APP));
   ipc.handle("cr:note-done", (e, id, word) => (app(e) ? api.noteDone(id, word) : NOT_APP));
   ipc.handle("cr:robot-logs", (e, id) => (app(e) ? api.robotLogs(id) : NOT_APP));
   ipc.handle("cr:email-draft", (e, id, force) => (app(e) ? api.emailDraft(id, force) : NOT_APP));

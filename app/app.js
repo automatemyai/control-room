@@ -73,11 +73,11 @@ function renderRail() {
   CRHold.keepFocus(rowsEl, () => { rowsEl.innerHTML = (linkView ? "" : inboxEntryHtml()) + railGroups().map(({ label, list, gid }) =>
     `<div class="group"${gid ? ` data-gid="${gid}"` : ""}>${esc(label)}${gid ? `<span class="gcount">${list.length}</span>` : ""}</div>` + list.map((a) => {
       const r = rec(a.key), m = !!muted[a.key], model = modelOf(a.key);
-      const cls = ["row", lookOf(a.key), a.letter ? "has-letter" : "", focusedId === a.key ? "focused" : "",
+      const cls = ["row", lookOf(a.key), "has-letter", focusedId === a.key ? "focused" : "",
         panes.includes(a.key) ? "split" : "", m ? "muted" : "", r.running ? "" : "offline"].filter(Boolean).join(" ") + stageClass(a.key);
       const n = order.indexOf(a.key) + 1;
       return `<button class="${cls}" data-id="${esc(a.key)}" aria-label="${esc(a.name)}"${n <= 9 ? ` title="${esc(a.name)} · ⌘${n}"` : ""}>
-        <span class="lead">${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<span class="dot"${phase(2600)}></span></span>
+        <span class="lead"><span class="mono">${esc(CRUi.mark(a))}</span><span class="dot"${phase(2600)}></span></span>
         <span class="l1"><span class="name">${esc(a.name)}</span>${timeHtml(model.time)}</span>
         <span class="side">${isLinked(a.key) ? (typeof lkBcMark === "function" ? lkBcMark(a.key) : "") : bcMarkHtml(a.key)}${rowModeHtml(a.key)}${ctxHtml(r.ctx, true)}<span class="mute" role="button" tabindex="0" data-mute="${esc(a.key)}" aria-label="${m ? "Muted" : "Mute"}" title="${m ? "Muted: shows only working and needs you. Click to unmute" : "Mute: show only working and needs you"}">${m ? ICON.bellOff : ICON.bell}</span></span>
         <span class="l2${fitCls(lineFit(a.key, r, model))}">${line2Html(a.key, model)}${waitPillHtml(model.chip)}${activityChipHtml(a.key, r, !!(model.chip || mailChipHtml(a.key) || outsideChipHtml(a.key) || connChipHtml(a.key)))}${mailChipHtml(a.key)}${outsideChipHtml(a.key)}${connChipHtml(a.key)}</span>
@@ -244,7 +244,7 @@ function paneHtml(k) {
   const a = byKey[k];
   return `<section class="pane ${lookOf(k)}${focusedId === k ? " focused" : ""}" data-pane="${esc(k)}">
     <div class="pane-head window-drag">
-      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` data-drag="${esc(k)}" title="Drag to move"` : ""}>${a.letter ? `<span class="mono">${esc(a.letter)}</span>` : ""}<b>${esc(a.name)}</b>${paneMuteHtml(k)}<span class="pane-st" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></div>
+      <div class="pane-title${panes.length > 1 ? " reorder" : ""}"${panes.length > 1 ? ` data-drag="${esc(k)}" title="Drag to move"` : ""}><span class="mono">${esc(CRUi.mark(a))}</span><b>${esc(a.name)}</b>${paneMuteHtml(k)}<span class="pane-st" data-pstatus>${headHtml(k)}</span><span class="hd-act" data-pact>${headActHtml(k)}</span></div>
       ${panes.length > 1 ? `<button class="ghost" data-close="${esc(k)}" title="Close split (⌘W)">${ICON.close}</button>` : ""}
     </div>
     <div class="log-wrap"${bvWrapAttrs(k)}><div class="log" data-log="${esc(k)}">${logHtml(k)}</div>

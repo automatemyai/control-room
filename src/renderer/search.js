@@ -52,7 +52,7 @@ function fdItemHtml(it, i, q, order) {
   if (it.kind === "lane") {
     const a = it.a, n = order.indexOf(a.key) + 1, r = rec(a.key);
     return `<button type="button" class="sw-item ${lookOf(a.key)}${on}" data-fd="${i}" role="option"${aria}>
-      <span class="dot"></span><span class="mono">${esc(a.letter || "")}</span><b>${esc(a.name)}</b>
+      <span class="dot"></span><span class="mono">${esc(CRUi.mark(a))}</span><b>${esc(a.name)}</b>
       <span class="sw-sub">${esc(r.subtitle || "")}</span>${n >= 1 && n <= 9 && !window.CR_PHONE ? `<kbd>⌘${n}</kbd>` : "<span></span>"}</button>`;
   }
   if (it.kind === "act") {
@@ -61,9 +61,9 @@ function fdItemHtml(it, i, q, order) {
       <span>${fdMark(it.x.label, q)}</span></button>`;
   }
   const a = byKey[it.k] || { name: it.k }, h = it.h;
-  const meta = [FD_WHO[h.kind] ? `<b>${FD_WHO[h.kind]}</b>` : "", a.letter ? esc(a.name) : "", h.ts ? esc(centralTime(h.ts)) : ""].filter(Boolean).join(" · ");
+  const meta = [FD_WHO[h.kind] ? `<b>${FD_WHO[h.kind]}</b>` : "", esc(a.name), h.ts ? esc(centralTime(h.ts)) : ""].filter(Boolean).join(" · ");
   return `<button type="button" class="sw-item fd-msg${on}" data-fd="${i}" role="option"${aria}>
-    <span class="mono">${esc(a.letter || String(a.name).slice(0, 1))}</span>
+    <span class="mono">${esc(CRUi.mark(a))}</span>
     <span class="fd-body"><span class="srch-meta">${meta}</span>
     <span class="srch-snip">${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}</span></span></button>`;
 }

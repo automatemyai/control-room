@@ -40,7 +40,7 @@ function make(view, { send = async () => ({ ok: true }), phone = false, mailOff 
     noteRemove: async (id) => { calls.push(["del", id]); return { ok: true }; },
     noteDelete: async (id) => { calls.push(["gone", id]); return { ok: true }; },
     noteEdit: async (id, text) => { calls.push(["edit", id, text]); return { ok: true }; },
-    noteSend: async (id, key) => { calls.push(["send", id, key]); return send(id, key); },
+    noteSend: async (id, key, word) => { calls.push(["send", id, key, ...(word ? [word] : [])]); return send(id, key); },
     noteDone: async (id, word) => { calls.push(["done", id, word]); return extra.doneAnswer || { ok: true }; },
     mailThreadOpen: async (id) => { calls.push(["mail", id]); return extra.mailAnswer || { ok: true }; },
   };
@@ -49,7 +49,7 @@ function make(view, { send = async () => ({ ok: true }), phone = false, mailOff 
     document: doc,
     window: phone ? { cr, CR_PHONE: true, open } : { cr, open }, groupNames: { one: "lane", many: "lanes" }, ...extra, setInterval: () => 0, setTimeout: () => 0, clearTimeout: () => {}, Date, console,
     esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
-    CRState: { rowTime: () => "3:10 PM" }, CRUi: { sidebarOrder: (r) => r },
+    CRState: { rowTime: () => "3:10 PM" }, CRUi: { mark: require("../src/lib/ui.js").mark, sidebarOrder: (r) => r },
     CRFiles: { mailWebUrl: (id) => (mailOff ? null : "https://mail.example/#c/" + id) }, // lib/chatfiles.js: a mail add-on's site link, or none
     CRHold: { busy: () => false, later: () => {}, keepFocus: (el, f) => f() }, // util.js; nothing selected here
     roster: [{ key: "lane-d", letter: "D", name: "Leasing & CRM" }, { key: "desk<1>", name: "Desk \"one\"" }],
@@ -126,12 +126,12 @@ test("the list: store text is escaped, long notes clamp, lanes and History stay 
   assert.equal(ctx.ntSheetUp(), false);
   click({ nt: "sheet", id: "n1" });
   const s = els["nt-sheet"].innerHTML;
-  assert.ok(s.includes("Dana &lt;x&gt;") && s.includes("Lane D · November 20, 2026 · 3:10 PM") && !s.includes("Call"), "the Mac's menu sits beside the words, so it leaves them out");
+  assert.ok(s.includes("Dana &lt;x&gt;") && s.includes("Added by Lane D · November 20, 2026 · 3:10 PM") && !s.includes("Call"), "the Mac's menu sits beside the words, so it leaves them out");
   assert.equal(els["nt-sheet"].classList.on.has("nt-pop"), true, "on the Mac the sheet is a menu beside its card");
   assert.ok(s.includes(">Send to<") && s.includes("Add due date") && s.includes("Set lane only") && s.includes(">Copy<") && !s.includes("Finished"));
   assert.deepEqual([ctx.ntSheetUp(), els["nt-sheet"].hidden], [true, false]);
   click({ nt: "sheet", id: "n2" });
-  assert.ok(els["nt-sheet"].innerHTML.includes("You · November 20, 2026 · 3:10 PM"), "his own note says You");
+  assert.ok(els["nt-sheet"].innerHTML.includes("Added by you · November 20, 2026 · 3:10 PM"), "his own note says you");
   click({ nt: "sheet-x" });
   assert.deepEqual([ctx.ntSheetUp(), els["nt-sheet"].hidden, els["nt-sheet"].innerHTML], [false, true, ""]);
   assert.deepEqual([ctx.CRNotes.dueLabel("2026-11-20", "2026-11-20"), ctx.CRNotes.dueLabel("2026-11-21", "2026-11-20"), ctx.CRNotes.dueLabel("2026-11-24", "2026-11-20"), ctx.CRNotes.dueLabel("", "2026-11-20")],
@@ -144,7 +144,7 @@ test("Send to: the sheet shows the roster, one tap on a letter sends; a refusal 
   await tick();
   click({ nt: "sheet", id: "n1" });
   const h = els["nt-sheet"].innerHTML;
-  assert.ok(h.includes('data-key="lane-d"') && h.includes(">D</button>"));
+  assert.ok(h.includes('data-key="lane-d"') && h.includes('<span class="nt-ag">D</span></button>'));
   assert.ok(h.includes('data-key="desk&lt;1&gt;"') && h.includes("Desk &quot;one&quot;"));
   click({ nt: "to", id: "n1", key: "lane-d" });
   await tick(); await tick();
@@ -157,6 +157,17 @@ test("Send to: the sheet shows the roster, one tap on a letter sends; a refusal 
   ok.click({ nt: "sheet", id: "n1" }); ok.click({ nt: "to", id: "n1", key: "lane-d" });
   await tick(); await tick();
   assert.equal(ok.els["nt-sheet"].hidden, true, "a send that went closes the sheet");
+  const w = make(VIEW);
+  w.ctx.ntTake({ notes: { mine: 2, lanes: 1 }, settings: { notesOpen: true } });
+  await tick();
+  w.click({ nt: "sheet", id: "n1" });
+  assert.ok(w.els["nt-sheet"].innerHTML.includes('data-nt-msg="n1"'), "his own words can go with it");
+  vm.runInContext('nt.msg.n1 = "Look at <this>"; ntDraw()', w.ctx);
+  assert.ok(!w.els["nt-sheet"].innerHTML.includes("Look at"), "his message is never in the html, so typing rebuilds nothing");
+  w.click({ nt: "to", id: "n1", key: "lane-d" });
+  await tick(); await tick();
+  assert.deepEqual(w.calls.filter((c) => c[0] === "send"), [["send", "n1", "lane-d", "Look at <this>"]]);
+  assert.equal(vm.runInContext("nt.msg.n1", w.ctx), undefined, "sent: the message goes with it");
 });
 
 test("tick, put back, remove and copy call their own door; the toggle saves the setting", async () => {
@@ -278,14 +289,17 @@ test("a lane's item: Done sends with no word; the word box sends its words; a re
   await tick();
   click({ nt: "lanes" });
   let h = els["nt-list"].innerHTML;
-  assert.ok(h.includes('data-nt="done" data-id="n3"') && h.includes(">Word back<") && !h.includes("data-nt-word"));
+  assert.ok(h.includes('data-nt="done" data-id="n3"') && h.includes(">Reply<") && !h.includes("data-nt-word"));
   click({ nt: "done", id: "n3" });
   await tick(); await tick();
   assert.deepEqual(calls.filter((c) => c[0] === "done"), [["done", "n3", ""]]);
   click({ nt: "word", id: "n3" });
   h = els["nt-list"].innerHTML;
-  assert.ok(h.includes('data-nt-word="n3"') && h.includes("A word back to G") && h.includes(">No word back<"));
+  assert.ok(h.includes('data-nt-word="n3"') && h.includes("Reply to G") && h.includes(">Send<") && h.includes(">Cancel<"));
   assert.ok(!h.includes("got the key"), "the typed word is never in the html");
+  click({ nt: "done", id: "n3" });
+  await tick(); await tick();
+  assert.equal(calls.filter((c) => c[0] === "done").length, 1, "Send with nothing typed sends nothing");
   run('nt.word.n3 = "got the key"');
   click({ nt: "done", id: "n3" });
   await tick(); await tick();
@@ -297,6 +311,20 @@ test("a lane's item: Done sends with no word; the word box sends its words; a re
   no.click({ nt: "lanes" }); no.click({ nt: "done", id: "n3" });
   await tick(); await tick();
   assert.ok(no.els["nt-list"].innerHTML.includes("G is not running."));
+});
+
+test("a lane's note says who it is from: the letter, the roster's name, the time, and its due day once", async () => {
+  const day = make(VIEW).run("CRNotes.dayOf(Date.now())");
+  const item = (n, lane, when) => ({ id: n, kind: "lane", lane, text: "Pick it up", at: AT, ...(when ? { when } : {}) });
+  const { ctx, els, click } = make(() => ({ mine: [], lanes: [{ lane: "D", items: [item("n3", "D", day)] }, { lane: "G", items: [item("n4", "G")] }], history: [], counts: { mine: 0, lanes: 2 } }));
+  ctx.ntTake({ notes: { mine: 0, lanes: 2 }, settings: { notesOpen: true } });
+  await tick();
+  click({ nt: "lanes" });
+  const h = els["nt-list"].innerHTML;
+  assert.ok(h.includes('<span class="nt-disc" aria-hidden="true">D</span><b>Leasing &amp; CRM</b><span class="nt-ago">3:10 PM</span>'));
+  assert.ok(h.includes(">G</span><b>Lane G</b>"), "one no longer on the roster is still named");
+  assert.equal((h.match(/Due today/g) || []).length, 1);
+  assert.ok(h.includes("nt-dayb nt-due") && h.includes("Add due date"));
 });
 
 test("a change stamp alone reads the list again: a lane's reword changes no count", async () => {
@@ -407,12 +435,12 @@ test("For: the lane a note is set for is lit among Send to; Set lane only opens 
   assert.ok(!h.includes('data-nt="for"') && !h.includes("<dt>For</dt>"), "nothing about lanes on a card");
   click({ nt: "sheet", id: "n1" });
   h = S();
-  assert.ok(h.includes('data-nt="to" data-id="n1" data-key="lane-d" title="Leasing &amp; CRM" aria-pressed="true">D</button>'), "the lane it is set for is lit");
+  assert.ok(h.includes('data-nt="to" data-id="n1" data-key="lane-d" title="Leasing &amp; CRM" aria-pressed="true"><span class="nt-ag">D</span></button>'), "the lane it is set for is lit");
   assert.ok(h.includes("Set lane only") && !h.includes("nt-for"));
   click({ nt: "for", id: "n1" });
   h = S();
-  assert.ok(h.includes('data-nt="for-to" data-id="n1" data-key="lane-d" title="Leasing &amp; CRM" aria-pressed="true">D</button>'));
-  assert.ok(h.includes('data-key="desk&lt;1&gt;" title="Desk &quot;one&quot;">Desk &quot;one&quot;</button>'), "roster text is escaped");
+  assert.ok(h.includes('data-nt="for-to" data-id="n1" data-key="lane-d" title="Leasing &amp; CRM" aria-pressed="true"><span class="nt-ag">D</span></button>'));
+  assert.ok(h.includes('data-key="desk&lt;1&gt;" title="Desk &quot;one&quot;"><span class="nt-ag">DO</span><span class="nt-ag-n">Desk &quot;one&quot;</span></button>'), "roster text is escaped");
   assert.ok(h.includes('data-key="">No lane</button>'));
   click({ nt: "for-to", id: "n1", key: "" });
   await tick(); await tick();

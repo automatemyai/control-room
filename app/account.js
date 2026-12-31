@@ -60,7 +60,7 @@ function acctAutoDismiss() {
 
 const acctAgentRow = (k) => (typeof byKey === "object" && byKey && byKey[k]) || null;
 const acctName = (l) => { const a = acctAgentRow(l.key); return a && a.name ? a.name : l.name; };
-const acctLetter = (l) => { const a = acctAgentRow(l.key); return String((a && a.letter) || acctName(l) || l.key || "?").slice(0, 1); };
+const acctLetter = (l) => { const a = acctAgentRow(l.key); return CRUi.mark({ letter: a && a.letter, name: acctName(l) || l.key }); };
 
 function acctTodoHtml(x, full) {
   // The card puts Skip / Ask again only where the user might act (orange); the Details screen on every line.

@@ -6,7 +6,7 @@
 // open counts, which tell an open panel to read the list again. Every name here is nt…, every class nt-….
 // Everything from the store is text someone typed: esc() on every piece.
 
-const nt = { ready: false, open: false, key: "", total: 0, due: 0, today: "", whenFor: null, forFor: null, view: null, showOld: false, showLanes: false, more: {}, sheet: null, pop: null, edit: null, gone: [], saving: Promise.resolve(true), saveT: 0, redraw: false, busy: null, err: {}, capErr: "", wordOpen: {}, word: {} };
+const nt = { ready: false, open: false, key: "", total: 0, due: 0, today: "", whenFor: null, forFor: null, view: null, showOld: false, showLanes: false, more: {}, sheet: null, pop: null, edit: null, gone: [], saving: Promise.resolve(true), saveT: 0, redraw: false, busy: null, err: {}, capErr: "", wordOpen: {}, msg: {}, word: {} };
 
 const ntEl = (id) => document.getElementById(id);
 const ntPhone = () => !!window.CR_PHONE;
@@ -101,9 +101,8 @@ function ntFactsHtml(i) {
   return h ? `<dl class="nt-facts">${h}</dl>` : "";
 }
 
-// "When" on an open slip, the user's or a lane's: the button, and its row of days (today and the six after, any other day,
+// "When" on an open slip, the user's or a lane's: its row of days (today and the six after, any other day,
 // "No day" when one is set). The second click sets the day.
-const ntWhenBtn = (i) => `<button type="button" data-nt="when" data-id="${esc(i.id)}">${i.when ? "Change day" : "When"}</button>`;
 function ntDaysHtml(i) {
   if (nt.whenFor !== i.id) return "";
   const id = esc(i.id), off = nt.busy === i.id ? " disabled" : "";
@@ -114,14 +113,21 @@ function ntDaysHtml(i) {
 
 // Notes' own word for one agent and for several: config groupNames one / many (app.js's global), else agent / agents.
 const ntWords = () => { const g = typeof groupNames !== "undefined" && groupNames; return { one: (g && g.one) || "agent", many: (g && g.many) || "agents" }; };
+// The agents to pick from: the lettered ones as a row of circles, the rest as a circle and the name (two letters alone say
+// too little). attrs(a) → the button's own attributes; lit: the label that reads pressed. The screenshot's sheet uses it too.
+function ntLanesHtml(cls, attrs, lit, off, more) {
+  const all = typeof roster !== "undefined" ? CRUi.sidebarOrder(roster) : [], own = all.filter((a) => a.letter), rest = all.filter((a) => !a.letter);
+  const b = (a) => `<button type="button" ${attrs(a)}${lit && (a.letter || a.name) === lit ? ' aria-pressed="true"' : ""}${off}><span class="nt-ag">${esc(CRUi.mark(a))}</span>${a.letter ? "" : `<span class="nt-ag-n">${esc(a.name)}</span>`}</button>`;
+  return `<div class="nt-to ${cls}">${own.length ? `<div class="nt-to-l">${own.map(b).join("")}</div>` : ""}${rest.length ? `<div class="nt-to-n">${rest.map(b).join("")}</div>` : ""}${more || ""}</div>`;
+}
+
 // "For" on one of the user's open notes: the lane it is for (a lane's jot starts out for that lane). The button opens the
 // roster's letters, the one set reading pressed, and "No lane" when one is set. The second click sets it; only the user's click does.
 function ntForHtml(i) {
   if (nt.forFor !== i.id) return "";
   const id = esc(i.id), off = nt.busy === i.id ? " disabled" : "";
-  return `<div class="nt-pick nt-for">${CRUi.sidebarOrder(roster).map((a) => `<button type="button" data-nt="for-to" data-id="${id}" data-key="${esc(a.key)}" title="${esc(a.name)}"` +
-    `${(a.letter || a.name) === i.for ? ' aria-pressed="true"' : ""}${off}>${esc(a.letter || a.name)}</button>`).join("")}` +
-    (i.for ? `<button type="button" class="nt-none" data-nt="for-to" data-id="${id}" data-key=""${off}>No ${esc(ntWords().one)}</button>` : "") + "</div>";
+  return ntLanesHtml("nt-for", (a) => `data-nt="for-to" data-id="${id}" data-key="${esc(a.key)}" title="${esc(a.name)}"`, i.for, off,
+    i.for ? `<button type="button" class="nt-none" data-nt="for-to" data-id="${id}" data-key=""${off}>No ${esc(ntWords().one)}</button>` : "");
 }
 
 // The mail app on that conversation on the Mac; on the phone a plain link (the mail app's own app or site takes it).
@@ -133,6 +139,13 @@ function ntMail(id) {
 }
 
 const ntWhen = (at) => (at ? CRState.rowTime(at, Date.now()) : "");
+
+// Who a lane's note is from: its letter and its name on the roster; one no longer there keeps what the note says.
+function ntFrom(lane) {
+  const a = (typeof roster !== "undefined" ? roster : []).find((r) => (r.letter || r.name) === lane);
+  if (a) return { letter: CRUi.mark(a), name: a.name };
+  return lane.length === 1 ? { letter: lane, name: `${ntWords().one[0].toUpperCase()}${ntWords().one.slice(1)} ${lane}` } : { letter: CRUi.mark({ name: lane }), name: lane };
+}
 
 function ntSlipHtml(i) {
   const id = esc(i.id);
@@ -148,11 +161,16 @@ function ntSlipHtml(i) {
   if (i.kind === "lane") {
     // Done reaches the lane as the user's message, with the word back when its box is open and filled. The box's words live in
     // nt.word (never in this html, so typing rebuilds nothing); ntDraw puts them back after a rebuild.
-    const off = nt.busy === i.id ? " disabled" : "", word = !!nt.wordOpen[i.id];
-    return `<div class="nt-slip nt-lane"><span></span><div>${ntTextHtml(i)}${ntFactsHtml(i)}<div class="nt-meta">${i.why ? esc(i.why) + " · " : ""}${esc(ntWhen(i.at))}</div>` +
-      `<div class="nt-acts"><button type="button" data-nt="done" data-id="${id}"${off}>Done</button><button type="button" data-nt="word" data-id="${id}">${word ? "No word back" : "Word back"}</button>${ntWhenBtn(i)}</div>` + ntDaysHtml(i) +
-      (word ? `<input type="text" class="nt-word" data-nt-word="${id}" maxlength="2000" placeholder="A word back to ${esc(i.lane)}, then Done" aria-label="A word back to ${esc(i.lane)}"${off}>` : "") +
-      ntErrHtml(i.id) + "</div></div>";
+    // The card leads with who it is from (letter, name, when); Reply opens the box, and Send there finishes the note.
+    const off = nt.busy === i.id ? " disabled" : "", word = !!nt.wordOpen[i.id], due = CRNotes.isDue(i, nt.today);
+    const who = ntFrom(i.lane), facts = CRNotes.factRows(i).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+    const day = `<button type="button" class="nt-dayb${due ? " nt-due" : ""}" data-nt="when" data-id="${id}" title="${i.when ? "Change due date" : "Add due date"}">${NT_ICON.day}<span>${esc(i.when ? CRNotes.dueLabel(i.when, nt.today) : "Add due date")}</span></button>`;
+    return `<div class="nt-slip nt-lane"><div class="nt-from">${who.letter ? `<span class="nt-disc" aria-hidden="true">${esc(who.letter)}</span>` : ""}<b>${esc(who.name)}</b><span class="nt-ago">${esc(ntWhen(i.at))}</span></div>` +
+      ntTextHtml(i) + (i.why ? `<div class="nt-meta">${esc(i.why)}</div>` : "") + (facts ? `<dl class="nt-facts">${facts}</dl>` : "") +
+      (word ? `<input type="text" class="nt-word" data-nt-word="${id}" maxlength="2000" placeholder="Reply to ${esc(i.lane)}" aria-label="Reply to ${esc(i.lane)}"${off}>` : "") +
+      `<div class="nt-foot">${word ? `<button type="button" class="nt-b nt-go" data-nt="done" data-id="${id}" title="Send to ${esc(i.lane)} and finish this note"${off}>Send</button><button type="button" class="nt-b" data-nt="word" data-id="${id}"${off}>Cancel</button>`
+        : `<button type="button" class="nt-b" data-nt="word" data-id="${id}"${off}>Reply</button><button type="button" class="nt-b" data-nt="done" data-id="${id}"${off}>Done</button>`}${day}</div>` +
+      ntDaysHtml(i) + ntErrHtml(i.id) + "</div>";
   }
   // One of the user's open notes (SPEC "Notes" › The card): the circle, the words, the due day when set, one ⋯. The words
   // are a box he types in, on the Mac and the phone (SPEC "Notes" › Type in place). 🚨 They are NEVER in this html:
@@ -176,7 +194,7 @@ const NT_ICON = {
   more: ntSvg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
   day: ntSvg('<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 10h16M9 4v4M15 4v4"/>'),
   copy: ntSvg('<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 16V6a2 2 0 0 1 2-2h8"/>'),
-  lane: ntSvg('<path d="M5 4h9l5 5v11H5zM14 4v5h5"/>'),
+  lane: ntSvg('<path d="M4 5h8l8 8-7 7-9-9zM8.5 9.5h.01"/>'),
   mail: ntSvg('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m4 8 8 6 8-6"/>'),
   send: ntSvg('<path d="M5 12h13M13 6l6 6-6 6"/>'),
   photos: ntSvg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
@@ -244,14 +262,12 @@ function ntPopPlace(at, more) {
 function ntSheetHtml(i) {
   const id = esc(i.id), off = nt.busy === i.id ? " disabled" : "", due = CRNotes.isDue(i, nt.today);
   const facts = CRNotes.factRows(i).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-  const lanes = typeof roster !== "undefined" ? CRUi.sidebarOrder(roster) : [];
   return `<div class="nt-veil" data-nt="sheet-x"></div><div class="nt-sheet-in" role="dialog" aria-modal="true" aria-label="Note">` +
     `<button type="button" class="nt-grab" data-nt="sheet-x" aria-label="Close"></button>` +
-    `<div class="nt-sheet-head">${ntPhone() ? `<div class="nt-txt">${esc(i.text)}</div>` : ""}${facts ? `<dl class="nt-facts">${facts}</dl>` : ""}` +
-    `<div class="nt-meta">${esc(CRNotes.addedLine(i))}${i.when ? ` · <span${due ? ' class="nt-due"' : ""}>${esc(CRNotes.dueLabel(i.when, nt.today))}</span>` : ""}</div></div>` +
+    (ntPhone() || facts ? `<div class="nt-sheet-head">${ntPhone() ? `<div class="nt-txt">${esc(i.text)}</div>` : ""}${facts ? `<dl class="nt-facts">${facts}</dl>` : ""}</div>` : "") +
+    `<input type="text" class="nt-msg" data-nt-msg="${id}" maxlength="2000" placeholder="Add a message (optional)" aria-label="Add a message"${off}>` +
     `<div class="nt-sheet-lab">Send to</div>` +
-    `<div class="nt-pick nt-send">${lanes.map((a) => `<button type="button" data-nt="to" data-id="${id}" data-key="${esc(a.key)}" title="${esc(a.name)}"` +
-      `${(a.letter || a.name) === i.for ? ' aria-pressed="true"' : ""}${off}>${esc(a.letter || a.name)}</button>`).join("")}</div>` +
+    ntLanesHtml("nt-send", (a) => `data-nt="to" data-id="${id}" data-key="${esc(a.key)}" title="${esc(a.name)}"`, i.for, off) +
     ntErrHtml(i.id) +
     `<div class="nt-rows">` +
     ntRowHtml(`data-nt="when" data-id="${id}"${nt.whenFor === i.id ? ' aria-expanded="true"' : ""}`, NT_ICON.day, i.when ? "Change due date" : "Add due date") +
@@ -259,7 +275,8 @@ function ntSheetHtml(i) {
     ntRowHtml(`data-nt="copy" data-id="${id}"`, NT_ICON.copy, "Copy") +
     (i.thread ? ntRowHtml(`data-nt="mail" data-id="${id}"`, NT_ICON.mail, "Open the email") : "") +
     "</div>" + ntDaysHtml(i) + ntForHtml(i) +
-    `<div class="nt-rows">${ntRowHtml(`data-nt="gone" data-id="${id}"${off}`, NT_ICON.del, "Delete", "nt-red")}</div></div>`;
+    `<div class="nt-rows">${ntRowHtml(`data-nt="gone" data-id="${id}"${off}`, NT_ICON.del, "Delete", "nt-red")}</div>` +
+    `<div class="nt-meta nt-added">${esc(CRNotes.addedLine(i, nt.today))}${i.when ? ` · <span${due ? ' class="nt-due"' : ""}>${esc(CRNotes.dueLabel(i.when, nt.today))}</span>` : ""}</div></div>`;
 }
 
 // A finished note's sheet (History): its words and facts, who wrote it down, what became of it ("Sent to E · 3:10 PM",
@@ -270,7 +287,7 @@ function ntOldSheetHtml(i) {
   return `<div class="nt-veil" data-nt="sheet-x"></div><div class="nt-sheet-in" role="dialog" aria-modal="true" aria-label="Finished note">` +
     `<button type="button" class="nt-grab" data-nt="sheet-x" aria-label="Close"></button>` +
     `<div class="nt-sheet-head">${ntPhone() ? `<div class="nt-txt">${esc(i.text)}</div>` : ""}${ntFactsHtml(i)}` +
-    `<div class="nt-meta">${esc(CRNotes.addedLine(i))}</div><div class="nt-meta">${esc(said)}</div>` +
+    `<div class="nt-meta">${esc(CRNotes.addedLine(i, nt.today))}</div><div class="nt-meta">${esc(said)}</div>` +
     (i.closed.word ? `<div class="nt-meta">You said: ${esc(i.closed.word)}</div>` : "") + "</div>" +
     ntErrHtml(i.id) +
     `<div class="nt-rows">` +
@@ -288,7 +305,11 @@ function ntSheetDraw() {
   const from = nt.view && (nt.sheetOld ? (nt.showOld ? nt.view.history : []) : nt.view.mine);
   const i = from && from.find((x) => x.id === nt.sheet);
   if (!i) { nt.sheet = null; nt.pop = null; ntSheetOff("nt"); return; }
-  ntSheetPut("nt", nt.sheetOld ? ntOldSheetHtml(i) : ntSheetHtml(i));
+  const host = ntEl("nt-sheet"), at = document.activeElement, typing = !!(at && at.dataset && at.dataset.ntMsg === i.id);
+  if (ntSheetPut("nt", nt.sheetOld ? ntOldSheetHtml(i) : ntSheetHtml(i))) {   // his message lives in nt.msg, never in the html
+    const box = host && host.querySelector && host.querySelector("[data-nt-msg]");
+    if (box) { box.value = nt.msg[i.id] || ""; if (typing) box.focus({ preventScroll: true }); }
+  }
   ntPopPlace(nt.pop, `#nt-list [data-nt="sheet"][data-id="${i.id}"]`);
 }
 
@@ -416,7 +437,7 @@ function ntListHtml() {
   let h = "";
   if (laneCount) {
     h += `<button type="button" class="nt-fold" data-nt="lanes" aria-expanded="${nt.showLanes}">${nt.showLanes ? "▾" : "▸"} From ${esc(ntWords().many)} <span class="nt-n">${laneCount}${laneDue ? ` · ${laneDue} due` : ""}</span></button>`;
-    if (nt.showLanes) for (const g of v.lanes) h += `<div class="nt-lsub"><span>${esc(g.lane)}</span></div>` + g.items.map(ntSlipHtml).join("");
+    if (nt.showLanes) for (const g of v.lanes) h += g.items.map(ntSlipHtml).join("");
   }
   const now = Date.now(), ids = new Set(v.mine.map((i) => i.id));
   nt.gone = nt.gone.filter((g) => g.until > now && !ids.has(g.id));
@@ -484,8 +505,9 @@ async function ntAdd(box) {
 async function ntSend(id, key) {
   if (nt.busy) return;
   nt.busy = id; ntDraw();
-  const ok = await ntDo(id, () => window.cr.noteSend(id, key));
+  const ok = await ntDo(id, () => window.cr.noteSend(id, key, nt.sheet === id ? nt.msg[id] || "" : ""));
   nt.busy = null;
+  if (ok) delete nt.msg[id];
   if (ok && nt.sheet === id) { nt.sheet = null; ntSheetOff("nt"); }
   ntDraw();
 }
@@ -513,6 +535,7 @@ async function ntFor(id, key) {
 // The user's Done on a lane's item: it leaves the list only when the lane got it.
 async function ntDone(id) {
   if (nt.busy) return;
+  if (nt.wordOpen[id] && !(nt.word[id] || "").trim()) { ntEl("nt-list")?.querySelector?.(`[data-nt-word="${id}"]`)?.focus({ preventScroll: true }); return; }   // Send with nothing typed sends nothing
   nt.busy = id; ntDraw();
   const ok = await ntDo(id, () => window.cr.noteDone(id, nt.wordOpen[id] ? nt.word[id] || "" : ""));
   nt.busy = null;
@@ -565,6 +588,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && ntSheetUp()) { e.preventDefault(); e.stopPropagation(); ntSheetDown(); return; }
   const wid = e.target.dataset && e.target.dataset.ntWord;
   if (wid && e.key === "Enter" && !e.isComposing) { e.preventDefault(); ntDone(wid); return; }
+  // Return in the menu's message box only moves to who gets it (the lit agent, else the first): a tap or Return there sends.
+  if (e.target.dataset && e.target.dataset.ntMsg && e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    if (ntPhone()) e.target.blur(); else { const h = ntEl("nt-sheet"); (h.querySelector('.nt-send [aria-pressed="true"]') || h.querySelector(".nt-send button"))?.focus({ preventScroll: true }); }
+    return;
+  }
   // In a note's words (SPEC "Notes" › Type in place): on the Mac Return and Escape leave it (the words are kept) and
   // Shift+Return is a new line; on the phone Return is a new line. Tab and Shift+Tab go to the next and previous note.
   // Backspace or Delete in a note already emptied deletes it at once.
@@ -590,6 +619,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("input", (e) => {
   const wid = e.target.dataset && e.target.dataset.ntWord;
   if (wid) { nt.word[wid] = e.target.value; return; }
+  if (e.target.dataset && e.target.dataset.ntMsg) { nt.msg[e.target.dataset.ntMsg] = e.target.value; return; }
   if (e.target.dataset && e.target.dataset.ntTxt) { ntEditInput(e.target); return; }
   if (e.target.id !== "nt-box") return;
   const el = e.target;

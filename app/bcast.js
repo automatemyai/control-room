@@ -48,7 +48,7 @@ function cardHtml(c) {
 }
 
 function tokenHtml(a) {
-  return `<button class="tok" data-recip="${esc(a.key)}"><span class="tok-disc">${esc(a.letter || a.name[0])}` +
+  return `<button class="tok" data-recip="${esc(a.key)}"><span class="tok-disc">${esc(CRUi.mark(a))}` +
     `<span class="tok-badge"></span><svg class="tok-spin" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 2a18 18 0 0 1 18 18"/></svg></span>` +
     `<span class="tok-name">${esc(a.name.split(" ")[0])}</span><span class="tok-fresh"></span></button>`;
 }

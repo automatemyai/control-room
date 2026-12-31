@@ -37,6 +37,15 @@ function filterAgents(roster, query) {
     .sort((x, y) => x.r - y.r || x.i - y.i).map((x) => x.a);
 }
 
+// The letters in an agent's circle, on every screen: its own letter, else two from its name ("In" for Integrator, "LG" for
+// a two-word name). Shown only: never matched, typed or kept as its letter, so it can never be taken for a lane's.
+function agentMark(a) {
+  if (a && a.letter) return String(a.letter);
+  const w = String((a && (a.name || a.key)) || "?").match(/[\p{L}\p{N}]+/gu) || ["?"];
+  if (w.length > 1) return (w[0][0] + w[1][0]).toUpperCase();
+  return w[0][0].toUpperCase() + w[0].slice(1, 2).toLowerCase();
+}
+
 // A stable key per folded chat block. The user's messages key on their text (and how many times it came before),
 // so a message shown early from the composer keeps its key when the transcript's copy replaces it.
 function blockKeys(blocks) {
@@ -341,7 +350,7 @@ function runStrip(o, esc) {
     (line ? `<span class="rs-line">${esc(line)}</span>` : "") + (o.stale ? "" : runBar(o.segs, o.nowAttr)) + foot + `</${tag}>`;
 }
 
-const api = { runBar, runAgo, runStrip, attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
+const api = { mark: agentMark, runBar, runAgo, runStrip, attChip, attPlan, phaseMs, badgeCount, badgeText, sidebarOrder, filterAgents, blockKeys, freshKeys, LOG_PAGE, logWindow, anchorTop, gestureAxis, wheelSwipe, plusModeRows, sendOrStop,
   sendChoice, PIN_NEAR, pinAfterScroll, followNew, showJump, jumpLabel, deferDraw, keepOnReset,
   nextMode, modeSwitch, modeShown, rowModeBadge, MODE_HOLD_MS, MODEL_PICKS, MODEL_FIXED, modelFamily, modelBase, modelMatches, modelPickLabel, modelMenuRows, pickBreaksLock, isFamilyPick, modelPickShown, PLUS_ATTACH, PLUS_SHOTS, PLUS_PROMPTS, agentWords, emptyStage, emptyChat, NOT_RUNNING, sendRefusal, heldRefusal, heldStops };
 if (typeof module !== "undefined" && module.exports) module.exports = api;

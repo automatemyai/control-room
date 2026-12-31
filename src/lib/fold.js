@@ -338,7 +338,7 @@ function fold(items, opts = {}) {
     else if (it.kind === "user" && it.button && !it.button.his && it.button.name === "Cleared") blocks.push({ type: "note", text: CR_WAKE_LABEL, body: it.text, wake: true, id: it.id, ts: it.ts || 0 });
     // A button's pre-written text is not the user's message: one quiet line on the user's side that opens to the text. Where the
     // words are the user's own (", his words") it stays the user's bubble.
-    else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name, it.text, it.button.source) });
+    else if (it.kind === "user" && it.button && !it.button.his) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf(it.button.name, it.text, it.button.source), ...cardOf(it.button, it.text) });
     // A Sent note typed before it carried its tag (the email-draft cards' sentNoteText): the same quiet line.
     else if (it.kind === "user" && SENT_NOTE.test(String(it.text || "").trim())) blocks.push({ type: "sent", id: it.id, ts: it.ts || 0, text: it.text, label: Btn.lineOf("Email sent") });
     // The self-clear script's wake line is not the user's message: a quiet line under the "Cleared" divider (lib/pastchats.js).
@@ -348,7 +348,7 @@ function fold(items, opts = {}) {
     else if (it.kind === "user" && AGENT_WAKE.test(String(it.text || "").trim())) blocks.push({ type: "note", text: wakeLabel(String(it.text || "")), body: it.text, id: it.id, ts: it.ts || 0 });
     // A script's message ("[Clear refused] …", "Clear refused: …"): the same quiet line, its label, opening to the text.
     else if (it.kind === "user" && autoLabel(it.text)) blocks.push({ type: "note", text: autoLabel(it.text), body: it.text, id: it.id, ts: it.ts || 0 });
-    else if (it.kind === "user") blocks.push({ type: "user", text: it.text, images: it.images || 0, id: it.id, midTurn: !!it.midTurn, ts: it.ts || 0 });
+    else if (it.kind === "user") blocks.push({ type: "user", text: it.text, images: it.images || 0, id: it.id, midTurn: !!it.midTurn, ts: it.ts || 0, ...cardOf(it.button, it.text) });
     else if (it.kind === "assistant") {
       const b = { type: "text", text: it.text, id: it.id, ...(it.ts ? { ts: it.ts } : {}) };
       if (turn.held.size) { b.pages = [...turn.held].map(([url, title]) => ({ url, title })); for (const p of b.pages) turn.shown.add(p.url); turn.held.clear(); }
@@ -426,11 +426,11 @@ function fold(items, opts = {}) {
     const slash = !p.held && /^\/[a-z][\w:-]*(\s|$)/i.test(String(p.text).trim()) && String(p.text).length < 200;
     // hid: a message still held in this app (never one already typed into the pane) can be pulled back (its ×).
     // A button's send shows as the quiet line it will become, never first as the user's bubble.
-    const line = !p.held && p.button && !p.button.his ? { type: "sent", id: "sent:" + p.at, ts: 0, text: p.text, label: Btn.lineOf(p.button.name, p.text, p.button.source), queued: true } : null;
+    const line = !p.held && p.button && !p.button.his ? { type: "sent", id: "sent:" + p.at, ts: 0, text: p.text, label: Btn.lineOf(p.button.name, p.text, p.button.source), queued: true, ...cardOf(p.button, p.text) } : null;
     if (!arrived && line) early.push(line);
     else if (!arrived && slash) early.push({ type: "note", text: String(p.text).trim().replace(/\s+/g, " ") });
     else if (!arrived && p.at !== Infinity && duringCompact) early.push({ type: "user", text: p.text, images: 0, queued: true, after: "Sends after compact" });
-    else if (!arrived) (p.at === Infinity ? late : early).push({ type: "user", text: p.text, images: 0, queued: p.at === Infinity || !!p.queued, ...(p.held || p.fail ? { held: p.held || "", ...(p.fail ? { fail: p.fail } : {}), ...(p.hid ? { hid: p.hid } : {}) } : {}) });
+    else if (!arrived) (p.at === Infinity ? late : early).push({ type: "user", text: p.text, images: 0, ...cardOf(p.button, p.text), queued: p.at === Infinity || !!p.queued, ...(p.held || p.fail ? { held: p.held || "", ...(p.fail ? { fail: p.fail } : {}), ...(p.hid ? { hid: p.hid } : {}) } : {}) });
   }
   if (duringCompact) blocks.push(...early); // under the Compacting… line (and any helper lines)
   else if (liveAt >= 0) blocks.splice(liveAt, 0, ...early); else blocks.push(...early);
@@ -442,6 +442,8 @@ function fold(items, opts = {}) {
 // Compared without whitespace: Claude Code stores line breaks and spacing a little differently than typed. A held send's
 // answer can come back slowly and the phone's clock can run ahead of the Mac's: a row up to a minute before the echo is
 // still its arrival (ruled 2026-11-10 8:11 AM CST: an older message stuck at the bottom).
+// card: a note sent from Notes, or Done / Reply on a lane's note, whoever's words it holds (chat.js noteCardHtml).
+function cardOf(button, text) { const card = button ? Btn.noteOf(button.name, text) : null; return card ? { card } : {}; }
 const ARRIVED_SLACK_MS = 60 * 1000;
 function arrivedIn(blocks, p) {
   return blocks.some((x) => (x.type === "user" || x.type === "note" || x.type === "ran" || x.type === "sent") && hisKey(x.text) === hisKey(p.text) && (!x.ts || x.ts >= p.at - ARRIVED_SLACK_MS));

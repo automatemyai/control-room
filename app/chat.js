@@ -83,7 +83,23 @@ function hisWordsHtml(text, b) {
   return `<div class="me-fold${open ? " open" : ""}">${words}</div><button class="me-more" data-x="${esc(id)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
 }
 
-function blockHtml(b) {
+// A note the user sent from Notes, or their Done / Reply on a lane's note (CRFold b.card, CRButton.noteOf): the note as a
+// small slip on their side, and only their own words in a bubble under it. A lane's shows two lines and a click opens it;
+// theirs shows four, then See more. who: the chat's agent (a lane's note came from it).
+const NB_SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const NB_ICON = { note: NB_SVG('<path d="M5 4h14v10l-6 6H5zM13 20v-6h6"/>'), ok: NB_SVG('<path d="m5 12 5 5 9-10"/>') };
+const nbLines = (t) => t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 50)), 0); // never fewer than are drawn, so See more always has more
+function noteCardHtml(b, who) {
+  const c = b.card, lane = c.from === "lane", id = (b.id || "sent:" + (b.ts || 0)) + ":n";
+  const long = nbLines(c.text) > (lane ? 2 : 4), open = expanded.has(id), tap = long ? ` data-x="${esc(id)}" aria-expanded="${open}"` : "";
+  const top = lane ? `<span class="nt-disc" aria-hidden="true">${esc(CRUi.mark(who))}</span>Note from ${esc((who && who.name) || "this agent")}${c.word ? "" : `<span class="nb-ok">${NB_ICON.ok}Done</span>`}` : `${NB_ICON.note}Your note`;
+  return `<div class="turn nb${b.queued ? " queued" : ""}"><div class="nb-card${lane ? " nb-lane" : ""}"${lane && long ? ` role="button" tabindex="0"${tap}` : ""}><div class="nb-top">${top}</div>` +
+    `<div class="nb-t${long && !open ? " nb-cut" : ""}">${esc(c.text)}</div>${long && !lane ? `<button type="button" class="nb-more"${tap}>${open ? "See less" : "See more"}</button>` : ""}</div>` +
+    `${c.word ? `<div class="nb-say md">${md(c.word, true)}</div>` : ""}</div>`;
+}
+
+function blockHtml(b, who) {
+  if (b.card && !b.held && !b.fail && !b.hid) return noteCardHtml(b, who);
   switch (b.type) {
     case "ran": return ranHtml(b);
     case "sent": return sentHtml(b);
@@ -248,7 +264,7 @@ function logHtml(k, keepTop = false) {
   // Older messages above: a top row whose room is always held, so its spinner comes and goes without moving a line.
   const older = above ? `<div class="older${olderWait.has(k) ? " busy" : ""}" aria-hidden="true"><span class="spin spokes"></span></div>` : "";
   const fail = ringFail[k] ? `<div class="note ringfail" role="alert" data-bid="ringfail">${esc(ringFail[k])}</div>` : "";
-  return older + start + blocks.slice(from).map((b, i) => blockHtml(b).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("") + fail;
+  return older + start + blocks.slice(from).map((b, i) => blockHtml(b, byKey[k]).replace(/^<(\w+)/, `<$1 data-bid="${esc(keys[from + i])}"`)).join("") + fail;
 }
 
 // How many of the newest blocks each log draws (CRUi.LOG_PAGE when it opens), and whether older ones are left out.
@@ -802,6 +818,10 @@ document.addEventListener("click", (e) => {
     if (!open && !Motion.reduced()) renderLog(k, { mine: true, tap: row ? tapOf(l, row) : null });
     if (!touching[k] && atBottom(l)) { pinned[k] = true; syncJump(k); }
   }, Motion.reduced() ? 0 : Motion.DUR + 20);
+});
+
+document.addEventListener("keydown", (e) => { // a lane's note slip is a div (its words can be selected): Return and Space open it
+  if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("nb-card")) { e.preventDefault(); e.target.click(); }
 });
 
 // Live timers (chat live lines, rows and chat headers) tick every second without re-rendering. data-fmt="min": a

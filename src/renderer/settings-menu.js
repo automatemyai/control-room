@@ -714,7 +714,7 @@ const smAgMuteAttrs = (m) => `aria-pressed="${m ? "true" : "false"}" title="${m 
 function smAgRow(a) {
   const m = !!muted[a.key];
   return `<div class="sm-row sm-agrow" data-ag-row="${esc(a.key)}"><span class="sm-grip" data-ag-grip title="Drag to reorder">${SM_GRIP}</span>` +
-    (a.letter && a.letter !== a.name ? `<span class="sm-agl">${esc(a.letter)}</span>` : "") +
+    (CRUi.mark(a) !== a.name ? `<span class="sm-agl">${esc(CRUi.mark(a))}</span>` : "") +
     `<input type="text" class="sm-agname" data-ag-name="${esc(a.key)}" value="${esc(a.name)}" maxlength="60" spellcheck="false" autocomplete="off" aria-label="Name">` +
     `<button type="button" class="sm-agmute" data-ag-mute="${esc(a.key)}" ${smAgMuteAttrs(m)}>${m ? ICON.bellOff : ICON.bell}</button></div>`;
 }

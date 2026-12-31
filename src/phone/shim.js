@@ -705,7 +705,7 @@
     noteRemove: (id) => call("noteRemove", [id]),
     noteWhen: (id, day) => call("noteWhen", [id, day || ""]),
     noteFor: (id, key) => call("noteFor", [id, key || ""]),
-    noteSend: (id, key) => call("noteSend", [id, key]),
+    noteSend: (id, key, word) => call("noteSend", [id, key, word || ""]),
     noteDone: (id, word) => call("noteDone", [id, word || ""]),
     robotLogs: notHere, // Show log is the Mac's Finder
     pageNoteShot: notHere, // page comments carry words only on the phone (no capture here)

@@ -97,7 +97,10 @@
 :root[data-skin="aquarium"] .nt-more { color: var(--muted); }
 :root[data-skin="aquarium"] .nt-sheet-in { background: var(--aq-plate); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 :root[data-skin="aquarium"] .nt-rows { background: transparent; }
-:root[data-skin="aquarium"] .nt-send button[aria-pressed="true"]:not(:hover) { background: var(--blue); }
+:root[data-skin="aquarium"] .nb-card { background: var(--aq-note); color: var(--fg); border-color: color-mix(in srgb, var(--nt-note-line) 70%, transparent); }
+:root[data-skin="aquarium"] .nb-card.nb-lane { background: var(--aq-plate); border-color: var(--line-strong); }
+:root[data-skin="aquarium"] .nb-top, :root[data-skin="aquarium"] .nb-more { opacity: 1; color: var(--muted); }
+:root[data-skin="aquarium"] .nb-say { background: var(--aq-bubble-me); }
 /* Screenshots (shots.css; SPEC "Screenshots"): it sits on the same glass as Notes. Tiles, the fold, the play mark and the lane picker take the chat's plate; actions take --muted at full strength, not opacity. */
 :root[data-skin="aquarium"] .sh-tile, :root[data-skin="aquarium"] .sh-fold,
 :root[data-skin="aquarium"] .sh-pick button:not(:hover) { background: var(--aq-plate); }
