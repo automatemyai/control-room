@@ -56,9 +56,13 @@ if (typeof settingsSection === "function") settingsSection({ id: "devices", labe
   },
 });
 
+// Email draft cards in another Mac's chats, whatever this Mac has turned on (addons/maildraft; loaded once).
+function lkCards() { if (typeof addonWhen === "function") addonWhen("maildraft"); }
+
 // Every state push. A Mac linked while the code shows ends that screen with its name; the Devices page, when it is
 // the one showing and no screen is inside it, is drawn again only when its words moved.
 function linkTake() {
+  if (typeof pmOn === "function" && pmOn()) lkCards(); // the phone on another Mac directly: that Mac's chats, no linkView
   lkUpdsDraw();
   if (!lkReady()) return;
   const D = CRLinkDevices, link = lkLink();
@@ -288,6 +292,7 @@ async function lkPick(mac, open) {
     if (!linkView) lkHereGroups = groupNames;
     for (const k of Object.keys(items)) if (isLinked(k)) { delete items[k]; delete lkOlderAt[k]; delete lkAsked[k]; delete lkMissed[k]; } // read again on return
     linkView = mac; lkData = null; lkSig = ""; lkErr = "";
+    if (mac) lkCards();
     if (mac) lkTakeRead(r); else { groupNames = lkHereGroups || groupNames; lkFish(null); lkStrips(null); }
     takeState(crAddonSnap);
     const L = (!window.CR_PHONE && lkLay[mac || ""]) || { panes: [], focused: null }; // the phone shows one screen: no chats to put back

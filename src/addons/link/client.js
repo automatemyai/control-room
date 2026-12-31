@@ -30,7 +30,7 @@ const L = require("./lib");
 const AS = require("./lib-agentsend");
 
 function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = Date.now, onChange = () => {}, base = (p) => "https://" + p.host,
-  retryMs = 5000, refreshMs = 3000, fastMs = 1000, lookMs = 15 * 1000, statusMs = refreshMs, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, updateMs = 45 * 1000, log = (m) => console.log("link: " + m) }) {
+  retryMs = 5000, refreshMs = 3000, fastMs = 1000, lookMs = 15 * 1000, statusMs = refreshMs, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, mailMs = 120 * 1000, updateMs = 45 * 1000, log = (m) => console.log("link: " + m) }) {
   const watchers = new Map(); // peer key → { peer, seenAt, quiet, proto, gone, snapshot, abort, timers… }
   let stopped = true;
   const changed = () => { try { onChange(); } catch { /* the push is best effort */ } };
@@ -205,7 +205,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
   // retried, and not tried at all while that Mac is known to be offline or on an older protocol. → { ok: true, result }
   // (result: what that Mac's door answered) · { ok: false, error, away?, unsure?, update?, gone? }.
   // A Mac from before these calls answers its usual 403: said as "update it first". `wait`: which timeout
-  // ("call", "send" for a file, "answer"); `unsure(mac)`: the words when no answer came after the request went out.
+  // ("call", "send" for a file, "answer", "mail" for an email's send or discard: longer than that Mac's own 60 s); `unsure(mac)`: the words when no answer came after the request went out.
   async function box(name, method, args, { wait = "call", unsure = L.boxUnsure } = {}) {
     const peer = L.peerNamed(store.peers(), name);
     if (!peer) return { ok: false, error: "That Mac isn't linked." };
@@ -213,14 +213,14 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (!list) return { ok: false, error: "That can't be sent over the link." };
     const w = watchers.get(peer.key);
     const old = (p) => Number.isFinite(p) && p < L.PROTO;
-    const noted = method === "setMode" || method === "setModel", ring = L.isRing(method);
-    const done = (how, out) => { if (noted) log(`${method === "setMode" ? "mode" : "model"} to ${peer.name}: ${how}, ${list[1]}, to ${list[0]}`); else if (ring) log(`${method} to ${peer.name}: ${how}, to ${list[0]}`); return out; };
+    const noted = method === "setMode" || method === "setModel", ring = L.isRing(method), mail = L.isMailWrite(method);
+    const done = (how, out) => { if (noted) log(`${method === "setMode" ? "mode" : "model"} to ${peer.name}: ${how}, ${list[1]}, to ${list[0]}`); else if (ring) log(`${method} to ${peer.name}: ${how}, to ${list[0]}`); else if (mail) log(`${L.mailWord(method, list)} to ${peer.name}: ${how}, draft ${list[0]}`); return out; };
     if (w && old(w.proto)) return done("not tried (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
     const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
     // Heard from before and quiet now: no try. A pick left waiting on a sleeping Mac could land when it wakes.
     if (w && !w.gone && Number.isFinite(w.seenAt) && !wasOn) return done("offline", { ok: false, away: true, error: L.boxOffline(peer.name) });
     let r;
-    try { r = await post(`${base(peer)}/link/call/${method}`, peer, { args: list }, wait === "send" ? sendMs : wait === "answer" ? answerMs : callMs); } catch (e) {
+    try { r = await post(`${base(peer)}/link/call/${method}`, peer, { args: list }, wait === "send" ? sendMs : wait === "mail" ? mailMs : wait === "answer" ? answerMs : callMs); } catch (e) {
       if ((e && e.name === "TimeoutError") || wasOn) return done("no answer", { ok: false, unsure: true, error: unsure(peer.name) });
       return done("offline", { ok: false, away: true, error: L.boxOffline(peer.name) });
     }
@@ -229,6 +229,9 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     if (r.status === 401) { if (w) gone(w); return done("refused (unlinked)", { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }); }
     if (b && old(b.proto)) return done("refused (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
     const said = (o) => (o && typeof o.error === "string" && o.error) || `${peer.name} could not answer.`;
+    // An email's send or discard went out and what came back is no answer of that door's (a proxy's error, a cut body,
+    // a crash part-way): it may have gone through.
+    if (mail && ((r.status >= 500 && !(r.status === 503 && b)) || (r.status === 200 && !b))) return done("no answer", { ok: false, unsure: true, error: unsure(peer.name) });
     // A 403 for where the request came from (door.js notFrom) says nothing of that Mac's age: its own words.
     if (r.status === 403 && !/^Not from /.test(String((b && b.error) || ""))) return done("refused (that Mac needs an update)", { ok: false, update: true, error: L.boxUpdate(peer.name) });
     if (r.status !== 200 || !b || b.ok !== true) return done(`refused (${r.status})`, { ok: false, error: said(b) });

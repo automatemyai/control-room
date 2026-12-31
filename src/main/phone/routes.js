@@ -28,6 +28,11 @@ const thr = (v) => v === null || v === undefined || (str(v, 36) && UUID_RE.test(
 const PHONE_SETTINGS = ["alertStuck", "alertDone", "alertNeeds", "alertWaiting", "alertNotify", "alertProposal", "alertSignedOut", "quietHours", "quietFrom", "quietTo", "remoteControl", "remoteControlAgents"];
 
 const any = (list) => list;
+// A linked chat's email call: [linked key, …that call's own arguments].
+function linkMail(name, l) {
+  const rest = str(l[0], 200) && l[0] ? ROUTES[name].args(l.slice(1)) : null;
+  return rest ? [l[0], ...rest] : null;
+}
 const ROUTES = {
   snapshot: { channel: "cr:snapshot", passive: true, args: () => [] },
   transcriptItems: { channel: "cr:transcript-items", args: any },
@@ -112,6 +117,11 @@ const ROUTES = {
     } },
   emailDiscard: { channel: "cr:email-discard",
     args: (l) => (str(l[0], 36) && /^[0-9a-f-]{36}$/.test(l[0]) && (l[1] === undefined || l[1] === null || str(l[1], 4000)) ? [l[0], l[1] ?? ""] : null) },
+  // The same four for a card in a linked agent's chat: the linked key, then the arguments above (main checks again: link/lib.js BOX).
+  linkEmailDraft: { channel: "cr:link-email-draft", passive: true, args: (l) => linkMail("emailDraft", l) },
+  linkEmailDraftStatus: { channel: "cr:link-email-draft-status", passive: true, args: (l) => linkMail("emailDraftStatus", l) },
+  linkEmailSend: { channel: "cr:link-email-send", maxBody: 5 << 20, args: (l) => linkMail("emailSend", l) },
+  linkEmailDiscard: { channel: "cr:link-email-discard", args: (l) => linkMail("emailDiscard", l) },
   // Files in chat (SPEC "Files in chat"): by opaque id only. The card asks for its info by itself (passive); the viewer's
   // text is the user's tap. The bytes are GET /api/file/<id> (server.js); Open, Show in Finder and Save a copy are the Mac's.
   fileInfo: { channel: "cr:file-info", passive: true, args: (l) => (str(l[0], 32) && /^[0-9a-f]{32}$/.test(l[0]) ? [l[0]] : null) },

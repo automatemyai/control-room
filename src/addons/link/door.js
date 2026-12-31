@@ -301,9 +301,9 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
 
   // The message box's calls from a linked Mac (lib.js BOX). The answer back is made new: nothing else of what this
   // Mac's own call returned goes on.
-  const boxHas = (name) => (name === "commands" ? typeof api.commands === "function" : !!box && typeof box[name] === "function");
+  const boxHas = (name) => (name === "commands" || L.isMail(name) ? typeof api[name] === "function" : !!box && typeof box[name] === "function");
   async function takeBox(req, res, name, peer) {
-    const body = await readJson(req, name === "attach" ? L.ATTACH_BODY_MAX : L.BOX_BODY_MAX);
+    const body = await readJson(req, name === "attach" ? L.ATTACH_BODY_MAX : name === "emailSend" ? L.MAIL_BODY_MAX : L.isMail(name) ? MAX_BODY : L.BOX_BODY_MAX);
     const args = L.boxArgs(name, body && body.args);
     if (!args) { fail(res, 400, "Not allowed over the link."); return; }
     const said = (r) => ({ ok: false, error: (r && typeof r.error === "string" && r.error) || "no answer." });
@@ -311,6 +311,16 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
       let list = [];
       try { list = L.commandsOf(await api.commands(args[0])); } catch { list = []; }
       json(res, 200, { ok: true, result: list }); return;
+    }
+    // An email draft card's call: this Mac's own read, Send, Save or Discard, with every hold and check of a click made
+    // here. 🚨 A send that arrives here SENDS THE EMAIL. Each write is logged: the Mac, the draft's id, the outcome; never content.
+    if (L.isMail(name)) {
+      let m = null;
+      try { m = await api[name](...args); } catch { m = null; }
+      if (!L.isMailWrite(name)) { json(res, 200, { ok: true, result: L.mailReadOf(m) }); return; }
+      const out = L.mailWriteOf(m);
+      log(`${L.mailWord(name, args)} from ${peer.name}: ${out.ok ? "done" : out.unclear ? "no clear answer" : "refused"}, draft ${args[0]}`);
+      json(res, 200, { ok: true, result: out }); return;
     }
     let r = null;
     if (name === "attach") {

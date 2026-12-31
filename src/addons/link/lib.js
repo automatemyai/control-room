@@ -172,6 +172,10 @@ const ATTACH_MAX = 50 << 20;         // one file's bytes (main/uploads.js MAX_BL
 const ATTACH_B64_MAX = Math.ceil(ATTACH_MAX / 3) * 4;
 const ATTACH_BODY_MAX = 72 << 20;    // its request, as JSON (main/phone/routes.js MAX_BLOB_JSON)
 const BOX_BODY_MAX = 1 << 10;
+const MAIL_BODY_MAX = 5 << 20;       // a send's request with the user's edit, as JSON (main/phone/routes.js emailSend)
+const MAIL_EDIT_MAX = 2 << 20;       // that edit
+const MAIL_READ_MAX = 8 << 20;       // a draft's body as read, its signature's pictures inline
+const mailId = (v) => typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const b64Ok = (t) => typeof t === "string" && t.length > 0 && t.length <= ATTACH_B64_MAX && t.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(t);
 const BOX = {
   commands: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
@@ -180,7 +184,47 @@ const BOX = {
   setModel: (l) => (l.length === 2 && short(l[0], 80) && MODEL_PICKS.some((m) => m.alias === l[1]) ? [l[0], l[1]] : null),
   compact: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
   clear: (l) => (l.length === 1 && short(l[0], 80) ? [l[0]] : null),
+  // The email draft cards' calls (ruled 2026-12-31 8:16 AM CST: Send, Edit and Discard work on a card in a linked chat).
+  //   emailDraft [id, force], emailDraftStatus [id, focus]   the card's two reads.
+  //   emailSend [id, { hash, bodyHtml, save }]               the user's Send, or Save as a draft with their edit.
+  //   emailDiscard [id, why]                                 the user's Discard.
+  // The owning Mac runs its own: its hold, its hash check and its clean of an edit all apply. Made new here.
+  emailDraft: (l) => (l.length === 2 && mailId(l[0]) && typeof l[1] === "boolean" ? [l[0], l[1]] : null),
+  emailDraftStatus: (l) => (l.length === 2 && mailId(l[0]) && typeof l[1] === "boolean" ? [l[0], l[1]] : null),
+  emailSend: (l) => {
+    const o = l[1];
+    if (l.length !== 2 || !mailId(l[0]) || !o || typeof o !== "object" || Array.isArray(o) || Object.keys(o).some((k) => !["hash", "bodyHtml", "save"].includes(k))) return null;
+    if (!short(o.hash, 200) || !/^[^\s\x00-\x1f\x7f-][^\s\x00-\x1f\x7f]*$/.test(o.hash) || typeof o.save !== "boolean") return null;
+    if (o.bodyHtml !== null && !(typeof o.bodyHtml === "string" && o.bodyHtml.length <= MAIL_EDIT_MAX)) return null;
+    return [l[0], { hash: o.hash, bodyHtml: o.bodyHtml, save: o.save }];
+  },
+  emailDiscard: (l) => (l.length === 2 && mailId(l[0]) && typeof l[1] === "string" && l[1].length <= 4000 ? [l[0], l[1]] : null),
 };
+const isMail = (name) => name === "emailDraft" || name === "emailDraftStatus" || isMailWrite(name);
+const isMailWrite = (name) => name === "emailSend" || name === "emailDiscard";
+// What a log calls a write: never a word of the email.
+const mailWord = (name, args) => (name === "emailDiscard" ? "email discard" : args[1].save ? "email save" : "email send");
+// A read's answer, made new on both Macs: { ok, id, state, draft?, hash?, replacedBy?, at } or { ok: false, error }.
+function mailReadOf(r) {
+  if (!r || typeof r !== "object" || r.ok !== true || typeof r.state !== "string" || !/^[a-z_]{1,20}$/.test(r.state)) return { ok: false, error: said(r) };
+  const list = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string").slice(0, 200).map((x) => x.slice(0, 500));
+  const d = r.draft && typeof r.draft === "object" && !Array.isArray(r.draft) ? r.draft : null;
+  if (d && (typeof d.bodyHtml !== "string" || d.bodyHtml.length > MAIL_READ_MAX || (typeof d.aboveSignatureHtml === "string" && d.aboveSignatureHtml.length > MAIL_READ_MAX))) return { ok: false, error: "That draft can't be shown over the link." };
+  return { ok: true, ...(mailId(r.id) ? { id: r.id } : {}), state: r.state,
+    draft: d ? { subject: typeof d.subject === "string" ? d.subject.slice(0, 2000) : "", to: list(d.to), cc: list(d.cc), bodyHtml: d.bodyHtml,
+      aboveSignatureHtml: typeof d.aboveSignatureHtml === "string" ? d.aboveSignatureHtml : null, attachments: list(d.attachments),
+      draftedBy: typeof d.draftedBy === "string" ? d.draftedBy.slice(0, 200) : "", openUrl: typeof d.openUrl === "string" && /^https:\/\/[^\s"'<>]{1,2000}$/.test(d.openUrl) ? d.openUrl : null } : null,
+    hash: short(r.hash, 200) ? r.hash : null, replacedBy: mailId(r.replacedBy) ? r.replacedBy : null, at: Number.isFinite(r.at) ? r.at : null };
+}
+// A write's answer, made new: { ok: true, newDraftId?, warning? } or { ok: false, error, unclear? }. `unclear`: it may
+// have gone through, so the card holds its buttons.
+function mailWriteOf(r) {
+  if (!r || typeof r !== "object" || typeof r.ok !== "boolean") return { ok: false, unclear: true, error: "No clear answer. Check the draft before trying again: it may have gone through." };
+  if (!r.ok) return { ok: false, error: said(r), ...(r.unclear === true ? { unclear: true } : {}) };
+  return { ok: true, ...(mailId(r.newDraftId) ? { newDraftId: r.newDraftId } : {}), ...(typeof r.warning === "string" && r.warning ? { warning: r.warning.slice(0, 300) } : {}) };
+}
+const said = (r) => (r && typeof r.error === "string" && r.error ? r.error.slice(0, 500) : "no answer.");
+const mailUnsure = (mac) => `${mac} stopped answering. Check the draft before trying again: it may have gone through.`;
 const isRing = (name) => name === "compact" || name === "clear";
 const isBox = (name) => Object.prototype.hasOwnProperty.call(BOX, name);
 const boxArgs = (name, list) => (isBox(name) && Array.isArray(list) ? BOX[name](list) : null);
@@ -286,7 +330,7 @@ function callerOf(headers) {
   return typeof v === "string" && net.isIP(v) !== 0 ? v : "";
 }
 
-const notOverLink = (mac) => `${mac} takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link.`;
+const notOverLink = (mac) => `${mac} takes only messages, attachments, card answers, runs, mode or model picks, email drafts, compact and clear over the link.`;
 const answerOffline = (mac) => `Not answered: ${mac} is offline.`;
 const answerUpdate = (mac) => `Not answered: update Switchboard on ${mac} first.`;
 const answerUnsure = (mac) => `${mac} stopped answering, so this may not have gone through. Check its chat before answering again.`;
@@ -468,6 +512,6 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
-  MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
+  MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, MAIL_BODY_MAX, isMail, isMailWrite, mailWord, mailReadOf, mailWriteOf, mailUnsure, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   ALERT_KEY, alertPairOf, alertKeyOff, UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   isRing, validName, validHost, sameName, parsePeer, parsePeers, peerNamed, renameOf, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };

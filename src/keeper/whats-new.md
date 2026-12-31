@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.155
+- [addon:link] An email draft in a linked Mac's chat now shows as its card, with working Send, Edit and Discard: your click has the Mac that owns the chat do it. Both Macs need this version.
+
 ## 0.1.154
 - [everyone] Fixed: an agent's answer could go missing when it was written just before the agent ran a command, most often right before it cleared itself. Agents now give the answer after the command, are told when one went unseen, and a waiting clear asks for the answer first.
 

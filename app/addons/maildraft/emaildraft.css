@@ -1,0 +1,115 @@
+/* Email draft cards (SPEC "Email draft cards"; the look: the desk add-on's mockups/email-draft-card.html). The subject is the title, the
+   people sit on quiet lines under it, and the head and the button row are a faint tint of the theme. The email itself sits
+   on light paper in every theme, like a mail app's message pane. Every small state is the same one-line row (.ed-fold). */
+.ed-card { margin: 12px 0 2px; max-width: 680px; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong);
+  border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.05); overflow: hidden; font-size: 13px; line-height: 20px; white-space: normal; }
+.ed-head { padding: 12px 16px; background: var(--hover); }
+.ed-row1 { display: flex; align-items: baseline; gap: 12px; }
+.ed-subject { flex: 1; min-width: 0; font-size: 15px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; }
+.ed-by { flex: none; max-width: 50%; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ed-by-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ed-lane { flex: none; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--blue-soft); color: var(--blue-ink); font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; }
+.ed-people { margin: 4px 0 0; display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 10px; row-gap: 1px; }
+.ed-people dt { color: var(--muted); }
+.ed-people dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-addr { color: var(--faint-text); font-size: 12px; margin-left: 4px; }
+.ed-atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ed-att { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 26px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 7px;
+  background: var(--panel); color: var(--fg); font-size: 12px; }
+.ed-att svg { flex: none; color: var(--muted); }
+.ed-att span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-paper { color-scheme: light; background: Canvas; color: CanvasText; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.ed-frame { display: block; width: 100%; border: 0; color-scheme: light; background: Canvas; max-height: 440px; }
+.ed-sig { max-height: 200px; }
+.ed-sig-l { padding: 6px 16px; font-size: 11px; line-height: 16px; color: #696c69; background: #f5f5f3; border-top: 1px solid #e2e3e0; }
+.ed-edit { min-height: 96px; max-height: 360px; overflow-y: auto; padding: 14px 16px; outline: 2px solid var(--focus); outline-offset: -2px;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color: CanvasText; background: Canvas; }
+.ed-edit p { margin: 0; } .ed-edit a { color: LinkText; }
+.ed-edit ul, .ed-edit ol { margin: 0; padding-left: 22px; }
+.ed-edit blockquote { margin: 0 0 0 8px; padding-left: 10px; border-left: 2px solid GrayText; }
+/* The button row. Send's question and Discard's "What should change?" take this row's place; nothing is added under it. */
+.ed-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 50px; padding: 10px 12px 10px 16px; background: var(--hover); }
+.ed-card .ed-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 7px;
+  border: 1px solid var(--line-strong); background: var(--panel); color: var(--fg); font: inherit; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: background .15s, color .15s, filter .15s; }
+.ed-card .ed-btn:hover:not(:disabled) { background: var(--hover); }
+.ed-card .ed-btn.primary { background: var(--primary); border-color: transparent; color: var(--on-primary); }
+.ed-card .ed-btn.primary:hover:not(:disabled) { background: var(--primary); filter: brightness(.94); }
+.ed-card .ed-btn.ed-g { border-color: transparent; background: none; color: var(--muted); }
+.ed-card .ed-btn.ed-g:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.ed-card .ed-btn.ed-d:hover:not(:disabled) { color: var(--red-ink); }
+.ed-card .ed-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ed-card .ed-btn.ed-push { margin-left: auto; }
+.ed-q { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ed-q small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.ed-why { flex: 1 1 220px; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--panel); color: var(--fg); font: inherit; }
+.ed-why::placeholder { color: var(--faint-text); }
+/* Why Send is not offered (a draft with attachments): quiet words beside the button, never a box. */
+.ed-att-why { font-size: 12px; color: var(--muted); }
+.ed-msg { padding: 0 16px 10px; background: var(--hover); color: var(--orange-ink); }
+
+/* One-line states: Sent, saved, discarded, deleted, not ours, failed, replaced. */
+.ed-fold { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 5px 6px 5px 14px; border-radius: 10px; }
+.ed-mark { flex: none; display: inline-flex; color: var(--muted); }
+.ed-mark.ok { color: var(--mint-ink); }
+.ed-fold-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ed-fold-t { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ed-quiet .ed-fold-l { flex: 0 1 auto; font-weight: 400; color: var(--muted); }
+.ed-quiet .ed-ghost { flex: 1; }
+.ed-quiet .ed-btn { margin-left: auto; }
+.ed-ghost { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); text-decoration: line-through; }
+.ed-fold .ed-btn { height: 28px; }
+/* Loading: the card's own shape, so nothing jumps when the draft lands. */
+.ed-sk { display: block; height: 10px; border-radius: 4px; background: var(--bubble); }
+.ed-loading .ed-head { display: grid; gap: 10px; padding: 16px; }
+.ed-loading .ed-paper { display: grid; gap: 12px; padding: 22px 20px; }
+.ed-loading .ed-paper .ed-sk { background: rgba(0,0,0,.06); }
+.ed-loading .ed-acts .ed-sk { height: 30px; border-radius: 7px; }
+
+/* Narrow panes (@container pane: the pane's width, styles.css): the subject wraps to two lines with who drafted it under
+   it, addresses fold away (each line's full text is in its title), chips never grow wider than the card, and at ~320px
+   Send takes its own full-width row, still first. */
+@container pane (max-width: 420px) {
+  .ed-head { padding: 12px 14px; }
+  .ed-acts { padding: 10px 12px; }
+  .ed-row1 { display: block; }
+  .ed-subject { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ed-by { max-width: 100%; margin-top: 2px; }
+  .ed-addr { display: none; }
+  .ed-fold-l, .ed-ghost { white-space: normal; }
+}
+@container pane (max-width: 320px) {
+  .ed-acts > .ed-btn.primary, .ed-q, .ed-why, .ed-att-why { flex: 1 1 100%; }
+  .ed-att-why { order: -1; }
+}
+
+/* Drafts waiting rows: the Inbox pane's Drafts tab (desk.js inboxDraftsHtml; its list and header in desk.css). */
+.edw-h { display: flex; align-items: center; gap: 6px; }
+.edw-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; column-gap: 8px; width: 100%; padding: 6px 8px;
+  border-radius: 6px; text-align: left; color: var(--fg); }
+.edw-row:hover { background: var(--hover); }
+.edw-lane { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--blue-soft); color: var(--blue-ink); font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; }
+.edw-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.edw-t { color: var(--faint-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Phone: 44 px targets, Send full width and first, the subject wraps to two lines instead of cutting off. */
+body.phone .ed-card, html.phone .ed-card { max-width: none; font-size: 14px; }
+body.phone .ed-head, html.phone .ed-head { padding: 12px 14px; }
+body.phone .ed-row1, html.phone .ed-row1 { display: block; }
+body.phone .ed-subject, html.phone .ed-subject { font-size: 16px; line-height: 22px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.phone .ed-by, html.phone .ed-by { max-width: 100%; margin-top: 2px; }
+body.phone .ed-addr, html.phone .ed-addr { display: none; }
+body.phone .ed-frame, html.phone .ed-frame { max-height: 360px; }
+body.phone .ed-acts, html.phone .ed-acts { padding: 12px 14px; }
+body.phone .ed-card .ed-btn, html.phone .ed-card .ed-btn { height: 44px; padding: 0 14px; font-size: 15px; }
+body.phone .ed-acts > .ed-btn.primary, html.phone .ed-acts > .ed-btn.primary { flex: 1 1 100%; }
+body.phone .ed-acts > .ed-btn:not(.primary), html.phone .ed-acts > .ed-btn:not(.primary) { flex: 1; margin-left: 0; }
+body.phone .ed-q, html.phone .ed-q { flex-basis: 100%; }
+body.phone .ed-why, html.phone .ed-why { flex-basis: 100%; height: 44px; font-size: 16px; }
+body.phone .ed-att-why, html.phone .ed-att-why { order: -1; flex-basis: 100%; }
+body.phone .ed-fold, html.phone .ed-fold { min-height: 48px; }
+body.phone .ed-fold-l, html.phone .ed-fold-l, body.phone .ed-ghost, html.phone .ed-ghost { white-space: normal; padding: 6px 0; }
+body.phone .edw-row, html.phone .edw-row { min-height: 44px; padding: 8px 10px; }
+body.phone .edw-s, html.phone .edw-s { font-size: 15px; }

@@ -26,5 +26,20 @@ function addonLoad(name) {
   document.head.appendChild(el);
 }
 
+// A folder whose page half another add-on needs (maildraft: the desk's, and a linked Mac's chats): loaded once whoever asks
+// first, and each asker's fn runs when its last script is in (that renderer.js calls addonIsIn). It is in no config list.
+const crAddonIn = new Set(), crAddonWait = {};
+function addonWhen(name, fn) {
+  if (crAddonIn.has(name)) { if (fn) fn(); return; }
+  if (fn) (crAddonWait[name] ||= []).push(fn);
+  addonLoad(name);
+}
+function addonIsIn(name) {
+  crAddonIn.add(name);
+  const fns = crAddonWait[name] || [];
+  delete crAddonWait[name];
+  for (const fn of fns) fn();
+}
+
 // A lane row's outside-messages chip (the messages add-on's renderer.js defines crOutsideChip); "" while that add-on is off.
 function outsideChipHtml(k) { return typeof crOutsideChip === "function" ? crOutsideChip(k) : ""; }

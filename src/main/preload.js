@@ -212,6 +212,12 @@ contextBridge.exposeInMainWorld("cr", {
   linkSetModel: (key, alias) => ipcRenderer.invoke("cr:link-set-model", key, alias),
   // linkRing(key, "compact" | "clear"): the context ring's button on a linked agent; that Mac runs its own → { ok } | { ok: false, error, … }.
   linkRing: (key, word) => ipcRenderer.invoke("cr:link-ring", key, word),
+  // An email draft card in a linked agent's chat: emailDraft and its siblings, run on the Mac that owns the chat. Same
+  // answers, plus { ok: false, error, away?, update?, gone? }; `unclear` when a send or discard may have gone through.
+  linkEmailDraft: (key, id, force) => ipcRenderer.invoke("cr:link-email-draft", key, id, force === true),
+  linkEmailDraftStatus: (key, id, focus) => ipcRenderer.invoke("cr:link-email-draft-status", key, id, focus === true),
+  linkEmailSend: (key, id, opts) => ipcRenderer.invoke("cr:link-email-send", key, id, opts),
+  linkEmailDiscard: (key, id, why) => ipcRenderer.invoke("cr:link-email-discard", key, id, why),
   // linkAnswer(key, fp, answer): the user's click on a linked agent's card → { ok, moved } | { ok: false, error, … }.
   linkAnswer: (key, fp, answer) => ipcRenderer.invoke("cr:link-answer", key, fp, answer),
   // Run in a linked agent's chat (SPEC "Run over the link"): Run's own calls, by the linked key. The command runs on

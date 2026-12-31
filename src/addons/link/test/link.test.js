@@ -328,7 +328,7 @@ test("the door's calls: the three reads answer with the protocol number; with no
   assert.deepEqual((await b.link.call("Desk", "transcriptPage", ["A", 5, 20])).result, { items: [], more: false, k: "A", before: 5, n: 20 });
   for (const name of ["send", "answer", "setSetting", "phoneRunStart", "clearLane", "noSuchCall"]) {
     const r = await b.link.call("Desk", name, ["A", "hello"]);
-    assert.deepEqual(r, { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
+    assert.deepEqual(r, { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, email drafts, compact and clear over the link." }, name);
   }
   assert.deepEqual(calls, ["A"]);
   assert.deepEqual(await b.link.call("Church", "snapshot"), { ok: false, error: "That Mac isn't linked." });
@@ -729,7 +729,7 @@ test("the reads both doors reach: a linked Mac's rows under <key>@<Mac>, its cha
     transcriptPage: (k, before, n) => { asked.push(["page", k, before, n]); return { items: [{ seq: 4 }], more: true, before: 4 }; } });
   const R = b.link.reads;
   assert.deepEqual(Object.keys(R).sort(), ["linkItems", "linkPage", "linkSnapshot"]);
-  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkMark", "linkCommands", "linkAttach", "linkSetMode", "linkSetModel", "linkRing", "linkUpdate", "linkUpdateAll", "linkRunPrepare", "linkRunStart", "phoneLinkRunPrepare", "phoneLinkRunStart", "linkRunCancel", "linkRuns", "linkRunOutput", "linkRunStop", "linkRunReply"]);
+  assert.deepEqual(Object.keys(b.link.sends), ["linkSend", "linkAnswer", "linkMark", "linkCommands", "linkAttach", "linkSetMode", "linkSetModel", "linkRing", "linkEmailDraft", "linkEmailDraftStatus", "linkEmailSend", "linkEmailDiscard", "linkUpdate", "linkUpdateAll", "linkRunPrepare", "linkRunStart", "phoneLinkRunPrepare", "phoneLinkRunStart", "linkRunCancel", "linkRuns", "linkRunOutput", "linkRunStop", "linkRunReply"]);
   assert.ok(await until(() => R.linkSnapshot("Desk").ok));
   const s = R.linkSnapshot("desk");
   assert.deepEqual(s, { ok: true, view: { mac: "Desk", roster: [{ key: "K0@Desk", name: "Agent 0" }, { key: "K1@Desk", name: "Agent 1" }],
@@ -753,8 +753,8 @@ test("the app window's door: the reads join the phone's table and run from there
   const { a, b } = await pair(t);
   const handlers = {}, into = {};
   a.link.registerIpc({ handle: (ch, fn) => { handlers[ch] = fn; } }, (e) => !!(e && e.fromApp), into);
-  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-attach", "cr:link-close-pairing", "cr:link-commands", "cr:link-items", "cr:link-mark", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-phone-direct", "cr:link-ring", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-set-mode", "cr:link-set-model", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
-  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkItems", "linkMark", "linkPage", "linkRing", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
+  assert.deepEqual(Object.keys(handlers).sort(), ["cr:link-agent-sends", "cr:link-answer", "cr:link-attach", "cr:link-close-pairing", "cr:link-commands", "cr:link-email-discard", "cr:link-email-draft", "cr:link-email-draft-status", "cr:link-email-send", "cr:link-items", "cr:link-mark", "cr:link-open-pairing", "cr:link-page", "cr:link-pair", "cr:link-phone-direct", "cr:link-ring", "cr:link-run-cancel", "cr:link-run-output", "cr:link-run-prepare", "cr:link-run-reply", "cr:link-run-start", "cr:link-run-stop", "cr:link-runs", "cr:link-send", "cr:link-set-mode", "cr:link-set-model", "cr:link-snapshot", "cr:link-unlink", "cr:link-update", "cr:link-update-all"]);
+  assert.deepEqual(Object.keys(into).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkEmailDiscard", "linkEmailDraft", "linkEmailDraftStatus", "linkEmailSend", "linkItems", "linkMark", "linkPage", "linkRing", "linkRunCancel", "linkRunOutput", "linkRunPrepare", "linkRunReply", "linkRunStart", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll", "phoneLinkRunPrepare", "phoneLinkRunStart"]);
   const ran = [];
   for (const n of Object.keys(into)) into[n] = (...args) => { ran.push([n, ...args]); return n; };
   assert.equal(await handlers["cr:link-snapshot"]({}, "Laptop"), "linkSnapshot");
@@ -780,7 +780,7 @@ test("the app window's door: the reads join the phone's table and run from there
 });
 
 test("the phone's routes: three reads, the one send and the one card answer with checked args, the rows passive; no pairing or unlink route", () => {
-  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkItems", "linkMark", "linkPage", "linkRing", "linkRunCancel", "linkRunOutput", "linkRunReply", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
+  assert.deepEqual(Object.keys(ROUTES).filter((n) => /^link/i.test(n)).sort(), ["linkAnswer", "linkAttach", "linkCommands", "linkEmailDiscard", "linkEmailDraft", "linkEmailDraftStatus", "linkEmailSend", "linkItems", "linkMark", "linkPage", "linkRing", "linkRunCancel", "linkRunOutput", "linkRunReply", "linkRunStop", "linkRuns", "linkSend", "linkSetMode", "linkSetModel", "linkSnapshot", "linkUpdate", "linkUpdateAll"]);
   assert.ok(!ROUTES.linkAnswer.passive && !ROUTES.linkAnswer.oneWay && ROUTES.linkAnswer.channel === "cr:link-answer");
   assert.deepEqual(ROUTES.linkAnswer.args(["A@Desk", "fp1", { option: 1 }]), ["A@Desk", "fp1", { option: 1 }]);
   for (const bad of [[], ["A@Desk", "fp1"], ["A@Desk", "fp1", 1], ["A@Desk", "fp1", [1]], ["A@Desk", "fp1", null], [5, "fp1", {}], ["A@Desk", 5, {}], ["A@Desk", "fp1", {}, "x"], ["x".repeat(201), "fp1", {}]]) assert.equal(ROUTES.linkAnswer.args(bad), null, JSON.stringify(bad).slice(0, 60));
@@ -865,7 +865,7 @@ test("the door's send: only [key, text]; a third value, an option, a blank or an
   assert.deepEqual(got, [["A", "hello"]]);
   // Still everything else is refused by name: no Stop, no mute, no Run (and no card answer on a Mac handed no answer of its own).
   for (const name of ["answer", "interrupt", "setMuted", "clearBox", "clearLane", "broadcast", "phoneRunStart"]) {
-    assert.deepEqual(await b.link.call("Desk", name, ["A", "hello"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
+    assert.deepEqual(await b.link.call("Desk", name, ["A", "hello"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, email drafts, compact and clear over the link." }, name);
   }
 });
 
@@ -2350,10 +2350,10 @@ test("the door's run: exact arguments only; a start needs a token this Mac's pre
   assert.equal((await req(a.url + "/link/call/runStart", { key, body: { args: [p.token] } })).json.result.ok, false, "once");
   assert.equal(own.started.length, 1);
   // Never Open in Terminal, the clipboard, or the Mac's own doors by name.
-  for (const name of ["runOpen", "laneOpen", "copy", "runSentFull", "peerRunStart", "phoneRunStart", "linkRunStart"]) assert.deepEqual(await b.link.call("Desk", name, ["r1"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
+  for (const name of ["runOpen", "laneOpen", "copy", "runSentFull", "peerRunStart", "phoneRunStart", "linkRunStart"]) assert.deepEqual(await b.link.call("Desk", name, ["r1"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, email drafts, compact and clear over the link." }, name);
   // A Mac handed no run calls of its own refuses each by name.
   const { a: a2, b: b2 } = await pair(t, {}, {}, { touchId: touchOk() });
-  assert.deepEqual(await b2.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." });
+  assert.deepEqual(await b2.link.sends.linkRunPrepare("A@Desk", "ls"), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, email drafts, compact and clear over the link." });
   assert.ok(a2);
 });
 
@@ -2427,7 +2427,7 @@ test("a read mark over the link: the owning Mac's own markRead, markUnread or sn
   for (const [k, w] of [["A", "read"], ["A@Desk", "muted"], ["A@Desk", "restart"], ["A@Desk", undefined], [null, "read"]]) assert.deepEqual(await b.link.sends.linkMark(k, w), { ok: false, error: "That can't be marked over the link." });
   assert.deepEqual(await b.link.sends.linkMark("A@Church", "read"), { ok: false, error: "That Mac isn't linked." });
   // The door itself: exactly [key, what]; the row menu's other calls stay refused by name.
-  for (const name of ["markRead", "markUnread", "snooze", "setMuted", "restart", "interrupt"]) assert.deepEqual(await b.link.call("Desk", name, ["A"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, compact and clear over the link." }, name);
+  for (const name of ["markRead", "markUnread", "snooze", "setMuted", "restart", "interrupt"]) assert.deepEqual(await b.link.call("Desk", name, ["A"]), { ok: false, error: "Desk takes only messages, attachments, card answers, runs, mode or model picks, email drafts, compact and clear over the link." }, name);
   for (const args of [["A"], ["A", "muted"], ["A", "read", true], []]) assert.deepEqual(await b.link.call("Desk", "mark", args), { ok: false, error: "Not allowed over the link." }, JSON.stringify(args));
   assert.equal(got.length, 3);
 });
@@ -2600,6 +2600,82 @@ test("the box's doors: the command list answers any page of the window; a file, 
   for (const bad of [[], ["A@Desk"], ["A@Desk", ""], ["A@Desk", "x".repeat(21)], ["A@Desk", "opus", 1], [5, "opus"]]) assert.equal(ROUTES.linkSetModel.args(bad), null, JSON.stringify(bad));
   const preload = fs.readFileSync(path.join(__dirname, "..", "..", "..", "main", "preload.js"), "utf8"), shim = fs.readFileSync(path.join(__dirname, "..", "..", "..", "phone", "shim.js"), "utf8");
   for (const n of NAMES) { assert.ok(preload.includes(`  ${n}: (`), n); assert.ok(shim.includes(`    ${n}: (`), n); }
+});
+
+// ---------- Email draft cards over the link (ruled 2026-12-31) ----------
+
+const DID = "01a1ad82-0acd-7ea9-9e73-a1a78fff96b6", DID2 = "01a1ad7f-c2d0-735d-a086-517a2201f275", DHASH = "abc123def4567890";
+const DREAD = { ok: true, id: DID, state: "draft", hash: DHASH, at: 5, secret: "never crosses", draft: { subject: "Lease renewal", to: ["Sam <sam@example.com>"], cc: [], bodyHtml: "<p>Private words</p>",
+  aboveSignatureHtml: null, attachments: [], draftedBy: "Lane C", openUrl: "https://mail.example.com/x", token: "no" } };
+const mailApi = (got, over = {}) => ({ emailDraft: async (...a) => { got.push(["read", ...a]); return DREAD; }, emailDraftStatus: async (...a) => { got.push(["status", ...a]); return { ok: true, id: DID, state: "sent" }; },
+  emailSend: async (...a) => { got.push(["send", ...a]); return a[1].save ? { ok: true, newDraftId: DID2, extra: 1 } : { ok: true, sentId: "m1" }; },
+  emailDiscard: async (...a) => { got.push(["discard", ...a]); return { ok: true }; }, ...over });
+
+test("lib: the email calls take exactly their arguments", () => {
+  const o = { hash: DHASH, bodyHtml: null, save: false };
+  assert.deepEqual(L.boxArgs("emailDraft", [DID, true]), [DID, true]);
+  assert.deepEqual(L.boxArgs("emailSend", [DID, o]), [DID, o]);
+  assert.deepEqual(L.boxArgs("emailDiscard", [DID, ""]), [DID, ""]);
+  for (const n of ["emailDraft", "emailDraftStatus"]) for (const bad of [[], [DID], [DID, 1], ["--x", true], [DID.toUpperCase(), true], [DID, true, 1]]) assert.equal(L.boxArgs(n, bad), null, JSON.stringify(bad));
+  for (const bad of [[DID], [DID, null], [DID, []], [DID, { ...o, hash: "" }], [DID, { ...o, hash: "--save" }], [DID, { ...o, hash: "a b" }], [DID, { ...o, save: 1 }], [DID, { ...o, bodyHtml: 5 }], [DID, { ...o, to: "x@example.com" }],
+    [DID, { ...o, bodyHtml: "x".repeat((2 << 20) + 1) }], ["x", o], [DID, o, 1]]) assert.equal(L.boxArgs("emailSend", bad), null, JSON.stringify(bad).slice(0, 80));
+  for (const bad of [[DID], [DID, null], [DID, "x".repeat(4001)], ["x", ""]]) assert.equal(L.boxArgs("emailDiscard", bad), null);
+  assert.equal(L.mailReadOf({ ...DREAD, draft: { ...DREAD.draft, openUrl: "javascript:alert(1)" } }).draft.openUrl, null);
+});
+
+test("email drafts over the link: the owning Mac's own read, Send, Save and Discard; answers made new; logs carry the id and the outcome, never content", async (t) => {
+  const got = [];
+  const { a, b } = await pair(t, mailApi(got));
+  const S = b.link.sends;
+  const r = await S.linkEmailDraft("A@Desk", DID, true);
+  assert.equal(r.ok, true);
+  assert.equal(r.draft.bodyHtml, "<p>Private words</p>");
+  assert.ok(!("secret" in r) && !("token" in r.draft), "nothing else crosses");
+  assert.equal((await S.linkEmailDraftStatus("A@Desk", DID)).state, "sent");
+  assert.deepEqual(await S.linkEmailSend("A@Desk", DID, { hash: DHASH, bodyHtml: "<p>My edit</p>", save: false }), { ok: true });
+  assert.deepEqual(await S.linkEmailSend("A@Desk", DID, { hash: DHASH, bodyHtml: "<p>My edit</p>", save: true }), { ok: true, newDraftId: DID2 });
+  assert.deepEqual(await S.linkEmailDiscard("A@Desk", DID, "Shorter please"), { ok: true });
+  assert.deepEqual(got, [["read", DID, true], ["status", DID, false], ["send", DID, { hash: DHASH, bodyHtml: "<p>My edit</p>", save: false }], ["send", DID, { hash: DHASH, bodyHtml: "<p>My edit</p>", save: true }], ["discard", DID, "Shorter please"]]);
+  for (const w of ["email send", "email save", "email discard"]) { assert.ok(a.logs.includes(`${w} from Laptop: done, draft ${DID}`), a.logs.join("\n")); assert.ok(b.logs.includes(`${w} to Desk: taken, draft ${DID}`), b.logs.join("\n")); }
+  for (const line of [...a.logs, ...b.logs]) assert.ok(!/My edit|Shorter|Private|Lease|sam@/.test(line), line);
+  const n = got.length;
+  assert.equal((await S.linkEmailSend("A", DID, { hash: DHASH })).ok, false, "not a linked key");
+  assert.equal((await S.linkEmailSend("A@Desk", DID, null)).ok, false);
+  assert.equal((await b.link.call("Desk", "emailSend", [DID, { hash: DHASH, bodyHtml: null, save: false, to: "x" }])).ok, false);
+  assert.equal((await b.link.call("Desk", "emailDraftOpen", [DID])).ok, false, "Open never crosses");
+  assert.equal(got.length, n);
+});
+
+test("email drafts over the link: a refusal comes back in that Mac's words; an unclear one, a crash or no answer holds the card and is never retried", async (t) => {
+  const got = [];
+  let how = () => ({ ok: false, refused: true, error: "Not sent: the draft changed." });
+  const { a, b } = await pair(t, mailApi(got, { emailSend: async () => { got.push("send"); return how(); } }), {}, {}, {});
+  const send = () => b.link.sends.linkEmailSend("A@Desk", DID, { hash: DHASH, bodyHtml: null, save: false });
+  assert.deepEqual(await send(), { ok: false, error: "Not sent: the draft changed." });
+  how = () => ({ ok: false, unclear: true, error: "It may have gone." });
+  assert.deepEqual(await send(), { ok: false, error: "It may have gone.", unclear: true });
+  how = () => { throw new Error("boom"); };
+  assert.equal((await send()).unclear, true);
+  assert.ok(a.logs.includes(`email send from Laptop: no clear answer, draft ${DID}`));
+  assert.ok(await until(() => b.link.view()[0].online));
+  how = () => { a.server.closeAllConnections(); return new Promise(() => {}); };
+  const r = await send();
+  assert.deepEqual([r.ok, r.unclear], [false, true]);
+  assert.match(r.error, /^Desk stopped answering\. .*may have gone through/);
+  assert.equal(got.length, 4, "one request each");
+});
+
+test("email drafts to a Mac from before these calls: \"update it first\", for a read and a write; the page and the phone reach them by their own doors", async (t) => {
+  const { b } = await pair(t);
+  const upd = { ok: false, update: true, error: "Update Switchboard on Desk first." };
+  assert.deepEqual(await b.link.sends.linkEmailDraft("A@Desk", DID), upd);
+  assert.deepEqual(await b.link.sends.linkEmailSend("A@Desk", DID, { hash: DHASH }), upd);
+  const handlers = {};
+  b.link.registerIpc({ handle: (c, f) => { handlers[c] = f; } }, (e) => e.fromApp === true, {});
+  for (const c of ["draft", "draft-status", "send", "discard"]) assert.deepEqual(await handlers["cr:link-email-" + c]({ fromApp: false }, "A@Desk", DID), { ok: false, error: "Not from the app window." }, c);
+  assert.ok(ROUTES.linkEmailDraft.passive && ROUTES.linkEmailDraftStatus.passive && !ROUTES.linkEmailSend.passive && !ROUTES.linkEmailDiscard.passive);
+  assert.deepEqual(ROUTES.linkEmailSend.args(["A@Desk", DID, { hash: DHASH, x: 1 }]), ["A@Desk", DID, { hash: DHASH, bodyHtml: null, save: false }]);
+  for (const bad of [[], [DID], ["A@Desk"], ["A@Desk", "x", { hash: DHASH }], [5, DID, { hash: DHASH }], ["A@Desk", DID, null]]) assert.equal(ROUTES.linkEmailSend.args(bad), null, JSON.stringify(bad));
 });
 
 test("alert key over the link: answered only by the alertKey dep, to a linked Mac at its own address; refused words otherwise; never logged", async (t) => {

@@ -674,6 +674,11 @@
     linkSetMode: (key, mode) => call("linkSetMode", [key, mode]),
     linkSetModel: (key, alias) => call("linkSetModel", [key, alias]),
     linkRing: (key, word) => call("linkRing", [key, word]),
+    // An email draft card in a linked agent's chat: reads by themselves while it shows; Send, Save and Discard are the user's taps.
+    linkEmailDraft: (key, id, force) => call("linkEmailDraft", [key, id, force === true], "result", true),
+    linkEmailDraftStatus: (key, id, focus) => call("linkEmailDraftStatus", [key, id, focus === true], "result", true),
+    linkEmailSend: (key, id, opts) => call("linkEmailSend", [key, id, opts]),
+    linkEmailDiscard: (key, id, why) => call("linkEmailDiscard", [key, id, why ?? ""]),
     // Run in a linked agent's chat: Face ID here, the command on the Mac that owns the agent.
     linkRunPrepare, linkRunStart,
     linkRunCancel: (token) => call("linkRunCancel", [token]),

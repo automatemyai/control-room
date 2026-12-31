@@ -147,6 +147,15 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     if (!out || out.ok !== true) return { ok: false, error: (out && typeof out.error === "string" && out.error) || `${k.mac} could not answer.` };
     return method === "setMode" ? { ok: true, mode: L.BOX_MODES.includes(out.mode) ? out.mode : want } : { ok: true };
   }
+  // An email draft card in a linked agent's chat (lib.js BOX; ruled 2026-12-31): `linked` names the Mac that owns the
+  // chat, `id` the draft. A write with no clear answer comes back `unclear`, so the card holds its buttons; never retried.
+  async function mail(method, linked, args) {
+    const k = L.splitKey(linked), write = L.isMailWrite(method);
+    if (!k || !L.boxArgs(method, args)) return { ok: false, error: "That can't be done over the link." };
+    const r = await client.box(k.mac, method, args, { wait: write ? "mail" : "answer", unsure: write ? L.mailUnsure : L.boxOffline });
+    if (!r.ok) return write && r.unsure ? { ...r, unclear: true } : r;
+    return write ? L.mailWriteOf(r.result) : L.mailReadOf(r.result);
+  }
   // The one write both doors reach: the user's message to a linked agent, by the key this Mac draws it under.
   // → { ok: true } · { ok: false, error, away?, unsure?, update?, gone? } (client.js send).
   const sends = {
@@ -221,6 +230,10 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
       const out = r.result;
       return out && out.ok === true ? { ok: true } : { ok: false, error: (out && typeof out.error === "string" && out.error) || `${k.mac} could not answer.` };
     },
+    linkEmailDraft: async (linked, id, force) => mail("emailDraft", linked, [id, force === true]),
+    linkEmailDraftStatus: async (linked, id, focus) => mail("emailDraftStatus", linked, [id, focus === true]),
+    linkEmailSend: async (linked, id, o) => mail("emailSend", linked, [id, { hash: o && o.hash, bodyHtml: (o && o.bodyHtml) ?? null, save: !!o && o.save === true }]),
+    linkEmailDiscard: async (linked, id, why) => mail("emailDiscard", linked, [id, String(why ?? "")]),
     // The user's tap on Update for a linked Mac, by its name. → { ok: true, state, version } · { ok: false, error, … }
     // Refused while Update all runs: one Mac at a time is its whole point.
     linkUpdate: async (mac) => {
@@ -274,6 +287,10 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     ipc.handle("cr:link-set-mode", (e, key, mode) => (fromApp(e) ? into.linkSetMode(key, mode) : NOT_APP));
     ipc.handle("cr:link-set-model", (e, key, alias) => (fromApp(e) ? into.linkSetModel(key, alias) : NOT_APP));
     ipc.handle("cr:link-ring", (e, key, word) => (fromApp(e) ? into.linkRing(key, word) : NOT_APP));
+    ipc.handle("cr:link-email-draft", (e, key, id, force) => (fromApp(e) ? into.linkEmailDraft(key, id, force) : NOT_APP)); // the window's top frame only, as cr:email-*
+    ipc.handle("cr:link-email-draft-status", (e, key, id, focus) => (fromApp(e) ? into.linkEmailDraftStatus(key, id, focus) : NOT_APP));
+    ipc.handle("cr:link-email-send", (e, key, id, opts) => (fromApp(e) ? into.linkEmailSend(key, id, opts) : NOT_APP));
+    ipc.handle("cr:link-email-discard", (e, key, id, why) => (fromApp(e) ? into.linkEmailDiscard(key, id, why) : NOT_APP));
     ipc.handle("cr:link-answer", (e, key, fp, answer) => (fromApp(e) ? into.linkAnswer(key, fp, answer) : NOT_APP)); // as cr:answer: the window's top frame only
     ipc.handle("cr:link-update", (e, mac) => (fromApp(e) ? into.linkUpdate(mac) : NOT_APP)); // the window's top frame only
     ipc.handle("cr:link-update-all", (e) => (fromApp(e) ? into.linkUpdateAll() : NOT_APP));

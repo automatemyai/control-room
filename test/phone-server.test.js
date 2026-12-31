@@ -451,6 +451,8 @@ const SAMPLE = {
   phoneShots: [], phoneShotAct: ["keep", "Screenshot 1.png", false],
   linkSnapshot: ["Laptop"], linkItems: ["A@Laptop"], linkPage: ["A@Laptop", 5, 80], linkSend: ["A@Laptop", "hello"], linkAnswer: ["A@Laptop", "fp1", { option: 2 }], linkMark: ["A@Laptop", "read"], linkUpdate: ["Laptop"], linkUpdateAll: [],
   linkCommands: ["A@Laptop"], linkAttach: ["A@Laptop", "/tmp/uploads/a.png"], linkSetMode: ["A@Laptop", "acceptEdits"], linkSetModel: ["A@Laptop", "opus"], linkRing: ["A@Laptop", "compact"],
+  linkEmailDraft: ["A@Laptop", "0a1b2c3d-1111-4222-8333-444455556666", false], linkEmailDraftStatus: ["A@Laptop", "0a1b2c3d-1111-4222-8333-444455556666", false],
+  linkEmailSend: ["A@Laptop", "0a1b2c3d-1111-4222-8333-444455556666", { hash: "abc123", bodyHtml: null, save: false }], linkEmailDiscard: ["A@Laptop", "0a1b2c3d-1111-4222-8333-444455556666", "why"],
   phoneLinkRunPrepare: ["A@Laptop", "ls"], phoneLinkRunStart: ["0123abcd", { id: "cred-1", challenge: "x" }], linkRunCancel: ["0123abcd"], linkRuns: ["A@Laptop"],
   linkRunOutput: ["A@Laptop", "abcd1234ef"], linkRunStop: ["A@Laptop", "abcd1234ef"], linkRunReply: ["A@Laptop", "abcd1234ef", "y"],
   pushKey: [], pushSubscribe: [{ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "a", auth: "b" } }], pushUnsubscribe: ["https://web.push.apple.com/x"],
