@@ -242,7 +242,7 @@ function createPhoneServer({ api, auth, build = () => null, mailDoor = null, lin
     // Mac; field report 2026-12-23). X-CR-Framable tells that viewer so: a Mac without it frames nothing of another's.
     const o = { download: q === "dl=1", page: q === "page=1", frameAncestors: "'none'", pageAncestors: ["'self'", ...others()].join(" ") };
     let s = null;
-    try { s = !files ? null : q === "thumb=1" ? (files.serveThumb ? await files.serveThumb(id) : null) : o.page && files.servePage ? await files.servePage(id, { ...o, still: true }) : files.serve(id, o); } catch { s = null; }
+    try { s = !files ? null : q === "thumb=1" ? (files.serveThumb ? await files.serveThumb(id) : null) : o.page && files.servePage ? await files.servePage(id, { ...o, still: true }) : await files.serve(id, o); } catch { s = null; }
     if (!s || !s.ok) { fail(res, 404, "Not found."); return; }
     // Direct mode: the page of a linked Mac draws this Mac's pictures (an <img> to another origin), which "same-origin"
     // refuses (audit 2026-12-12; a field report 2026-12-14). Both Macs' names sit under the one tailnet, so "same-site"

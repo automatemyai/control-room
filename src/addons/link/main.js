@@ -13,6 +13,8 @@
 //         update?() (this Mac's own updates.js remote(), for a linked Mac's tap on Update), updateStatus?() (its
 //         status()), version? (this Mac's Switchboard version, for the rows' "older than mine"),
 //         box? (this Mac's own attach, mode and model calls, for a linked Mac's message box: door.js `box`),
+//         files? { own (this Mac's chatfiles.js, for a linked Mac's read of a file shown here), deps (what made it: files.js
+//         `files`, for the copies of a linked Mac's) }; none: no file crosses, either way,
 //         uploadsRoot? (the one folder a file may leave this Mac from, for linkAttach; tests),
 //         runs? (this Mac's own run calls, for a linked Mac's Run: door.js `runs`), touchId? { can(), prompt(reason) }
 //         (this Mac's Touch ID, asked before its window runs anything on a linked Mac), phoneAuth?() (phone/auth.js,
@@ -30,6 +32,7 @@ const { createPairDoor } = require("./pairdoor");
 const { createLinkLog } = require("./linklog");
 const { createAgentInbox, createAgentOutbox } = require("./agentsend");
 const { createLinkRuns } = require("./runs");
+const { createLinkFiles } = require("./files");
 const fs = require("fs");
 const path = require("path");
 const A = require("./lib-agentsend");
@@ -37,7 +40,7 @@ const D = require("./lib-devices");
 const ALL_WAIT_MS = 15 * 60 * 1000; // Update all: how long one Mac may take to come back on its new version
 const ALL_TICK_MS = 5000;
 
-function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, phoneDirect = null, update = null, updateStatus = null, alertKey = null, version = "", runs = null, box = null, broadcasts = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
+function createLink({ dir, api, macName, host, send, answer, sessionOf, agents = null, phoneDirect = null, update = null, updateStatus = null, alertKey = null, version = "", runs = null, box = null, broadcasts = null, files = null, uploadsRoot = null, touchId = null, phoneAuth = () => null, onChange = () => {}, fetch, now, base, addressesOf, logFile = null, log = createLinkLog(logFile), ...timing }) {
   const me = () => ({ name: macName, host });
   let client = null;
   const store = createPeerStore({ dir, log, onChange: () => { if (client) client.sync(); onChange(); } });
@@ -51,9 +54,11 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   const clock = typeof now === "function" ? now : Date.now;
   // This Mac's Broadcast row marks now, or null (none showing, or no broadcasts on this Mac).
   const bcastMarks = () => { try { return typeof broadcasts === "function" ? L.bcastMarks(broadcasts(), clock()) : null; } catch { return null; } };
-  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, alertKey, runs, box, bcastMarks, addressesOf, now, log, beatMs: timing.beatMs });
+  const door = createLinkDoor({ api, store, pairing, me, send, answer, sessionOf, agentInbox, agentsOn, update, updateStatus, alertKey, runs, box, files: files ? files.own : null, bcastMarks, addressesOf, now, log, beatMs: timing.beatMs });
   client = createLinkClient({ store, me, fetch, now, onChange: () => { allStep(); onChange(); }, base, log, ...timing });
   const linkRuns = createLinkRuns({ client, log, now: clock, touchId, phoneAuth, ...(timing.runStartMs ? { startMs: timing.runStartMs } : {}) });
+
+  const linkFiles = files ? createLinkFiles({ dir: path.join(dir, "linkfiles"), client, files: files.deps, now: clock, log }) : null;
 
   // Update all (the user's one tap): each linked Mac that is behind, ONE AT A TIME. The next is asked only once the
   // one before is back online on another version; the first that fails, or is not back in ALL_WAIT_MS, stops the run,
@@ -123,6 +128,7 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
     if (!k) return none;
     client.looked(k.mac); // an open chat of that Mac: it is read once a second while it changes (client.js)
     const r = await client.call(k.mac, method, [k.key, ...rest]);
+    if (r.ok && linkFiles) linkFiles.learn(k.mac, r.result);
     return r.ok ? r.result : { ...none, error: r.error };
   }
   // The reads both doors reach (the app window's IPC and the signed-in phone; registerIpc): three calls,
@@ -313,10 +319,11 @@ function createLink({ dir, api, macName, host, send, answer, sessionOf, agents =
   return {
     door: door.door,             // the phone server's linkDoor: (req, res) → handled?
     changed,                     // main's state push, with its snapshot
+    files: linkFiles,            // a linked Mac's files, by id (files.js); main/chatfiles.js withLinked asks it
     reads, sends, registerIpc,
     snapshotView: () => ({ me: macName, version: L.versionOf(version), to: ownTo(), peers: client.view(), all: allView(), agentSends: agents ? agentsOn() : null, phoneDirect: phoneDirectView() }), // the snapshot's `link`: names and states, never a key
-    start() { store.warm(); client.start(); },
-    stop() { clearInterval(allTimer); allTimer = null; all = null; client.stop(); door.close(); pairing.close(); },
+    start() { if (linkFiles) linkFiles.start(); store.warm(); client.start(); },
+    stop() { clearInterval(allTimer); allTimer = null; all = null; client.stop(); if (linkFiles) linkFiles.stop(); door.close(); pairing.close(); },
     // Device-only mode: the socket the Terminal pairing command talks to (pairdoor.js). → { server, close() }
     servePairing: ({ procs, agentPids, phone, sockPath, writeTty, timers } = {}) => createPairDoor({ pairing, store, me, procs, agentPids, phone: phone || null, now, log, ...(writeTty ? { writeTty } : {}), ...(timers ? { timers } : {}) }).serve(sockPath),
     // Agents' messages to other Macs: the socket hooks/cr-send.mjs and cr-agents.mjs talk to (agentsend.js). → { server,

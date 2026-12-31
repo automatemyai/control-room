@@ -44,8 +44,11 @@
 // POST /link/call/commands { args: [key] } → { result: [{ name, description, kind }] } · attach { args: [name, base64] } →
 // { result: { ok, path } | { ok: false, error } } · setMode { args: [key, "auto" | "acceptEdits"] } → { result: { ok, mode } |
 // { ok: false, error } } · setModel { args: [key, alias] } → { result: { ok } | { ok: false, error } } ·
+// fileInfo { args: [id] } → { result: lib.js fileInfoOf } · fileBytes { args: [id] } → the file's bytes, with
+// X-CR-File-Size (a refusal: the usual JSON; see `takeFile`) ·
 // GET /link/events (a beat every 10 s; "changed" when this Mac's state moved) · POST /link/unlink.
 
+const fs = require("fs");
 const L = require("./lib");
 const AS = require("./lib-agentsend");
 const { ROUTES } = require("../../main/phone/routes");
@@ -93,12 +96,14 @@ function createPairing({ now = Date.now, log = () => {} } = {}) {
 //         box? { attach(name, bytes) → { ok, path } | { ok: false, error }, setMode(key, mode) → { ok, mode } | { ok: false, error },
 //         setModel(key, alias) → { ok } | { ok: false, error } } (this Mac's own attach, mode and model calls; none, or
 //         one missing: that call is not taken. The command list is api.commands),
+//         files? { linkInfo(id), serve(id, opts) } (this Mac's own chatfiles.js, never one that reaches a third Mac;
+//         none: no file is read),
 //         alertKey?(peerHost) → this Mac's alert pair or null (main: direct mode on, alerts on, that Mac a linked Mac of
 //         this tailnet; none: never answered),
 //         bcastMarks?() → this Mac's Broadcast row marks now (lib.js bcastMarks) or null: added to the snapshot a
 //         linked Mac reads, as `bcMarks` (none: no marks cross),
 //         addressesOf?(host) → its tailnet addresses or null (addresses.js), now?, log?, beatMs? }
-function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, box = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, alertKey = null, bcastMarks = null, addressesOf = createAddresses().addressesOf, now = Date.now,
+function createLinkDoor({ api, store, pairing, me, send = null, answer = null, runs = null, box = null, files = null, sessionOf = () => null, agentInbox = null, agentsOn = () => true, update = null, updateStatus = null, alertKey = null, bcastMarks = null, addressesOf = createAddresses().addressesOf, now = Date.now,
   log = (m) => console.log("link: " + m), beatMs = L.BEAT_MS }) {
   const streams = new Set(); // { res, key, beat }
   let notedAt = -Infinity;
@@ -345,7 +350,30 @@ function createLinkDoor({ api, store, pairing, me, send = null, answer = null, r
     json(res, 200, { ok: true, result: !ok ? said(r) : name === "setMode" ? { ok: true, mode: L.BOX_MODES.includes(r.mode) ? r.mode : want } : { ok: true } });
   }
 
+  // A file an agent showed here, read by a linked Mac (lib.js fileInfo, fileBytes; ruled 2026-12-31). Only by the random
+  // id this Mac made when a reply named the file: no path is taken or answered. chatfiles.js checks the file again now
+  // (the private-file rule, the size, that it did not move). Each read of the bytes is logged: the Mac and the size,
+  // never the name or the id.
+  async function takeFile(req, res, name, peer) {
+    const body = await readJson(req, L.BOX_BODY_MAX);
+    const args = L.boxArgs(name, body && body.args);
+    if (!args) { fail(res, 400, "Not allowed over the link."); return; }
+    if (name === "fileInfo") { json(res, 200, { ok: true, result: L.fileInfoOf(files.linkInfo(args[0]), args[0]) }); return; }
+    const s = files.serve(args[0], { download: true });
+    if (!s.ok) { log(`file read by ${peer.name}: refused (${L.fileNo(s).reason})`); json(res, 200, { ok: true, result: L.fileNo(s) }); return; }
+    log(`file read by ${peer.name}: ${s.size} bytes`);
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": s.size, "X-CR-File-Size": s.size, "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox", "Cache-Control": "no-store" });
+    if (!s.size) { fs.closeSync(s.fd); res.end(); return; }
+    const stream = fs.createReadStream(null, { fd: s.fd, autoClose: true, start: 0, end: s.size - 1 }); // one that grew meanwhile: the size said
+    stream.on("error", () => res.destroy());
+    stream.on("end", () => { if (stream.bytesRead < s.size) res.destroy(); }); // one that shrank: cut, never passed off as whole
+    res.on("close", () => stream.destroy());
+    stream.pipe(res);
+  }
+
   async function call(req, res, name, peer) {
+    if (L.isFile(name) && files) { await takeFile(req, res, name, peer); return; }
     if (L.isBox(name) && boxHas(name)) { await takeBox(req, res, name, peer); return; }
     if (L.isRun(name) && runs) { await takeRun(req, res, name, peer); return; }
     if (name === AS.CALL) { await takeAgentSend(req, res, peer); return; }

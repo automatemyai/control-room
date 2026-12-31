@@ -163,7 +163,7 @@ let signedOutNow = null; // the lanes watchdog's confirmed signed-out outage { s
 const { createRelaunch } = require("./relaunch");
 const { clearStaleHolders } = require("./stalelock");
 const { accountLaneDeps } = require("./account-lanes");
-const { createChatFiles } = require("./chatfiles");
+const { createChatFiles, withLinked } = require("./chatfiles");
 const CRFiles = require("../lib/chatfiles");
 const MAIL_APP = CRFiles.setMailApp(ADDONS.mailApp(ADDONS_NOW.on)); // the mail app a thread marker names; null = no mail add-on, no thread chips
 // The tmux session holding the agents: config tmuxSession, else "cc". The hidden dev snapshot may point it at a throwaway session.
@@ -219,14 +219,16 @@ let appIcon = null;                 // this Mac's app icon (main/appicon.js; SPE
 // Files in chat (SPEC "Files in chat"): a reply's trailing [file:<path>] lines become opaque ids before anything keeps or
 // sends the item; the page asks by id (state-api.js), the Mac's bytes come from crfile://f/<id>, the phone's from
 // GET /api/file/<id>. Open / Show in Finder / Save a copy: the user's clicks in the app window.
-const chatFiles = createChatFiles({ shell, pdfPages: require("./pdfpages").createPdfPages(),
+const chatFileDeps = { shell, pdfPages: require("./pdfpages").createPdfPages(),
   thumbnail: async (p) => { const img = await require("electron").nativeImage.createThumbnailFromPath(p, { width: 480, height: 480 }); return img && !img.isEmpty() ? img.toJPEG(80) : null; },
   pickSave: async (name) => {
     const opts = { defaultPath: path.join(app.getPath("downloads"), name) };
     const r = await (win && !win.isDestroyed() ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts));
     return r.canceled || !r.filePath ? null : r.filePath;
   },
-  downloadsDir: () => app.getPath("downloads") });
+  downloadsDir: () => app.getPath("downloads") };
+const chatFiles = createChatFiles(chatFileDeps);
+const allFiles = withLinked(chatFiles, () => link && link.files); // what the window and the phone ask: a linked Mac's ids too
 // Registered before ready (Electron's rule): standard + secure so an <img> or the PDF viewer's frame can load it.
 protocol.registerSchemesAsPrivileged([{ scheme: "crfile", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 // The sink the window's session is proxied to (see whenReady): a server on this Mac that drops every connection.
@@ -1297,7 +1299,7 @@ const stateApi = createStateApi({
   get onboard() { return onboard; },
   get agentStart() { return agentStart; },
   get devServers() { return devServers; },
-  files: chatFiles,
+  files: allFiles,
   openExternal: (url) => shell.openExternal(url),
   get laptop() { return laptop; },
   get linkRouter() { return linkRouter; },
@@ -1541,8 +1543,8 @@ app.whenReady().then(async () => {
   protocol.handle("crfile", async (req) => {
     const u = CRFiles.crfileUrl(req.url);
     // ?page=1 of a picture or PDF: inside a page of ours, so comments work on it (chatfiles.js servePage).
-    const s = !u || req.method !== "GET" ? null : u.thumb ? await chatFiles.serveThumb(u.id) : u.page && pageSeal ? await chatFiles.servePage(u.id, { page: true, wrap: true })
-      : chatFiles.serve(u.id, { download: u.download, page: u.page && pageSeal });
+    const s = !u || req.method !== "GET" ? null : u.thumb ? await allFiles.serveThumb(u.id) : u.page && pageSeal ? await allFiles.servePage(u.id, { page: true, wrap: true })
+      : await allFiles.serve(u.id, { download: u.download, page: u.page && pageSeal });
     if (!s || !s.ok) return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain", "X-Content-Type-Options": "nosniff" } });
     const body = s.body || require("stream").Readable.toWeb(fs.createReadStream(null, { fd: s.fd, autoClose: true })); // body: a Page view with its comments helper
     return new Response(body, { status: 200, headers: s.headers });
@@ -2229,7 +2231,7 @@ app.whenReady().then(async () => {
     shots: devSnapshot.snapshotMode() || !shots.on ? null : shots, prompts: () => Broadcast.promptsFor(LEAD, CONFIG.holdSends(), CONFIG.prompts()) });
   mailSidebar = sidebar || null;
   // The link add-on: its door rides the phone server (so no phone host, no link); the same read functions the phone reaches.
-  if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi,
+  if (ADDON_ON.has("link") && !devSnapshot.snapshotMode()) link = require("../addons/link/main").createLink({ dir: app.getPath("userData"), api: stateApi, files: { own: chatFiles, deps: chatFileDeps },
     send: (key, text) => actionsApi.send(key, text), answer: (key, fp, answer) => actionsApi.answer(key, fp, answer), sessionOf: (key) => (sessionInfo.get(key) || {}).sessionId || null,
     // Agents' messages across Macs (SPEC "Agents' messages across Macs"): on unless config linkAgentMessages is false, read
     // each time (a live key), so the switch (Settings › Macs, or the menu bar on a Mac with no window) takes effect with no restart.
@@ -2274,7 +2276,7 @@ app.whenReady().then(async () => {
   const phoneDirect = directMode.on ? { tailnet: directMode.tailnet, addonPages: () => ADDON_PAGES,
     others: () => (link ? require("./phone/direct").others(CONFIG.phoneHost(), link.peerHosts(), directMode.tailnet) : []) } : null;
   phone = createPhoneDoor({ ipc: ipcMain, fromApp: (e) => fromAppWindow(e, win), store, api: { ...stateApi, ...actionsApi, ...runApi, ...updateApi, ...shotsApi },
-    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: chatFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName(), direct: phoneDirect,
+    off: !!devSnapshot.snapshotMode(), dir: app.getPath("userData"), build: () => updates.pageNow(), mailDoor: sidebar && MailMain.door(sidebar), linkDoor: link && link.door, files: allFiles, shots: shots.on ? shots : null, host: CONFIG.phoneHost(), user: CONFIG.userName(), macName: CONFIG.macName(), direct: phoneDirect,
     homeKey: phoneDirect && link ? (h) => link.alertKeyFrom(h) : null, pages: CONFIG.phonePages() });
   // The dev snapshot's phone harness (snapshot-browser.js) serves the real phone page over these same functions.
   if (devSnapshot.snapshotMode()) global.__crSnapshotApi = { ...stateApi, ...actionsApi, ...runApi };

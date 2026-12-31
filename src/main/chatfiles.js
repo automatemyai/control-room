@@ -147,6 +147,13 @@ function createChatFiles(deps = {}) {
       where: CF.shortDir(r.e.path, home), canOpen: !CF.runs(name) && !(r.c.mode & 0o111) };
   }
 
+  // The same for a linked Mac's read (link/door.js takeFile), with the file's time so that Mac knows its copy is still this one.
+  function linkInfo(id) {
+    const i = info(id), r = i.ok ? current(id) : null;
+    if (!r || !r.ok) return i.ok ? { ok: false, id, reason: r.reason } : i;
+    try { return { ...i, mtime: fsx.statSync(r.c.real).mtimeMs }; } catch { return { ok: false, id, reason: "missing" }; }
+  }
+
   // A descriptor on the checked realpath (O_NOFOLLOW), still a regular file of the size checked → { fd, size } | null.
   function openFd(r) {
     let fd = null;
@@ -296,7 +303,16 @@ function createChatFiles(deps = {}) {
     return { ok: false, error: "Downloads already holds 99 copies of it." };
   }
 
-  return { rewrite, rewriteHis, idFor, register, info, text, serve, servePage, serveThumb, open, reveal, saveCopy, saveToDownloads, size: () => ids.size };
+  return { rewrite, rewriteHis, idFor, register, knows: (id) => ids.has(id), info, linkInfo, text, serve, servePage, serveThumb, open, reveal, saveCopy, saveToDownloads, size: () => ids.size };
 }
 
-module.exports = { createChatFiles, resolveFile, TTL_MS };
+// This Mac's files with a linked Mac's behind them (SPEC "Files over the link"): an id made here is always answered here;
+// one a linked Mac's chat carried goes to link/files.js. linked() → that, or null. Every answer may be a promise.
+const BY_ID = ["info", "text", "serve", "servePage", "serveThumb", "open", "reveal", "saveCopy", "saveToDownloads"];
+function withLinked(files, linked) {
+  const out = { ...files };
+  for (const m of BY_ID) out[m] = (id, ...rest) => { const l = files.knows(id) ? null : linked(); return l && l.has(id) ? l[m](id, ...rest) : files[m](id, ...rest); };
+  return out;
+}
+
+module.exports = { createChatFiles, withLinked, resolveFile, TTL_MS };

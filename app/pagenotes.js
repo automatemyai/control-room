@@ -254,7 +254,9 @@ async function pnSend(v) {
   if (!text) return;
   pnSending = true;
   let file = null;
-  try { file = await pnSaveFile(i, st.notes, st.whole); } finally { pnSending = false; }
+  // A linked agent's: the words themselves (the file saved here is not on its Mac); pictures are carried there by attachFiles.
+  if (!(typeof isLinked === "function" && isLinked(k))) try { file = await pnSaveFile(i, st.notes, st.whole); } finally { pnSending = false; }
+  pnSending = false;
   const add = file ? PN.pointer(i, st.notes, st.whole) : text;
   const cur = draft(k).text.trim();
   setDraftText(k, cur ? `${cur}\n\n${add}` : add); // after anything already typed there, as fillDraft does

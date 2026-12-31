@@ -336,7 +336,7 @@ test("off by default: no folder set means nothing is read or watched and every d
   assert.match(main, /: CONFIG\.screenshotsDir\(\),/);
   assert.match(main, /shots: shots\.on \? \{ rev: shots\.rev\(\) \} : null,/, "the state says off with null");
   assert.match(main, /shots: devSnapshot\.snapshotMode\(\) \|\| !shots\.on \? null : shots, prompts:/, "the mail sidebar gets none");
-  assert.match(main, /files: chatFiles, shots: shots\.on \? shots : null, host:/, "nor the phone's picture route");
+  assert.match(main, /files: allFiles, shots: shots\.on \? shots : null, host:/, "nor the phone's picture route");
   const C = require("../src/main/config");
   assert.equal(typeof C.screenshotsDir, "function");
   assert.match(read("main/config.js"), /\/\/   screenshotsDir   the user's screenshots folder \(absolute;/);

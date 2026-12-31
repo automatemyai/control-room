@@ -26,11 +26,12 @@
 // (`looked`: a window or the phone asked for its rows or a chat in the last lookMs). Its update status, a second
 // request, is read at most once per statusMs, and at once after the user's tap on Update.
 
+const fs = require("fs");
 const L = require("./lib");
 const AS = require("./lib-agentsend");
 
 function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = Date.now, onChange = () => {}, base = (p) => "https://" + p.host,
-  retryMs = 5000, refreshMs = 3000, fastMs = 1000, lookMs = 15 * 1000, statusMs = refreshMs, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, agentMs = 25 * 1000, mailMs = 120 * 1000, updateMs = 45 * 1000, log = (m) => console.log("link: " + m) }) {
+  retryMs = 5000, refreshMs = 3000, fastMs = 1000, lookMs = 15 * 1000, statusMs = refreshMs, offlineMs = L.OFFLINE_MS, callMs = 8000, sendMs = 90 * 1000, answerMs = 45 * 1000, fileMs = 30 * 1000, agentMs = 25 * 1000, mailMs = 120 * 1000, updateMs = 45 * 1000, log = (m) => console.log("link: " + m) }) {
   const watchers = new Map(); // peer key → { peer, seenAt, quiet, proto, gone, snapshot, abort, timers… }
   let stopped = true;
   const changed = () => { try { onChange(); } catch { /* the push is best effort */ } };
@@ -238,6 +239,59 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
     return done(b.result && b.result.ok === true ? "taken" : "refused", { ok: true, result: b.result });
   }
 
+  // A file's bytes from the Mac that owns it, written to `dest` (files.js; made here, 0600). One POST, never retried; no
+  // whole-file limit, but `fileMs` with nothing arriving ends it. Kept only when every byte that Mac named arrived.
+  // → { ok: true, size } · { ok: false, reason } (that Mac's refusal) · { ok: false, error, away?, unsure?, update?, gone? }
+  async function file(name, id, dest) {
+    const peer = L.peerNamed(store.peers(), name);
+    if (!peer) return { ok: false, error: "That Mac isn't linked." };
+    if (!L.boxArgs("fileBytes", [id])) return { ok: false, reason: "expired" };
+    const w = watchers.get(peer.key);
+    const wasOn = !!(w && Number.isFinite(w.seenAt) && now() - w.seenAt < offlineMs && !w.gone);
+    const offline = () => ({ ok: false, away: true, error: L.boxOffline(peer.name) }), cut = () => ({ ok: false, unsure: true, error: L.fileCut(peer.name) });
+    if (w && !w.gone && Number.isFinite(w.seenAt) && !wasOn) return offline();
+    const ac = new AbortController();
+    let stall = null, out = null, whole = false, wrote = false;
+    const alive = () => { clearTimeout(stall); stall = timer(() => ac.abort(), fileMs); };
+    alive();
+    try {
+      let res;
+      try { res = await fetchFn(`${base(peer)}/link/call/fileBytes`, { method: "POST", headers: headers(peer, true), body: JSON.stringify({ args: [id] }), redirect: "error", signal: ac.signal }); }
+      catch { return wasOn ? cut() : offline(); }
+      const said = res.headers.get("x-cr-file-size"), size = Number(said);
+      if (res.status !== 200 || said === null) {
+        let b = null;
+        try { b = await res.json(); } catch { b = null; }
+        if (res.status === 401) { if (w) gone(w); return { ok: false, gone: true, error: `${peer.name} is no longer linked to this Mac.` }; }
+        if (res.status === 403 && !/^Not from /.test(String((b && b.error) || ""))) return { ok: false, update: true, error: L.boxUpdate(peer.name) };
+        if (res.status === 200 && b && b.ok === true) return L.fileNo(b.result);
+        return { ok: false, error: (b && typeof b.error === "string" && b.error) || `${peer.name} could not answer.` };
+      }
+      if (!Number.isSafeInteger(size) || size < 0 || size > L.FILE_MAX) return { ok: false, reason: "toobig" };
+      out = await fs.promises.open(dest, "wx", 0o600);
+      wrote = true;
+      let got = 0;
+      const reader = res.body ? res.body.getReader() : null;
+      while (reader) {
+        let part;
+        try { part = await reader.read(); } catch { return cut(); }
+        if (part.done) break;
+        alive();
+        got += part.value.length;
+        if (got > size) return cut();
+        await out.writeFile(part.value);
+      }
+      if (got !== size) return cut();
+      whole = true;
+      return { ok: true, size };
+    } finally {
+      clearTimeout(stall);
+      if (!whole) ac.abort();
+      if (out) await out.close().catch(() => {});
+      if (wrote && !whole) await fs.promises.unlink(dest).catch(() => {});
+    }
+  }
+
   // That Mac said its own name as its stream opened (door.js). When it is not the saved one (its user renamed it,
   // or it was linked before it had a name of its own), the row takes it and keeps the old name as an alias, so
   // every lookup by either name finds it (lib.js peerNamed). One try per name said: a save that failed is not
@@ -440,7 +494,7 @@ function createLinkClient({ store, me, fetch: fetchFn = globalThis.fetch, now = 
 
   function start() { stopped = false; sync(); }
   function stop() { stopped = true; for (const w of watchers.values()) halt(w); watchers.clear(); }
-  return { start, stop, sync, call, send, answer, agentSend, update, run: runCall, box, pairWith, unlink, view, snapshotOf, looked };
+  return { start, stop, sync, call, send, answer, agentSend, update, run: runCall, box, file, pairWith, unlink, view, snapshotOf, looked };
 }
 
 module.exports = { createLinkClient };

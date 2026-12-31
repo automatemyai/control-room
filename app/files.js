@@ -72,8 +72,10 @@ function fcListHtml(files, threads, subjects, extra = "") {
 }
 
 const FC_WAIT = `<span class="fc-ic"><span class="spin" aria-hidden="true"></span></span><span class="fc-txt"><span class="fc-name">Loading file…</span></span>`;
+// Why it can't show: a linked Mac's file says so naming that Mac (link/files.js `words`).
+const fcWhy = (r) => (r && typeof r.words === "string" && r.words) || FC.reasonWords(r && r.reason);
 const fcOffInner = (i) => `<span class="fc-ic">${FC_ICON.lock}</span><span class="fc-txt"><span class="fc-name">Can't show this file</span>` +
-  `<span class="fc-meta">${esc(FC.reasonWords(i.reason))}</span></span>`;
+  `<span class="fc-meta">${esc(fcWhy(i))}</span></span>`;
 
 // One file: a single row (the thumbnail on top for an image), its buttons at the right.
 function fcCardHtml(id) {
@@ -94,7 +96,7 @@ function fcCardHtml(id) {
 function fcCardButtonsHtml(id, i) {
   if (window.CR_PHONE) return `<a class="fc-ib" href="${fcUrl(id, true)}" download="${esc(i.name)}" title="Download" aria-label="Download ${esc(i.name)}">${FC_ICON.down}</a>`;
   const ib = (act, icon, label) => `<button type="button" class="fc-ib" data-fc-act="${act}" title="${label}" aria-label="${label}">${icon}</button>`;
-  return (i.canOpen ? ib("open", FC_ICON.open, "Open in its app") : "") + ib("reveal", FC_ICON.finder, "Show in Finder") +
+  return (i.canOpen ? ib("open", FC_ICON.open, "Open in its app") : "") + (i.mac ? "" : ib("reveal", FC_ICON.finder, "Show in Finder")) + // i.mac: it is on a linked Mac
     ib("download", FC_ICON.down, "Save a copy to Downloads");
 }
 
@@ -232,7 +234,7 @@ function fcHisNote(p, id) { if (typeof p === "string" && FC.validId(id)) fcPathI
 function fcHisTile(id) {
   const i = fcInfo[id];
   if (!i) { fcAsk(id); return `<span class="mf-t mf-wait" data-mf="${id}"><span class="spin" aria-hidden="true"></span></span>`; }
-  if (!i.ok) return `<span class="mf-t mf-off" data-mf="${id}" role="note" title="${esc(FC.reasonWords(i.reason))}">${FC_ICON.lock}</span>`;
+  if (!i.ok) return `<span class="mf-t mf-off" data-mf="${id}" role="note" title="${esc(fcWhy(i))}">${FC_ICON.lock}</span>`;
   const open = `data-mf="${id}" data-fc-open="${id}" title="${esc(i.name)}" aria-label="Open ${esc(i.name)}"`;
   if (fcOkImage(i)) return `<button type="button" class="mf-t mf-img" ${open}><img data-fc-thumb="${id}" src="${fcImg(fcUrl(id))}" alt="" decoding="async" draggable="false"></button>`;
   if (fcOkDocThumb(i)) return `<button type="button" class="mf-t mf-doc" ${open}><span class="mf-pv"><img data-fc-thumb="${id}" src="${fcImg(fcUrl(id, false, false, true))}" alt="" decoding="async" draggable="false"></span><span class="mf-cap">${FC_ICON[i.kind] || FC_ICON.other}<span class="mf-name">${esc(FC.midName(i.name, 22))}</span></span></button>`;
@@ -259,10 +261,20 @@ function fcAsk(id) {
   fcAsked.set(id, Date.now());
   Promise.resolve().then(() => fcApi.info(id)).then((r) => r, () => null).then((r) => {
     if (r && r.ok && r.id === id && typeof r.name === "string") fcInfo[id] = r;
-    else if (r && r.ok === false && r.reason) fcInfo[id] = { ok: false, reason: String(r.reason) };
+    else if (r && r.ok === false && r.reason) {
+      fcInfo[id] = { ok: false, reason: String(r.reason), words: typeof r.words === "string" ? r.words : "" };
+      if (r.again === true) setTimeout(() => fcAgain(id), 15000); // its Mac is offline: asked again while a card shows it
+    }
     else { fcInfo[id] = { ok: false, reason: "failed" }; setTimeout(() => { if (fcInfo[id] && fcInfo[id].reason === "failed") { delete fcInfo[id]; fcRedraw(id); } }, 15000); }
     fcRedraw(id);
   });
+}
+
+// The card keeps its words while it is asked again; one no longer on screen is asked when it is next drawn.
+function fcAgain(id) {
+  const q = CSS.escape(id);
+  fcAsked.delete(id);
+  if (document.querySelector(`.fc-card[data-fc="${q}"], .fc-group[data-fc-ids~="${q}"], .mf-t[data-mf="${q}"]`)) fcAsk(id); else delete fcInfo[id];
 }
 
 // Every card showing one id (its own, or a reply's card of several), drawn again in place (a pinned log stays at its end).
@@ -411,7 +423,7 @@ function fvButtonsHtml(id, i) {
     return (fvCanShare() ? `<button type="button" class="fv-btn primary" data-fv-share="${id}">${FC_ICON.share}Share or save</button>` : "") + dl;
   }
   return (i.canOpen ? `<button type="button" class="fv-btn" data-fv-open="${id}">${FC_ICON.open}Open</button>` : "") +
-    `<button type="button" class="fv-btn" data-fv-reveal="${id}">${FC_ICON.finder}Show in Finder</button>` +
+    (i.mac ? "" : `<button type="button" class="fv-btn" data-fv-reveal="${id}">${FC_ICON.finder}Show in Finder</button>`) +
     `<button type="button" class="fv-btn primary" data-fv-save="${id}">${FC_ICON.down}Save a copy</button>`;
 }
 
@@ -422,7 +434,7 @@ async function fvLoadText(id, i) {
   if (!fcViewer || fcViewer.id !== id) return;
   const body = fcViewer.el.querySelector("[data-fv-body]");
   if (!r || !r.ok || typeof r.text !== "string") {
-    body.innerHTML = `<div class="fv-none"><span class="fc-ic">${FC_ICON.lock}</span><span class="fv-none-w">${esc(FC.reasonWords(r && r.reason))}</span></div>`;
+    body.innerHTML = `<div class="fv-none"><span class="fc-ic">${FC_ICON.lock}</span><span class="fv-none-w">${esc(fcWhy(r))}</span></div>`;
     return;
   }
   const more = r.truncated ? `<div class="fv-cut">Showing the first 1 MB. Open it to see the rest.</div>` : "";

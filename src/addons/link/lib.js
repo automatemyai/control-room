@@ -200,6 +200,26 @@ const BOX = {
   },
   emailDiscard: (l) => (l.length === 2 && mailId(l[0]) && typeof l[1] === "string" && l[1].length <= 4000 ? [l[0], l[1]] : null),
 };
+// A file an agent showed in one of the owning Mac's chats (SPEC "Files over the link"), by the id its chat read carried:
+//   fileInfo [id]    its name, size, short folder and time; fileBytes [id] the bytes themselves (door.js takeFile).
+// 🚨 Exactly an id. Nothing here names a path, and the owning Mac checks the file again before each answer.
+const fileId = (l) => (l.length === 1 && typeof l[0] === "string" && /^[0-9a-f]{32}$/.test(l[0]) ? [l[0]] : null);
+BOX.fileInfo = fileId;
+BOX.fileBytes = fileId;
+const FILE_MAX = 200 << 20;          // one file (lib/chatfiles.js MAX_BYTES)
+const isFile = (name) => name === "fileInfo" || name === "fileBytes";
+const FILE_NO = ["blocked", "outside", "missing", "notfile", "toobig", "changed", "expired"];
+const fileNo = (r) => ({ ok: false, reason: r && FILE_NO.includes(r.reason) ? r.reason : "failed" });
+// An info answer, made new on both Macs: { ok, id, name, size, where, mtime } or { ok: false, reason }. The name is one
+// a folder can hold and nothing more: it becomes a file's name on the Mac that asked.
+function fileInfoOf(r, id) {
+  if (!r || typeof r !== "object" || r.ok !== true) return fileNo(r);
+  const n = r.name;
+  if (typeof n !== "string" || !n || n === "." || n === ".." || /[\/\x00-\x1f\x7f]/.test(n) || Buffer.byteLength(n, "utf8") > 255) return fileNo(null);
+  if (r.id !== id || !Number.isSafeInteger(r.size) || r.size < 0 || r.size > FILE_MAX) return fileNo(null);
+  return { ok: true, id, name: n, size: r.size, where: typeof r.where === "string" ? r.where.replace(/[\x00-\x1f\x7f]+/g, " ").slice(0, 300) : "", mtime: Number.isFinite(r.mtime) ? r.mtime : 0 };
+}
+const fileCut = (mac) => `${mac} stopped answering, so the file didn't open. Try again.`;
 const isMail = (name) => name === "emailDraft" || name === "emailDraftStatus" || isMailWrite(name);
 const isMailWrite = (name) => name === "emailSend" || name === "emailDiscard";
 // What a log calls a write: never a word of the email.
@@ -512,6 +532,6 @@ function peerRow(peer, c, now, offlineMs = OFFLINE_MS) {
 
 module.exports = { PROTO, CODE_LEN, PAIR_MS, MAX_BAD_CODES, BEAT_MS, OFFLINE_MS, MAX_PEERS, KEY_RE, LOOK, SEND, SEND_MAX_BYTES, SEND_BODY_MAX, sendArgs, sendMark, sendOffline, sendUpdate, sendUnsure,
   ANSWER, ANSWER_BODY_MAX, answerArgs, answerMark, answerOffline, answerUpdate, answerUnsure,
-  MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, MAIL_BODY_MAX, isMail, isMailWrite, mailWord, mailReadOf, mailWriteOf, mailUnsure, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
+  MARK, MARKS, MARK_BODY_MAX, markArgs, isMute, BOX_MODES, ATTACH_MAX, ATTACH_BODY_MAX, BOX_BODY_MAX, MAIL_BODY_MAX, isFile, fileInfoOf, fileNo, fileCut, FILE_MAX, isMail, isMailWrite, mailWord, mailReadOf, mailWriteOf, mailUnsure, isBox, boxArgs, commandsOf, attachMark, boxOffline, boxUpdate, boxUnsure, attachUnsure, attachNotHere, attachTooBig, RUN_MAX, RUN_BODY_MAX, runArgs, isRun, runOffline, runUpdate, runUnsure, runNoTouch,
   ALERT_KEY, alertPairOf, alertKeyOff, UPDATE, UPDATE_STATUS, UPDATE_BODY_MAX, UPDATE_STATES, UPDATE_ANSWERS, updateArgs, statusOf, versionOf, notRelease, updateOffline, updateUnsure, updateOld, updateNotFrom, newKey, newCode, normCode, same,
   isRing, validName, validHost, sameName, parsePeer, parsePeers, peerNamed, renameOf, pairRefusal, peerOf, callerOf, notOverLink, updateLine, partsOf, quietCount, linkedKey, splitKey, flushOf, botsOf, browsersOf, switchesOf, bcastMarks, marksOf, marksLeft, viewOf, stateSig, peerRow };

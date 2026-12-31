@@ -305,7 +305,7 @@ test("the Mac's byte address and the frame lock: a page frame never navigates, n
   assert.match(main, /on\("will-frame-navigate", \(e\) => \{ if \(!e\.isMainFrame && !CRFiles\.frameNavOk\(e\.frame \? e\.frame\.url : "", e\.url\)\) e\.preventDefault\(\); \}\)/);
   assert.match(main, /setWebRTCIPHandlingPolicy\("disable_non_proxied_udp"\)/);
   assert.match(main, /setProxy\(\{ mode: "fixed_servers", proxyRules: `http:\/\/127\.0\.0\.1:\$\{sink\.address\(\)\.port\}`, proxyBypassRules: "<-loopback>" \}\)/);
-  assert.match(main, /chatFiles\.serve\(u\.id, \{ download: u\.download, page: u\.page && pageSeal \}\)/);
+  assert.match(main, /allFiles\.serve\(u\.id, \{ download: u\.download, page: u\.page && pageSeal \}\)/);
   assert.ok(main.indexOf("pageSeal = devSnapshot.snapshotMode() ? true : await sealNetwork();") < main.indexOf('protocol.handle("crfile"'), "sealed before the protocol answers");
 });
 

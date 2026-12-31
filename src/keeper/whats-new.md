@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.156
+- [addon:link] A file an agent shows on a linked Mac now opens in this Mac's window: its picture, the viewer and Save. It used to say the link had expired. If that Mac is offline or needs an update, the card says so by name. Both Macs need this version.
+
 ## 0.1.155
 - [addon:link] An email draft in a linked Mac's chat now shows as its card, with working Send, Edit and Discard: your click has the Mac that owns the chat do it. Both Macs need this version.
 
