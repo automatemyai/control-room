@@ -173,7 +173,7 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
   };
   // Every minute it waits, the run logs why; once the agent has sat idle giveUpMs without the clear going through, it
   // gives up and tells the agent (a run that waited silently forever: a report, 2026-12-11).
-  let fresh = null, sentIso = "", waiting = false, toldFor = null;
+  let fresh = null, sentIso = "", waiting = false, toldFor = null, toldUnseen = "";
   for (let attempt = 1; attempt <= 2 && !fresh; attempt++) {
   let idleSince = 0, saidAt = Date.now();
   for (;; await sleep(1500)) {
@@ -204,6 +204,16 @@ async function clearSelf(pane, { yes = false, flushEnd = false, flushMid = false
       try { screen = screenOf(pane); } catch {}
       r = record(pane, r0.pid);
       wait = S.waitReason({ r, sid, held, lastHumanMs, boxEmpty: S.inputEmpty(screen), turn: S.lastTurn(events(), sid) });
+      // The reply it wrote before this command never reached the screen (lib unseenReply): say so once, and wait for that
+      // turn to end. Only an agent's own run: the Clear button is the user's click, and he has read what he wanted.
+      if (!wait && !toldUnseen && process.env.CR_CLEAR_CHILD === "agent" && S.unseenReply(tail(transcript, 8_000_000))) {
+        toldUnseen = new Date(Date.now() - 2000).toISOString();
+        const how = await typeSure(pane, S.crUnseenLine(), () => S.promptSince(events(), sid, toldUnseen));
+        console.log(`${stamp()} UNSEEN ${pane}: told the agent its reply was hidden (${how})`);
+        idleSince = 0;
+        continue;
+      }
+      if (!wait && toldUnseen) { const t = S.lastTurn(events(), sid); if (t && t.event === "UserPromptSubmit" && t.ts >= toldUnseen) wait = "the agent is writing out a reply the user had not seen"; }
       if (!wait) break;
       if (wait === "the input box has text") wait += ` (${S.boxKind(screen)})`;
     }
@@ -319,7 +329,7 @@ async function detach(pane, args) {
   // A plain clear started mid-flush waits for the flush, and that wait was silent once (the project copy, 2026-11-13).
   const r0 = !args.includes("--flush-end") && !args.includes("--flush-mid") && record(pane);
   if (r0 && flushingIn(r0, transcriptOf(r0))) { writeSync(fd, S.HELD_LINE + "\n"); console.log(S.HELD_LINE); }
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: ["ignore", fd, fd], env: { ...process.env, CR_CLEAR_CHILD: "1" } });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: ["ignore", fd, fd], env: { ...process.env, CR_CLEAR_CHILD: "agent" } });
   child.unref();
   console.log(`STARTED pid ${child.pid}: runs once this turn ends; result in ${log}`);
   process.exit(0);

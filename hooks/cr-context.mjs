@@ -110,6 +110,14 @@ export function heldFor(input, env = process.env) {
   return S.heldAdvice(S.notePathFor({ home: HOME, name, project: S.projectFor(S.projectsOf(cfg), input.cwd) }));
 }
 
+// The text this agent wrote just before the tool call that ended is hidden from the user (lib unseenReply): said at once,
+// while its turn is open, whatever its size and whatever self-clear's switch says. Never to a sub-agent.
+export function unseenFor(input, env = process.env) {
+  if (!input || input.hook_event_name !== "PostToolUse" || !env.TMUX_PANE || input.agent_id || !input.tool_use_id) return null;
+  const u = S.unseenReply(tail(input.transcript_path));
+  return u && u.toolId === input.tool_use_id ? S.UNSEEN_TOOL : null;
+}
+
 // The update queue's word to this agent (SPEC "Self-check"), once per session: its pane has a marker and this session
 // id is not yet in the pane's .told file. Both events, so an agent working on its own hears it on its next tool call.
 export function updateWaitFor(input, env = process.env) {
@@ -149,17 +157,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const chunks = [];
     process.stdin.on("data", (c) => chunks.push(c));
     process.stdin.on("end", () => {
-      let input = null, out = null, roster = null, wait = null, hint = null, held = null;
+      let input = null, out = null, roster = null, wait = null, hint = null, held = null, unseen = null;
       try { input = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch {}
       try { out = adviceFor(input); } catch {}
       try { held = heldFor(input); } catch {}
       if (held) out = null; // the size advice would tell it to start the clear that already waits
       try { wait = updateWaitFor(input); } catch {}
       try { hint = runHintFor(input); } catch {}
+      try { unseen = unseenFor(input); } catch {}
       // Who the other agents are, once per session (hooks/cr-roster.mjs); its own switch, not self-clear's.
       const done = () => {
         try {
-          const text = [roster, hint, wait, held, out && out.hookSpecificOutput.additionalContext].filter(Boolean).join("\n\n");
+          const text = [roster, hint, wait, held, unseen, out && out.hookSpecificOutput.additionalContext].filter(Boolean).join("\n\n");
           if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: (input && input.hook_event_name) || "UserPromptSubmit", additionalContext: text } }) + "\n");
         } catch {}
         process.exit(0);

@@ -69,7 +69,7 @@ function contextTokens(lines) {
 
 // Switchboard's lifecycle lines (the ring's notes message, a wake line, the update queue's wake — lib/updatequeue.js
 // WAKE_LINE —, a refusal) and the button tag before them; tagged ("[Cleared] …", 12-16) or the untagged lines before.
-const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[(?:Control Room|Switchboard) · [^\]\n]*\])\s*\n\s*)?(\[(?:Control Room|Switchboard) · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Clear held|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
+const LIFECYCLE = /^\s*(?:(?:\[button:[^\]\n]*\]|\[(?:Control Room|Switchboard) · [^\]\n]*\])\s*\n\s*)?(\[(?:Control Room|Switchboard) · [^\]\n]*: (?:Clear|Compact|Cleared|Compacted|Clear refused|Clear held|Reply not seen|Updated)(?:, his words)?\]\s*\n|Before you (compact|clear)\b|\[(?:Cleared|Compacted|Clear refused|Updated)\]\s|Compacted\. Resume from your notes\.|Cleared\. Read your handoff note and continue\.|Cleared\. The user's last message may still be waiting|Restarted on the newer Claude Code\. Continue where you left off\.|Clear refused:)/;
 const PEER = /<cross-session-message\b|<task-notification>|\[SYSTEM NOTIFICATION/;
 const promptKind = (prompt) => (LIFECYCLE.test(prompt || "") ? "lifecycle" : PEER.test(prompt || "") ? "peer" : "human");
 
@@ -137,9 +137,10 @@ const DEFAULT_HEADS = "OPEN QUESTIONS, UNSAVED WORK";
 // hooks/cr-clear.mjs; notePath: absolute; heads, rules: the listed project's words.
 function clearSteps({ clearCmd, notePath, heads = null, rules = null }) {
   return `write \`${notePath}\` now, even if nothing changed (line 1 \`CURRENT TASK: …\`, or \`CURRENT TASK: none\` when idle; ` +
-    `then NEXT STEP, IN FLIGHT with each output file, ${heads || DEFAULT_HEADS}), then as your last act run ` +
-    `\`${clearCmd}\` in the FOREGROUND (it detaches and prints STARTED; add \`--yes\` when the user just said yes). ` +
-    "`REFUSED <why>` → fix it and run it again this turn. The note is not a reply: the user never sees it. Anything FOR the user " +
+    `then NEXT STEP, IN FLIGHT with each output file, ${heads || DEFAULT_HEADS}), then as your last COMMAND run ` +
+    `\`${clearCmd}\` in the FOREGROUND (it detaches, prints STARTED and waits for your turn to end; add \`--yes\` when the user just said yes). ` +
+    "`REFUSED <why>` → fix it and run it again this turn. Only THEN write your reply, with no command after it: text you write before a command is " +
+    "hidden from the user. The note is not a reply: the user never sees it, and it never says you told or gave them something in this reply; it says what is still owed. Anything FOR the user " +
     "(steps, an answer, a question) goes in this reply in full, never only in the note, and never \"see above\" for text not already on screen. If their " +
     "last message has no answer on screen yet, this reply gives it in full first (the answer, or your question to them). " +
     "End that reply with `Clearing now — back on <next step>.` or " +
@@ -289,6 +290,38 @@ const tellHeld = ({ held, lastHumanMs, toldFor, idleSince, now }) => Boolean(hel
 const TIMEOUT_WHY = "the typed /clear never ran twice (a new turn began as it landed); re-save your note";
 // Said at launch when a plain clear starts while a flush runs (hooks/cr-clear.mjs).
 const HELD_LINE = "HELD: a flush is open in this session, so this clear waits until it ends. To clear now, re-run with --flush-end (signing off a flush) or --flush-mid (a mid-flush pivot).";
+
+// Text an agent writes right BEFORE a tool call can come back as a readable `thinking` block (a summary of it), never as
+// text: the API's "progress update in a thinking block" on newer models. Switchboard folds thinking away, so the user
+// saw no answer while the agent believed it gave one (his 12-31: 57 of 961 turns in 14 days, 55 at a self-clear).
+const ANSWER_MIN = 200; // a visible text this long is an answer; longer text before a tool call almost never stays text
+const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.filter((x) => x && x.type === "text").map((x) => x.text).join("\n") : "");
+// Since the user's newest message (typed at the prompt, or sent mid-turn): the last hidden text, when no answer-sized
+// text is on screen → { toolId, at }, else null. toolId: the tool call it stood before.
+function unseenReply(lines) {
+  let asked = false, hidden = null, prev = null;
+  for (const l of lines) {
+    let d;
+    try { d = JSON.parse(l); } catch { continue; }
+    if (!d || d.isSidechain) continue;
+    const a = d.type === "attachment" && d.attachment && d.attachment.type === "queued_command" ? d.attachment : null;
+    const origin = a ? a.origin : d.type === "user" ? d.origin : null;
+    if (origin && origin.kind === "human" && !LIFECYCLE.test(a ? textOf(a.prompt) : textOf(d.message && d.message.content))) { asked = true; hidden = prev = null; continue; }
+    if (!asked || d.type !== "assistant" || !d.message || !Array.isArray(d.message.content)) continue;
+    for (const b of d.message.content) {
+      if (!b) continue;
+      if (b.type === "text" && String(b.text || "").trim().length >= ANSWER_MIN) hidden = null;
+      if (b.type === "tool_use" && prev && prev === d.message.id) hidden = { toolId: b.id || null, at: Date.parse(d.timestamp) || 0 };
+      prev = b.type === "thinking" && String(b.thinking || "").trim() ? d.message.id : null;
+    }
+  }
+  return hidden;
+}
+// Said right after the tool call the text stood before (cr-context.mjs), and typed once by a waiting clear (cr-clear.mjs).
+const UNSEEN_TOOL = "Switchboard: the user did not see the text you wrote just before this command (text before a command is stored as hidden thinking). " +
+  "If it holds an answer, a question or a result for them, write it in full in your final reply, after your last command. Never say you already told them.";
+const crUnseenLine = () => "[Switchboard · automatic: Reply not seen]\nYour clear is waiting. The user has not seen the reply you wrote before your last command: it was stored as " +
+  "hidden thinking. Write it again now, in full, as plain text with no command before or after it; the clear goes when this turn ends. If there was nothing for them, say so in one line.";
 
 // The user wrote after the clear started: hold until the note is re-saved after it (--yes skips this).
 const heldForNote = ({ yes, lastHumanMs, startMs, noteMs }) => !yes && Boolean(lastHumanMs) && lastHumanMs > startMs && !(noteMs > lastHumanMs);
@@ -473,6 +506,6 @@ module.exports = {
   steadyRecord,
   projectsOf, projectFor, notePathFor, served, quiet, lastTurn, DEFAULT_HEADS, TIMEOUT_WHY, HELD_LINE,
   DEFAULT_CLEAR_AT, FRACTIONS, bandList, bandLevel, levelBands, scaleFor, WAKE_LINE, CR_WAKE_LINE, REPLY_WAKE_LINE, CR_REPLY_WAKE_LINE, crWakeLine, userWaiting, LIFECYCLE, settings, bands, band, contextTokens, promptKind, clearSteps, advice,
-  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, boxRows, holdsOwn, boxKind, promptSince, clearRefusal, refusedLine, crRefusedLine, crHeldLine, heldAdvice, tellHeld, HELD_TELL_MS, heldForNote, alreadyLine, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
+  NOTE_CAP, noteHead, noteName, noteIdle, noteProblem, lastHuman, plainScreen, inputEmpty, boxRows, holdsOwn, boxKind, promptSince, clearRefusal, refusedLine, crRefusedLine, crHeldLine, heldAdvice, tellHeld, HELD_TELL_MS, heldForNote, unseenReply, UNSEEN_TOOL, crUnseenLine, alreadyLine, sessionSwitch, waitReason, IDLE_GIVE_UP_MS, pidAlive,
   lockHolder, clearedTo, noPromptSince, heSpokeSince, ringCtx, panePids, headless, ttyMap, paneOwner,
 };

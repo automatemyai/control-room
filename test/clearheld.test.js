@@ -98,3 +98,42 @@ test("waitingClear: a live run's lock; --yes and the button's run never hold; a 
   assert.equal(waitingClear(dir, "%3", { ...live, bootMs: Date.now() + 1000 }), null);
   assert.equal(waitingClear(dir, "nope", live), null);
 });
+
+// Text before a tool call comes back as a readable thinking block, which the app folds away (his 12-31).
+const row = (type, id, ...content) => JSON.stringify({ type, timestamp: new Date().toISOString(), message: { id, content } });
+const HID = { type: "thinking", thinking: "Dream Holdings owes 623.50." }, SEALED = { type: "thinking", thinking: "" }, RUN = (id) => ({ type: "tool_use", id, name: "Bash", input: {} });
+const HIS = JSON.stringify({ type: "user", origin: { kind: "human" }, message: { content: "what does it owe?" } });
+const HIS_MID = JSON.stringify({ type: "attachment", attachment: { type: "queued_command", prompt: "what does it owe?", origin: { kind: "human" } } });
+const SAYS = (text) => row("assistant", "z", { type: "text", text });
+
+test("unseenReply: hidden text after his message with no answer on screen; nothing else counts", () => {
+  const S = require("../src/lib/selfclear"), hid = [row("assistant", "a", SEALED), row("assistant", "a", HID), row("assistant", "a", RUN("t1"))];
+  assert.equal(S.unseenReply([HIS, ...hid, SAYS("Clearing now — idle after.")]).toolId, "t1");
+  assert.equal(S.unseenReply([HIS_MID, ...hid]).toolId, "t1", "a message sent mid-turn");
+  assert.equal(S.unseenReply([HIS, ...hid, SAYS("x".repeat(200))]), null, "answered after it");
+  assert.equal(S.unseenReply(hid), null, "nobody asked");
+  assert.equal(S.unseenReply([HIS, row("assistant", "a", SEALED), row("assistant", "a", RUN("t1"))]), null, "ordinary thinking");
+  assert.equal(S.unseenReply([HIS, row("assistant", "a", HID), row("assistant", "b", RUN("t1"))]), null, "another message's tool");
+  assert.equal(S.unseenReply([...hid, HIS]), null, "before his message");
+  assert.equal(S.promptKind(S.crUnseenLine()), "lifecycle");
+});
+
+test("a hidden reply: the hook says so after the command, and the clear waits one turn for it", { timeout: 90000 }, async (t) => {
+  const m = mac(t), one = m.agent(), file = m.f(".claude/projects/-w", `${SID}.jsonl`);
+  m.session(one.pid, "busy"); fs.appendFileSync(file, [HIS.replace('"user"', `"user","timestamp":"${new Date().toISOString()}"`), row("assistant", "a", HID), row("assistant", "a", RUN("t1"))].join("\n") + "\n");
+  await sleep(50); m.note();
+  const hook = (id, extra = {}) => spawnSync(process.execPath, [path.join(ROOT, "hooks/cr-context.mjs")], { env: m.env, encoding: "utf8", input: JSON.stringify({ hook_event_name: "PostToolUse", tool_use_id: id, session_id: SID, cwd: "/w", transcript_path: file, ...extra }) }).stdout;
+  assert.match(hook("t1"), /did not see the text/);
+  assert.equal(hook("t2"), ""); assert.equal(hook("t1", { agent_id: "x" }), "");
+  const r = spawnSync(process.execPath, [path.join(ROOT, "hooks/cr-clear.mjs"), "--self", "%0", "--yes"], { env: m.env, encoding: "utf8" });
+  assert.match(r.stdout, /^STARTED pid \d+/, r.stdout + r.stderr);
+  t.after(() => { try { process.kill(Number(/pid (\d+)/.exec(r.stdout)[1])); } catch { /* done */ } });
+  fs.appendFileSync(file, SAYS("Clearing now — idle after.") + "\n"); m.session(one.pid);
+  await until(() => /Reply not seen/.test(m.read("sent")), 30000, "the line");
+  await sleep(5000);
+  assert.doesNotMatch(m.read("sent"), /\/clear/, "waits for that turn's end");
+  fs.appendFileSync(m.f("events"), JSON.stringify({ ts: new Date().toISOString(), pane: "%0", event: "Stop", session_id: SID }) + "\n");
+  await until(() => /CLEARED|SKIP|TIMEOUT/.test(m.log()), 40000, "a result");
+  assert.match(m.log(), new RegExp(`CLEARED k ${SID} -> ${FRESH}`));
+  assert.equal(m.read("sent").match(/Reply not seen/g).length, 1, "told once");
+});

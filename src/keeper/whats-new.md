@@ -8,6 +8,9 @@ New setup steps are not listed here: self-check's "Setup steps from updates" row
 
 How to brief: README § What's new.
 
+## 0.1.154
+- [everyone] Fixed: an agent's answer could go missing when it was written just before the agent ran a command, most often right before it cleared itself. Agents now give the answer after the command, are told when one went unseen, and a waiting clear asks for the answer first.
+
 ## 0.1.153
 - [accounts] The warning that a Claude sign-in is about to end now comes 7 days ahead, not 3, and allows for it ending up to 3 days before the listed date.
 
